@@ -820,3 +820,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 748. [The missing sheet starts at zero](2026-12-18-the-missing-sheet-starts-at-zero.md) Publishing names positive revisions. Putting both facts on the same page answers a question neither can answer alone.
 749. [Before the counter opens](2026-12-18-before-the-counter-opens.md) Freeze the new application and the compiler before reading any of the new code, reports or answer key.
 750. [A refusal after a loss](2026-12-18-refusal-after-a-loss.md) The refusal branch can stay intact and a later public read can still show the wrong answer.
+751. [The order stayed the same and the request disappeared](2026-12-18-nothing-changed-except-the-request.md) Two readers accepted a broken transition after checking all the fields. The request lifetime was missing.

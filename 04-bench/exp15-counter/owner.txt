@@ -1,0 +1,5 @@
+The choir orders paper copies of one song in high and low parts. Start a draft with the song, a pickup name and no copies. Each edit replaces both counts. Each count must be a whole number from 0 through 99. Reject other values and keep the draft. Ignore the whole edit if the total exceeds 48. Show the pack count too. A pack holds up to six copies of one part. Never mix parts.
+
+Two singers can be looking at different drafts. Print only if the caller confirms both current counts exactly and the order has at least one copy. Otherwise leave the draft alone. Send the print room the song, both counts and pack count once. Freeze those details and ignore further print requests. Either singer can still change the pickup name until the answer arrives. Ignore empty replacement names. Pickup is local to the counter.
+
+Show draft, printing and then a lasting answer with the order and latest pickup name. Show ready with a shelf only if the room echoes every order detail and gives a nonempty shelf. Show declined for an explicit refusal. Show check for any mismatch, missing shelf, timeout or uncertain delivery. Leave the shelf blank except when ready.

@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[Choir print counter](exp15-counter/README.md) tracks one order while two singers change parts and pickup details. In the [first reading](exp15-counter/reading.md) both decision-table readers missed an edit that cancels the pending request. Both short-report readers caught it.
+
 [Print workshop](exp14-split/README.md) splits a class between two tables with limited chairs and a shared supply of printing kits. The independent check tries all 10,829 inputs on each of eight versions.
 
 [Radio mix desk](exp13-radio/README.md) fits three revised recordings into a broadcast slot. An independent oracle ranks every legal pair of fades. It also checks which revisions the producer actually published. [The first reading](exp13-radio/reading.md) found identical decision tables for all 16 edits.

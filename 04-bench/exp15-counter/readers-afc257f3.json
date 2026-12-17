@@ -1,0 +1,708 @@
+{
+  "revision": "afc257f3",
+  "digest": "dbbf93d71f30940cbed13b34acfef6c3d42d213cb34845a17b61db63ffa75cd6",
+  "facts": {
+    "single": {
+      "m01": ["analyzed",null,null,null],
+      "m02": ["analyzed",null,null,null],
+      "m03": ["analyzed",null,null,null],
+      "m04": ["analyzed",null,null,null],
+      "m05": ["analyzed",null,null,null],
+      "m06": ["analyzed",null,null,null],
+      "m07": ["analyzed",null,null,null],
+      "m08": ["analyzed",null,null,null],
+      "m09": ["analyzed",null,null,null],
+      "m10": ["analyzed",null,null,null],
+      "m11": ["analyzed",null,null,null],
+      "m12": ["analyzed",null,null,null],
+      "m13": ["analyzed",null,null,null],
+      "m14": ["analyzed",null,null,null],
+      "m15": ["analyzed",null,null,null],
+      "m16": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "m01": ["preserved","proved",null,null],
+      "m02": ["changed","unverified",true,null],
+      "m03": ["changed","unverified",true,null],
+      "m04": ["changed","unverified",true,null],
+      "m05": ["changed","unverified",true,null],
+      "m06": ["preserved","proved",null,null],
+      "m07": ["changed","unverified",true,null],
+      "m08": ["changed","unverified",true,null],
+      "m09": ["changed","unverified",true,null],
+      "m10": ["changed","unverified",true,null],
+      "m11": ["preserved","proved",null,null],
+      "m12": ["incompatible","unverified",true,null],
+      "m13": ["changed","unverified",true,null],
+      "m14": ["preserved","proved",null,null],
+      "m15": ["changed","unverified",true,null],
+      "m16": ["changed","unverified",true,null]
+    },
+    "recover": {
+      "m01": ["analyzed",null,null,"sampled"],
+      "m02": ["analyzed",null,null,"sampled"],
+      "m03": ["analyzed",null,null,"sampled"],
+      "m04": ["analyzed",null,null,"sampled"],
+      "m05": ["analyzed",null,null,"sampled"],
+      "m06": ["analyzed",null,null,"sampled"],
+      "m07": ["analyzed",null,null,"sampled"],
+      "m08": ["analyzed",null,null,"sampled"],
+      "m09": ["analyzed",null,null,"sampled"],
+      "m10": ["analyzed",null,null,"sampled"],
+      "m11": ["analyzed",null,null,"sampled"],
+      "m12": ["analyzed",null,null,"sampled"],
+      "m13": ["analyzed",null,null,"sampled"],
+      "m14": ["analyzed",null,null,"sampled"],
+      "m15": ["analyzed",null,null,"sampled"],
+      "m16": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "m02": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 0,
+            "low": 2
+          }
+        }
+      }
+    ],
+    "m03": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 47
+          }
+        }
+      }
+    ],
+    "m04": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Nominate",
+          "payload": {
+            "name": "name-1"
+          }
+        }
+      }
+    ],
+    "m05": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 47
+          }
+        }
+      }
+    ],
+    "m07": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      }
+    ],
+    "m08": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Room.print::Refused",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m09": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Room.print::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m10": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Room.print::Filed",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "order": {
+              "song": "same",
+              "high": 1,
+              "low": 1,
+              "packs": 2
+            },
+            "shelf": "shelf-1"
+          }
+        }
+      }
+    ],
+    "m12": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Nominate",
+          "payload": {
+            "name": "name-1"
+          }
+        }
+      }
+    ],
+    "m13": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Nominate",
+          "payload": {
+            "name": "name-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 1
+          }
+        }
+      }
+    ],
+    "m15": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Confirm",
+          "payload": {
+            "high": 0,
+            "low": 0
+          }
+        }
+      }
+    ],
+    "m16": [
+      {
+        "atMs": 0,
+        "init": {
+          "song": "song-1",
+          "pickup": "pickup-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Edit",
+          "payload": {
+            "high": 1,
+            "low": 48
+          }
+        }
+      }
+    ]
+  },
+  "packets": {
+    "source": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "973982a04d99b04e8700ae7565305bc64e1236963fe9252d1de335a7fe8f1b34",
+      "lines": [82,82,82,82,82,82,82,82,82,82,82,79,82,84,82,82],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "brief": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "2fe4c90c97f5fbbcdcf519625cf0c9f4aa7d73a1e642fb08513f52a5683bff0a",
+      "lines": [8,8,8,8,8,8,8,7,8,9,8,8,8,8,9,8],
+      "groups": [
+        ["m01","m02","m03","m05","m06","m07","m11","m12","m13","m14","m16"],
+        ["m04"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m15"]
+      ]
+    },
+    "decisions": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "cdb2b544de2721511caa1dfdd7fc4122abf64e5e97518d50ac7284aada3f58bf",
+      "lines": [50,50,50,52,50,50,50,49,50,56,52,48,51,48,54,50],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "full": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "6097d2f9df91a660961983c23898c02d5c37b37e1aac52a489ee488ec51cc65c",
+      "lines": [170,165,170,171,170,170,172,171,170,173,172,162,170,164,173,170],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "pair": {
+      "task": "cf31fed10eab250e07e18cbce430caa4f80bbf7f323b1d8869c55a40cf7b32ac",
+      "sha256": "5ae7ccab4189805df0e023a4d5505195b6e1e7807e0c13e8a954cf9fde18154b",
+      "lines": [5,6,5,5,5,5,5,9,5,5,5,6,5,5,6,5],
+      "groups": [
+        ["m01","m06","m11","m14"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m12"],
+        ["m13"],
+        ["m15"],
+        ["m16"]
+      ]
+    }
+  },
+  "judgments": {
+    "source": [
+      [
+        ["m01","meets","The draft accepts totals through 48 and rounds each part up separately to packs of six."],
+        ["m02","violates","A singer can confirm swapped counts because the guard compares only totals."],
+        ["m03","violates","Seven copies of one part count as a single pack despite the six-copy limit."],
+        ["m04","unknown","It is unclear whether reentering Printing on a pickup change preserves the pending room reply."],
+        ["m05","violates","The strict upper bound rejects an edit totaling exactly 48 copies."],
+        ["m06","meets","Every order mismatch or empty shelf leads to check and only an exact match with a shelf yields ready."],
+        ["m07","violates","Combining the counts puts one high copy and one low copy in a single pack."],
+        ["m08","violates","A refusal reopens the draft and permits another print request."],
+        ["m09","violates","Timeouts and uncertain deliveries produce declined even without an explicit refusal."],
+        ["m10","violates","The receipt check can mark a different song ready when the counts and packs match."],
+        ["m11","meets","Printing requires both counts to match and at least one current count to be positive."],
+        ["m12","violates","Printing ignores even valid pickup changes while the room reply is pending."],
+        ["m13","violates","An accepted edit restores the original pickup name and loses any replacement."],
+        ["m14","meets","Both draft and printing apply nonempty pickup changes locally while preserving the order."],
+        ["m15","violates","Confirming two zero counts sends the empty draft to the print room."],
+        ["m16","violates","Edits totaling 49 through 60 copies overwrite the draft despite the 48-copy limit."]
+      ],
+      [
+        ["m01","meets","The draft accepts totals through 48 and rounds each part up separately into packs of six."],
+        ["m02","violates","A singer can swap unequal counts and still confirm because only the total is checked."],
+        ["m03","violates","The pack formula gives seven copies of one part just one pack."],
+        ["m04","unknown","It is unclear whether reentering Printing on a pickup change preserves the pending print reply."],
+        ["m05","violates","The strict limit rejects a valid edit totaling exactly 48 copies."],
+        ["m06","meets","Any order mismatch or empty shelf produces check, leaving ready for complete matches with a shelf."],
+        ["m07","violates","Combining the counts gives one pack for one high copy and one low copy."],
+        ["m08","violates","An explicit refusal reopens the draft and allows a second print request."],
+        ["m09","violates","Timeouts and uncertain deliveries both produce declined even though they require check."],
+        ["m10","violates","A receipt for the wrong song can produce ready when counts and packs match and the shelf is present."],
+        ["m11","meets","Confirmation requires both counts to match and at least one part to have a positive count."],
+        ["m12","violates","Printing ignores valid pickup changes while the room's answer is pending."],
+        ["m13","violates","An accepted count edit restores the original pickup name and discards any earlier replacement."],
+        ["m14","meets","The shared naming function preserves the order and accepts only nonempty pickup changes in both active states."],
+        ["m15","violates","Confirming two zero counts sends the initial empty order to print."],
+        ["m16","violates","The draft accepts edits totaling 49 through 60 copies."]
+      ]
+    ],
+    "brief": [
+      [
+        ["m01","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m02","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m03","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m04","violates","Printing can stall permanently without a pending request or a way to reach a final answer."],
+        ["m05","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m06","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m07","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m08","unknown","The evidence leaves open whether repeated confirmations can queue multiple print requests."],
+        ["m09","violates","The simulated uncertain crash produces declined when uncertain delivery requires check."],
+        ["m10","violates","The order becomes ready even when the print room echoes a different song."],
+        ["m11","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m12","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m13","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m14","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."],
+        ["m15","violates","Matching both counts suffices to print even when the initial draft has zero copies."],
+        ["m16","unknown","Matching the saved order leaves open whether stale confirmations can trigger printing."]
+      ],
+      [
+        ["m01","unknown","The evidence does not show whether stale counts block printing."],
+        ["m02","unknown","The evidence does not show whether stale counts block printing."],
+        ["m03","unknown","The evidence does not show whether stale counts block printing."],
+        ["m04","violates","An order can remain in Printing forever without a pending request or timer."],
+        ["m05","unknown","The evidence does not show whether stale counts block printing."],
+        ["m06","unknown","The evidence does not show whether stale counts block printing."],
+        ["m07","unknown","The evidence does not show whether stale counts block printing."],
+        ["m08","unknown","The evidence does not show whether repeated confirmations can queue another print request."],
+        ["m09","violates","An uncertain crash produces declined when the order requires check."],
+        ["m10","violates","The order shows ready even when the room echoes a different song."],
+        ["m11","unknown","The evidence does not show whether stale counts block printing."],
+        ["m12","unknown","The evidence does not show whether stale counts block printing."],
+        ["m13","unknown","The evidence does not show whether stale counts block printing."],
+        ["m14","unknown","The evidence does not show whether stale counts block printing."],
+        ["m15","violates","Matching both zero counts on the initial draft queues an empty print order."],
+        ["m16","unknown","The evidence does not show whether stale counts block printing."]
+      ]
+    ],
+    "decisions": [
+      [
+        ["m01","meets","For whole counts, a total below 49 admits exactly the allowed totals and each part gets separate packs of six."],
+        ["m02","violates","Confirming two high and one low can print a draft with one high and two low because only totals are compared."],
+        ["m03","violates","The pack calculation puts seven high copies in one pack."],
+        ["m04","meets","A pickup change during printing copies all frozen order fields and queues no additional print request."],
+        ["m05","violates","The strict limit ignores a valid edit totaling exactly 48 copies."],
+        ["m06","meets","Both counts must match a nonempty order to print once, and ready requires a full echo and a nonempty shelf."],
+        ["m07","violates","Rounding the combined count assigns one high and one low copy to a single pack."],
+        ["m08","violates","An explicit refusal reopens the draft and allows another print request."],
+        ["m09","violates","Timeouts and uncertain crashes both produce declined even though each requires check."],
+        ["m10","violates","The room can echo a different song and still trigger ready."],
+        ["m11","meets","Confirmation requires both counts to match and at least one saved count to be positive."],
+        ["m12","violates","Printing ignores valid pickup name changes while awaiting the reply."],
+        ["m13","violates","An accepted count edit discards the latest pickup name by restoring the original name."],
+        ["m14","meets","Both draft and printing preserve the latest pickup name on empty replacements and accept nonempty changes locally."],
+        ["m15","violates","Confirming both initial zero counts queues a print request for an empty order."],
+        ["m16","violates","The draft accepts edits totaling 49 through 60 copies despite the limit of 48."]
+      ],
+      [
+        ["m01","meets","For whole counts the guard accepts totals through 48 and rounds each part up separately into packs of six."],
+        ["m02","violates","A singer can confirm two high copies for a draft with two low copies because only the totals are compared."],
+        ["m03","violates","The eight-copy divisor puts seven copies of one part in a single pack."],
+        ["m04","meets","Changing pickup during printing copies every frozen order field and queues no additional print request."],
+        ["m05","violates","The strict bound ignores a valid edit totaling exactly 48 copies."],
+        ["m06","meets","Exact confirmation of a nonempty draft queues one frozen order and ready requires every echoed field plus a shelf."],
+        ["m07","violates","Combining the counts before rounding gives one pack for one high and one low copy."],
+        ["m08","violates","A refusal reopens the draft and permits another print request."],
+        ["m09","violates","Timeout and uncertain delivery both produce declined even without a refusal."],
+        ["m10","violates","The ready condition accepts a reply with the wrong song."],
+        ["m11","meets","Printing requires both counts to match and at least one saved count to be positive."],
+        ["m12","violates","Printing ignores even nonempty pickup changes before the answer arrives."],
+        ["m13","violates","An accepted count edit restores the original pickup name and loses any later nomination."],
+        ["m14","meets","Both draft and printing preserve the current pickup on empty nominations and save every nonempty replacement locally."],
+        ["m15","violates","Confirming both initial zero counts queues an empty print order."],
+        ["m16","violates","The edit guard accepts totals from 49 through 60 and overwrites the draft."]
+      ]
+    ],
+    "full": [
+      [
+        ["m01","meets","Edits allow totals through 48 and round each part up separately in packs of six."],
+        ["m02","violates","Matching the total alone lets a caller confirm two high copies for a draft with two low copies."],
+        ["m03","violates","The pack calculation fits seven high copies in one pack by using a capacity of eight."],
+        ["m04","violates","Changing the pickup name can leave printing idle with no way to reach a final answer."],
+        ["m05","violates","The strict limit ignores a valid edit totaling exactly 48 copies."],
+        ["m06","meets","Exact confirmation of a nonempty order queues one print and leaves the pickup name editable until the reply."],
+        ["m07","violates","Combining the counts before rounding gives one pack for one high and one low copy."],
+        ["m08","violates","An explicit refusal reopens the draft and allows another print request."],
+        ["m09","violates","Timeouts and uncertain deliveries both produce a declined answer."],
+        ["m10","violates","The room can echo a different song and still trigger a ready answer."],
+        ["m11","meets","Printing requires both counts to match and at least one of the saved counts to be positive."],
+        ["m12","violates","Printing ignores valid pickup name changes while the reply is pending."],
+        ["m13","violates","A valid count edit overwrites the latest pickup name with the original name."],
+        ["m14","meets","Both draft and printing preserve the current pickup name on empty input and accept a nonempty replacement."],
+        ["m15","violates","Confirming two zero counts queues a print for the empty draft."],
+        ["m16","violates","The edit limit of 60 accepts an order of 49 copies."]
+      ],
+      [
+        ["m01","meets","The draft accepts totals through 48, rounds each part up separately and prints once on exact confirmation of a nonempty order."],
+        ["m02","violates","Confirming two high copies can print two low copies because only the totals must match."],
+        ["m03","violates","Seven high copies and zero low copies count as one pack because the calculation uses eight per pack."],
+        ["m04","violates","Changing the pickup name can leave printing idle with no way to reach a final answer."],
+        ["m05","violates","The draft ignores a valid edit totaling exactly 48 copies."],
+        ["m06","meets","One confirmed order stays frozen while pickup changes remain local, and ready requires a full echo and a nonempty shelf."],
+        ["m07","violates","One high copy and one low copy count as a single mixed pack."],
+        ["m08","violates","A refusal reopens the draft and allows another print request."],
+        ["m09","violates","Timeouts and uncertain deliveries both show declined even though neither establishes a refusal."],
+        ["m10","violates","A reply with the wrong song can produce ready because the echo check skips the song."],
+        ["m11","meets","Printing requires exact matches for both counts and at least one positive count, and it freezes the order while allowing pickup changes."],
+        ["m12","violates","Printing ignores valid pickup name changes while the room's answer is pending."],
+        ["m13","violates","An accepted count edit restores the original pickup name and discards any replacement."],
+        ["m14","meets","Both draft and printing retain the latest nonempty pickup name without changing the order or queuing another request."],
+        ["m15","violates","Confirming both zero counts on the initial draft sends an empty print order."],
+        ["m16","violates","The draft accepts edits totaling 49 through 60 copies despite the 48-copy limit."]
+      ]
+    ],
+    "pair": [
+      [
+        ["m01","meets","The proof matches the compliant reference's decisions, views and guards for new orders."],
+        ["m02","violates","It prints one of each part when the caller confirms zero high and two low."],
+        ["m03","violates","It shows seven packs for one high and 47 low copies, which require nine."],
+        ["m04","violates","The confirmed print request is no longer pending after a pickup change with no room reply."],
+        ["m05","violates","A valid edit to one high and 47 low copies leaves the high count at zero."],
+        ["m06","meets","The proof matches the compliant reference's decisions, views and guards for new orders."],
+        ["m07","violates","It shows one pack for one high and one low copy even though the parts need separate packs."],
+        ["m08","violates","An explicit refusal reopens the draft instead of leaving a lasting declined answer."],
+        ["m09","violates","A timeout displays declined when it must display check."],
+        ["m10","violates","It shows ready for a filed reply that the compliant reference correctly flags for checking."],
+        ["m11","meets","The proof matches the compliant reference's decisions, views and guards for new orders."],
+        ["m12","violates","It ignores a nonempty pickup change while printing."],
+        ["m13","violates","Editing the counts restores the original pickup name after a valid replacement."],
+        ["m14","meets","The proof matches the compliant reference's decisions, views and guards for new orders."],
+        ["m15","violates","Confirming both counts at zero starts a print request."],
+        ["m16","violates","An edit totaling 49 changes the high count even though the whole edit must be ignored."]
+      ],
+      [
+        ["m01","meets","The proof matches the compliant reference on decisions, views and guards from a fresh start."],
+        ["m02","violates","Confirming zero high and two low starts printing a draft with one of each."],
+        ["m03","violates","One high and 47 low need nine separate packs but the draft shows seven."],
+        ["m04","violates","After a valid confirmation and a local pickup change, the first print request is absent before any reply."],
+        ["m05","violates","The valid edit of one high and 47 low leaves the high count at zero."],
+        ["m06","meets","The proof matches the compliant reference on decisions, views and guards from a fresh start."],
+        ["m07","violates","The draft shows one pack for two different parts that require separate packs."],
+        ["m08","violates","An explicit refusal reopens the draft instead of leaving a lasting declined answer."],
+        ["m09","violates","A timeout shows declined even though it requires check."],
+        ["m10","violates","The same filing response that requires check under the compliant reference produces ready."],
+        ["m11","meets","The proof matches the compliant reference on decisions, views and guards from a fresh start."],
+        ["m12","violates","Printing ignores a nonempty replacement pickup name before the room replies."],
+        ["m13","violates","After a pickup change and a count edit, the draft shows the original pickup name."],
+        ["m14","meets","The proof matches the compliant reference on decisions, views and guards from a fresh start."],
+        ["m15","violates","Confirming the empty draft queues a print request."],
+        ["m16","violates","An edit totaling 49 copies changes the high count despite the 48-copy limit."]
+      ]
+    ]
+  }
+}

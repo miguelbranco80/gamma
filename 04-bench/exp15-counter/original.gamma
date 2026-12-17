@@ -1,0 +1,82 @@
+module Choir
+version 1
+
+type Copies = Nat where self <= 99
+type Order { song: String, high: Copies, low: Copies, packs: Nat }
+type Slip { order: Order, pickup: String }
+type Receipt { order: Order, shelf: String }
+type Card { status: String, slip: Slip, shelf: String }
+
+fn packs(copies: Copies) -> Nat { (copies + 5) / 6 }
+
+event {
+  Edit { high: Copies, low: Copies }
+  Confirm { high: Copies, low: Copies }
+  Nominate { name: String }
+}
+
+external Room {
+  send print(order: Order, timeout: Duration) -> Filed(Receipt) | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Draft(Slip)
+  Printing(Slip)
+  terminal Finished(Card)
+}
+
+machine Counter(song: String, pickup: String) uses Room {
+  init() => {
+    let empty = Order { song: song, high: 0, low: 0, packs: 0 }
+    enter Draft(Slip { order: empty, pickup: pickup })
+  }
+
+  state Draft(s) {
+    on Edit(e) => {
+      if e.high + e.low <= 48 {
+        let count = packs(e.high) + packs(e.low)
+        let revised = Order { song: song, high: e.high, low: e.low, packs: count }
+        stay Draft(s with { order: revised })
+      } else { stay Draft(s) }
+    }
+    on Nominate(n) => {
+      if n.name != "" { stay Draft(s with { pickup: n.name }) }
+      else { stay Draft(s) }
+    }
+    on Confirm(c) => {
+      let current = c.high == s.order.high && c.low == s.order.low
+      if current && c.high + c.low > 0 {
+        send Room.print(s.order, timeout: 10s)
+        enter Printing(s)
+      } else { stay Draft(s) }
+    }
+  }
+
+  state Printing(s) {
+    ignore Edit
+    ignore Confirm
+    on Nominate(n) => {
+      if n.name != "" { stay Printing(s with { pickup: n.name }) }
+      else { stay Printing(s) }
+    }
+    on Room.print::Filed(r) => {
+      if r.order == s.order && r.shelf != "" {
+        enter Finished(Card { status: "ready", slip: s, shelf: r.shelf })
+      } else {
+        enter Finished(Card { status: "check", slip: s, shelf: "" })
+      }
+    }
+    on Room.print::Refused => {
+      enter Finished(Card { status: "declined", slip: s, shelf: "" })
+    }
+    on Room.print::{TimedOut | UncertainCrash} => {
+      enter Finished(Card { status: "check", slip: s, shelf: "" })
+    }
+  }
+}
+
+view v1 -> Card {
+  Draft(s) => Card { status: "draft", slip: s, shelf: "" }
+  Printing(s) => Card { status: "printing", slip: s, shelf: "" }
+  Finished(card) => card
+}
