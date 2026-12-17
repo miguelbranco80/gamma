@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[Radio encore](exp11-encore/README.md) gives listeners a minute to choose the next song. Two producers can claim the same slot. [Ten blind readers](exp11-encore/README.md#what-readers-could-tell-at-7652e42) tried to tell which of 16 edits still met the station's rules.
+
 [Cue meter](exp10-cue-meter/README.md) measures a second of audio. It buffers seeks and relative moves, survives a restart and reads an actual PCM file. [A sealed trial](exp10-cue-meter/RESULTS.md) compares 15 edits and a separate host mistake.
 
 [Equipment recalls](exp9-field-recalls/README.md) follows a compressor between yards while orders are in flight. One worker exits after a crew saves a ticket in a second database. [Ten blind readers](exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2) tried the source and four compiler views.

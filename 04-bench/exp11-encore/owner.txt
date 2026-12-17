@@ -1,0 +1,29 @@
+Our community station gives the audience one minute to choose the encore.
+A producer opens a poll for a playlist slot, with a defending song and a
+challenger. Poll IDs are globally unique. Song IDs are distinct.
+
+Phone and text operators each send complete running totals for both songs.
+Use the highest positive revision from each channel. Ignore a repeat even
+if the figures differ. A correction can reduce the count. A silent channel
+contributes zero. Assume nonnegative integer revisions and zero to a
+million votes per song per channel.
+
+Accept reports and a producer's withdrawal only during the first 60 seconds,
+strictly before the bell, even if the worker is down when the minute ends.
+Count time from opening, never from the last report. A timely withdrawal
+ends the poll immediately.
+
+On the bell add the latest two reports. Below five votes leave the running
+order alone. Otherwise give a tie to the defender. Submit exactly one pick
+with the poll ID, requested slot, winning song and total turnout. Scheduling
+can finish later. Two shows can request the same slot. The scheduler keeps
+the first booking, records each refusal and never overwrites a booking.
+
+Show Voting until withdrawal or the bell runs, then Withdrawn, Quiet (below
+five) or Booking. While reconciling an unanswered write show Checking.
+Consult the scheduler by poll ID after a timeout or crash. Repeat lost
+reads. Never resubmit a pick. A refusal means Full. If no decision
+is on file or a receipt disagrees with the complete pick, show Investigate
+for manual follow-up. Show Booked with the exact pick only on a matching
+receipt. All other statuses must withhold the pick. A closed poll stays
+closed across restarts.

@@ -55,9 +55,12 @@ export async function readingTrial({ sources, owner, digest, instructions, label
 
   function measure(results, root, selected, make) {
     const facts = {};
+    // A change can have a replay from the ordinary search or from a
+    // solver-proposed input sequence run on the two built programs.
+    const replay = row => row.replayed ?? (row.change === "changed" ? "source" : null);
     for (const mode of modes) {
       facts[mode] = Object.fromEntries(results[mode].map(row => [
-        row.id, [row.status, row.proof ?? null, row.replayed ?? null, row.recover ?? null]
+        row.id, [row.status, row.proof ?? null, mode === "pair" ? replay(row) : row.replayed ?? null, row.recover ?? null]
       ]));
     }
     const packets = {};
@@ -71,10 +74,11 @@ export async function readingTrial({ sources, owner, digest, instructions, label
       };
     }
     const traces = {};
-    for (const {id, replayed} of results.pair) {
-      if (!replayed) continue;
-      const report = json(join(root, "pair", id, "audit/report.json"));
-      traces[id] = report.evidence.search.change.trace;
+    for (const row of results.pair) {
+      const {id} = row;
+      if (!replay(row)) continue;
+      const { evidence } = json(join(root, "pair", id, "audit/report.json"));
+      traces[id] = replay(row) === "source" ? evidence.sourceReplay.change.inputs : evidence.search.change.trace;
     }
     return { digest, facts, traces, packets };
   }
@@ -103,6 +107,8 @@ export async function readingTrial({ sources, owner, digest, instructions, label
       assert.deepEqual(Object.keys(rows).sort(), mode === "pair" ? candidates : names);
       for (const [id, [status, proof, replayed, recovery]] of Object.entries(rows)) {
         assert.ok(Object.hasOwn(exits, status));
+        assert.ok([true, false, null, "source"].includes(replayed));
+        if (replayed === "source") assert.equal(status, "changed");
         if (status === "preserved") assert.equal(proof, "proved");
         const tag = [mode === "pair" && key[id], status, replayed && "replayed", recovery]
           .filter(Boolean).join(" ");

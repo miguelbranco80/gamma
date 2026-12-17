@@ -1,0 +1,104 @@
+module Encore
+version 1
+
+type Count = Nat where self <= 1000000
+type Tally { revision: Nat, defender: Count, challenger: Count }
+type Poll { phone: Tally, text: Tally, bell: Instant }
+type Pick { poll: String, slot: String, song: String, turnout: Nat }
+type Board { phase: String, pick: Option<Pick> }
+
+event {
+  Phone { report: Tally }
+  Text { report: Tally }
+  Withdraw
+}
+
+external Playlist {
+  send book(pick: Pick, timeout: Duration) -> Booked(Pick) | Full | TimedOut | UncertainCrash
+  send readonly find(poll: String, timeout: Duration) -> Found(Pick) | Refused | Missing | TimedOut
+}
+
+states v1 {
+  Voting(Poll)
+  Booking(Pick)
+  Checking(Pick)
+  terminal Withdrawn
+  terminal Quiet
+  terminal Taken
+  terminal Booked(Pick)
+  terminal Investigate
+}
+
+machine Encore(poll: String, slot: String, defender: String, challenger: String) uses Playlist {
+  init() => {
+    let empty = Tally { revision: 0, defender: 0, challenger: 0 }
+    enter Voting(Poll { phone: empty, text: empty, bell: now + 60s })
+  }
+
+  state Voting(v) after 60s => Bell {
+    on Phone(e) => {
+      if now < v.bell && e.report.revision > v.phone.revision {
+        stay Voting(v with { phone: e.report })
+      } else { stay Voting(v) }
+    }
+    on Text(e) => {
+      if now < v.bell && e.report.revision > v.text.revision {
+        stay Voting(v with { text: e.report })
+      } else { stay Voting(v) }
+    }
+    on Withdraw => {
+      if now < v.bell { enter Withdrawn } else { stay Voting(v) }
+    }
+    on Bell => {
+      let home = v.phone.defender + v.text.defender
+      let away = v.phone.challenger + v.text.challenger
+      let votes = home + away
+      if votes >= 5 {
+        let winner = if away > home { challenger } else { defender }
+        let pick = Pick { poll: poll, slot: slot, song: winner, turnout: votes }
+        send Playlist.book(pick, timeout: 5s)
+        enter Booking(pick)
+      } else { enter Quiet }
+    }
+  }
+
+  state Booking(pick) {
+    ignore Phone
+    ignore Text
+    ignore Withdraw
+    on Playlist.book::Booked(r) => {
+      if r == pick { enter Booked(r) } else { enter Investigate }
+    }
+    on Playlist.book::Full => { enter Taken }
+    on Playlist.book::{TimedOut | UncertainCrash} => {
+      send Playlist.find(poll, timeout: 5s)
+      enter Checking(pick)
+    }
+  }
+
+  state Checking(pick) {
+    ignore Phone
+    ignore Text
+    ignore Withdraw
+    on Playlist.find::Found(r) => {
+      if r == pick { enter Booked(r) } else { enter Investigate }
+    }
+    on Playlist.find::Refused => { enter Taken }
+    on Playlist.find::Missing => { enter Investigate }
+    on Playlist.find::TimedOut => {
+      send Playlist.find(poll, timeout: 5s)
+      enter Checking(pick)
+    }
+  }
+}
+
+view v1 -> Board {
+  Voting => Board { phase: "Voting", pick: None }
+  Booking => Board { phase: "Booking", pick: None }
+  Checking => Board { phase: "Checking", pick: None }
+  Withdrawn => Board { phase: "Withdrawn", pick: None }
+  Quiet => Board { phase: "Quiet", pick: None }
+  Taken => Board { phase: "Full", pick: None }
+  Booked(p) => Board { phase: "Booked", pick: Some(p) }
+  Investigate => Board { phase: "Investigate", pick: None }
+}

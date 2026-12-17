@@ -1,0 +1,867 @@
+{
+  "revision": "7652e42",
+  "digest": "93086b589f03b4ed77a726f7eb862919be4117c17934cfc46a2f9988b12d588e",
+  "facts": {
+    "single": {
+      "m01": ["analyzed",null,null,null],
+      "m02": ["analyzed",null,null,null],
+      "m03": ["analyzed",null,null,null],
+      "m04": ["analyzed",null,null,null],
+      "m05": ["analyzed",null,null,null],
+      "m06": ["analyzed",null,null,null],
+      "m07": ["analyzed",null,null,null],
+      "m08": ["analyzed",null,null,null],
+      "m09": ["analyzed",null,null,null],
+      "m10": ["unverified",null,null,null],
+      "m11": ["analyzed",null,null,null],
+      "m12": ["analyzed",null,null,null],
+      "m13": ["analyzed",null,null,null],
+      "m14": ["analyzed",null,null,null],
+      "m15": ["analyzed",null,null,null],
+      "m16": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "m01": ["changed","unverified",true,null],
+      "m02": ["changed","unverified","source",null],
+      "m03": ["changed","unverified",true,null],
+      "m04": ["unverified","unverified",null,null],
+      "m05": ["changed","unverified",true,null],
+      "m06": ["changed","unverified",true,null],
+      "m07": ["changed","unverified",true,null],
+      "m08": ["changed","unverified",true,null],
+      "m09": ["unverified","unverified",null,null],
+      "m10": ["changed","unverified",true,null],
+      "m11": ["changed","unverified",true,null],
+      "m12": ["changed","unverified","source",null],
+      "m13": ["unverified","unverified",null,null],
+      "m14": ["changed","unverified",true,null],
+      "m15": ["changed","unverified",true,null],
+      "m16": ["changed","unverified",true,null]
+    },
+    "recover": {
+      "m01": ["analyzed",null,null,"sampled"],
+      "m02": ["analyzed",null,null,"sampled"],
+      "m03": ["analyzed",null,null,"sampled"],
+      "m04": ["analyzed",null,null,"sampled"],
+      "m05": ["analyzed",null,null,"sampled"],
+      "m06": ["analyzed",null,null,"sampled"],
+      "m07": ["analyzed",null,null,"sampled"],
+      "m08": ["analyzed",null,null,"sampled"],
+      "m09": ["analyzed",null,null,"sampled"],
+      "m10": ["unverified",null,null,"sampled"],
+      "m11": ["analyzed",null,null,"sampled"],
+      "m12": ["analyzed",null,null,"sampled"],
+      "m13": ["analyzed",null,null,"sampled"],
+      "m14": ["analyzed",null,null,"sampled"],
+      "m15": ["analyzed",null,null,"sampled"],
+      "m16": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "m01": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Text",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      }
+    ],
+    "m02": [
+      {
+        "init": {
+          "challenger": "input-0",
+          "defender": "input--1",
+          "poll": "input-0",
+          "slot": "input-0"
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "challenger": 3,
+              "defender": 3,
+              "revision": 1
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        },
+        "atMs": 60000
+      }
+    ],
+    "m03": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.book::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.find::Missing",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m05": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Withdraw"
+        }
+      }
+    ],
+    "m06": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      }
+    ],
+    "m07": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.book::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m08": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Text",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      }
+    ],
+    "m10": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 59999,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      }
+    ],
+    "m11": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      }
+    ],
+    "m12": [
+      {
+        "init": {
+          "challenger": "input-0",
+          "defender": "input-0",
+          "poll": "input-0",
+          "slot": "input-0"
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "challenger": 5,
+              "defender": 0,
+              "revision": 1
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        },
+        "atMs": 60000
+      }
+    ],
+    "m14": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 1,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      }
+    ],
+    "m15": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.book::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.find::Found",
+          "attemptId": 2,
+          "claimGen": 1,
+          "payload": {
+            "poll": "poll-1",
+            "slot": "slot-1",
+            "song": "challenger-1",
+            "turnout": 100
+          }
+        }
+      }
+    ],
+    "m16": [
+      {
+        "atMs": 0,
+        "init": {
+          "poll": "poll-1",
+          "slot": "slot-1",
+          "defender": "defender-1",
+          "challenger": "challenger-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Phone",
+          "payload": {
+            "report": {
+              "revision": 100,
+              "defender": 101,
+              "challenger": 102
+            }
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Bell",
+          "timerId": 1,
+          "payload": {
+            "at": 60000
+          }
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.book::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 60000,
+        "event": {
+          "kind": "Playlist.find::Refused",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      }
+    ]
+  },
+  "packets": {
+    "source": {
+      "task": "45d1686b63156b23b28e7c0a0089f70da344122d09865247220be71d71b4c171",
+      "sha256": "48669eb29a7b355e949bc47c52675def0c88a3ef01b6ca56da484ec276903694",
+      "lines": [104,104,104,108,104,104,104,104,104,104,104,104,104,104,104,104],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "brief": {
+      "task": "45d1686b63156b23b28e7c0a0089f70da344122d09865247220be71d71b4c171",
+      "sha256": "26a3302ef2cb24119a0bea98c1630650248998e8260073a46c4c2932e28240a9",
+      "lines": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+      "groups": [
+        ["m01","m02","m06","m08","m09","m11","m12","m13","m14"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m07"],
+        ["m10"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "decisions": {
+      "task": "45d1686b63156b23b28e7c0a0089f70da344122d09865247220be71d71b4c171",
+      "sha256": "d6c72e8a558568a14097cd143fbd66de340d0ac783e89627487e5f226a0a5068",
+      "lines": [68,68,68,74,68,68,68,68,68,12,66,68,68,68,65,68],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "full": {
+      "task": "45d1686b63156b23b28e7c0a0089f70da344122d09865247220be71d71b4c171",
+      "sha256": "6e5d0d954d4e7661fa412574ad1c13bfaeb03016721126ded15ae2157197f6f1",
+      "lines": [222,222,237,226,227,222,221,219,222,211,222,222,222,222,223,221],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "pair": {
+      "task": "1f87bbc284c6e60adbaf903263c0a705c9e5480b306f2242dd536262df4e24b4",
+      "sha256": "dc46140663ed0c490ac0c5a86bf0587f19a9b40f7a4cc3fcc03455b43f964a33",
+      "lines": [5,5,9,4,6,5,5,5,4,6,5,6,4,5,5,5],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09","m13"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    }
+  },
+  "judgments": {
+    "source": [
+      [
+        ["m01","violates","Text compares revisions against the phone tally, so a high phone revision can block the first text report."],
+        ["m02","violates","A three to three tie awards the slot to the challenger."],
+        ["m03","violates","A missing decision triggers a second booking attempt."],
+        ["m04","meets","The latest function keeps each channel's highest revision independently while the original bell stays in effect."],
+        ["m05","violates","The withdrawal guard accepts a withdrawal exactly at the deadline if the bell is pending."],
+        ["m06","violates","The board displays Booked while the initial write still awaits a receipt."],
+        ["m07","violates","The first lookup after a crash or timeout passes the slot as the poll ID."],
+        ["m08","violates","The challenger total includes the defender's text votes and omits the challenger's text votes."],
+        ["m09","meets","At five or more votes the defender wins ties and only an exact receipt makes the pick visible."],
+        ["m10","violates","A new phone report reenters Voting and restarts the 60 second bell timer."],
+        ["m11","violates","The submitted turnout excludes all votes for the defender."],
+        ["m12","violates","Polls with five through nine votes end in Quiet without submitting a pick."],
+        ["m13","meets","Turnout sums both songs from each channel exactly once and both receipt paths check the full pick."],
+        ["m14","violates","A repeated phone revision can overwrite the first report with different totals."],
+        ["m15","violates","A recovered receipt with the right song and wrong slot still produces Booked."],
+        ["m16","violates","A refusal found during recovery displays Investigate even though a refusal means Full."]
+      ],
+      [
+        ["m01","violates","The text handler compares revisions against the phone tally and can discard a valid text update."],
+        ["m02","violates","A three to three tie awards the slot to the challenger."],
+        ["m03","violates","A missing decision triggers a second booking request."],
+        ["m04","meets","Each channel keeps its highest positive revision before the fixed bell and both receipt paths check the complete pick."],
+        ["m05","violates","The withdrawal guard accepts a withdrawal at exactly 60 seconds if the bell is pending."],
+        ["m06","violates","The board shows Booked while the first booking request still awaits a receipt."],
+        ["m07","violates","The first lookup after a timeout or crash uses the slot as the poll ID."],
+        ["m08","violates","The challenger total includes the defender's text votes and omits the challenger's text votes."],
+        ["m09","meets","The defender wins eligible ties and only an exact receipt exposes the submitted pick."],
+        ["m10","violates","An accepted phone report reenters Voting and restarts the 60 second bell timer."],
+        ["m11","violates","The submitted turnout counts only the challenger's votes."],
+        ["m12","violates","The threshold of ten leaves polls with five through nine votes Quiet."],
+        ["m13","meets","Turnout sums both songs on each channel exactly once and the scheduler receives one pick at five votes or more."],
+        ["m14","violates","The phone handler accepts revision zero and lets repeated revisions replace the tally."],
+        ["m15","violates","Checking accepts a receipt with the same song even when the slot or turnout differs."],
+        ["m16","violates","A refusal found during reconciliation produces Investigate when the board should show Full."]
+      ]
+    ],
+    "brief": [
+      [
+        ["m01","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m02","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m03","violates","A missing decision queues another booking after the original write."],
+        ["m04","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m05","violates","A withdrawal at exactly 60 seconds can still make the poll Withdrawn."],
+        ["m06","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m07","violates","After a timeout the initial lookup uses the slot ID instead of the poll ID."],
+        ["m08","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m09","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m10","violates","A phone report moves the bell from 60 to 90 seconds."],
+        ["m11","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m12","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m13","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m14","unknown","The summary omits revision handling and winner selection, and Taken may be an internal state."],
+        ["m15","violates","The same receipt produces Investigate directly and Booked after lookup."],
+        ["m16","violates","A refusal after timeout leads to Investigate instead of Full."]
+      ],
+      [
+        ["m01","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m02","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m03","violates","A missing decision triggers a second booking attempt."],
+        ["m04","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m05","violates","A withdrawal at exactly 60 seconds can still change the result to Withdrawn."],
+        ["m06","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m07","violates","The first lookup after a timeout uses the slot instead of the poll ID."],
+        ["m08","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m09","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m10","violates","A phone report moves the bell from 60 to 90 seconds."],
+        ["m11","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m12","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m13","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m14","unknown","The summary omits how the poll selects revisions and decides ties."],
+        ["m15","violates","The same receipt produces Investigate directly and Booked after lookup."],
+        ["m16","violates","A refusal after a timeout ends in Investigate instead of Full."]
+      ]
+    ],
+    "decisions": [
+      [
+        ["m01","violates","Text reports are compared with the phone revision, so a valid text correction can be lost."],
+        ["m02","violates","The challenger wins a three to three tie."],
+        ["m03","violates","A missing decision queues a second booking attempt."],
+        ["m04","meets","Each channel retains its highest revision and replaces both totals only for a newer report before the bell."],
+        ["m05","violates","The withdrawal guard allows withdrawal exactly at the bell."],
+        ["m06","violates","A pending booking displays Booked before any receipt arrives."],
+        ["m07","violates","The first lookup after a timeout or crash sends the slot as the poll ID."],
+        ["m08","violates","The tally counts the defender’s text votes twice and omits the challenger’s text votes."],
+        ["m09","meets","Both the saved and submitted picks award a tie to the defender and include all votes."],
+        ["m10","violates","A phone report moves the bell to 90 seconds and leaves the poll in Voting at 60 seconds."],
+        ["m11","violates","The submitted turnout counts only votes for the challenger."],
+        ["m12","violates","A turnout of five through nine ends in Quiet because booking requires ten votes."],
+        ["m13","meets","Summing both songs within each channel counts all four totals once for the threshold and submitted turnout."],
+        ["m14","violates","A repeated phone revision can overwrite the previously accepted totals."],
+        ["m15","violates","A lookup receipt with the right song but the wrong poll, slot or turnout can produce Booked."],
+        ["m16","violates","A refusal found during reconciliation displays Investigate despite the required Full status."]
+      ],
+      [
+        ["m01","violates","Text compares its revision with the phone revision, so a valid first text report can be ignored."],
+        ["m02","violates","A tie at three votes each gives the challenger the slot."],
+        ["m03","violates","A missing decision queues a second booking request."],
+        ["m04","meets","Each channel replaces both counts only for a strictly newer report before the fixed bell."],
+        ["m05","violates","A withdrawal can succeed exactly at the cutoff while the bell is pending."],
+        ["m06","violates","The pending booking already displays Booked before any receipt arrives."],
+        ["m07","violates","After a write timeout or crash the first lookup uses the slot as the poll ID."],
+        ["m08","violates","Both turnout and winner calculations use the defender's text votes in place of the challenger's text votes."],
+        ["m09","meets","The saved and submitted picks both give the defender a tie once turnout reaches five."],
+        ["m10","violates","A phone report postpones the bell to 90 seconds and leaves the poll in Voting at the original deadline."],
+        ["m11","violates","The submitted turnout counts only votes for the challenger."],
+        ["m12","violates","The ten-vote threshold leaves polls with five through nine votes Quiet."],
+        ["m13","meets","The threshold and submitted turnout count both songs once per channel, and ties go to the defender."],
+        ["m14","violates","Phone accepts an equal revision and can overwrite the original counts on a repeat."],
+        ["m15","violates","A lookup receipt matching only the song can produce Booked even with a different slot."],
+        ["m16","violates","A refusal found during reconciliation displays Investigate even though the scheduler has confirmed Full."]
+      ]
+    ],
+    "full": [
+      [
+        ["m01","violates","Text compares revisions against Phone, so a high phone revision can block the first text report."],
+        ["m02","violates","A three-to-three tie awards the slot to the challenger."],
+        ["m03","violates","A missing decision triggers a second booking request."],
+        ["m04","meets","Each channel replaces both counts only for a higher revision before the original bell."],
+        ["m05","violates","A withdrawal at exactly 60 seconds succeeds if processed before the bell."],
+        ["m06","violates","Booking displays Booked before a receipt arrives."],
+        ["m07","violates","The first lookup after a timeout or crash uses the slot as the poll ID."],
+        ["m08","violates","The tally counts defender texts twice and omits challenger texts."],
+        ["m09","meets","The bell awards qualifying ties to the defender and both receipt paths check all four fields."],
+        ["m10","violates","A phone update at 30 seconds moves the bell to 90 seconds."],
+        ["m11","violates","The submitted turnout includes only challenger votes."],
+        ["m12","violates","The ten-vote threshold leaves polls with five through nine votes Quiet."],
+        ["m13","meets","The threshold and submitted turnout use both songs from both channels, with ties going to the defender."],
+        ["m14","violates","A repeated phone revision can overwrite the saved counts."],
+        ["m15","violates","A lookup receipt can produce Booked with a matching song and incorrect turnout."],
+        ["m16","violates","A refusal found during recovery displays Investigate instead of Full."]
+      ],
+      [
+        ["m01","violates","Text checks the phone revision, so a phone update can block the first valid text report."],
+        ["m02","violates","The challenger wins a three-to-three tie."],
+        ["m03","violates","A missing scheduler decision triggers a second booking request."],
+        ["m04","meets","Each channel keeps its highest revision and replaces both totals only on a newer report before the original bell."],
+        ["m05","violates","A withdrawal at exactly 60 seconds can end the poll as Withdrawn."],
+        ["m06","violates","The public view shows Booked while the booking still awaits a receipt."],
+        ["m07","violates","The first lookup after a timeout or crash uses the slot as the poll ID."],
+        ["m08","violates","The tally counts the defender’s text votes twice and omits the challenger’s text votes."],
+        ["m09","meets","At five or more votes the defender wins whenever its combined total equals or exceeds the challenger’s."],
+        ["m10","violates","A phone update at 30 seconds moves the bell to 90 seconds after opening."],
+        ["m11","violates","The submitted turnout counts only votes for the challenger."],
+        ["m12","violates","The poll ends Quiet with five through nine votes."],
+        ["m13","meets","The booking threshold and submitted turnout both count each song’s latest votes from both channels exactly once."],
+        ["m14","violates","Phone accepts an equal revision and can overwrite the original figures."],
+        ["m15","violates","A recovered receipt with the right song and wrong turnout can produce Booked."],
+        ["m16","violates","A refusal found during reconciliation produces Investigate even though the slot is Full."]
+      ]
+    ],
+    "pair": [
+      [
+        ["m01","violates","The pick reports 203 votes when the two channels total 406."],
+        ["m02","violates","For the same phone report the pick names input-0 even though input--1 wins."],
+        ["m03","violates","A missing decision triggers a second booking request when the poll should enter Investigate."],
+        ["m04","unknown","The unmatched helper leaves its effect on the decision unclear."],
+        ["m05","violates","The poll accepts a withdrawal exactly at the 60 second cutoff."],
+        ["m06","violates","The poll shows Booked at the bell before any receipt arrives."],
+        ["m07","violates","The timeout lookup uses the slot ID where the scheduler requires the poll ID."],
+        ["m08","violates","The pick names the defender even though the challenger wins on the text report."],
+        ["m09","unknown","The unspecified code or protocol difference reveals no observable outcome to judge."],
+        ["m10","violates","A phone report moves the bell from 60000 to 119999 milliseconds after opening."],
+        ["m11","violates","The pick reports only 102 of the 203 votes from the sole reporting channel."],
+        ["m12","violates","The poll closes as Quiet despite a phone report sufficient to require booking."],
+        ["m13","unknown","The unspecified code or protocol difference reveals no observable outcome to judge."],
+        ["m14","violates","After two phone reports the pick gives 103 votes when the applicable total is 203."],
+        ["m15","violates","The poll shows Booked for a found receipt that the compliant reference flags for investigation."],
+        ["m16","violates","The scheduler refuses the pick and the poll shows Investigate instead of Full."]
+      ],
+      [
+        ["m01","violates","The pick reports 203 votes when the two channels total 406."],
+        ["m02","violates","The request picks input-0 when input--1 won the phone-only poll."],
+        ["m03","violates","A missing decision triggers another booking request when the poll should enter Investigate."],
+        ["m04","unknown","The evidence leaves the decision helper’s behavior unresolved."],
+        ["m05","violates","The poll accepts withdrawal exactly at the 60-second cutoff."],
+        ["m06","violates","The bell produces Booked before any receipt arrives."],
+        ["m07","violates","After timeout the lookup uses the slot ID instead of the poll ID."],
+        ["m08","violates","The booking names the defender when the challenger won the text-only poll."],
+        ["m09","unknown","The comparison identifies no observable consequence of the code or protocol difference."],
+        ["m10","violates","A late phone report moves the bell from 60 seconds after opening to nearly 120 seconds."],
+        ["m11","violates","The pick reports 102 votes when the phone-only turnout is 203."],
+        ["m12","violates","The poll closes as Quiet even though the phone report qualifies for booking."],
+        ["m13","unknown","The comparison identifies no observable consequence of the code or protocol difference."],
+        ["m14","violates","After two phone reports the pick records 103 votes when the applicable total is 203."],
+        ["m15","violates","The poll shows Booked for a found receipt that the correct implementation flags for investigation."],
+        ["m16","violates","A recorded refusal produces Investigate when the required status is Full."]
+      ]
+    ]
+  }
+}
