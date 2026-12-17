@@ -682,6 +682,11 @@ function printSamples(r, e, failures) {
       if (paths) console.log("    Replayed", paths.completed, "of", paths.available, "SQLite event histories against the graph." +
         (paths.skipped ? " Skipped "+paths.skipped+" outside the replay bounds." : "") +
         (paths.additionalEndings.length ? " This also reached "+list(paths.additionalEndings)+"." : ""));
+      const starts=x.startPaths, tags=starts?.additionalInitialStates??[];
+      if (tags.length || starts?.skipped) console.log("    Replayed", starts.completed, "of", starts.available,
+        "SQLite starts against the graph." +
+        (starts.skipped ? " Skipped "+starts.skipped+" outside the replay bounds." : "") +
+        (tags.length ? " This also matched "+list(tags)+(tags.length===1?" as an initial state.":" as initial states.") : ""));
       const only = runs.terminalCoverage?.modeledOnly ?? [];
       if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there in this graph check.");
     } else if (allRefused(runs)) {

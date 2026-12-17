@@ -3,6 +3,7 @@
 // a second commit, with its own input and no intervening caller.
 import {sameValue as same} from "../../../runtime/src/index.ts";
 import {checkedRules} from "./event-replay.mjs";
+import {checkedStart} from "./start-replay.mjs";
 import {requireThat} from "./load.mjs";
 
 // Each example has a fresh SQLite store. It numbers timers ever issued,
@@ -70,11 +71,23 @@ export function checkEventPaths(p,events,bounds,exercise) {
       "Missing deferred event evidence");
     return [...r.examples,...(r.replays??[])];
   });
+  return replayPaths(p,paths,bounds,exercise,false);
+}
+
+export function checkStartPaths(p,start,bounds,exercise) {
+  if (start?.status!=="proved") return;
+  requireThat(checkedStart(start,p.info.digest),"Changed start evidence or build");
+  return replayPaths(p,start.examples,bounds,exercise,true);
+}
+
+function replayPaths(p,paths,bounds,exercise,initial) {
   if (!paths.length) return;
   const extra={available:paths.length,completed:0,attempts:0,skipped:0};
+  const limit=(initial ? bounds.startSteps : bounds.eventSteps)??0;
   for (const example of paths) {
-    const trace=commits(example);
-    if (trace.length>bounds.depth+1 || trace.length+extra.attempts>(bounds.eventSteps??0) ||
+    const trace=initial ? [example.input] : commits(example);
+    const last=initial ? 0 : example.inputs.length-1;
+    if (trace.length>bounds.depth+1 || trace.length+extra.attempts>limit ||
         trace.some(x=>x.atMs>bounds.elapsedMs) || example.batch?.before.length>bounds.replay) {
       extra.skipped++;
       continue;
@@ -93,13 +106,17 @@ export function checkEventPaths(p,events,bounds,exercise) {
       extra.attempts++;
       const result=exercise(row,input,prefix,run=>{
         const step=run();
-        requireThat(step.frame,"Event example no longer accepted");
+        requireThat(step.frame,initial ? "Start example no longer accepted" : "Event example no longer accepted");
         alarms.update(step);
-        const end=i===example.inputs.length-1 ? example : i===trace.length-1 ? example.afterPump : undefined;
+        const end=i===last ? example : i===trace.length-1 ? example.afterPump : undefined;
+        if (initial) requireThat(same(example.requests,step.frame.pending.map(c=>({
+          attemptId:c.attemptId,kind:c.kind,payload:c.payload??null,readonly:!!c.readonly,
+          timeoutMs:c.timeoutMs,safeUntilMs:c.safeUntilMs??null,status:"Pending",claimGen:0
+        }))),"Changed committed start requests");
         if (end) requireThat(same(end.state,step.frame.state) && same(end.timers,step.frame.timers) &&
           same(end.views,step.observation.views) && same(end.batch?.emits??end.emits??[],step.observation.emits) &&
           (!end.batch || same(end.batch.inbox,step.frame.deferred.map(({eventId,...e})=>e))),
-          "Changed committed event snapshot");
+          initial ? "Changed committed start snapshot" : "Changed committed event snapshot");
         return step;
       });
       if (result.change) return {extra,change:result.change,trace:prefix};

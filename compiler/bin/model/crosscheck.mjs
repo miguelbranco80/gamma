@@ -5,7 +5,7 @@ import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtim
 import { requireThat, same, wireKey } from "./load.mjs";
 import { checkFailures,limits as failureLimits } from "./failure-guards.mjs";
 import { callerCombinations } from "./caller-values.mjs";
-import { checkEventPaths } from "./event-paths.mjs";
+import { checkEventPaths, checkStartPaths } from "./event-paths.mjs";
 import { compareOrdered } from "./ordered-writes.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { replyDecisions } from "./reply-decisions.mjs";
@@ -32,7 +32,7 @@ import { candidates, replyCombinations } from "./compare-probe.mjs";
 import { actions, advance, markRead, starts } from "./decision-model.mjs";
 
 const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
-const defaults = { depth: 32, limit: 6000, replySteps: 216, eventSteps: 216, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
+const defaults = { depth: 32, limit: 6000, replySteps: 216, eventSteps: 216, startSteps: 8, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // Compare only known Boolean facts against the actual generated state.
@@ -199,6 +199,10 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
   const reached = new Set();
+  // A vertex matched after a caller input or a reply is not evidence
+  // that it matched Init. Distinct starts can share a state tag.
+  const initialVertices = new Set();
+  const initialStates = () => new Set([...initialVertices].map(i=>g.vertices[i].tag));
   const tickets = ticketAnswers(g.answers.names);
   report.viewCompletion = viewCompletion(p,source);
   if (report.viewCompletion)
@@ -230,6 +234,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     e.decisions += step.path.length;
     e.depth = Math.max(e.depth, trace.length);
     for (const i of result.vertices) visited.add(i);
+    if (!frame) for (const i of result.vertices) initialVertices.add(i);
     if (step.observation.done) {
       reached.add(step.frame.state.tag);
       tickets?.observe(step.observation.views, prefix);
@@ -321,12 +326,27 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     extra.additionalEndings = [...reached].filter(x=>!before.has(x)).sort();
   }
   if (!report.disagreement && events) {
-    const before=new Set(reached), count=e.decisions;
-    const added=checkEventPaths(p,events,bounds,exercise);
-    if (added) {
-      e.eventPaths={...added.extra,decisions:e.decisions-count,
+    // Keep accepting an event report directly. Replay starts last so
+    // they cannot take credit for coverage from the existing searches.
+    const checks=[
+      ["eventPaths",checkEventPaths,events.eventRules??events],
+      ["startPaths",checkStartPaths,events.startRules],
+    ];
+    for (const [key,check,rules] of checks) {
+      const before=new Set(reached), count=e.decisions;
+      const initial=initialVertices.size, tags=initialStates();
+      const added=check(p,rules,bounds,exercise);
+      if (!added) continue;
+      e[key]={...added.extra,decisions:e.decisions-count,
         additionalEndings:[...reached].filter(x=>!before.has(x)).sort()};
-      if (added.change) report.disagreement=await reproduce(compiler,file,p.info.digest,g,added.trace,added.change,audit);
+      if (key==="startPaths") {
+        e.startPaths.additionalInitialVertices=initialVertices.size-initial;
+        e.startPaths.additionalInitialStates=[...initialStates()].filter(x=>!tags.has(x)).sort();
+      }
+      if (added.change) {
+        report.disagreement=await reproduce(compiler,file,p.info.digest,g,added.trace,added.change,audit);
+        break;
+      }
     }
   }
   report.terminalCoverage = {
@@ -335,6 +355,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   };
   report.publicCoverage = publicCoverage(g, visited, p.views);
   e.possibleVertices = visited.size;
+  e.possibleInitialVertices = initialVertices.size;
   e.possibleEdges = matched.size;
   report.truncated = [...truncation];
   if (report.disagreement) return "disagreement";

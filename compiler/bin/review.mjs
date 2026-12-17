@@ -140,9 +140,12 @@ async function inspect(name, file, observeWrite) {
   if (answers) report.evidence.currentAnswers = answers;
   const rules = name==="current" && report.files.length===1 && facts.digest ?
     await eventRules(compiler,file,facts.digest,out && dir) : undefined;
+  const start = name==="current" && report.files.length===1 && facts.digest ?
+    await startRules(compiler,file,facts.digest,out && dir) : undefined;
   const ordered = result.projection?.batchCapacity ? await checkBatch(name,file,dir) : undefined;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers, ordered?.control, rules);
+    const paths = start ? {eventRules:rules,startRules:start} : rules;
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers, ordered?.control, paths);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     report.evidence[name + "Executions"] = runs;
@@ -203,7 +206,6 @@ async function inspect(name, file, observeWrite) {
       if (rounding) report.evidence.rounding = rounding;
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
-      const start = await startRules(compiler,file,facts.digest,out && dir);
       if (start) report.evidence.startRules = start;
       const records = await requestRecords(compiler,file,facts);
       if (records) report.evidence.requestRecords = records;

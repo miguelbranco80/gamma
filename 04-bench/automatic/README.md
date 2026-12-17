@@ -947,6 +947,20 @@ A timer firing can occupy the same FIFO as a caller. Run `node --test 04-bench/a
 
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
+### Was the timeout possible at startup?
+
+The scheduler can finish in `TimedOut` before starting any child. It can also time out later while waiting. A graph that predicts the wrong initial result can still show the right list of final states.
+
+```sh
+compiler/bin/gamma review 04-bench/exp1-scheduler/scheduler.gamma
+node --test 04-bench/automatic/start-paths.test.mjs
+node 04-bench/automatic/start-paths-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+[The graph check](../../compiler/bin/model/event-paths.mjs) reruns up to eight [committed startup examples](#can-the-recording-open) after the ordinary, reply and caller searches. The generated decision has to match the initial graph and the SQLite result, including the order of pending requests. A new initial vertex need not add a new state name. Look for `possibleInitialVertices` and `startPaths` under `evidence.currentExecutions.explored`. The graph still abstracts data and omits executable guards. A starting match stops at creation.
+
+The [audit](start-paths-audit.mjs) matched all eight examples in four branching programs out of 48. The scheduler added one initial vertex and label. Global counts of vertices, edges, views and endings stayed the same. [Changing one startup destination](start-paths.test.mjs) to `Cancelled` kept every ending reachable. Only the new replay exposed the mismatch at creation. Two separate SQLite creates confirm the different outcomes.
+
 ### Can the graph follow a stock report with no paper?
 
 The [print desk](../auto-holdout/measure/app.gamma) can finish in `Short` when it needs one sheet and has none. Ordinary execution samples originally reached `Ready` and `Expired`. A [separate event check](#what-exactly-triggers-the-camera) had already reached `Short` on SQLite.
