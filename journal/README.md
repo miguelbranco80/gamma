@@ -661,3 +661,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 589. [Which attempt did we send?](2026-12-17-two-scores-and-one-request.md) check choices hidden inside a single exit and replay both ways out of the waiting room.
 590. [Can the same text remember two different pairs?](2026-12-17-two-pairs-one-message.md) trace a helper result to its exact append and show two stored pairs with one outgoing message.
 591. [Can we explain a program that never branches?](2026-12-17-the-quiet-handlers.md) use all source handlers as the denominator and check the other single exits separately.
+592. [Did the job ID replace the reason?](2026-12-17-where-the-reason-goes.md) follow the chosen result into storage even when other variants have payloads.

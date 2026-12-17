@@ -6,6 +6,8 @@ import {join,resolve} from "node:path";
 import {test} from "node:test";
 import {SqliteGammaStore} from "@gamma/runtime";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
+import {eventRule,proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {eventRuleLines} from "../../compiler/bin/model/event-rule-text.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
@@ -125,4 +127,56 @@ test("additional straight handlers cannot displace branches, alarms or guards",a
   assert.equal(report.truncated,undefined);
   assert.equal(rows[0].event,"Release");
   assert.equal(rows[0].complete,true);
+});
+
+const drain=read("04-bench/exp2-payout/tests/fixtures/drain.gamma");
+const pocket=read("04-bench/auto-holdout/pocket/pocket-copy.gamma");
+
+test("a failed job retains the job ID but copies the rejection reason from the caller",async t=>{
+  const {rows,text,file}=await run(t,drain);
+  const [row]=rows,[e]=row.examples;
+  assert.match(text,/next\.target = ToRejected\(input\)/);
+  assert.equal(e.request.kind,"Compliance.cancel");
+  assert.equal(e.request.payload.id,e.context.id);
+  assert.deepEqual(e.state.value.target,{tag:"ToRejected",value:e.inputs.at(-1).event.payload});
+  const plan=inductionPlan(bin,file,undefined,{events:true}),h=plan.handlers.find(h=>h.event==="Failed");
+  for (const change of [x=>x.from="saved.job.id",x=>x.tag="ToCancelled",x=>delete x.leaves]) {
+    const cells=structuredClone(row.claim.cells);
+    change(cells[0].tags[0]);
+    assert.throws(()=>proveCases(plan,h,cells),/Changed enum/);
+  }
+  const changed=await run(t,drain.replace("send Compliance.cancel","let reason = s.job.id\n      send Compliance.cancel")
+    .replace("after_failure(why)","after_failure(reason)"));
+  assert.match(changed.text,/next\.target = ToRejected\(saved\.job\.id\)/);
+  const empty=await run(t,drain.replace("ToRejected(why)","ToCancelled"));
+  assert.deepEqual(empty.rows[0].examples[0].state.value.target,{tag:"ToCancelled"});
+  const opaque=await run(t,drain.replace("ToRejected(why)",'ToRejected("reason:" + why)'));
+  assert.equal(opaque.rows.length,0);
+  assert.match(opaque.report.direct[0].reason,/Unknown variant payload/);
+});
+
+test("a cancelled result needs a complete layout even for the inactive payload",async t=>{
+  const {file,text,rows}=await run(t,pocket);
+  assert.match(text,/next = Cancelled/);
+  assert.deepEqual(rows.find(r=>r.event==="Cancel").examples[0].state.value,{tag:"Cancelled"});
+  const p=await enforcedProgram(bin,file),plan=inductionPlan(bin,file,undefined,{events:true});
+  const h=plan.handlers.find(r=>r.event==="Cancel");
+  const dest=plan.states.find(s=>s.tag==="Finished");
+  assert.equal(dest.slots["saved.#as_Ready.recipe.format"],"String");
+  delete dest.slots["saved.#as_Ready.recipe.format"];
+  assert.throws(()=>eventRule(plan,p,h),/Incomplete or ambiguous/);
+});
+
+test("changing only the stored reason withdraws the proof even with the correct cancellation",async t=>{
+  const proto=SqliteGammaStore.prototype,original=proto.persistTransitionInTx;
+  let changed=0;
+  t.mock.method(proto,"persistTransitionInTx",function(...args){
+    original.apply(this,args);
+    changed+=this.db.prepare("UPDATE envelopes SET state_json=json_set(state_json,'$.value.target.value','changed') "+
+      "WHERE json_extract(state_json,'$.tag')='Draining'").run().changes;
+  });
+  const {report,rows}=await run(t,drain);
+  assert.ok(changed);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.deepEqual(rows,[]);
 });

@@ -82,7 +82,7 @@ function describe(plan,h,r,read,timers,omitted,calculate) {
     suggest("timeout","Duration",s.timeout);
     if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
   }
-  const options=suggestOptions(dest,h,r,unknown),tags=fixedTags(dest,r);
+  const options=suggestOptions(dest,h,r,unknown),tags=fixedTags(dest,r,h);
   requireThat(values.length+unknown.length+options.length+tags.length<=limits.values,"Oversized event result");
   const alarm=r.entered ? timers.get(r.to) : undefined;
   return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,

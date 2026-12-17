@@ -13,7 +13,7 @@ const sorted=xs=>xs.sort(([a],[b])=>a<b?-1:a>b?1:0);
 const below=(shape,base)=>sorted(Object.entries(shape).filter(([k])=>k===base || k.startsWith(base+"."))
   .map(([k,t])=>[k.slice(base.length),t]));
 
-function layoutCheck(layout,row,roots,whole=false) {
+export function layoutCheck(layout,row,roots,whole=false,variantValues=false) {
   const fields=[];
   let work=512;
   const empty=[];
@@ -27,10 +27,13 @@ function layoutCheck(layout,row,roots,whole=false) {
       const entries=Object.entries(t[1]);
       if (!entries.length && k.includes(".")) empty.push(k);
       for (const [name,v] of entries) visit(v,k+"."+name,depth+1);
-    } else if (t?.[0]==="variants" && !k.includes("#") && k.startsWith("saved.")) {
+    } else if (t?.[0]==="variants" && !k.includes("#") && (k==="saved" || k.startsWith("saved."))) {
       const tags=Object.entries(t[1]);
-      requireThat(tags.length && tags.every(([,v])=>v===null),"Only payload-free event results");
-      for (const [tag] of tags) fields.push([k+".#is_"+tag,"Bool"]);
+      requireThat(tags.length && (variantValues || tags.every(([,v])=>v===null)),"Only payload-free event results");
+      for (const [tag,v] of tags) {
+        fields.push([k+".#is_"+tag,"Bool"]);
+        if (v!==null) visit(v,k+".#as_"+tag,depth+1);
+      }
     } else if (t?.[0]==="Option" && !k.includes("#")) {
       fields.push([marker(k),"Bool"]);
       visit(t[1],payload(k),depth+1);
@@ -64,7 +67,7 @@ export function checkOptions(plan,{layout,machine},h,input=layout.events[h.event
   const pair=optionRoots(h.slots).length===2;
   const omitted=new Map();
   for (const r of h.routes) {
-    const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair);
+    const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair,h.from!==null && !h.event.includes("::"));
     for (const s of r.sends) paths.push(...layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair));
     omitted.set(r,paths);
   }
@@ -78,14 +81,24 @@ const source=(h,x)=>Object.keys(h.vars).find(k=>h.vars[k]===x);
 
 // A fixed enum is stronger than a set of independent Boolean flags.
 // Require all projections, exactly one true, and no symbolic tag.
-export function fixedTags(state,r) {
+export function fixedTags(state,r,h) {
   const slots=Object.keys(state.slots).filter(k=>k.includes(".#is_"));
   const tags=[];
   for (const [field,keys] of Map.groupBy(slots,k=>k.split(".#is_")[0])) {
     const selected=keys.filter(k=>r.updates[k]==="true");
     requireThat(selected.length===1 && keys.every(k=>["true","false"].includes(r.updates[k])),
       "Missing or ambiguous enum result");
-    tags.push({field,tag:selected[0].split(".#is_")[1]});
+    const tag=selected[0].split(".#is_")[1],target=field+".#as_"+tag;
+    const leaves=below(state.slots,target);
+    if (!leaves.length) { tags.push({field,tag}); continue; }
+    // Only the active arm has a value. A retained payload must be a
+    // complete copy of one present input, never the projection below
+    // another optional or variant tag.
+    const suffix=leaves[0][0],first=source(h,r.updates[target+suffix]);
+    const from=first?.endsWith(suffix) ? first.slice(0,first.length-suffix.length) : null;
+    requireThat(from && !from.includes("#") && same(leaves,below({...h.shape,...h.slots},from)) &&
+      leaves.every(([k])=>h.vars[from+k] && r.updates[target+k]===h.vars[from+k]),"Unknown variant payload");
+    tags.push({field,tag,from,leaves});
   }
   return tags;
 }
@@ -110,8 +123,15 @@ export function suggestOptions(state,h,r,unknown) {
 // Absence needs an explicit tag. A copied None may have completely
 // unrelated internal payload terms. Never compare those inactive terms.
 export function optionErrors(state,h,r,c) {
-  requireThat(same(c.tags??[],fixedTags(state,r)),"Changed enum result");
+  requireThat(same(c.tags??[],fixedTags(state,r,h)),"Changed enum result");
   const slots=schema(state,r), bad=[];
+  for (const {field,tag,from,leaves} of c.tags??[]) {
+    const key=field+".#is_"+tag;
+    for (const k of Object.keys(slots).filter(x=>x.startsWith(field+".#is_")))
+      bad.push("(distinct "+r.updates[k]+" "+(k===key)+")");
+    for (const [suffix] of leaves??[])
+      bad.push("(distinct "+r.updates[field+".#as_"+tag+suffix]+" "+h.vars[from+suffix]+")");
+  }
   const fields=optionRoots(slots);
   const options=c.options ?? [];
   requireThat(same(fields.sort(),[...options.map(o=>o.field),...c.unknown.filter(k=>fields.includes(k))].sort()),
@@ -168,7 +188,11 @@ function complete(value,leaves) {
 }
 
 export function optionsMatch(c,vars,output) {
-  if (c.tags?.some(({field,tag})=>!same(observed(output,field),{tag}))) return false;
+  for (const {field,tag,from,leaves} of c.tags??[]) {
+    const value=from && observed(vars,from);
+    if (from && !complete(value,leaves)) return false;
+    if (!same(observed(output,field),from ? {tag,value} : {tag})) return false;
+  }
   const pick=c.selection;
   if (pick && (pick.inputs?.length!==2 || pick.outputs?.length!==2)) return false;
   if (pick && !pick.inputs.some(k=>{

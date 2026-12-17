@@ -43,7 +43,8 @@ function describe(c) {
 export function assignmentLines(c) {
   const effects=[];
   const shown=c.values.map(assignment);
-  for (const {field,tag} of c.tags ?? []) shown.push(field.replace(/^saved/,"next")+" = "+tag);
+  for (const {field,tag,from} of c.tags ?? [])
+    shown.push(field.replace(/^saved/,"next")+" = "+tag+(from?"("+from+")":""));
   if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+
     c.selection.inputs.join(" or "));
   for (const {field,kind,from} of c.options ?? []) {

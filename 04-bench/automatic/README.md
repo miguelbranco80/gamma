@@ -214,6 +214,12 @@ A full review follows the [choice and refusal checks](../../compiler/bin/model/e
 
 The [audit](event-rules-audit.mjs) starts from source handlers, excluding startup, replies, implicit ignores and deferrals. Across 50 sources at `9f7d230` it found 28 branches plus 64 single exits without a request, 20 with one and three with two. With the extended check, 105 of 115 had proved rules, no reported missing fields and complete examples. Those made 156 SQLite examples plus eight FIFO trials. Ten remained open, including three handlers with multiple requests.
 
+### Does the reason survive cancellation?
+
+In [Drain](../exp2-payout/tests/fixtures/drain.gamma) a caller reports a failure. While waiting for the outstanding check to drain, the machine sends `Compliance.cancel` with the saved job ID. It stores `ToRejected(input)` as the eventual destination. The two strings have different jobs. [Replacing the reason](event-direct.test.mjs) with the ID gives `ToRejected(saved.job.id)`, even though the state tag, the result tag and the request still match.
+
+The [variant check](../../compiler/bin/model/event-options.mjs) compares the declaration with the projected fields of every alternative. It needs one fixed result tag. For an active payload it currently handles a complete copy from one input, context or state field. SQLite must agree on the tag and its entire payload. A computed reason stays open. This settled four of the ten missing handler accounts, bringing the total to 109 of 115 with 160 replayed examples and eight FIFO trials.
+
 ### Which code releases the batch?
 
 Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.
