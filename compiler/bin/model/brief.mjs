@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { localHighlights } from "./reply-local-reads.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -271,7 +272,13 @@ function unused(e,add) {
   if (!r) return;
   const rules = e.currentExecutions.separateReplyRules?.some(x=>x.target===r.reply);
   const read = r.read.length ? "read ["+first(r.read)+"] and " : "";
-  add(r.reply+" · decisions and views "+read+"skip ["+first(r.unused,4)+"]."+(rules?" Separate reply rules apply.":""));
+  const end=rules?" Separate reply rules apply.":"";
+  const prefix=r.reply+" · decisions and views ";
+  const skipped="skip ["+first(r.unused,4)+"].";
+  for (const line of [prefix+read+skipped+end,prefix+skipped+end,
+    prefix+"skip "+r.unused.length+(r.unused.length===1?" field.":" fields.")+end]) {
+    if (short(line)===line) return add(line);
+  }
 }
 
 function highlightedOrder(e) {
@@ -652,6 +659,10 @@ export function brief(r,out) {
     const reads=canShow ? readGroups(e.callerActions,digest) : [];
     readLines=reads.flat();
     const block=reads.length && !tables.length && !choices.length ? readBlock(e,digest) : [];
+    // These conditions cover all typed replies, including the subset
+    // allowed by an executable guard. The samples themselves use guards.
+    const deliveries=!pair && r.status==="analyzed" ? localHighlights(e.replyLocalReads,digest)
+      .find(group=>group.every(s=>short(s)===s)) : undefined;
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
     if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add);
@@ -661,6 +672,10 @@ export function brief(r,out) {
     // that fits on its own. Charge at most two extra lines, and only
     // for actual restart findings with a complete caller sequence.
     const withRestart=limit+Math.min(2,lines.length-beforeRestart);
+    if (deliveries && lines.length+deliveries.length+tables.length<=withRestart) {
+      limit=withRestart;
+      tables.push(...deliveries);
+    }
     tables.forEach(add);
     // Reserve space for concrete discrepancies and complete reply
     // tables. Present a whole decision group in execution order.

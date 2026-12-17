@@ -182,5 +182,20 @@ export function localPlans(p,seed,explored,gaps) {
       }
     }
   }
+  // Spend any remaining budget on a change the original search
+  // deliberately skipped. The caller's result may retain a different
+  // receipt without exposing that change in any public view.
+  for (const [slot,caller] of base.callers.entries()) {
+    for (const [kind,value] of options(caller.answer)) {
+      if (kind!=="reply" || explored.trials>=limits.trials) break;
+      const proposal=structuredClone(base);
+      proposal.steps.find(s=>s.slot===slot).reply.value=value;
+      const next=tryPlan(proposal), changed=next?.callers[slot];
+      if (!changed || same(changed.frame.state,caller.frame.state)) continue;
+      if (!Object.values(p.views).every(read=>same(read(caller.frame.state),read(changed.frame.state)))) continue;
+      plans.push({kind:"hidden",slot,plan:next});
+      break;
+    }
+  }
   return {base,plans};
 }

@@ -2,7 +2,7 @@ import { earlyInputLines } from "./early-inputs.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { taskReadLines } from "./reply-task-reads.mjs";
 import { helperSummary } from "./reply-helpers.mjs";
-import { localReadLines } from "./reply-local-reads.mjs";
+import { localHighlights,localReadLines } from "./reply-local-reads.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -832,6 +832,8 @@ export function printReview(r, out) {
     if (deliveries.length) {
       console.log("  At the Writer commit, if the caller accepts the answer. input is the local reply payload.");
       for (const line of deliveries) console.log("    "+line);
+      const duplicate=localHighlights(e.replyLocalReads,e.currentInduction?.digest)[0];
+      if (duplicate?.length>1) for (const line of duplicate) console.log("    "+line);
       console.log("  SQLite used two real tickets with simulated external answers. The evidence verifier is a test double.");
     }
     const assignments=[...assignmentSummary(e.replyAssignments,e.currentInduction?.digest),

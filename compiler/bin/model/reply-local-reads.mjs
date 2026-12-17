@@ -128,3 +128,33 @@ export function localReadLines(report,digest) {
   }
   return lines;
 }
+
+// Compare fields within a single view. A legacy ticket and its successor
+// can intentionally expose the same receipt. Keep this a fact, even when
+// an independent control also found a stored change the display hid.
+export function localHighlights(report,digest) {
+  const candidates=[];
+  for (const {state,event,claim,examples} of checked(report,digest,report?.writer?.digest)) {
+    const {cells}=claim, tags=[...new Set(cells.map(c=>c.tag))].join("/");
+    const common=cells[0].outputs.filter((o,i)=>o.option==="Some" && o.value?.key?.startsWith("input") &&
+      o.value.delta===undefined && cells.every(c=>c.outputs[i].option==="Some" && same(o.value,c.outputs[i].value)));
+    for (const outputs of Map.groupBy(common,o=>o.field.view).values()) {
+      const groups=Map.groupBy(outputs,o=>o.value.key);
+      const duplicate=[...groups.values()].find(g=>g.length>1);
+      const headline=state+" · "+event+" → "+tags+" · ";
+      const detail=duplicate?duplicate.map(o=>path(o.field)).join(" and ")+
+        (duplicate.length===2?" both show ":" all show ")+duplicate[0].value.key :
+        outputs.map(o=>path(o.field)+" shows "+o.value.key).join(", ");
+      const line=headline+detail+".";
+      const hidden=examples.find(e=>e.change?.kind==="hidden");
+      const lines=[line];
+      if (hidden) {
+        const [{path:parts}]=hidden.change.payload;
+        lines.push("SQLite · Changing only "+["input",...parts].join(".")+
+          " changed the stored result. All public views stayed the same.");
+      }
+      candidates.push({lines,rank:(duplicate?100:0)+outputs.length});
+    }
+  }
+  return candidates.sort((a,b)=>b.rank-a.rank).map(c=>c.lines);
+}

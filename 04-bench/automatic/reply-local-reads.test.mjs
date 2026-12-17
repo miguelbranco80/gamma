@@ -6,11 +6,12 @@ import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:f
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {test} from "node:test";
+import {brief} from "../../compiler/bin/model/brief.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 import {countReplies} from "../../compiler/bin/model/reply-coverage.mjs";
-import {checkLocalExample,checkedLocalReads,localReadLines,replyLocalReads} from "../../compiler/bin/model/reply-local-reads.mjs";
+import {checkLocalExample,checkedLocalReads,localHighlights,localReadLines,replyLocalReads} from "../../compiler/bin/model/reply-local-reads.mjs";
 import {localReadRule} from "../../compiler/bin/model/reply-local-proof.mjs";
 import {replyTaskReads} from "../../compiler/bin/model/reply-task-reads.mjs";
 
@@ -46,6 +47,10 @@ async function inspect(t,name,edit=s=>s) {
 for (const name of ["payout","payout-v2"]) test(name+" · the accepted posting and entry have distinct destinations",async t=>{
   const {digest,report,row,lines,measure}=await inspect(t,name);
   assert.equal(lines.length,1);
+  const [ticket]=localHighlights(report,digest);
+  assert.equal(ticket.length,1);
+  assert.match(ticket[0],/v2.receipt shows input.posting, v2.entry shows input.entry/);
+  assert.doesNotMatch(ticket[0],/both show/);
   assert.match(lines[0],/v2.receipt = Some\(input.posting\), v2.entry = Some\(input.entry\)/);
   assert.deepEqual(row.claim.cells[0].values.map(v=>[v.tail,v.value.key]),
     [[".entry","input.entry"],[".operation","input.operation"],[".posting","input.posting"]]);
@@ -72,6 +77,25 @@ test("the same terminal tag and full field count can describe the wrong ledger e
   const f=await inspect(t,"payout-v2",s=>s.replace("entry: Some(r.entry)","entry: Some(r.posting)"));
   assert.equal(f.measure().totals.local,5);
   assert.match(f.lines[0],/v2.entry = Some\(input.posting\)/);
+  const hidden=f.row.examples.filter(e=>e.change?.kind==="hidden");
+  assert.deepEqual(hidden.map(e=>e.slot),[0,1]);
+  for (const e of hidden) {
+    const original=f.row.examples[e.slot];
+    assert.deepEqual(e.change.payload.map(x=>x.path),[["entry"]]);
+    assert.deepEqual(e.state.value.value,{...original.state.value.value,entry:e.input.event.payload.entry});
+    assert.notEqual(e.input.event.payload.entry,original.input.event.payload.entry);
+    assert.deepEqual(e.views,original.views);
+    assert.deepEqual(e.subject,original.subject);
+  }
+  const proof=join(f.dir,"review");
+  const stdout=execFileSync(gamma,["review",f.file,"--brief","--out",proof],{encoding:"utf8"});
+  assert.match(stdout,/^ANALYZED/);
+  assert.match(stdout,/v2.receipt and v2.entry both show input.posting\.\n  SQLite · Changing only input.entry changed the stored result\. All public views stayed the same\./);
+  const loaded=JSON.parse(readFileSync(join(proof,"report.json"),"utf8"));
+  assert.equal(loaded.evidence.replyCoverage.totals.open,0);
+  assert.match(brief(loaded),/both show input.posting/);
+  loaded.evidence.replyLocalReads.rows[0].examples.pop();
+  assert.doesNotMatch(brief(loaded),/both show|stored result/);
   for (const e of f.row.examples) {
     assert.equal(e.views.v2.entry.value,e.input.event.payload.posting);
     assert.notEqual(e.views.v2.entry.value,e.input.event.payload.entry);

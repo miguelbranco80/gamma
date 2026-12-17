@@ -236,3 +236,15 @@ test("only exact timer deadlines get compact time units",()=>{
   change.path="views.v1.due";
   assert.match(show(),/changed from 1209600000 to 604800001/);
 });
+
+test("skipped reply fields never lose their separate guard qualification to clipping",()=>{
+  const reply="Catalog.publish::Decided",row={reply,read:["accepted","revision"],unused:["change","previous"]};
+  const sample={files:["app.gamma"],status:"analyzed",evidence:{
+    current:{requestSources:{replyData:{unusedFields:[row]}}},
+    currentExecutions:{status:"sampled",separateReplyRules:[{target:reply}]}
+  }};
+  assert.match(brief(sample),/skip \[change, previous\]\. Separate reply rules apply\./);
+  row.unused[0]="veryLongField".repeat(12);
+  assert.match(brief(sample),/skip 2 fields\. Separate reply rules apply\./);
+  assert.doesNotMatch(brief(sample),/…/);
+});

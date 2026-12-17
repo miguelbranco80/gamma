@@ -25,6 +25,10 @@ function control(kind,slot,original,pair) {
   const views=edits(a.views,b.views);
   if (kind==="subject") {
     check(subject.length===1 && prefix.length===1,"Expected one edited caller field and one changed queued field");
+  } else if (kind==="hidden") {
+    check(!subject.length && !prefix.length && same(a.prior,b.prior) && same(a.context,b.context) &&
+      same(a.writer.claim,b.writer.claim) && payload.length===1 && writer.length===1 && !views.length &&
+      !same(a.state,b.state),"Expected one changed receipt, a different stored result and identical views");
   } else {
     check(!subject.length && !prefix.length && same(a.prior,b.prior) && same(a.context,b.context) && views.length,
       "Expected the same wait and a different public read");

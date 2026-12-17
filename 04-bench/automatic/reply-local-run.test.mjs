@@ -214,7 +214,7 @@ test("Publisher · both branches on each ticket and two edits against the same G
   } finally {await service.close();}
 });
 
-test("a miswired view preserves the receipt, loses the entry-only control and changes the caller digest",async t=>{
+test("a miswired view hides the entry-only change and keeps both tickets distinct",async t=>{
   const {file,run,writer}=fixture(t);
   const {digest}=await compile(gamma,file);
   const source=readFileSync(file,"utf8");
@@ -226,6 +226,7 @@ test("a miswired view preserves the receipt, loses the entry-only control and ch
   const r=await run(changed,writer);
   assert.equal(r.status,"sampled",r.error);
   assert.ok(r.examples.length>=2 && !r.examples.some(e=>e.change?.kind==="reply"));
+  assert.equal(r.examples.filter(e=>e.change?.kind==="hidden").length,2);
   for (const e of r.examples) {
     assert.equal(e.views.v2.entry.value,e.subject.posting);
     assert.notEqual(e.views.v2.entry.value,e.input.event.payload.entry);
