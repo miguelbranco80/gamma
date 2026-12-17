@@ -294,6 +294,19 @@ A race has two possible attempts. Each miss costs 2,500 milliseconds. Can the de
 
 Across 50 sources at `c317185` the [audit](event-rules-audit.mjs) counted 28 branching decisions and nine more with one request. All 37 had proved conditions and 88 checked examples in total. One field still lacked an equation, the Pi tool's message. Eleven further single-request callers fell outside the selection. Read the two counts separately when assessing coverage.
 
+### From the first input to the posted number
+
+```sh
+compiler/bin/gamma review 04-bench/sprint/packet/baseline.gamma --brief --recover
+node --test 04-bench/automatic/calculation-brief.test.mjs
+```
+
+Try reading [the rules](../sprint/packet/BRIEF.md) beside the report. An opening run of 39,502 with two misses ties a later run of 42,002 with one. Before the cutoff the second wins. At the cutoff the first does. When the second wins, a board reply echoing attempt 1 sends the display to “Check desk”. Change `s.attempt` to `1` in the posted display and a correctly echoed second attempt can still show up as first.
+
+[Follow the decision](../../compiler/bin/model/calculation-brief.mjs) from both accepted ranges through the clock and score to [every reply and displayed value](../../compiler/bin/model/calculation-results.mjs). A second input with a different event ID checks an ignore while the original request is pending. The conclusion about ignoring the input comes from checking both the source and the decision inventory. The example checks one SQLite commit. The adapter bound assumes a fresh store and one owner, including recovery. A duplicated delivery can still produce two recipient records.
+
+The sequence needs one caller and alarm, complete matching rule and field inventories, checked opening, write cap, echo comparison and one whole display. It can show different saved and transmitted scores. A missing answer, changed archive or overlong line leaves the ordinary selection of individual results. Eight lines normally suffice. Separate expressions for the sent and saved record or a longer alarm rule can need a ninth. A concrete mismatch and up to two restart findings can follow.
+
 ### Can two different pairs send the same message?
 
 Run `node --test 04-bench/automatic/event-transaction.test.mjs`. In [Proposal](../exp7-pi/proposal.gamma), the alarm queues `Tools.finish` with `"after:" + saved.first + "," + saved.second`. Changing the pair from `("a,b", "c")` to `("a", "b,c")` gives `after:a,b,c` both ways. Read the request alongside the saved pair.

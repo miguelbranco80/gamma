@@ -51,6 +51,7 @@ import { elapsedLines, eligibleLines, shortDispatchWindows } from "./issue-text.
 import { issueOriginLines } from "./issue-origins-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
+import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
 import { dispatchLines } from "./ownership-dispatch.mjs";
@@ -650,6 +651,29 @@ function issues(r,e,add,remaining) {
   }
 }
 
+function finish(r,out,body,rest=0) {
+  const heading=r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
+  const where=out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions.";
+  const more=rest===1 ? "1 more highlight. " : rest>1 ? rest+" more highlights. " : "";
+  return [heading,...[...body,more+where].map(line=>"  "+line)].join("\n");
+}
+
+function calculated(r,out,digest) {
+  const body=calculationBrief(r,digest);
+  if (!body.length) return;
+  const e=r.evidence, witness=answerExamples(e.currentAnswers)[0];
+  if (witness?.rank<=1) {
+    const line=reply(witness);
+    if (short(line)===line) body.push(line);
+  }
+  const extra=[];
+  recovery(e,r,s=>extra.push(s));
+  if (extra.length>2 || !extra.every(s=>short(s)===s)) return;
+  body.push(...extra,
+    "Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.");
+  return finish(r,out,body);
+}
+
 export function brief(r,out) {
   const e = r.evidence, pair = r.files.length===2;
   let limit = 8;
@@ -665,6 +689,10 @@ export function brief(r,out) {
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     const digest=e.currentExecutions.program?.digest;
     const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
+    if (canShow && !lines.length && e.eventOpening) {
+      const block=calculated(r,out,digest);
+      if (block) return block;
+    }
     const messages=canShow ? messagePairLines(e.messagePairs,digest).slice(0,2) : [];
     if (lines.length+messages.length<=limit && messages.every(s=>short(s)===s)) messages.forEach(add);
     const choices=canShow ? callerChoices(e,digest) : [], later=[];
@@ -738,7 +766,6 @@ export function brief(r,out) {
   if (lines.length<limit) savedLines.forEach(add);
   // Keep the scope beside the proof and leave existing warnings first.
   if (pair && lines.length<=limit-2) displayProofLines(e.displayProof).forEach(add);
-  const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :
     "Read the detailed report for the reason behind this verdict.");
   const body = lines.slice(0,limit);
@@ -761,8 +788,5 @@ export function brief(r,out) {
       "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");
   }
-  const rest = Math.max(0,lines.length-limit);
-  body.push((rest===1 ? "1 more highlight. " : rest>1 ? rest+" more highlights. " : "")+
-    (out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions."));
-  return [heading,...body.map(line=>"  "+line)].join("\n");
+  return finish(r,out,body,Math.max(0,lines.length-limit));
 }

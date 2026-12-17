@@ -3,6 +3,7 @@
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
+import {callerTable} from "./caller-actions.mjs";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {CoverageError} from "./decision-coverage.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
@@ -43,7 +44,9 @@ function opening(plan,p,init,launch) {
     "Incomplete opening state, alarm or caller");
   const value=suggestValues(plan,init)(r.updates.saved,"Instant");
   requireThat(value?.key==="now" && Number.isSafeInteger(value.delta??0),"No fixed initial Instant offset");
+  const {live,finals,rows}=callerTable(plan,p);
   const claim={line:init.line,state,alarm:timer.event,delayMs:timer.delayMs,cutoffMs:value.delta??0,
+    reactions:{live,finals,rows},
     requests:[],caller,...openingInputs(p,init,h,launch)};
   return {claim,caller:h};
 }
@@ -102,14 +105,23 @@ async function replay(p,fresh,claim) {
     for (const payload of examples(sample,p.layout.events[kind],6,[first.frame.context])) {
       const second=decide(p,first.frame,{atMs:startMs+1,event:{kind,payload,eventId:"opening"}});
       if (!second) continue;
-      const {commits:[start,caller]}=await replayEarly(fresh,[first,second],undefined,{startMs});
+      // Repeat with a fresh event ID while the original request is
+      // outstanding. Do not mistake inbox deduplication for an ignore.
+      const ignored=claim.reactions.rows.find(r=>r.kind==="ignore" && r.state===second.frame.state.tag);
+      const again=ignored && decide(p,second.frame,{atMs:startMs+2,event:{kind,payload,eventId:"later"}});
+      const path=again?[first,second,again]:[first,second];
+      const {commits:[start,caller,later]}=await replayEarly(fresh,path,undefined,{startMs});
       checkEarly(start.decisions.length===1 && start.decisions[0].phase==="Init" &&
         first.entries[0] && start.state.tag===claim.state && start.state.value===startMs+claim.cutoffMs &&
         !start.attempts.length && !start.emits.length && start.timers.length===1 &&
         start.timers[0].name===claim.alarm && start.timers[0].due===startMs+claim.delayMs &&
         caller.decisions.length===1 && caller.decisions[0].event===kind &&
         !caller.decisions[0].ignored && !caller.decisions[0].deferred,"SQLite opening differs");
-      return {start,caller};
+      if (again) checkEarly(later?.decisions.length===1 && later.decisions[0].ignored &&
+        !later.decisions[0].deferred && later.decisions[0].event===kind && !later.emits.length &&
+        same(later.state,caller.state) && same(later.views,caller.views) &&
+        same(later.timers,caller.timers) && same(later.attempts,caller.attempts),"SQLite ignored event differs");
+      return {start,caller,...later && {later}};
     }
   }
   throw new Error("No direct SQLite opening and caller example");
