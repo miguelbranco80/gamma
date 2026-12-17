@@ -44,6 +44,31 @@ The [owner examples](oracle.mjs) also catch the adapter returning the
 largest signed value instead of the largest magnitude. A sample of
 −32,768 distinguishes the two. No Gamma transition changed.
 
+## Can two helpers fail in the same way?
+
+Yes. After releasing the labels we changed the comparison and
+[retested all fifteen edits](refine.test.mjs). All four rewrites
+now pass `gamma refine` in both directions. No changed behavior
+passes as equivalent. This is a regression result on known examples.
+The original scores above stay frozen.
+
+The [comparison](../../compiler/src/refine/normalize/values.rs)
+preserves the subtraction and the result validator in `next_second`.
+Once the operands are available, both helpers take the same minimum.
+Swapping two already computed scalar fields in the record leaves the
+same values by key. A cursor at frame 1 on an empty recording still
+fails the same way. The test also checks the outputs and errors on
+49 pairs of frame and length.
+
+This reasoning cannot reorder two computations that may fail. Nor
+can it change the winner of a tie between different records with the
+same score. The [compiler controls](../../compiler/src/refine/normalize/values/tests.rs)
+also check that changed migrations remain a separate question.
+
+```sh
+node --test 04-bench/exp10-cue-meter/refine.test.mjs
+```
+
 ## Repeat from the repository root
 
 Use the prerequisites in [the application guide](README.md) plus Z3.

@@ -12,6 +12,7 @@ mod predicates;
 pub(super) mod order;
 pub(super) mod projected;
 mod reads;
+mod values;
 pub(super) use predicates::record_test;
 
 pub(super) struct Common {
@@ -23,30 +24,40 @@ pub(super) struct Common {
 
 pub(super) fn common(a: &Program, b: &Program) -> Option<Common> {
     let mut rules = BTreeSet::new();
-    let mut left = Pass::run(a, b, &mut rules)?;
-    let mut right = Pass::run(b, a, &mut rules)?;
-    // Ignore versus explicit inert stay is resolved before comparing the
-    // remaining dispatch lists. Report grouping only if still relevant.
-    let before = &mut left.machine.as_mut()?.handlers;
-    let after = &mut right.machine.as_mut()?.handlers;
-    for (s, t) in before.iter_mut().zip(after) {
-        if s.state_tag == t.state_tag && different_dispatch(s, t) && split_cases(s) && split_cases(t) {
-            rules.insert("the grouping or order of disjoint handlers");
+    let mut left = a.clone();
+    let mut right = b.clone();
+    Pass::helpers(a, &mut rules).predicates(b, &mut left.functions);
+    Pass::helpers(b, &mut rules).predicates(a, &mut right.functions);
+    // A helper rewrite can suffice on its own. Avoid attributing a change
+    // to the ordering of handlers or to a record update common to both.
+    let source = matching(&left, &right, &rules).or_else(|| {
+        Pass::decisions(a, b, &mut rules, &mut left)?;
+        Pass::decisions(b, a, &mut rules, &mut right)?;
+        // Ignore versus explicit inert stay is resolved before comparing
+        // the remaining dispatch lists.
+        let before = &mut left.machine.as_mut()?.handlers;
+        let after = &mut right.machine.as_mut()?.handlers;
+        for (s, t) in before.iter_mut().zip(after) {
+            if s.state_tag == t.state_tag && different_dispatch(s, t) && split_cases(s) && split_cases(t) {
+                rules.insert("the grouping or order of disjoint handlers");
+            }
         }
-    }
-    if rules.is_empty() {
-        return None;
-    }
-    let source = emitted(&left).ok()?;
-    if emitted(&right).ok()? != source {
-        return None;
-    }
+        matching(&left, &right, &rules)
+    })?;
     Some(Common {
         left,
         right,
         source,
         rules: rules.into_iter().map(str::to_owned).collect(),
     })
+}
+
+fn matching(left: &Program, right: &Program, rules: &Rules) -> Option<String> {
+    if rules.is_empty() {
+        return None;
+    }
+    let source = emitted(left).ok()?;
+    (source == emitted(right).ok()?).then_some(source)
 }
 
 // Only validated inputs, the current clock and copies of these. The checker
@@ -440,7 +451,7 @@ impl<'a> Pass<'a, '_> {
         }
     }
 
-    fn run(p: &'a Program, other: &Program, rules: &mut Rules) -> Option<Program> {
+    fn decisions(p: &'a Program, other: &Program, rules: &mut Rules, result: &mut Program) -> Option<()> {
         let mut pass = Pass {
             p,
             task: p.machine.as_ref()?.is_task,
@@ -453,8 +464,6 @@ impl<'a> Pass<'a, '_> {
                 .map(|f| f.name.as_str())
                 .collect(),
         };
-        let mut result = p.clone();
-        pass.predicates(other, &mut result.functions);
         let m = result.machine.as_mut()?;
         if !pass.task {
             bindings::align(m, other.machine.as_ref()?, pass.rules);
@@ -517,7 +526,7 @@ impl<'a> Pass<'a, '_> {
         result
             .functions
             .retain(|f| !pass.inlined.contains(&f.name) || other.functions.iter().any(|g| f.name == g.name));
-        Some(result)
+        Some(())
     }
 }
 

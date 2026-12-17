@@ -549,6 +549,7 @@ const checks = {
     gate("Depot cycle counts, voting and register observations", process.execPath, "04-bench/depot/replay.mjs");
     gate("Paired census, confirmations and independent atlas rows", process.execPath, "04-bench/field-trial/replay.mjs");
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
+    gate("Fresh cue decisions across both directions of all edits", process.execPath, "--test", "04-bench/exp10-cue-meter/refine.test.mjs");
     gate("Frozen cue meter reviews", process.execPath, "04-bench/exp10-cue-meter/reports.mjs", "score",
       "04-bench/exp10-cue-meter/reports-7f79334.json");
     gate("Equipment recalls across yard moves and worker death", process.execPath, "04-bench/exp9-field-recalls/run.mjs");

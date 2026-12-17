@@ -50,7 +50,17 @@ impl Clause {
     }
 }
 
-impl<'a> Pass<'a, '_> {
+impl<'a, 'r> Pass<'a, 'r> {
+    pub(super) fn helpers(p: &'a Program, rules: &'r mut super::Rules) -> Self {
+        Self {
+            p,
+            task: false,
+            rules,
+            inlined: BTreeSet::new(),
+            extra: BTreeSet::new(),
+        }
+    }
+
     // Normalize only total comparisons in the decision itself. In
     // particular, short-circuiting may hide a failing call or arithmetic.
     pub(super) fn guard(&self, env: &Env<'a>, e: &Expr) -> Option<(Expr, bool)> {
@@ -94,6 +104,7 @@ impl<'a> Pass<'a, '_> {
                 self.rules.insert("a helper comparing validated fields");
             } else {
                 helper_choices(&mut f.body, self.rules);
+                self.helper_values(source, &mut f.body);
             }
         }
     }
@@ -265,13 +276,6 @@ pub(in crate::refine) fn record_test(p: &Program, f: &FnDecl) -> Option<Expr> {
     if f.ret_ty.name != "Bool" || !f.ret_ty.args.is_empty() {
         return None;
     }
-    let pass = Pass {
-        p,
-        task: false,
-        rules: &mut BTreeSet::new(),
-        inlined: BTreeSet::new(),
-        extra: BTreeSet::new(),
-    };
-    let comparison = pass.comparison(f)?;
+    let comparison = Pass::helpers(p, &mut BTreeSet::new()).comparison(f)?;
     comparison.records.then_some(comparison)?.finish()
 }
