@@ -113,3 +113,39 @@ test("do not capture a name across a binding or discard later reads and failures
     compare(load(before),load(after),false);
   }
 });
+
+test("a helper may read a copy that is also used beyond the next binding",async t=>{
+  const before=choices.replace("let sum = total(x.left, x.left)\n      enter Closed(sum)",`let saved = x.left
+      let sum = total(saved, x.right)
+      if sum > 0 { enter Closed(saved) } else { enter Closed(x.right) }`);
+  const direct=before.replace("total(saved, x.right)","total(x.left, x.right)");
+  const a=build(t,before), b=build(t,direct);
+  compare(a,b,true);
+  compare(b,a,true);
+  const altered=build(t,direct.replace("Closed(saved)","Closed(x.right)"));
+  compare(a,altered,false);
+  for (const file of [a,b,altered]) {
+    const {bindings:{selectMachine:m}}=await compile(gamma,file);
+    const store=new SqliteGammaStore({dbPath:":memory:",bootId:"later",nowMs:()=>0});
+    try {
+      for (const left of [-4,0,6]) {
+        const id=String(left);
+        store.createInstance(m,id,{backup:{left:3,right:9}});
+        assert(store.dispatchEvent(m,id,{kind:"Pick",payload:{left,right:2}}).accepted);
+        assert.deepEqual(store.getState(id).state,{tag:"Closed",value:left+2>0 && file!==altered ? left:2});
+      }
+    } finally { store.close(); }
+  }
+});
+
+test("using a saved value in a condition must keep its nested reads",t=>{
+  const text=choices.replace("let sum = total(x.left, x.left)\n      enter Closed(sum)",`let saved = x.left
+      if yes(saved) {
+        if x.right > 0 { enter Closed(total(saved, x.right)) }
+        else { enter Closed(0) }
+      } else { enter Closed(x.right) }`).replace("event {","fn yes(n: Int) -> Bool { n > 0 }\nevent {");
+  const a=build(t,text), b=build(t,text.replace("yes(saved)","yes(x.left)"));
+  compare(a,b,true);
+  compare(b,a,true);
+  compare(a,build(t,text.replace("total(saved, x.right)","total(x.right, x.right)")),false);
+});

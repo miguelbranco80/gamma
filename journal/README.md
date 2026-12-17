@@ -584,3 +584,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 512. [Does the team count survive a timeout?](2026-12-17-count-after-timeout.md) a pending write can be right while two follow-up screens quietly reset the amount.
 513. [What happens if I choose early?](2026-12-17-too-early-to-choose.md) two input orders expose a saved route. The resulting text is queued in the desk reply's commit.
 514. [What will the organiser see after one volunteer signs up?](2026-12-17-reply-to-screen.md) check each destination and replay both ends of each reply interval. Sixteen tables hold across nine programs.
+515. [Why did splitting a radio handler lose its proof?](2026-12-17-a-copy-used-again.md) retain the name after substituting one helper argument when another branch still reads it.

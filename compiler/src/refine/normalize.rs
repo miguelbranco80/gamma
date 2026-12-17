@@ -9,6 +9,7 @@ mod option;
 mod predicates;
 pub(super) mod order;
 pub(super) mod projected;
+mod reads;
 pub(super) use predicates::record_test;
 
 pub(super) struct Common {
@@ -333,7 +334,9 @@ impl<'a> Pass<'a, '_> {
                 unreachable!()
             };
             if adjacent(name, value, rest, &mut block.tail) {
-                block.stmts.remove(i);
+                if !reads::remaining(name, rest, &block.tail) {
+                    block.stmts.remove(i);
+                }
                 self.rules.insert("a local alias");
             }
         }
@@ -533,7 +536,7 @@ fn path(e: &Expr) -> Option<String> {
 }
 
 // Replace direct reads only, stopping at any binder. All copies are
-// total reads. The fresh name must disappear completely on rechecking.
+// total reads. Keep the binding if a later occurrence still needs it.
 fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) -> bool {
     let direct = |expr: &mut Expr| {
         if matches!(expr, Expr::Ident { name: use_name, .. } if use_name == name) {
@@ -567,7 +570,7 @@ fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) 
     for step in rest {
         let (args, stop) = match step {
             // The initializer still uses the old scope. Never cross the
-            // new binding. Rechecking rejects any remaining free read.
+            // new binding. The rest of the block may still need the alias.
             Stmt::Let { value: rhs, .. } => return used | replace(rhs),
             Stmt::Send { args, bind, .. } => (args, bind.is_some()),
             Stmt::Emit { args, .. } => (args, false),
