@@ -1,0 +1,94 @@
+// Deliberately damage only the solver input. The generated machine and
+// the second traversal of checked decisions are unchanged.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join,resolve } from "node:path";
+import { test } from "node:test";
+import { checkDecisions, CoverageError } from "../../compiler/bin/model/decision-coverage.mjs";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+
+const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
+const source=`module Desk
+version 1
+type Answer = Chosen(String) | Missing
+external Rack { send put(id: String, timeout: Duration) -> Ok | TimedOut | UncertainCrash }
+states v1 { Open terminal Done(Answer) }
+machine Desk(id: String, spare: Option<String>) uses Rack {
+  init() => {
+    send Rack.put(id,timeout: 1s)
+    if let Some(label) = spare { send Rack.put(label,timeout: 1s) }
+    enter Open
+  }
+  state Open {
+    on Rack.put::Ok => enter Done(if id == "" { Missing } else { Chosen(id) })
+    on Rack.put::TimedOut => if id == "rare" {
+      send Rack.put(id,timeout: 1s)
+      stay Open
+    } else { enter Done(Missing) }
+    on Rack.put::UncertainCrash =>
+      match spare { Some(label) => { send Rack.put(label,timeout: 1s) stay Open } None => stay Open }
+  }
+}`;
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(),"gamma-decisions-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,"main.gamma");
+  writeFileSync(file,source);
+  return file;
+}
+const raw = (file,query="__induction-plan")=>JSON.parse(execFileSync(bin,[query,file],{encoding:"utf8"}));
+const event = (p,name)=>p.handlers.find(h=>h.event==="Rack.put::"+name);
+const initial = p=>p.handlers[0].routes[0];
+
+test("each lowered branch, borrow arm, handler and send must still be represented",t=>{
+  const file=fixture(t), original=raw(file);
+  assert.equal(original.coverage.length,4);
+  assert.equal(event(original,"TimedOut").routes.length,2);
+  assert.equal(event(original,"UncertainCrash").routes.length,2);
+  assert.equal(initial(original).sends.length,2);
+  for (const alter of [
+    p=>p.handlers.pop(),
+    p=>event(p,"TimedOut").routes.shift(),
+    p=>event(p,"UncertainCrash").routes.pop(),
+    p=>event(p,"TimedOut").routes.reverse(),
+    p=>event(p,"UncertainCrash").routes.fill(event(p,"UncertainCrash").routes[0]),
+    p=>initial(p).to="Done",
+    p=>initial(p).entered=false,
+    p=>initial(p).sends.pop(),
+    p=>initial(p).sends.reverse(),
+    p=>initial(p).sends[0].operation="Rack.fetch",
+    p=>initial(p).sends[0].kind="read",
+    p=>initial(p).sends[1].when="true",
+    p=>initial(p).localReplies.push("true"),
+    p=>p.handlers[0].ambient.cancel=9,
+    p=>p.handlers[0].ambient.bind=8,
+    p=>delete p.coverage
+  ]) {
+    const x = structuredClone(original);
+    alter(x);
+    assert.throws(()=>checkDecisions(x),CoverageError,alter.toString());
+  }
+  checkDecisions(original);
+  assert.equal(original.coverage,undefined);
+  assert.equal(initial(original).commit,undefined);
+  for (const mode of [{},{views:true},{exchange:true}])
+    assert.deepEqual(initial(inductionPlan(bin,file,undefined,mode)).sends.map(c=>c.operation),["Rack.put","Rack.put"]);
+});
+
+test("several receipt alternatives can account for one source commit, each exactly once",t=>{
+  const file=fixture(t), original=raw(file,"__receipt-plan");
+  const parts=p=>event(p,"Ok").routes;
+  assert.deepEqual(parts(original).map(r=>r.partition),[[0,2],[1,2]]);
+  for (const edit of [r=>r.shift(),r=>r.pop(),r=>r.reverse(),r=>r.push(r[1]),r=>delete r[1].variant]) {
+    const changed=structuredClone(original);
+    edit(parts(changed));
+    assert.throws(()=>checkDecisions(changed,true),CoverageError);
+  }
+  assert.throws(()=>checkDecisions(original),CoverageError);
+  checkDecisions(original,true);
+  assert.deepEqual(parts(original).map(r=>r.variant.tag),["Missing","Chosen"]);
+  assert.deepEqual(parts(inductionPlan(bin,file,undefined,{receipts:true})),parts(original));
+});

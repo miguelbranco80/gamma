@@ -4,6 +4,7 @@
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
 mod aliases;
 mod ambient;
+mod coverage;
 mod evaluations;
 mod expressions;
 mod observations;
@@ -169,6 +170,7 @@ struct Plan<'a> {
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
     paths: usize,
+    commits: usize,
     sites: Vec<String>,
     work: usize,
     projections: usize,
@@ -194,6 +196,7 @@ impl<'a> Plan<'a> {
             rows: vec![],
             gaps: Default::default(),
             paths: 0,
+            commits: 0,
             sites: vec![],
             work: 0,
             projections: 0,
@@ -460,9 +463,16 @@ impl Plan<'_> {
                 self.evaluate_target(&r, target, payload, *timer);
                 let choices = self.receipt_variants(&r, target, payload)
                     .unwrap_or_else(|| vec![(and(&r.tests), *payload, String::new())]);
+                // Several receipt variants can represent one syntactic commit.
+                let commit = self.commits;
+                self.commits += 1;
                 self.paths += choices.len();
                 ensure(self.paths <= 1024, "Too many source paths")?;
-                for (when, payload, variant) in choices {
+                let parts = choices.len();
+                for (i, (when, payload, variant)) in choices.into_iter().enumerate() {
+                    let partition = if parts > 1 {
+                        format!(r#","partition":[{i},{parts}]"#)
+                    } else { String::new() };
                     // Only the receipt query links joins across different
                     // executions. Restrict this to the terminal expression.
                     let receipt = target.is_terminal && matches!(self.projection, Projection::Receipts);
@@ -488,7 +498,7 @@ impl Plan<'_> {
                     }
                     let observed = self.observation(&target.tag, &updates);
                     routes.push(format!(
-                        r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
+                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
                         string(&target.tag),
                         string(&when),
                         terms(&updates),
@@ -705,7 +715,7 @@ fn build(
     Ok(format!(
         concat!(
             r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
+            r#""coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         comparisons,
         string(&source),
@@ -713,6 +723,7 @@ fn build(
         primitives(p, &context),
         states.join(","),
         plan.rows.join(","),
+        coverage::inventory(machine),
         strings(&callers),
         timers.join(","),
         numbers,

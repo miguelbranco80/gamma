@@ -540,6 +540,14 @@ The same check works for `let answer = decide(x)` followed by `enter Done(answer
 
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
+### Did every branch reach the proof?
+
+A solver can return a valid answer about an incomplete set of paths. In a test, keeping just the branch taken on one input hid an alternative retry count. The TypeScript executable was unchanged.
+
+A [second compiler walk](../../compiler/src/refine/scalar/induction/coverage.rs) lists the commits in every lowered handler before filtering by any conditions. The [reader](../../compiler/bin/model/decision-coverage.mjs) checks the order and number of exits, destination, entry versus stay, request names, kinds, locations, whether sends and local replies are conditional, and the first attempt binding and cancellation site in each handler. The receipt projection can split one commit into several alternatives. Each part must arrive once and in order.
+
+Run `node --test 04-bench/automatic/decision-coverage.test.mjs`. Deleting either side of a branch, unconditionally issuing a conditional send, changing the destination or losing one part of a receipt prevents a proof. Both walks start at the same checked decisions. A shared lowering mistake, an incorrect formula for a guard or a wrong argument can survive a structural comparison.
+
 ### Can the running program violate the invariant?
 
 For a failed state invariant in the program or a policy, Gamma attempts to reach a committed SQLite state where the same assertion is false. It checks the original predicate on the observed result. Both `verify` and `review` retain the TLC failure and `E0807`. In a review, look under `evidence.currentContract`. In `verify --json` start at `claims`.

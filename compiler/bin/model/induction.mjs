@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkDecisions } from "./decision-coverage.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
@@ -32,6 +33,7 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   const cmd = receipts ? "__receipt-plan" : views ? "__observation-plan" : exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
+  checkDecisions(plan,receipts);
   plan.digest = hash(plan.source);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   delete plan.source;
