@@ -57,7 +57,8 @@ export function checkOptions(plan,{layout,machine},h) {
   const states=layout.states[machine.version];
   const wrap=h.routes.some(r=>Object.keys(plan.states.find(s=>s.tag===r.to).slots).length ||
     r.sends.some(s=>Object.keys(s.slots).length));
-  layoutCheck(layout,h,{saved:states[h.from],input:layout.events[h.event],
+  layoutCheck(layout,h,h.from===null ? {start:["record",layout.args],now:"Instant"} :
+    {saved:states[h.from],input:layout.events[h.event],
     start:["record",layout.context],now:"Instant"},wrap);
   requireThat(Object.keys(h.slots).every(k=>h.vars[k]),"Missing optional input term");
   const pair=optionRoots(h.slots).length===2;

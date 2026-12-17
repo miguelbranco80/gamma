@@ -620,3 +620,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 548. [Can we rebuild a saved cut?](2026-12-17-rebuilding-a-retry.md) check every way into a state before replacing an outgoing record with its constructor.
 549. [What can see the entry marker?](2026-12-17-entering-open-again.md) a display proof covers idle reentry while the release stays in review.
 550. [Could any caller get through this branch?](2026-12-17-impossible-caller-request.md) a real rejection and a separate contradiction can stop CI without an owner file.
+551. [The first choice can end the whole program](2026-12-17-first-choice.md) startup conditions, ordered requests and replayed SQLite creations on 48 programs.

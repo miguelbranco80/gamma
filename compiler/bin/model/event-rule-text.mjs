@@ -34,6 +34,11 @@ function describe(c) {
   const work=c.queue ? "Queue one "+c.queue.operation+" ("+c.queue.kind+")." : "Queue no new request.";
   const effects=[state+". "+work];
   if (c.arm) effects.push("Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".");
+  return [...effects,...assignmentLines(c)];
+}
+
+export function assignmentLines(c) {
+  const effects=[];
   const shown=c.values.map(assignment);
   for (const {field,tag} of c.tags ?? []) shown.push(field.replace(/^saved/,"next")+" = "+tag);
   if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+

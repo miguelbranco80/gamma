@@ -21,6 +21,7 @@ import { displayCarry } from "./model/display-carry.mjs";
 import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
+import { startRules } from "./model/start-replay.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { readInfluence } from "./model/read-influence.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
@@ -202,6 +203,8 @@ async function inspect(name, file, observeWrite) {
       if (rounding) report.evidence.rounding = rounding;
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
+      const start = await startRules(compiler,file,facts.digest,out && dir);
+      if (start) report.evidence.startRules = start;
       const records = await requestRecords(compiler,file,facts);
       if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
@@ -444,6 +447,10 @@ async function review(files, recover, peer) {
   }
   if (e.rounding?.status==="disagreement") {
     report.error = e.rounding.error;
+    return "failed";
+  }
+  if (e.startRules?.status==="disagreement") {
+    report.error = e.startRules.error;
     return "failed";
   }
   if (e.launchFields?.status==="disagreement") {

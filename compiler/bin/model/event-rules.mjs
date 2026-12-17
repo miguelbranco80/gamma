@@ -116,7 +116,7 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     }
     wrong.push(and([terms[i],or(differences)]));
   }
-  const head=plan.smt+"; "+h.from+" on "+h.event+" L"+h.line+"\n; "+
+  const head=plan.smt+"; "+(h.from===null ? "init" : h.from+" on "+h.event)+" L"+h.line+"\n; "+
     Object.entries(h.vars).map(([k,v])=>k+"="+v).join(" ")+"\n(assert "+and([h.domain,h.valid])+")\n";
   const script=head+terms.map((x,i)=>"; L"+cells[i].line+"\n"+query(x)).join("")+
     "; Uncovered, overlapping, wrong exit or mismatched assignment?\n"+query(or(wrong));
@@ -126,7 +126,11 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
 }
 
 export function eventRule(plan,p,h) {
-  const {timer,timers,omitted}=inventory(plan,p,h);
+  return decisionCases(plan,p,h,inventory(plan,p,h));
+}
+
+// Callers supply their independently checked handler and effects.
+export function decisionCases(plan,p,h,{timer,timers,omitted}) {
   const original=h;
   h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));

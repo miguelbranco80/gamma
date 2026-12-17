@@ -111,7 +111,7 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after}={}) {
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0}={}) {
   const witness={states:[]};
   return scriptedRun(p,async run=>{
     const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit};
@@ -143,5 +143,5 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
     }
     if (after) await after(run);
     return {commits,calls:run.calls.slice(),requests:outbox(run)};
-  },{witness});
+  },{witness,startMs});
 }

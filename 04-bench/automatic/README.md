@@ -140,6 +140,20 @@ Run `node --test 04-bench/automatic/early-inputs.test.mjs 04-bench/automatic/ear
 
 The [search](../../compiler/bin/model/early-inputs.mjs) looks for adjacent decisions on a fresh execution. A caller event ignored or deferred in one state has a handler in the next. Both orderings must be legal. The [paired runs](../../compiler/bin/model/early-input-run.mjs) keep the same prefix and handoff, check the order of decisions and compare the SQLite inbox, timers, emitted values, requests and public reads. The outcome can be a pending write with no adapter call yet. Look for `evidence.earlyInputs`. A missing example leaves the question open. A disagreement with the generated decisions fails the review. This search samples ordinary callers and replies. Enabling the input by a timer or worker replacement remains outside it.
 
+### Can the recording open?
+
+A radio producer supplies a start, stop and budget. [Aircheck](../aircheck/desk.gamma) opens only for a positive duration with room for two extra seconds. A ten-second cut with a budget of twelve fits. With eleven, it goes straight to `Rejected`. Both choices follow from the code, including the call to `fits`. Deciding how much room the station *should* reserve still needs someone who knows the station.
+
+```sh
+compiler/bin/gamma review 04-bench/aircheck/desk.gamma
+node --test 04-bench/automatic/start-rules.test.mjs
+node 04-bench/automatic/start-rules-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+Look for `evidence.startRules`. The [startup check](../../compiler/bin/model/start-rule.mjs) covers branching starts that commit. It checks which arguments lead to each state, the timer and up to four unconditional remote requests per case, in order. `start` includes arguments available only during initialization. Each case has to be possible, the cases must be exhaustive and disjoint on the checked domain, and each claimed assignment has to match the exact exit. Fields marked unresolved are outside that claim. [Another build](../../compiler/bin/model/start-replay.mjs) has to create a fresh SQLite instance for each case. Guard refusal, arithmetic errors and later delivery remain separate questions.
+
+The [audit](start-rules-audit.mjs) found four branching starts in 48 programs at `db7eb13`. All eight cases had SQLite examples. They queued four requests across the examples, including two separate subtitle lanes. The scheduler's saved deadline and outgoing cutoff still needed a calculation. The [controls](start-rules.test.mjs) check 440 creations against a separate station rule, change the boundary and the second request, and alter the saved context, timer and outbox.
+
 ### What exactly triggers the camera?
 
 [The wildlife survey](../wildlife/BRIEF.md) waits for another beam reading. A second signal from the same side, a signal from another station and an alarm due at exactly four seconds have different implications. A reviewer needs the exact rule that queues the camera and the values in the command.
