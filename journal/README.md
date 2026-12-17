@@ -627,3 +627,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 555. [A timeout can be on the graph and still be missing](2026-12-17-initial-timeout-in-the-graph.md) the first step matters even when every ending has been visited.
 556. [Two admissible requests can block a transaction](2026-12-17-joint-request-guards.md) separate service checks share the exact same caller inputs.
 557. [A short report that starts at the first decision](2026-12-17-read-the-first-decision.md) fit the opening rule and the consequences of a second signature into the same eight highlights.
+558. [The payout passed the model and still could not cancel](2026-12-17-both-cancellations.md) a wrong job ID blocks a specific combination of checks in flight.

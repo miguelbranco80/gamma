@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync,spawnSync} from "node:child_process";
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {test} from "node:test";
@@ -41,10 +41,11 @@ contract {
   enforce right on Sign.align(n) => n > 0
 }`;
 
-async function trial(t,source=pair) {
+async function trial(t,source=pair,payoutDir) {
   const dir=mkdtempSync(join(tmpdir(),"gamma-requests-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,"rail.gamma");
+  if (payoutDir) copyFileSync(join(payoutDir,"approval.gamma"),join(dir,"approval.gamma"));
   writeFileSync(file,source);
   const {digest}=inductionPlan(bin,file);
   const report=JSON.parse(JSON.stringify(await eventRules(bin,file,digest,dir)));
@@ -128,4 +129,58 @@ test("the same SQLite rejection on a changed command list is a disagreement",asy
     assert.match(report.error,/Different direct requests/);
     assert.deepEqual(lines,[]);
   } finally { proto.dispatchEvent=dispatch; }
+});
+
+test("only successful concatenation adds code units, with no lower bound on the suffix",async t=>{
+  const words=pair.replaceAll("Int","String").replace("n > 0",'n == "north"');
+  for (const rule of ['n == n + "🔵"','n == "🔵" + n']) {
+    const {report}=await trial(t,words.replace("n <= 0",rule));
+    assert.equal(report.singleExits[0].status,"conflict");
+  }
+  for (const rule of ['n == n + ""','n + "🔵" == "north🔵"']) {
+    const {report,file}=await trial(t,words.replace("n <= 0",rule));
+    assert.match(report.singleExits[0].reason,/permits joint admission/);
+    await dispatch(file,{pass:"north"});
+  }
+});
+
+test("a broken cancellation pair does not imply Cancel always fails",async t=>{
+  const dir=resolve(import.meta.dirname,"../exp2-payout");
+  const source=readFileSync(join(dir,"payout.gamma"),"utf8"), start=source.indexOf("on Cancel => {");
+  assert.ok(start>0);
+  const edit=source.slice(0,start)+source.slice(start).replace("Checks.cancel_compliance(req, ch.check_id,",
+    "Checks.cancel_compliance(req, req,");
+  for (const changed of [false,true]) {
+    const {report,file,lines}=await trial(t,changed?edit:source,dir);
+    const [row]=report.singleExits;
+    if (changed) {
+      assert.equal(row.refusal.rule.name,"compliance_target");
+      const {conditional,failed,proof}=row.refusal.conflict;
+      assert.ok(conditional);
+      assert.match(lines.at(-1),/A smaller group may pass/);
+      assert.equal(failed,1);
+      assert.deepEqual(proof.expected,["sat","sat","sat","unsat","unsat","sat"]);
+      assert.match(lines.at(-1),/Checking \+ Cancel .*cancel_budget .*cancel_compliance .*cannot pass .* together/);
+    } else assert.match(row.reason,/permits joint admission/);
+
+    // The same ID can be retried after rollback. With compliance closed,
+    // the remaining request commits even on the broken version.
+    const {machine:m}=await enforcedProgram(bin,file);
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>0});
+    try {
+      const claim=()=>db.claimPendingOutbox("desk",0,m.protocol.command);
+      const cancel=()=>db.dispatchEvent(m,"desk",{kind:"Cancel",eventId:"cancel"});
+      db.createInstance(m,"desk",{req:"order",amount:34});
+      const early=db.dispatchEvent(m,"desk",{kind:"Approve",eventId:"prior",payload:{who:"Ada",sig:"",epoch:1}});
+      assert.ok(early.deferred);
+      if (changed) {
+        assert.throws(cancel,/compliance_target/);
+        const {attemptId,claimGen}=claim().find(c=>c.kind==="Checks.run_compliance");
+        db.dispatchEvent(m,"desk",{kind:"Checks.run_compliance::Pass",attemptId,claimGen});
+      }
+      assert.equal(cancel().state.tag,"Draining");
+      assert.deepEqual(claim().map(c=>c.kind),changed ?
+        ["Checks.cancel_budget"] : ["Checks.cancel_budget","Checks.cancel_compliance"]);
+    } finally { db.close(); }
+  }
 });

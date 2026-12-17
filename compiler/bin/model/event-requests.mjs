@@ -49,24 +49,28 @@ export function jointAdmission(p,plan,h,checks) {
     m.inputs.events.has(h.event) && !m.inputs.timers.has(h.event) &&
     h.domain && h.valid && h.routes.length===1 && r.when==="true","Incomplete direct caller");
   const {boundary}=eventBoundary(p);
-  requireThat(boundary?.guarded && !boundary.emits && !boundary.deferred.length &&
+  requireThat(boundary?.guarded &&
     group.length>=2 && group.length<=8 && new Set(group.map(s=>s.operation)).size===group.length &&
-    group.every(s=>s.when==="true" && !Object.keys(s.slots).length &&
+    group.every(s=>s.when && !Object.keys(s.slots).length &&
       same(Object.keys(s.shape).sort(),Object.keys(s.fields).sort()) &&
       p.layout.rules.some(g=>g.operation===s.operation && !g.reply && !g.from)),
-    "Need distinct unconditional guarded requests");
+    "Need distinct guarded requests");
   guardCoverage([p,p],checks);
   const context=cells("context",plan.context,h.vars);
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
-  const parts=group.map((s,i)=>linkedRequest(checks,s,context,strings,i));
+  const parts=group.map((s,i)=>linkedRequest(checks,s,context,strings,i,true));
   requireThat(context.size===Object.keys(plan.context).length && parts.every((part,i)=>
     new Set(part.linked).size===context.size+Object.keys(group[i].shape).length),
     "Expected every request and context field");
+  // Ask only about the region where every listed send is active.
+  // Another subset of requests on this same exit may still commit.
   const active=and([r.when,...group.map(s=>s.when)]);
   const base=and([h.domain,h.valid,active]);
   const typed=and([base,...parts.map(s=>s.typed)]);
   const accepted=parts.map(s=>s.condition);
-  const text=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+
+  const lengths=parts.some(s=>s.joined) ? "(declare-fun jointLength (Int) Int)\n"+
+    strings.map((s,i)=>"(assert (= (jointLength "+i+") "+s.length+"))\n").join("") : "";
+  const text=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+lengths+
     parts.map((s,i)=>"; "+group[i].operation+" L"+group[i].line+" · "+s.linked.join(", ")+"\n"+s.header).join("")+
     "; Active together? Typed together? Each guard separately? All together?\n"+
     ask(base)+ask(typed)+accepted.map(g=>ask(and([typed,g]))).join("")+ask(and([typed,...accepted]));
@@ -93,7 +97,7 @@ export function jointAdmission(p,plan,h,checks) {
       proof.file="event-conflict-"+number+"-joint.smt2";
       writeFileSync(join(out,proof.file),script,{flag:"wx"});
     }
-    return {sites,failed,proof};
+    return {sites,failed,proof,conditional:group.some(s=>s.when!=="true")};
   }};
 }
 
@@ -103,6 +107,7 @@ export function jointTrial({machine:m,checks},frame,input,group) {
   let next=frame.next;
   const step=m.step(frame.state,input.event,()=>next++,input.atMs,frame.context);
   const commands=step.outboxCmds;
+  if (commands.length<group.length && group.some(s=>s.when!=="true")) return;
   checkEarly(!step.deferred && same(commands.map(c=>c.kind),group.map(s=>s.operation)),
     "Unexpected direct requests");
   try { m.protocol.decision(m.version,step,frame.context); }

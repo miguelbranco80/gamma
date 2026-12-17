@@ -28,13 +28,16 @@ export function singleCandidates(plan,checks) {
   return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
 }
 
-export function linkedRequest(checks,s,context,strings,index) {
+export function linkedRequest(checks,s,context,strings,index,allowJoins=false) {
   const check=checks.find(v=>v.operation===s.operation && v.reply===null);
   const q=check?.query;
-  requireThat(q && !q.queue && !q.joins?.length && s.kind===(check.readonly?"read":"write") &&
-    same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"]),
+  const joined=allowJoins && !!q?.joins?.length;
+  requireThat(q && !q.queue && s.kind===(check.readonly?"read":"write") &&
+    (joined || !q.joins?.length && same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
     "Unsupported caller guard context");
-  const part=requestTerms(q,s,context,strings,128,index);
+  requireThat(q.variables.every((v,i)=>v.id==="x"+i) &&
+    new Set(q.variables.map(v=>v.field)).size===q.variables.length,"Ambiguous caller guard fields");
+  const part=requestTerms(q,s,context,strings,128,index,joined);
   requireThat(part.linked.length===q.variables.length,"Incomplete caller guard fields");
   return part;
 }

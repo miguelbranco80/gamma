@@ -102,6 +102,8 @@ function conflictLine(row,conflict,brief) {
     const where=row.state+" + "+row.event+" · ";
     const names=conflict.sites.map(s=>s.operation+" L"+s.line).join(", ");
     const full=where+names+" cannot pass their guards together.";
+    if (!brief && conflict.conditional)
+      return full+" This applies when all listed requests are active. A smaller group may pass.";
     if (!brief || full.length<=126) return full;
     return "The requests at handler L"+row.line+" cannot pass together. See the full report.";
   }
