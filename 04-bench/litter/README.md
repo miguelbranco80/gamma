@@ -211,3 +211,14 @@ leave the number untouched. That remains true when an explicit handler
 stays in place in h17. The progress assumption can still change.
 A second request, a caller exit or deferral leaves this check open
 in h01, h02 and h05 respectively.
+
+## Choosing too soon
+
+With the same prerequisites as the team count check, run
+`node --test ../automatic/early-input-review.test.mjs` here. The
+[paired execution](../automatic/README.md#what-if-the-choice-arrives-too-soon)
+picks the route before or after a desk answer of one volunteer.
+The original ignores an early choice. In h05, `defer Choose` saves
+the input. When the desk replies, the same commit uses that choice
+and queues a text. At this point there is no phone call yet. Only
+the organiser can tell whether the app should remember the choice.

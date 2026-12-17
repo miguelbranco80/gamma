@@ -130,6 +130,12 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### What if the choice arrives too soon?
+
+Run `node --test 04-bench/automatic/early-inputs.test.mjs 04-bench/automatic/early-input-review.test.mjs`. In [the cleanup](../litter/README.md#choosing-too-soon), submit a route just before or just after the desk answers. One edit can turn a discarded input into a write queued in the very commit that handles the desk reply. The same change can be intentional at [a parcel locker](early-inputs.test.mjs).
+
+The [search](../../compiler/bin/model/early-inputs.mjs) looks for adjacent decisions on a fresh execution. A caller event ignored or deferred in one state has a handler in the next. Both orderings must be legal. The [paired runs](../../compiler/bin/model/early-input-run.mjs) keep the same prefix and handoff, check the order of decisions and compare the SQLite inbox, timers, emitted values, requests and public reads. The outcome can be a pending write with no adapter call yet. Look for `evidence.earlyInputs`. A missing example leaves the question open. A disagreement with the generated decisions fails the review. This search samples ordinary callers and replies. Enabling the input by a timer or worker replacement remains outside it.
+
 ### What can happen on the second wait?
 
 [North Yard](../grain/README.md#two-lab-requests) waits in the same state for both lab tests. A timeout can queue one more test on the first visit. A timeout on the second goes to Hold. A missing result goes to Hold either time. Withdrawal can cancel either request.

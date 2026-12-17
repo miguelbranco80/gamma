@@ -1,3 +1,4 @@
+import { earlyInputLines } from "./early-inputs.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -819,6 +820,7 @@ export function printReview(r, out) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
     printRecurrence(e.recurrence);
     printTimeoutLoops(e.timeoutLoops);
+    for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);
     for (const line of repeatLines(e.repeatEntry,false)) console.log("  "+line);
   }
   printSamples(r, e, false);

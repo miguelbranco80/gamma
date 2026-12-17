@@ -1,0 +1,101 @@
+// One dispatch can commit a direct decision and a replay together.
+// Keep the intermediate state private until the transaction has finished.
+import { sameValue as same } from "../../../runtime/src/index.ts";
+import { advance } from "./decision-model.mjs";
+import { commitStep } from "./guided-replay.mjs";
+import { requireThat } from "./load.mjs";
+import { checkCommands, outbox, RequestMismatch } from "./replay-commands.mjs";
+import { scriptedRun } from "./scripted-run.mjs";
+
+export function checkEarly(ok,message) {
+  if (!ok) throw new RequestMismatch(message);
+}
+
+export function decideEarly(p,previous,input) {
+  const steps=[], states=[], queued=[];
+  const {frame,observation}=advance(p,previous,input,(before,event,out)=>{
+    const replay=event && event!==input.event;
+    if (replay && out.deferred) return;
+    const deferred=!!out.deferred;
+    const ignored=!!event && !deferred && !Object.hasOwn(p.machine.source.states[before].on,event.kind);
+    steps.push({phase:!event?"Init":replay?"Replay":"Step",event:event?.kind??"init",
+      state:out.nextState.tag,atMs:input.atMs,deferred,ignored});
+    states.push(out.nextState);
+    queued.push(out.outboxCmds);
+  });
+  if (frame) return {input,steps,states,queued,frame,observation};
+}
+
+// A reply must belong to this live generation. A pump claims the entire
+// group, including siblings whose answers have not yet been supplied.
+async function handoff(run,frame,{event,atMs},sent) {
+  if (!event?.attemptId) return;
+  const id=event.attemptId;
+  const cmd=frame.pending.find(c=>c.attemptId===id);
+  requireThat(cmd && event.claimGen===1 && cmd.kind===event.kind.split("::")[0],"No matching request");
+  if (!sent.has(id)) {
+    requireThat(frame.timers.every(t=>t.due>frame.now),"Alarm due before handoff");
+    for (const c of frame.pending) if (!sent.has(c.attemptId)) {
+      requireThat(c.safeUntilMs==null || frame.now<c.safeUntilMs,"Request expired before handoff");
+      sent.set(c.attemptId,frame.now);
+    }
+    try { await run.claim([event]); }
+    catch (e) { throw new RequestMismatch(e.message); }
+  }
+  const delay=atMs-sent.get(id);
+  requireThat(delay>=0 && (event.kind.endsWith("::TimedOut") ? delay===cmd.timeoutMs : delay<cmd.timeoutMs),
+    "Reply outside this attempt's interval");
+  const claim=run.claims.find(c=>c.attemptId===id);
+  checkEarly(claim && run.store.ownsClaim(claim),"SQLite lost the live reply claim");
+}
+
+function checkpoint(p,run,step,witness,ledger) {
+  const {db}=run.store, {input,steps,states,frame,observation}=step;
+  const {issued,sent,settled,consumed}=ledger;
+  if (input.event?.attemptId) settled.add(input.event.attemptId);
+  if (input.event?.eventId) consumed.push(input.event.eventId);
+  ledger.revision+=steps.filter(s=>!s.deferred).length;
+  const env=db.prepare("SELECT * FROM envelopes WHERE id='sample'").get();
+  const receipts=db.prepare("SELECT event_id FROM consumed_events ORDER BY rowid").all().map(r=>r.event_id);
+  checkEarly(!db.isTransaction && env.ver===ledger.revision && env.schema_ver===p.machine.version &&
+    env.is_terminal===Number(observation.done) && env.next_attempt_id===frame.next &&
+    same(receipts,consumed) && same(frame.context,run.store.getContext("sample")) &&
+    same(frame.state,run.state()) && same(states,witness.states.splice(0)),
+    "SQLite saved different decisions, inputs or state");
+  const views=Object.fromEntries(Object.entries(p.views).map(([k,view])=>[k,view(run.state())]));
+  checkEarly(same(views,observation.views) && same(observation.emits,run.emits.splice(0)),
+    "Different committed view or emission");
+  const timers=db.prepare("SELECT name,due_at_ms AS due FROM timers WHERE status='Active' ORDER BY timer_id").all();
+  const inbox=db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all().map(r=>JSON.parse(r.event_json));
+  // SQLite remembers a caller ID separately from the replayable payload.
+  checkEarly(same(timers,frame.timers) && same(inbox,frame.deferred.map(({eventId,...e})=>e)),
+    "SQLite retained different timers or deferred inputs");
+  const rows=checkCommands(run,issued,step);
+  checkEarly(same(run.calls.map(c=>[c.attemptId,c.atMs]),[...sent]) && run.claims.length===sent.size,
+    "Different handoff order or time");
+  const live=new Set(frame.pending.map(c=>c.attemptId));
+  for (const {attemptId:id,status} of rows) {
+    const expected=settled.has(id) ? "Settled" : !live.has(id) ? "Cancelled" : sent.has(id) ? "Dispatched" : "Pending";
+    checkEarly(status===expected,"Different SQLite status for request #"+id);
+  }
+  const decisions=steps.map((s,i)=>({...s,state:states[i],queued:step.queued[i].map(c=>c.attemptId)}));
+  return {input,decisions,state:run.state(),views,inbox,timers,emits:observation.emits,
+    attempts:rows.map(({attemptId,status})=>({attemptId,status}))};
+}
+
+export async function replayEarly(p,path,trigger) {
+  const witness={states:[]};
+  return scriptedRun(p,async run=>{
+    const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0};
+    for (const [i,step] of path.entries()) {
+      // Hand off the same read or write at the same instant in both runs,
+      // before either of the final two inputs can commit.
+      if (i===path.length-2) await handoff(run,path[i-1].frame,trigger,ledger.sent);
+      else if (i<path.length-2 && i) await handoff(run,path[i-1].frame,step.input,ledger.sent);
+      try { await commitStep(run,step); }
+      catch (e) { throw new RequestMismatch(e.message); }
+      commits.push(checkpoint(p,run,step,witness,ledger));
+    }
+    return {commits,calls:run.calls.slice(),requests:outbox(run)};
+  },{witness});
+}

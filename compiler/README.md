@@ -264,6 +264,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.
 
+[Early caller inputs](../04-bench/automatic/README.md#what-if-the-choice-arrives-too-soon) compare the same input just before and just after it becomes usable. `evidence.earlyInputs` records the committed histories, including the FIFO and the request created on replay.
+
 [Initial wait and retry](../04-bench/automatic/README.md#what-can-happen-on-the-second-wait) compares the same input on both visits, even in a single state. `evidence.repeatEntry` includes SQLite histories before and after handoff.
 
 [Reply decisions](../04-bench/automatic/README.md#which-lab-replies-can-lead-to-a-booking) describe which committed replies queue a request or end a workflow. `evidence.replyRegions` gives the full table and the solver check for gaps, overlaps and different outcomes.

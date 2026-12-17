@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { earlyInputLines } from "./early-inputs.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -384,6 +385,7 @@ function notable(e,r,add,remaining) {
   }
   if (answer?.rank===2) add(reply(answer));
   for (const line of carryLines(e.displayCarry,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
+  for (const line of earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest)) add(line);
   for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   // Keep concrete loss and recurrence evidence. A multi-line decision
   // table can use the space left over only when the whole table fits.

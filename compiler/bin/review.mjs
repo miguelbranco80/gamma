@@ -1,5 +1,6 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
+import { earlyInputs } from "./model/early-inputs.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -168,6 +169,8 @@ async function inspect(name, file, observeWrite) {
     const domain = await guardsAtSource(compiler,file,report.evidence.currentExecutions?.program,out && dir);
     if (domain) report.evidence.guardDomain = domain;
     if (report.files.length===1) {
+      const early = await earlyInputs(compiler,file,facts.digest);
+      if (early) report.evidence.earlyInputs = early;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
@@ -383,6 +386,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.earlyInputs?.status==="disagreement") {
+    report.error = e.earlyInputs.error;
     return "failed";
   }
   if (e.displayCarry?.status==="disagreement") {
