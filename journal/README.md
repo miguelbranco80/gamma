@@ -795,3 +795,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 723. [Before the next calculation](2026-12-17-before-the-next-calculation.md) Lock the compiler and anonymous inputs before inspecting an independent application.
 724. [Which order can be confirmed?](2026-12-17-which-order-can-be-confirmed.md) Check the terminal result against the actual earlier queue, including lookup retries.
 725. [Two ways to book the wrong order](2026-12-17-two-ways-to-book-the-wrong-order.md) Regenerate receipt proofs on the eight historical suites and check the actual queues separately.
+726. [Which three recordings?](2026-12-17-which-three-recordings.md) Compare fresh applications with an independent ranking of every feasible pair of fades.

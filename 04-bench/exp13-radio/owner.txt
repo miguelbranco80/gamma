@@ -1,0 +1,24 @@
+Community radio mix desk
+
+Fit three recorded cuts into one fixed slot of 20 to 3600 seconds. The opener,
+feature and closer can arrive in any order. Each cue sheet gives a positive
+revision, a duration of 12 to 1200 seconds, and intro and outro fade limits of
+0 to 10 seconds each. All quantities are whole numbers. Keep the highest revision
+for each position independently. Only a strictly newer sheet replaces the whole
+previous sheet. On a tie keep the first one received.
+
+While Open, show the three current revisions (0 for missing) and zero timings.
+The producer publishes by naming three positive revisions. Remain open unless
+all three match the sheets on file in order. An early or stale request has no
+later effect. A successful publication locks the revisions and result for good.
+Reopening the database preserves all decisions and sheets still in progress.
+
+Overlap opener and feature by x seconds, feature and closer by y seconds. Both
+must be nonnegative, within the outgoing outro and incoming intro limits at
+their respective joins. Leave at least two seconds of the feature playing alone.
+Choose the pair whose total playing time comes closest to the slot. Among ties
+minimize the difference between the two fades, then prefer larger x.
+
+Publish both fades and the signed drift in seconds (playing time minus slot).
+Show Ready for an exact fit, Short for a gap and Long for an overrun. Publish
+the closest timings even when a producer will need to adjust the schedule.

@@ -1,0 +1,88 @@
+module MixDesk
+version 1
+
+type Slot = Nat where self >= 20 && self <= 3600
+type Length = Nat where self >= 12 && self <= 1200
+type Limit = Nat where self <= 10
+type Revision = Nat where self > 0
+
+type Sheet { revision: Nat, seconds: Length, intro: Limit, outro: Limit }
+type Submission = Sheet where self.revision > 0
+type Draft { opener: Sheet, feature: Sheet, closer: Sheet }
+
+type Report {
+  status: String,
+  opener: Nat, feature: Nat, closer: Nat,
+  first: Int, second: Int, drift: Int
+}
+
+fn latest(saved: Sheet, incoming: Submission) -> Sheet {
+  if incoming.revision > saved.revision { incoming } else { saved }
+}
+
+fn lower(a: Int, b: Int) -> Int { if a < b { a } else { b } }
+fn higher(a: Int, b: Int) -> Int { if a > b { a } else { b } }
+
+fn report(d: Draft, status: String, first: Int, second: Int, drift: Int) -> Report {
+  Report {
+    status: status,
+    opener: d.opener.revision, feature: d.feature.revision, closer: d.closer.revision,
+    first: first, second: second, drift: drift
+  }
+}
+
+fn mix(d: Draft, slot: Slot) -> Report {
+  let raw = d.opener.seconds + d.feature.seconds + d.closer.seconds
+  let left = lower(d.opener.outro, d.feature.intro)
+  let right = lower(d.feature.outro, d.closer.intro)
+  let capacity = lower(left + right, d.feature.seconds - 2)
+  let overlap = lower(capacity, higher(0, raw - slot))
+  let first = lower(left, higher(overlap - right, (overlap + 1) / 2))
+  let second = overlap - first
+  let drift = raw - first - second - slot
+  let status = if drift < 0 { "Short" } else { if drift > 0 { "Long" } else { "Ready" } }
+  report(d, status, first, second, drift)
+}
+
+event {
+  SetOpener { sheet: Submission }
+  SetFeature { sheet: Submission }
+  SetCloser { sheet: Submission }
+  Publish { opener: Revision, feature: Revision, closer: Revision }
+}
+
+states v1 {
+  Editing(Draft)
+  terminal Published(Report)
+}
+
+machine MixDesk(slot: Slot) {
+  init() => {
+    let empty = Sheet { revision: 0, seconds: 12, intro: 0, outro: 0 }
+    enter Editing(Draft { opener: empty, feature: empty, closer: empty })
+  }
+
+  state Editing(d) {
+    on SetOpener(e) => {
+      stay Editing(d with { opener: latest(d.opener, e.sheet) })
+    }
+    on SetFeature(e) => {
+      stay Editing(d with { feature: latest(d.feature, e.sheet) })
+    }
+    on SetCloser(e) => {
+      stay Editing(d with { closer: latest(d.closer, e.sheet) })
+    }
+    on Publish(p) => {
+      if p.opener == d.opener.revision && p.feature == d.feature.revision && p.closer == d.closer.revision {
+        enter Published(mix(d, slot))
+      } else {
+        stay Editing(d)
+      }
+    }
+  }
+}
+
+view v1 -> Report {
+  Editing(d) => report(d, "Open", 0, 0, 0)
+  Published(result) => result
+}
