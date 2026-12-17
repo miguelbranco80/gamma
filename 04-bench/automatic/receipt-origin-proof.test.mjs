@@ -28,7 +28,7 @@ test("checking a single reply cannot exclude the other way to get the same termi
   for (const {claim,script,proof} of [full,...targets.map(x=>prove([x]))]) {
     assert.equal(claim.only,claim.routes.length===2);
     const checks=["sat","unsat",claim.only?"unsat":"sat",...claim.routes.flatMap(()=>
-      ["sat","unsat","unsat","unsat","unsat","unsat","unsat"])];
+      ["sat","unsat","unsat","unsat","unsat","unsat","unsat","unsat"])];
     assert.deepEqual(proof.expected,checks);
     assert.deepEqual(solve(script,limit).split("\n"),checks);
   }
@@ -41,6 +41,23 @@ test("a caller bypass is included even though it has no receipt criterion",async
   const {claim}=prove();
   assert.equal(claim.only,false);
   assert.ok(claim.routes.every(r=>r.one && r.pairs.every(x=>x.equal)));
+});
+
+test("mutually exclusive sends occupy one position in the active batch",async t=>{
+  const program=src.replace("target: Target) uses Fleet","target: Target, adjustment: Option<Nat>) uses Fleet");
+  const send="send Fleet.hold(offer.order, timeout: 5s, safe_until: offer.deadline)";
+  for (const batch of [false,true]) {
+    const guarded=batch?send.replace("offer.order,","offer.order with { revision: 17 },"):send;
+    const choice="if let Some(r) = adjustment { "+guarded+" } else { "+send+" }";
+    const source=program.replace(send,batch?[send,choice,send].join("\n          "):choice);
+    const {prove}=await inputs(t,source);
+    const {claim,script,proof}=prove();
+    assert.deepEqual(solve(script,limit).split("\n"),proof.expected);
+    for (const r of claim.routes) {
+      assert.ok(r.prior && r.one===!batch);
+      assert.deepEqual(r.pairs.filter(x=>!x.equal).map(x=>x.sent),batch?["sent.order.revision"]:[]);
+    }
+  }
 });
 
 test("a new result cannot be certified by dropping a field or a decision",async t=>{

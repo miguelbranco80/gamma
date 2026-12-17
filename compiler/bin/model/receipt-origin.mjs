@@ -32,8 +32,8 @@ export async function receiptOrigins(compiler,file,digest,e,out) {
   if (!groups.length) return;
   const stats={stores:0}, rows=[], gaps=new Set();
   const report={digest,rows,stats,limit,
-    scope:"Fresh successful decisions, including buffered inputs. Compare the receipt on terminal entry with the sole earlier queue of the named write. Other ways of entering this result are excluded only when marked.",
-    assumptions:"Trust the compiler projection and Z3. Samples use SQLite and simulated replies. No upgrade, recipient, authorization, lookup key or progress guarantee."};
+    scope:"Fresh successful decisions, including buffered inputs. Compare the receipt on terminal entry with every earlier queue of the named write, excluding new requests from this decision. Uniqueness and other entry routes are checked separately.",
+    assumptions:"Trust the compiler projection and Z3. Samples use SQLite and simulated replies. Equality does not identify an attempt. No upgrade, recipient, authorization, lookup key or progress guarantee."};
   try {
     const plan=inductionPlan(compiler,file,digest), p=await enforcedProgram(compiler,file);
     const contrasts=checkedReplyContrasts(e.replyContrasts,digest,e.remoteRules);
@@ -80,8 +80,9 @@ export function checkedReceiptOrigins(e,digest) {
         answers.every(x=>x==="sat" || x==="unsat"),"Changed receipt origin");
       let i=3;
       const observations=c.routes.map((route,j)=>{
-        requireThat(answers[i++]==="sat" && route.one===(answers[i++]==="unsat") && route.pairs.length &&
-          route.pairs.every(p=>p.equal===(answers[i++]==="unsat" && route.one)) &&
+        requireThat(answers[i++]==="sat" && route.prior===(answers[i++]==="unsat") &&
+          route.one===(answers[i++]==="unsat") && (!route.one || route.prior) && route.pairs.length &&
+          route.pairs.every(p=>p.equal===(answers[i++]==="unsat" && route.prior)) &&
           trials[j].length,"Missing receipt checks");
         return trials[j].flatMap(t=>inspectOrigin(c,route,t,targets[j]));
       });

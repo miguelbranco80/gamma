@@ -372,7 +372,7 @@ A [queued scan](../04-bench/exp12-transfer/README.md#why-does-the-same-scan-fini
 
 [Receipt conditions](../04-bench/automatic/README.md#what-makes-a-receipt-count) summarize when a named reply leads to a specific terminal tag or constant. `review --decisions` can show direct and recovered replies together if the loss keeps the fields compared. The detailed rows in `evidence.remoteRules` still determine the other outputs.
 
-[Receipt origins](../04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match) compare a reply with the queued write across fresh runs. `evidence.receiptOrigins` records which handlers can enter the terminal result, whether each route requires a single earlier write, and which fields agree. An example can show a receipt matching a corrupted saved copy. The program can still be requesting the wrong key.
+[Receipt origins](../04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match) compare a reply with the queued write across fresh runs. `evidence.receiptOrigins` records which handlers can enter the terminal result, whether each route needs an earlier write, whether it requires a unique write, and which fields agree with every earlier write. Data equality alone cannot identify the exact attempt. An example can show a receipt matching a corrupted saved copy. The program can still be requesting the wrong key.
 
 [Replaying buffered inputs](../04-bench/automatic/README.md#can-the-clock-advance-while-the-inbox-drains) uses the last committed reply's clock and the latest saved values at each step. If a caller can update a field before the next caller, the report says so. In this case it checks branch selection on both the original and the updated payload. A stable choice can send a different value.
 

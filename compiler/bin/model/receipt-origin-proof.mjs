@@ -46,7 +46,8 @@ function questions(l,model,operation,h,{rule,summary}) {
     const peers=summary.terms.filter(t=>["=","distinct"].includes(t[0]) &&
       t.some(x=>x?.[0]==="field" && x[1]===key)).flatMap(t=>
       t.filter(x=>x?.[0]==="field" && /^(saved|start)(\.|$)/.test(x[1])).map(x=>x[1]));
-    const linked=indices.filter(i=>model.states.get(h.from).facts.some(f=>f.a===memory(i) && peers.includes(f.b)));
+    const linked=indices.filter(i=>model.states.get(h.from).facts.some(f=>
+      f.compare?.a===memory(i) && peers.includes(f.compare.b)));
     const found=shared.size?[...shared]:names.length===1?names:linked;
     requireThat(typeof h.vars[key]==="string" && pairs.length+found.length<=limit.fields,"Receipt field limit");
     for (const i of found) pairs.push({input:key,sent:model.fields[i].key,type});
@@ -84,12 +85,13 @@ export function proveReceiptOrigin(plan,p,operation,targets) {
     requireThat(h && hits.every(x=>x.h===h),"Missing receipt entry");
     const pairs=questions(p.layout,model,operation,h,t);
     const violation=f=>or(hits.map(s=>and([s.id,f(s)])));
-    script+="; "+state+" + "+event+" · possible? Count before or after different from one?\n"+
+    script+="; "+state+" + "+event+" · possible? No prior write? Count before or after different from one?\n"+
       query(or(hits.map(s=>s.id)))+
+      query(violation(s=>eq(s.pre[count],"0")))+
       query(violation(s=>or([wrong(s.pre[count],"1"),wrong(s.post[count],"1")])));
     for (const {input,sent} of pairs) {
       const index=fields.findIndex(f=>f.key===sent);
-      script+="; Can "+input+" differ from "+sent+"?\n"+
+      script+="; Can "+input+" differ from "+sent+" at any earlier queue?\n"+
         query(violation(s=>wrong(h.vars[input],s.pre[memory(index)])));
     }
     routes.push({state,event,line,pairs});
@@ -100,8 +102,10 @@ export function proveReceiptOrigin(plan,p,operation,targets) {
   let i=3;
   for (const r of routes) {
     requireThat(expected[i++]==="sat","No possible receipt for "+r.event);
+    r.prior=expected[i++]==="unsat";
     r.one=expected[i++]==="unsat";
-    for (const pair of r.pairs) pair.equal=expected[i++]==="unsat" && r.one;
+    requireThat(!r.one || r.prior,"Inconsistent receipt count");
+    for (const pair of r.pairs) pair.equal=expected[i++]==="unsat" && r.prior;
   }
   requireThat(i===expected.length,"Missing receipt checks");
   const claim={operation,selector,sites,routes,only:expected[2]==="unsat"};

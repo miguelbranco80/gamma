@@ -11,7 +11,7 @@ const get=(v,k)=>k.split(".").reduce((value,name)=>value[wire(name)],v);
 const supported=new Set(["string","boolean","number"]);
 
 export function auditOrigins(machine,row,sum={}) {
-  for (const k of ["histories","claims","replies","timeouts","alarms","restarts","callers","equal","different","unproved"])
+  for (const k of ["histories","claims","replies","timeouts","alarms","restarts","callers","repeated","equal","different","unproved"])
     sum[k]??=0;
   const {claim:c,trials}=row;
   for (const [i,r] of c.routes.entries()) {
@@ -19,7 +19,7 @@ export function auditOrigins(machine,row,sum={}) {
     assert.ok(trials[i].length);
     for (const {example:e,rows} of trials[i]) {
       const inputs=structuredClone(e.inputs), id="sample";
-      let clock=0, last;
+      let clock=0, last, before;
       const dir=inputs.some(x=>x.event?.kind.endsWith("::UncertainCrash")) && mkdtempSync(join(tmpdir(),"receipt-"));
       const dbPath=dir?join(dir,"state.db"):":memory:";
       let boot=0;
@@ -78,6 +78,12 @@ export function auditOrigins(machine,row,sum={}) {
           } else sum.callers++;
           clock=atMs;
           last=undefined;
+          if (x===inputs.at(-1)) {
+            // Record the boundary independently, before the receipt
+            // can issue a new command of exactly the same operation.
+            before=db.db.prepare("SELECT next_attempt_id AS next FROM envelopes WHERE id=?").get(id).next;
+            assert.equal(before,e.schedule.nextAttemptId);
+          }
           const result=db.dispatchEvent(watched,id,event);
           assert.ok(result.accepted && !result.duplicate && !result.deferred);
           if (last?.event.payload===undefined) delete last.event.payload;
@@ -94,23 +100,27 @@ export function auditOrigins(machine,row,sum={}) {
           FROM outbox WHERE instance_id=? ORDER BY attempt_id`).all(id)
           .map(({payload_json,readonly,...x})=>({...x,payload:JSON.parse(payload_json),readonly:!!readonly}));
         assert.deepEqual(actual,rows);
-        const writes=actual.filter(x=>x.kind===c.operation);
+        const writes=actual.filter(x=>x.kind===c.operation && x.attemptId<before);
         sum.histories++;
-        if (!r.one) {sum.unproved++;continue;}
-        assert.equal(writes.length,1);
-        const q=writes[0];
-        assert.ok(!q.readonly && q.attemptId<e.schedule.nextAttemptId);
-        if (event.kind.split("::")[0]===c.operation) assert.equal(event.attemptId,q.attemptId);
-        if (calls.has(q.attemptId)) assert.deepEqual(calls.get(q.attemptId).payload,q.payload);
-        const vars={sent:q.payload,input:event.payload};
-        for (const pair of r.pairs) {
-          const queued=get(vars,pair.sent), received=get(vars,pair.input);
-          assert.ok(supported.has(typeof queued) && typeof queued===typeof received);
-          if (pair.equal) assert.equal(queued,received);
-          if (queued===received) sum.equal++;
-          else {
-            sum.different++;
-            changes.push({...pair,queued,received});
+        if (r.one) assert.ok(r.prior && actual.filter(q=>q.kind===c.operation).length===1);
+        if (!r.prior) {sum.unproved++;continue;}
+        assert.ok(writes.length);
+        if (writes.length>1) sum.repeated++;
+        if (event.kind.split("::")[0]===c.operation)
+          assert.ok(writes.some(q=>q.attemptId===event.attemptId));
+        for (const q of writes) {
+          assert.ok(!q.readonly);
+          if (calls.has(q.attemptId)) assert.deepEqual(calls.get(q.attemptId).payload,q.payload);
+          const vars={sent:q.payload,input:event.payload};
+          for (const pair of r.pairs) {
+            const queued=get(vars,pair.sent), received=get(vars,pair.input);
+            assert.ok(supported.has(typeof queued) && typeof queued===typeof received);
+            if (pair.equal) assert.equal(queued,received);
+            if (queued===received) sum.equal++;
+            else {
+              sum.different++;
+              changes.push({...pair,attemptId:q.attemptId,queued,received});
+            }
           }
         }
       } finally {

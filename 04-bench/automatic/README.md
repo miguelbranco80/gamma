@@ -849,21 +849,33 @@ The [receipt condition](#what-makes-a-receipt-count) suggests a
 terminal state and sometimes a distinguishing constant such as
 `Finished` with `status = "Held"`. The [new proof](../../compiler/bin/model/receipt-origin-proof.mjs)
 checks every entry into that result, starting at initialization.
-It asks three separate questions.
+It asks four separate questions.
 
 1. Can a decision outside the listed handlers produce that result?
-2. On each listed route to the result, did exactly one request of the
-   named operation queue earlier, with none added by that decision?
-3. Which values of the received reply must equal fields of that request?
+2. On each listed route, did at least one request of the named
+   operation queue before the reply decision?
+3. Was there exactly one earlier request with none added by this decision?
+4. Which reply fields must agree with **every** earlier request?
 
 A shared type, common name or relation to another field can suggest a
 comparison. [Remember the queued values](../../compiler/bin/model/receipt-origin-model.mjs)
-in the proof, even if a later decision overwrites the saved copy.
-The solver rechecks the surviving equalities across the whole program
-and tests the result on each route. A positive answer to the second
-question is required to credit an equality with a unique request.
-Other routes can remain open. Read `sent` on these lines as the
-original queued write, even when `input` is a lookup reply.
+even if a later decision overwrites the saved copy. Start the count
+at zero. Record the first write, then allow any one queue position to
+replace that record. All its fields come from the same position. A
+skipped send never advances the count. If a retry returns to the starting
+state, check the field relation there only once a write exists.
+
+An equality earns credit only when the proof establishes that an earlier
+request exists. Choosing an arbitrary position checks every earlier write,
+including the middle of three. Read `sent` as a field of that write, even
+when `input` is a lookup reply. Identical data need not identify an attempt.
+A write queued during the reply cannot count as a previous one.
+
+[Sequential controls](receipt-origin.test.mjs) exercise retries through
+the public command. Overlapping sends still face `E0804`. The batch controls
+check the analysis and the outbox directly. The compiler rejects a terminal
+send with `E0609`, so a [synthetic observation](receipt-origin.test.mjs)
+also checks the exclusion of new writes on the reply itself.
 
 [Search for different inputs](../../compiler/bin/model/receipt-origin-search.mjs)
 over at most nine decisions. Use the [fresh SQLite outbox](../../compiler/bin/model/receipt-origin-runs.mjs)

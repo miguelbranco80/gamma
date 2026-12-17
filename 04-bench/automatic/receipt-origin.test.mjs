@@ -28,6 +28,8 @@ const copy=change(src,"enter Reserving(offer.order)","enter Reserving(offer.orde
 const loss=change(src,"enter Reconciling(order)","enter Reconciling(order with { revision: 17 })");
 const poll=change(src,"stay Reconciling(order)","stay Reconciling(order with { revision: 17 })");
 const outgoing=change(src,"send Fleet.hold(offer.order,","send Fleet.hold(offer.order with { revision: 17 },");
+const retry=source=>change(source,"      send Fleet.lookup(order.job, timeout: 5s)\n      stay Reconciling(order)",
+  "      send Fleet.hold(order, timeout: 5s, safe_until: now + 90s)\n      enter Reserving(order)");
 const yes="unsat", no="sat";
 
 async function inspect(t,source,contrasts=false) {
@@ -42,10 +44,9 @@ async function inspect(t,source,contrasts=false) {
   const [row]=rows, sum=auditOrigins(p.machine,row);
   const {claim:c}=row, answers=[no,yes,c.only?yes:no];
   for (const r of c.routes) {
-    answers.push(no,r.one?yes:no,...r.pairs.map(x=>x.equal?yes:no));
+    answers.push(no,r.prior?yes:no,r.one?yes:no,...r.pairs.map(x=>x.equal?yes:no));
   }
-  if (c.routes.every(x=>x.one)) rerunProof(row,dir,answers);
-  else rerunProof(row,dir,row.proof.expected);
+  rerunProof(row,dir,answers);
   const lines=receiptOriginLines(archive,d);
   return {row,sum,c,lines,archive,d,p,file};
 }
@@ -106,12 +107,118 @@ test("a different reply can also enter the identical result",async t=>{
 });
 
 test("two real writes with the same fields cannot earn a single-request claim",async t=>{
-  const twice=change(src,"      send Fleet.lookup(order.job, timeout: 5s)\n      stay Reconciling(order)",
-    "      send Fleet.hold(order, timeout: 5s, safe_until: now + 90s)\n      enter Reserving(order)");
-  const {c,lines,sum}=await inspect(t,twice);
-  assert.equal(sum.unproved,2);
-  assert.ok(c.routes.every(x=>!x.one && !x.pairs.some(y=>y.equal)));
-  assert.doesNotMatch(lines.join(" "),/Exactly one|sent.order/);
+  const {c,lines,sum}=await inspect(t,retry(src));
+  assert.equal(sum.unproved,0);
+  assert.equal(sum.repeated,2);
+  assert.equal(sum.equal,30);
+  assert.ok(c.routes.every(x=>x.prior && !x.one && x.pairs.every(y=>y.equal)));
+  assert.match(lines.join(" "),/For every earlier Fleet.hold request, input.order = sent.order/);
+  assert.match(lines.join(" "),/2 Fleet.hold requests were queued before Fleet.lookup::Found/);
+  assert.doesNotMatch(lines.join(" "),/Exactly one|Open ·/);
+});
+
+test("a constant replacement must survive every queue site",async t=>{
+  const constant=change(retry(outgoing),"Fleet.hold(order,","Fleet.hold(order with { revision: 17 },");
+  const {row,c,sum}=await inspect(t,change(constant,"permit.order == order","permit.order == order with { revision: 17 }"));
+  assert.equal(sum.repeated,2);
+  for (const [i,r] of c.routes.entries()) {
+    assert.ok(r.prior && !r.one && r.pairs.every(x=>x.equal));
+    const t=row.trials[i].at(-1);
+    assert.deepEqual(t.rows.filter(q=>q.kind===c.operation).map(q=>q.payload.order.revision),[17,17]);
+    assert.equal(t.example.inputs.at(-1).event.payload.order.revision,17);
+  }
+});
+
+test("a changed retry or a changed first write still matters when the other attempt agrees",async t=>{
+  const last=change(retry(src),"Fleet.hold(order,","Fleet.hold(order with { revision: 17 },");
+  for (const [source,attemptId] of [[retry(outgoing),2],[last,4]]) {
+    const {row,c,lines,sum}=await inspect(t,source);
+    assert.equal(sum.repeated,2);
+    for (const [i,r] of c.routes.entries()) {
+      assert.ok(r.prior && !r.one);
+      assert.deepEqual(r.pairs.filter(x=>!x.equal).map(x=>x.sent),["sent.order.revision"]);
+      const trial=row.trials[i].at(-1);
+      assert.deepEqual(trial.rows.filter(q=>q.kind===c.operation).map(q=>q.attemptId),[2,4]);
+      const mismatch=row.observations[i].at(-1);
+      assert.deepEqual([mismatch.attemptId,mismatch.queued,mismatch.received],[attemptId,17,0]);
+    }
+    assert.ok(lines.some(line=>line.includes("Fleet.hold #"+attemptId+" queued sent.order.revision")));
+  }
+});
+
+test("the middle write in one batch counts even when the first and last agree",async t=>{
+  const send="send Fleet.hold(offer.order, timeout: 5s, safe_until: offer.deadline)";
+  const middle=send.replace("offer.order,","offer.order with { revision: 17 },");
+  const {row,c,sum,p,d,archive}=await inspect(t,change(src,send,[send,middle,send].join("\n          ")));
+  assert.equal(sum.repeated,2);
+  assert.equal(sum.equal,28);
+  assert.equal(sum.different,2);
+  const [{targets}]=originTargets(archive.remoteRules,d);
+  for (const [i,r] of c.routes.entries()) {
+    assert.ok(r.prior && !r.one);
+    assert.deepEqual(r.pairs.filter(x=>!x.equal).map(x=>x.sent),["sent.order.revision"]);
+    assert.deepEqual(row.observations[i].map(x=>[x.attemptId,x.queued,x.received]),[[3,17,0]]);
+    const run=row.trials[i][0];
+    assert.deepEqual(run.rows.filter(q=>q.kind===c.operation).map(q=>q.payload.order.revision),[0,17,0]);
+    const corrupt=structuredClone(run);
+    corrupt.rows[2].payload.order.dock="different";
+    assert.throws(()=>inspectOrigin(c,r,corrupt,targets[i]),RequestMismatch);
+    const trials=row.trials.with(i,[corrupt]);
+    assert.throws(()=>auditOrigins(p.machine,{...row,trials}),assert.AssertionError);
+  }
+});
+
+test("a retry can revisit the initial waiting state and fire a new alarm",async t=>{
+  const waiting=src.slice(src.indexOf("    on WindowClosed"),src.indexOf("\n  }\n\n  state Reserving"));
+  const byAlarm=change(src,waiting,`    on Cancel => { enter Finished(display("Cancelled", 0)) }
+    ignore Scan
+    on WindowClosed => {
+      send Fleet.hold(offer.order, timeout: 5s, safe_until: now + 15s)
+      enter Reserving(offer.order)
+    }`);
+  // Both initial reads are claimed together. One is cancelled when the
+  // other enters Scanning. That state can have zero or more prior writes.
+  const read="send Fleet.inspect(dock, van, timeout: 5s)";
+  const batch=change(byAlarm,read+"\n    enter Checking",read+"\n    "+read+"\n    enter Checking");
+  for (const order of ["order","order with { revision: 17 }"]) {
+    const source=change(batch,"send Fleet.lookup(order.job, timeout: 5s)\n      stay Reconciling(order)",
+      "enter Scanning(Offer { order: "+order+", deadline: now + 90s })");
+    const {row,c,sum}=await inspect(t,source);
+    assert.equal(sum.repeated,2);
+    assert.equal(sum.alarms,6);
+    for (const [i,r] of c.routes.entries()) {
+      assert.ok(r.prior && !r.one);
+      const {inputs}=row.trials[i].at(-1).example;
+      assert.deepEqual(inputs.flatMap(x=>x.event?.timerId?[x.event.timerId]:[]),[1,2]);
+      const changed=order!=="order";
+      assert.deepEqual(r.pairs.filter(x=>!x.equal).map(x=>x.sent),changed?["sent.order.revision"]:[]);
+      const changes=row.observations[i].map(x=>[x.attemptId,x.queued,x.received]);
+      assert.deepEqual(changes,changed?[[3,0,17]]:[]);
+    }
+  }
+});
+
+test("a lookup reachable before the first write earns no comparisons",async t=>{
+  const source=change(src,"} else { stay Scanning(offer) }",
+    "} else { send Fleet.lookup(offer.order.job, timeout: 5s) enter Reconciling(offer.order) }");
+  const {row,c,lines,sum,d,archive}=await inspect(t,source);
+  assert.equal(sum.unproved,1);
+  const [direct,lookup]=c.routes;
+  assert.ok(direct.prior && direct.one && direct.pairs.every(x=>x.equal));
+  assert.ok(!lookup.prior && !lookup.one && !lookup.pairs.some(x=>x.equal));
+  assert.match(lines.join(" "),/Cannot establish an earlier Fleet.hold request/);
+  // A terminal send is currently rejected by the compiler. Challenge
+  // the observer directly with a new write on the deciding reply.
+  const [{targets}]=originTargets(archive.remoteRules,d);
+  const {rule,index}=targets[1], trial=structuredClone(row.trials[1][0]);
+  assert.ok(!trial.rows.some(q=>q.kind===c.operation));
+  rule.claim.cells[index].queue={kind:"write",operation:c.operation};
+  const {example}=trial;
+  example.request={attemptId:example.schedule.nextAttemptId,kind:c.operation,readonly:false,
+    status:"Pending",claimGen:0,timeoutMs:5000,safeUntilMs:null,payload:{order:example.prior.value}};
+  trial.rows.push(example.request);
+  assert.deepEqual(inspectOrigin(c,lookup,trial,targets[1]),[]);
+  assert.throws(()=>inspectOrigin(c,{...lookup,prior:true},trial,targets[1]),/Missing prior write/);
 });
 
 test("a later changed lease can affect a terminal tag with no status field",async t=>{
@@ -153,11 +260,16 @@ test("reject a changed route, a borrowed receipt and an inconsistent persisted o
   corrupt.rows.find(x=>x.kind==="Fleet.hold").payload.order.revision=99;
   assert.throws(()=>inspectOrigin(row.claim,row.claim.routes[1],corrupt,targets[1]),RequestMismatch);
   assert.throws(()=>auditOrigins(p.machine,{...row,trials:[row.trials[0],[corrupt]]}),assert.AssertionError);
+  const shifted=structuredClone(row.trials[1][0]);
+  shifted.example.schedule.nextAttemptId++;
+  assert.throws(()=>inspectOrigin(row.claim,row.claim.routes[1],shifted,targets[1]),RequestMismatch);
+  assert.throws(()=>auditOrigins(p.machine,{...row,trials:[row.trials[0],[shifted]]}),assert.AssertionError);
   assert.deepEqual(checkedReceiptOrigins({...e,remoteRules:(await inspect(t,loss)).archive.remoteRules},d),[]);
   assert.deepEqual(checkedReceiptOrigins(e,d+"0"),[]);
   for (const corrupt of [
     r=>r.claim.routes.pop(),r=>r.trials[1].pop(),r=>r.proof.expected.pop(),
-    r=>r.claim.routes[0].pairs[0].equal=false,r=>r.trials[0][0].rows[1].payload.order.dock="elsewhere"
+    r=>r.claim.routes[0].prior=false,r=>r.claim.routes[0].pairs[0].equal=false,
+    r=>r.trials[0][0].rows[1].payload.order.dock="elsewhere"
   ]) {
     const copy=structuredClone(e);
     corrupt(copy.receiptOrigins.rows[0]);

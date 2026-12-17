@@ -265,6 +265,19 @@ pairs and 15 differences. The count of equal pairs in those examples
 differs from the number of general equalities because a comparison
 can run more than once.
 
+With the [arbitrary earlier write](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+the same 87 scripts give 1,419 solver answers. All 152 routes require
+a prior request. The count requiring a unique one stays at 149. All
+eleven comparisons on the other three routes hold for every earlier
+queue, bringing the total to 687 proved equalities and 15 reproduced
+differences out of 702 proposed comparisons. These are the selected
+questions in the 87 eligible reports.
+
+The separate replay used 167 stores for 162 histories, including three
+with repeated writes. It checked 448 claims, 425 replies including 74
+timeouts, 24 alarms, 163 caller inputs and one restart. The histories
+gave 743 equal field observations and 15 differences.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after

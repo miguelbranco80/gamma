@@ -20,7 +20,8 @@ const manifest=JSON.parse(readFileSync(join(dir,"manifest.json")));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 
 const replay={};
-const total={analyzed:0,criteria:0,possible:0,reports:0,scripts:0,checks:0,only:0,replies:0,single:0,pairs:0,kept:0,stores:0,changes:0,different:0,open:0,ambiguous:0};
+const total={analyzed:0,criteria:0,possible:0,reports:0,scripts:0,checks:0,only:0,replies:0,prior:0,single:0,
+  pairs:0,kept:0,withoutUniqueness:0,stores:0,changes:0,different:0,open:0,ambiguous:0};
 for (const {id,app,sourceSHA256} of manifest) {
   const root=join(dir,"single",app,id), file=join(root,"app.gamma");
   const run=JSON.parse(readFileSync(join(root,"run.json")));
@@ -61,13 +62,17 @@ for (const {id,app,sourceSHA256} of manifest) {
     total.replies+=c.routes.length;
     total.changes+=observations.flat().length;
     console.log(app,id,c.operation,c.only?"only":"partial",c.routes.map(r=>
-      r.event+" "+(r.one?"one ":"several? ")+r.pairs.filter(x=>x.equal).length+"/"+r.pairs.length).join(" "),observations.flat().length);
+      r.event+" "+(r.one?"one ":r.prior?"one or more ":"unknown ")+r.pairs.filter(x=>x.equal).length+"/"+r.pairs.length).join(" "),observations.flat().length);
     for (const [i,r] of c.routes.entries()) {
+      total.prior+=Number(r.prior);
       total.single+=Number(r.one);
       for (const pair of r.pairs) {
         total.pairs++;
-        if (!r.one) total.ambiguous++;
-        else if (pair.equal) total.kept++;
+        if (!r.prior) total.ambiguous++;
+        else if (pair.equal) {
+          total.kept++;
+          if (!r.one) total.withoutUniqueness++;
+        }
         else if (observations[i].some(z=>z.input===pair.input && z.sent===pair.sent)) total.different++;
         else total.open++;
       }
