@@ -883,6 +883,30 @@ Try reading [the rules](../sprint/packet/BRIEF.md) beside the report. An opening
 
 The sequence needs one caller and alarm, complete matching rule and field inventories, checked opening, write cap, echo comparison and one whole display. It can show different saved and transmitted scores. A missing answer, changed archive or overlong line leaves the ordinary selection of individual results. Eight lines normally suffice. Separate expressions for the sent and saved record or a longer alarm rule can need a ninth. A concrete mismatch and up to two restart findings can follow.
 
+### How did the station choose that song?
+
+```sh
+compiler/bin/gamma review 04-bench/exp11-encore/original.gamma --brief
+node --test 04-bench/automatic/alarm-choice-brief.test.mjs
+```
+
+For a fixed alarm that turns running counts into one request,
+[read the calculation](../../compiler/bin/model/alarm-choice-brief.mjs)
+together with [how the receipt is checked](../../compiler/bin/model/alarm-choice-replies.mjs).
+Look first for the revision that permits a correction. Then
+follow the two sums and the tie through the command and the lookup.
+The public result needs both the correct status and the right data.
+
+This summary fits a specific shape. The counts start at zero. A
+common clock condition limits inputs. The worker can make at most one
+write call, then retry a read. Both receipt paths compare the whole
+saved record. One view displays a status and an optional result. Each
+part needs its own checked evidence. A discrepancy, missing rule,
+incompatible shape or overlong line leaves the ordinary highlights
+in place. A [second example](alarm-choice-brief.test.mjs) calculates
+a weighted dryer load. Use `--decisions` for other shapes or to see
+each branch separately.
+
 ### Can two different pairs send the same message?
 
 Run `node --test 04-bench/automatic/event-transaction.test.mjs`. In [Proposal](../exp7-pi/proposal.gamma), the alarm queues `Tools.finish` with `"after:" + saved.first + "," + saved.second`. Changing the pair from `("a,b", "c")` to `("a", "b,c")` gives `after:a,b,c` both ways. Read the request alongside the saved pair.

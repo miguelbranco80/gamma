@@ -71,6 +71,7 @@ import { elapsedLines, eligibleLines, shortDispatchWindows } from "./issue-text.
 import { issueOriginLines } from "./issue-origins-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
+import { alarmChoiceBrief } from "./alarm-choice-brief.mjs";
 import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
@@ -835,6 +836,11 @@ export function brief(r,out) {
     const stop=canShow && shortStop(e.stopContrast,digest);
     const shown=stop && lines.length<limit && short(stop.line)===stop.line;
     if (shown) add(stop.line);
+    if (canShow && !lines.length && e.fixedAlarm?.status==="proved") {
+      const path=alarmChoiceBrief(r,digest);
+      if (path.length) return finish(r,out,[...path,
+        "Per fresh instance, one SQLite owner · ≤1 write call across restarts. Simulated services. Providers may see duplicates."]);
+    }
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
