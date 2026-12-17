@@ -748,3 +748,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 676. [The last move before a match](2026-12-17-last-move-before-a-match.md) One proof tracks the queue. Another follows the order fields from the latest replacement to the first qualifying input.
 677. [One millisecond either way](2026-12-17-one-millisecond-either-way.md) The same clock reading can permit a request and prevent its dispatch. New examples change the order at the boundary.
 678. [Closing the view while an upload continues](2026-12-17-close-the-view.md) The same answer before and after handoff can meet a local promise. Six earlier edits now have a matched early stop.
+679. [What did the task give its Writer?](2026-12-17-check-the-outgoing-subject.md) All 18 ordinary reply handlers with directly guarded follow-ups now have an admission proof, including six linked handlers.

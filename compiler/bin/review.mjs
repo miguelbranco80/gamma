@@ -254,7 +254,7 @@ async function inspect(name, file, observeWrite, peer) {
       if (remote) report.evidence.remoteRules = remote;
       const clocks = await clockContrast(compiler,file,facts.digest,report.evidence);
       if (clocks) report.evidence.clockContrast = clocks;
-      const followups = await followupAdmission(compiler,file,facts.digest,out && dir,remote);
+      const followups = await followupAdmission(compiler,file,facts.digest,out && dir,remote,peer);
       if (followups) report.evidence.followupAdmission = followups;
       const agreement = await recordAgreement(compiler,file,facts.digest,report.evidence,out && dir);
       if (agreement) report.evidence.recordAgreement = agreement;

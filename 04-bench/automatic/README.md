@@ -976,10 +976,21 @@ reject an unusual ID. The ordinary example still passes. Its proof
 stays open and the actual transaction rolls back on that ID.
 
 The 55-program audit counted 18 ordinary reply handlers issuing
-guarded requests. All 12 standalone handlers have this proof. Six
-with a local peer remain open. Fresh instances only. Timeouts,
-later deferred callers, other reasons for rollback and actual
-delivery are separate questions.
+requests with a direct guard. All 18 have this proof. Twelve are
+standalone. Four belong to [the second payout](../exp4-payments/payout-v2.gamma)
+and two to [the publisher and indexer](../exp5-publish/README.md).
+Run `node --test 04-bench/automatic/followup-peer.test.mjs`.
+
+On a local call the check covers the actual subject, such as a
+payment and a bank posting. The [paired replay](../../compiler/bin/model/followup-peer.mjs)
+also checks who is waiting and what the Writer queues on startup.
+Those steps are examples. For a Writer retry the proof needs the
+current assigned head on every route. A rule that only checks
+against the queue, or a decision that advances the queue, still
+needs separate treatment.
+
+Fresh instances only. Timeouts, later deferred callers, other reasons
+for rollback and actual delivery are separate questions.
 
 ### Which input made the cancellation roll back?
 

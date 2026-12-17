@@ -24,10 +24,12 @@ function names(plan) {
   };
 }
 
-export function admittedReplies(compiler,file,plan,p) {
+export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
   requireThat(p.info.digest===plan.digest,"Different reply and decision builds");
   const rules=p.layout.rules??[];
-  if (p.machine.local || !rules.some(r=>r.reply)) return;
+  // A paired task can still consume ordinary remote replies. The guard
+  // inventory contains no local answer and supplies no queue assumptions.
+  if ((p.machine.local && !(task && p.machine.local.role==="task")) || !rules.some(r=>r.reply)) return;
   const raw=guardPlan(compiler,[file,file]);
   requireThat(hash(raw.before)===plan.digest && raw.before===raw.after,"Different reply rule build");
   guardCoverage([p,p],raw.checks);

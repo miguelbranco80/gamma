@@ -22,12 +22,17 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
     if !compare(&a, &b).is_empty() {
         return Err("Guard comparison requires structural compatibility".into());
     }
-    let uses = &a.machine.as_ref().unwrap().uses;
+    let machine = a.machine.as_ref().unwrap();
     let mut checks = vec![];
-    for ext in a.externals.iter().filter(|e| uses.contains(&e.name)) {
+    let mut calls = vec![];
+    for ext in a
+        .externals
+        .iter()
+        .filter(|e| machine.uses.contains(&e.name))
+    {
         for op in &ext.ops {
             let ExternalOp::Send {
-                local: false,
+                local,
                 name,
                 readonly,
                 replies,
@@ -37,6 +42,9 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
                 continue;
             };
             let operation = format!("{}.{name}", ext.name);
+            if *local && !(all_requests && machine.is_task) {
+                continue;
+            }
             let expiry = replies.iter().any(|r| r.tag == "Expired");
             let mut targets = BTreeSet::new();
             if all_requests {
@@ -45,7 +53,7 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
             for p in [&a, &b] {
                 for item in p.contract.iter().flat_map(|c| &c.items) {
                     if let ContractItem::Enforce(rule) = item {
-                        if rule.ext == ext.name && rule.operation == *name {
+                        if !*local && rule.ext == ext.name && rule.operation == *name {
                             targets.insert(None);
                             targets.insert(rule.reply.as_deref());
                         }
@@ -53,14 +61,17 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
                 }
             }
             for tag in targets {
-                if checks.len() >= 64 {
+                // A local subject has no outbox row, timeout or transport.
+                // Keep these request-only checks separate from remote APIs.
+                let target = if *local { &mut calls } else { &mut checks };
+                if target.len() >= 64 {
                     return Err("Too many guarded exchanges".into());
                 }
                 let result = match guard_query(&a, &b, &operation, tag) {
                     Ok(query) => format!(r#""query":{query}"#),
                     Err(why) => format!(r#""reason":{}"#, string(&why)),
                 };
-                checks.push(format!(
+                target.push(format!(
                     r#"{{"operation":{},"reply":{},"readonly":{readonly},"expiry":{expiry},{result}}}"#,
                     string(&operation),
                     tag.map(string).unwrap_or_else(|| "null".into()),
@@ -68,8 +79,13 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
             }
         }
     }
+    let local = if calls.is_empty() {
+        String::new()
+    } else {
+        format!(r#","localRequests":[{}]"#, calls.join(","))
+    };
     Ok(format!(
-        r#"{{"before":{},"after":{},"versions":[{},{}],"checks":[{}]}}"#,
+        r#"{{"before":{},"after":{},"versions":[{},{}],"checks":[{}]{local}}}"#,
         generated(&a, previous)?,
         generated(&b, candidate)?,
         a.version,

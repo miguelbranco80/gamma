@@ -13,9 +13,15 @@ import {solve} from "./source-prefix.mjs";
 
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
-export function requestChecks(compiler,file,plan,{allRequests=false}={}) {
+export function requestChecks(compiler,file,plan,{allRequests=false,local}={}) {
   const raw=allRequests ? requestPlan(compiler,file) : guardPlan(compiler,[file,file]);
   requireThat(raw.before===raw.after && hash(raw.before)===plan.digest,"Different request guard build");
+  if (local) {
+    const [call,extra]=raw.localRequests??[];
+    requireThat(call?.operation===local && !extra && call.reply===null && !call.expiry && !call.readonly,
+      "Missing or ambiguous local request projection");
+    return [...raw.checks,{...call,local:true}];
+  }
   return raw.checks;
 }
 
@@ -29,16 +35,18 @@ export function singleCandidates(plan,checks) {
   return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
 }
 
-export function linkedRequest(checks,s,context,strings,index) {
+export function linkedRequest(checks,s,context,strings,index,assignment) {
   const check=checks.find(v=>v.operation===s.operation && v.reply===null);
   const q=check?.query;
   const joined=!!q?.joins?.length;
-  requireThat(q && !q.queue && s.kind===(check.readonly?"read":"write") &&
-    (joined || same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
+  const queued=q?.queue && q.queue===assignment?.operation && !joined;
+  requireThat(q && (!q.queue || queued) && s.kind===(check.local?"local":check.readonly?"read":"write") &&
+    (queued || joined || same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
     "Unsupported caller guard context");
   requireThat(q.variables.every((v,i)=>v.id==="x"+i) &&
     new Set(q.variables.map(v=>v.field)).size===q.variables.length,"Ambiguous caller guard fields");
-  const part=requestTerms(q,s,context,strings,128,index,joined);
+  const inputs=queued?new Map([...context,...assignment.fields]):context;
+  const part=requestTerms(q,s,inputs,strings,128,index,joined);
   requireThat(part.linked.length===q.variables.length,"Incomplete caller guard fields");
   return part;
 }

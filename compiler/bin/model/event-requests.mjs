@@ -20,7 +20,7 @@ const answers=text=>solve(text,{bytes:4<<20}).split("\n");
 
 // Use trial values only in the final replay checks, never as premises
 // of an admission or conflict proof. Keep the chosen send order.
-export function requestPins(h,{inputs,context,prior,commands},strings,group=[]) {
+export function requestPins(h,{inputs,context,prior,commands,queue},strings,group=[]) {
   const {event,atMs:now}=inputs.at(-1);
   const terms=[];
   function bind(term,x) {
@@ -31,7 +31,7 @@ export function requestPins(h,{inputs,context,prior,commands},strings,group=[]) 
     requireThat(term && (typeof x==="boolean" || Number.isSafeInteger(x)),"Unbound trial value");
     terms.push("(= "+term+" "+(x<0?"(- "+-x+")":x)+")");
   }
-  const vars={now,input:event.payload,start:context,saved:prior.value};
+  const vars={now,input:event.payload,start:context,saved:prior.value,queue};
   for (const [key,term] of Object.entries(h.vars)) {
     // An absent option has no payload to bind. Its discriminator is
     // mandatory and remains pinned alongside the other input fields.
@@ -42,9 +42,12 @@ export function requestPins(h,{inputs,context,prior,commands},strings,group=[]) 
   }
   const decision=and(terms);
   for (const [i,s] of group.entries()) {
-    const c=commands[i];
-    for (const [key,term] of Object.entries(s.fields)) bind(term,observed({sent:c.payload},key));
-    bind(s.timeout,c.timeoutMs);
+    const c=commands[i], local=s.kind==="local";
+    if (local) requireThat(c.kind==="call" && s.operation===c.operation && s.timeout===undefined &&
+      s.safeUntil===undefined,"Expected an assigned local subject");
+    for (const [key,term] of Object.entries(s.fields))
+      bind(term,observed({local,sent:local?c.subject:c.payload},key));
+    if (!local) bind(s.timeout,c.timeoutMs);
     if (s.safeUntil!==undefined) bind(s.safeUntil,c.safeUntilMs);
   }
   return {decision,all:and(terms)};

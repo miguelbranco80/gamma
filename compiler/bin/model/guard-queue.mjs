@@ -60,7 +60,7 @@ function read(fields, root) {
   return data;
 }
 
-export function queueCertificate(plan, { query, operation, readonly }) {
+export function queueCertificate(plan, { query, operation, readonly }, at) {
   requireThat(plan.states.length <= 96 && plan.handlers.length <= 512 &&
     plan.handlers.reduce((n, h) => n + h.routes.length, 0) <= 1024, "Writer proof budget exhausted");
   const { strings, translate } = atoms(plan.strings, query.strings, 64);
@@ -126,5 +126,8 @@ export function queueCertificate(plan, { query, operation, readonly }) {
   return {
     lines: [...lines].sort((a, b) => a - b), fields: [], strings, header, assertions: [or(offers)],
     assigned: { operation: query.queue, aliases: facts, advances, sends: offers.length },
+    // Before the decision only. The issuance formula above may refer to
+    // an advanced queue, conditional on a local answer committing.
+    ...at && { queue, before: invariant(byState.get(at.from), at.vars, queue) },
   };
 }

@@ -115,26 +115,30 @@ impl Inputs<'_> {
             let parts = self.input(&path, &f.ty, &mut request)?;
             bind(&mut context, &f.name, &parts)?;
         }
-        let (params, replies) = p
+        let (params, replies, local) = p
             .externals
             .iter()
             .find_map(|ext| {
                 ext.ops.iter().find_map(|op| match op {
                     ExternalOp::Send {
-                        local: false,
+                        local,
                         name,
                         params,
                         replies,
                         ..
-                    } if format!("{}.{name}", ext.name) == operation => Some((params, replies)),
+                    } if (!*local || reply.is_none())
+                        && format!("{}.{name}", ext.name) == operation =>
+                    {
+                        Some((params, replies, *local))
+                    }
                     _ => None,
                 })
             })
-            .ok_or("Missing retained remote operation")?;
+            .ok_or("Missing retained operation")?;
         let mut args = vec![];
         for f in params
             .iter()
-            .filter(|f| !matches!(f.name.as_str(), "timeout" | "safe_until"))
+            .filter(|f| local || !matches!(f.name.as_str(), "timeout" | "safe_until"))
         {
             let path = format!("request.{}", to_camel(&f.name));
             args.push(self.input(&path, &f.ty, &mut request)?);

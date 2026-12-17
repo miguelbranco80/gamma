@@ -11,7 +11,7 @@ import {remoteCaller} from "./reply-table-local.mjs";
 
 // The call's one parameter is named in Gamma and passed unwrapped on
 // the wire. Check every actual subject leaf under that parameter name.
-function argumentsOf(p,h) {
+export function argumentsOf(p,h) {
   const {layout}=p, operations={...layout.operations};
   let name;
   for (const {sends} of h.routes) for (const s of sends) if (s.kind==="local") {

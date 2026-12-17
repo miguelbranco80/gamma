@@ -6,11 +6,13 @@ import {linkedRequest} from "./event-admission.mjs";
 import {launchValues} from "./event-multiple-admission.mjs";
 import {requestPins} from "./event-requests.mjs";
 import {valueAt} from "./event-values.mjs";
+import {queueCertificate} from "./guard-queue.mjs";
 import {cells} from "./guard-terms.mjs";
 import {wordTable} from "./guard-words.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {observed} from "./invariant-samples.mjs";
-import {requireThat,same} from "./load.mjs";
+import {requireThat,same,wireKey} from "./load.mjs";
+import {argumentsOf} from "./remote-peer-proof.mjs";
 import {payload,query} from "./reply-result.mjs";
 import {solve} from "./source-prefix.mjs";
 
@@ -25,13 +27,36 @@ function wireFields(layout,role,shape,values) {
     "Incomplete follow-up "+role+" fields");
 }
 
+// Link only a Writer's current assignment. Its head can change after
+// launch. Prove the relation across all earlier decisions, including
+// retries and advances. Never assume this send or local answer commits.
+function writerQueue(plan,h,p,checks) {
+  const sends=h.routes.flatMap(r=>r.sends);
+  const [check,extra]=checks.filter(c=>!c.reply && c.query?.queue && sends.some(s=>s.operation===c.operation));
+  requireThat(check && !extra && check.query.queue===p.machine.local.operation &&
+    h.routes.every(r=>!r.localReplies.length),"Need a single unchanged assignment");
+  const {queue,before,header,assigned}=queueCertificate(plan,check,h);
+  const init=plan.handlers.find(k=>k.from===null), fields=new Map(), slots={};
+  for (const k of Object.keys(init.vars).filter(k=>k.startsWith("init."))) {
+    const key=["queue",...k.split(".").slice(1).map(wireKey)].join(".");
+    const type=init.shape[k]??init.slots[k];
+    requireThat(queue[key] && type && !fields.has(key),"Missing assigned subject field");
+    fields.set(key,{type,term:queue[key]});
+    slots[key]=type;
+  }
+  return {fields:[],joins:[],incoming:[],before,script:header,expected:["sat","unsat"],
+    assigned,assignment:{operation:assigned.operation,fields},
+    trial:{...h,vars:{...h.vars,...queue},slots:{...h.slots,...slots}}};
+}
+
 function trial(h,launch,parts,sample,strings) {
   const {inputs,context,prior,index,active,commands}=sample;
   const r=h.routes[index], selected=active.map(i=>r.sends[i]);
   checkEarly(h.from===prior.tag && h.event===inputs.at(-1).event.kind &&
-    same(selected.map(s=>s.operation),commands.map(c=>c.kind)),"Different follow-up requests in SQLite");
+    same(selected.map(s=>s.operation),commands.map(c=>c.kind==="call"?c.operation:c.kind)),
+    "Different follow-up requests in SQLite");
   const known=strings.length;
-  const pins=requestPins(h,sample,strings,selected);
+  const pins=requestPins(launch.trial??h,sample,strings,selected);
   const activation=and([r.when,...r.sends.map((s,i)=>active.includes(i)?s.when:no(s.when))]);
   const terms=["source"];
   if (launch.start) {
@@ -58,20 +83,25 @@ export function followupProof(plan,h,p,checks,samples) {
   const context=cells("context",plan.context,h.vars);
   wireFields(p.layout,"context",["record",p.layout.context],context);
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
-  const launch=launchValues(plan,h);
+  const writer=p.machine.local?.role==="writer";
+  const launch=writer?writerQueue(plan,h,p,checks):launchValues(plan,h);
+  const {layout}=argumentsOf(p,h);
   const sites=[],active=[],failures=[],headers=[];
   let joined=false;
   const parts=h.routes.map((r,index)=>r.sends.map((s,position)=>{
-    const {operation,line}=s, op=p.layout.operations[operation];
-    requireThat(sites.length<24 && ["read","write"].includes(op?.mode) &&
+    const {operation,line}=s, op=layout.operations[operation];
+    const local=s.kind==="local" && p.machine.local?.role==="task" && operation===p.machine.local.operation;
+    requireThat(sites.length<24 && (local ? op?.mode==="local" : ["read","write"].includes(op?.mode)) &&
       !Object.keys(s.slots).length && same(Object.keys(s.fields).sort(),Object.keys(s.shape).sort()),
       "Missing or unsupported request projection");
     wireFields(p.layout,"request",op.payload,cells("request",s.shape,s.fields));
-    const q=linkedRequest(checks,s,context,strings,sites.length);
-    requireThat(q.linked.length===context.size+Object.keys(s.shape).length,"Missing request inputs");
-    const rules=p.layout.rules.filter(g=>!g.reply && !g.from && g.operation===operation)
+    const q=linkedRequest(checks,s,context,strings,sites.length,launch.assignment);
+    const rules=p.layout.rules.filter(g=>!g.reply && g.operation===operation)
       .map(({name,line})=>({name,line}));
-    const site={index,position,operation,line,rules,linked:q.linked};
+    const queued=p.layout.rules.some(g=>g.from && g.operation===operation);
+    requireThat(q.linked.length===context.size+Object.keys(s.shape).length+
+      (queued?launch.assignment.fields.size:0),"Missing request inputs");
+    const site={index,position,operation,line,rules,linked:q.linked,...local && {local:true}};
     sites.push(site);
     joined||=q.joined;
     headers.push("; "+JSON.stringify(site)+"\n"+q.header+
@@ -93,7 +123,8 @@ export function followupProof(plan,h,p,checks,samples) {
   requireThat(result.length===expected.length && result.every(x=>x==="sat" || x==="unsat"),
     "Incomplete follow-up proof");
   requireThat(same(result.slice(0,launch.expected.length),launch.expected),
-    "Could not preserve stored launch values on all incoming routes");
+    writer?"Could not preserve assigned subjects on all Writer decisions":
+      "Could not preserve stored launch values on all incoming routes");
   requireThat(result[launch.expected.length]==="unsat","Unresolved reply exits");
   requireThat(result.at(-1)==="unsat","The projection permits a failed payload check or guard");
   requireThat(same(result,expected) && sites.every(s=>samples.some(e=>e.index===s.index && e.active.includes(s.position))),
@@ -101,5 +132,5 @@ export function followupProof(plan,h,p,checks,samples) {
   const text=script+samples.map(e=>trial(h,launch,parts,e,[...strings])).join("");
   expected.push(...samples.flatMap(()=>["sat","unsat"]));
   checkEarly(same(solve(text,limits).split("\n"),expected),"SQLite disagrees with follow-up admission");
-  return {sites,fields:launch.fields,incoming:launch.incoming,text,expected};
+  return {sites,fields:launch.fields,incoming:launch.incoming,assigned:launch.assigned,text,expected};
 }
