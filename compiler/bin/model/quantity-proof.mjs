@@ -1,6 +1,7 @@
 // Independently verify a characterization of an entire handler. The
 // alternative is a fresh arbitrary mathematical integer. It need not
 // resemble a result chosen by the implementation.
+import {checkEffects} from "./decision-coverage.mjs";
 import {and,numeric,or} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {query} from "./reply-result.mjs";
@@ -45,6 +46,7 @@ function eligible(h,{upper,factor,filters,lower,extra,gates},q) {
 }
 
 function model(plan,claim) {
+  checkEffects(plan);
   const {state,event,line,to,field}=claim;
   const handlers=plan.handlers.filter(h=>h.from===state && h.event===event);
   requireThat(!plan.gaps.length && handlers.length===1 && handlers[0].line===line,"Incomplete quantity handler");

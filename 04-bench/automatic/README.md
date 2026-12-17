@@ -2556,6 +2556,15 @@ A [second compiler walk](../../compiler/src/refine/scalar/induction/coverage.rs)
 
 Run `node --test 04-bench/automatic/decision-coverage.test.mjs`. Deleting either side of a branch, unconditionally issuing a conditional send, changing the destination or losing one part of a receipt prevents a proof. Both walks start at the same checked decisions. A shared lowering mistake, an incorrect formula for a guard or a wrong argument can survive a structural comparison.
 
+The amount, caller match and dispatch cutoff proofs also check the
+stored projection again before using it. For example, a queue can
+disappear from a branch after the coverage check while the state
+transition survives. Changing a field expression is even easier to
+miss. A digest includes handlers, fields, timers, sort information,
+solver definitions and the string table. This detects changes since
+the first walk. Both checks still trust the initial translation
+of each expression.
+
 ### Can the running program violate the invariant?
 
 For a failed state invariant in the program or a policy, Gamma attempts to reach a committed SQLite state where the same assertion is false. It checks the original predicate on the observed result. Both `verify` and `review` retain the TLC failure and `E0807`. In a review, look under `evidence.currentContract`. In `verify --json` start at `claims`.

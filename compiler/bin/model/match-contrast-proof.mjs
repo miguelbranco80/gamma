@@ -1,6 +1,7 @@
 // Rule fields are hints only. Ask the source projection whether a
 // match pattern can take the action and whether it can avoid it. The
 // answers must be opposite for every pattern, including no matches.
+import {checkEffects} from "./decision-coverage.mjs";
 import {and,holds,or} from "./induction-logic.mjs";
 import {bounds} from "./interval-contrast-proof.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -79,6 +80,8 @@ export const subject=(digest,script,{state,event,line,fields,gate,operation,to,a
   hash(JSON.stringify([digest,script,state,event,line,fields,gate,operation,to,accepted]));
 
 export function proveMatches(plan,{h,gates,claim}) {
+  checkEffects(plan);
+  requireThat(plan.handlers.includes(h),"Different match handler");
   const {fields,operation,to}=claim;
   const active=or(h.routes.flatMap(r=>operation ?
     r.sends.filter(s=>s.kind==="write" && s.operation===operation).map(s=>and([r.when,s.when])) :

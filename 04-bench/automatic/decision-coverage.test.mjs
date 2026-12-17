@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
-import { checkDecisions, CoverageError } from "../../compiler/bin/model/decision-coverage.mjs";
+import { checkDecisions, checkEffects, CoverageError } from "../../compiler/bin/model/decision-coverage.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
@@ -117,4 +117,25 @@ test("every entry must arm its declared timer, and a stay must leave it alone",t
   }
   checkDecisions(plan);
   assert.deepEqual(plan.entryTimers,[{state:"Open",event:"Wake",delayMs:7}]);
+});
+
+test("a checked projection cannot silently lose a queued operation or change a field",t=>{
+  const file=fixture(t);
+  for (const options of [{},{events:true},{receipts:true}]) {
+    const plan=inductionPlan(bin,file,undefined,options);
+    checkEffects(structuredClone(plan));
+    for (const edit of [
+      p=>initial(p).sends.pop(),
+      p=>initial(p).sends[0].when="false",
+      p=>initial(p).sends[0].fields["sent.id"]="17",
+      p=>initial(p).sends[0].safeUntil="20",
+      p=>initial(p).when="false",
+      p=>p.smt+="; different projection",
+      p=>p.strings.push("not the same table"),
+    ]) {
+      const copy=structuredClone(plan);
+      edit(copy);
+      assert.throws(()=>checkEffects(copy),CoverageError);
+    }
+  }
 });

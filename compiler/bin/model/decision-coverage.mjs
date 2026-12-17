@@ -1,7 +1,12 @@
 // The solver only sees the routes it receives. Check the whole list
 // against a second traversal of lowered decisions before allowing any
 // analysis to use a route, including a branch with an unsatisfiable guard.
-import { same } from "./load.mjs";
+import { hash, same } from "./load.mjs";
+
+// The independent walk checks the inventory. A second check can
+// also detect edits *after* that walk, including to the field terms.
+// It cannot detect a wrong term already produced by the compiler.
+const effects=plan=>hash(JSON.stringify([plan.smt,plan.strings,plan.states,plan.handlers,plan.timers,plan.gaps]));
 
 export class CoverageError extends Error {}
 function check(condition,message) {
@@ -61,6 +66,12 @@ export function checkDecisions(plan,receipts=false) {
     delete r.commit;
     delete r.partition;
   }
+  plan.checkedEffects=effects(plan);
+}
+
+export function checkEffects(plan) {
+  checkedExits(plan);
+  check(plan.checkedEffects===effects(plan),"changed effects or terms after checking coverage");
 }
 
 // Absence of an entry or a path depends on every exit. Keeping just

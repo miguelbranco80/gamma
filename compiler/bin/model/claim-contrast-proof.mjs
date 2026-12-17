@@ -1,7 +1,7 @@
 // Opening is the last arrival from another state, including init.
 // A same-state re-entry can reset an alarm while retaining a saved
 // instant. Prove the saved value itself on every incoming transition.
-import {checkedExits} from "./decision-coverage.mjs";
+import {checkEffects} from "./decision-coverage.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {bounds} from "./interval-contrast-proof.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -37,7 +37,7 @@ export function provedClaim(digest,row) {
 }
 
 export function proveClaim(plan,claim) {
-  checkedExits(plan);
+  checkEffects(plan);
   const {state,event,line,operation,key,offsets,from,shiftMs}=claim;
   const keys=Object.keys(offsets);
   requireThat(!plan.gaps.length && ["saved","queue"].includes(from) && Number.isSafeInteger(shiftMs) &&
