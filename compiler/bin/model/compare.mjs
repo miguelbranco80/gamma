@@ -119,7 +119,7 @@ function failedRead(a, b) {
     // publishes a record with fields named failed and message.
     const read = r => r.viewErrors?.[name] ?? { value: r.observation.views[name] };
     const before = read(a), after = read(b);
-    if (!sameValue(before, after)) return { path: "views." + name, before, after };
+    if (!sameValue(before, after)) return { path: "views." + name, readFailure:true, before, after };
   }
 }
 

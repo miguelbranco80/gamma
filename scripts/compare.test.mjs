@@ -289,6 +289,7 @@ test("a failed read preserves the completed decision, pending request, timer and
   const { change } = report;
   assert.equal(change.replayed, true);
   assert.equal(change.path, "views.v1");
+  assert.equal(change.readFailure,true);
   assert.deepEqual(change.before, { value: 100 });
   assert.equal(change.after.failed, "ProtocolError");
   assert.match(change.after.message, /expected Nat/);
@@ -322,6 +323,7 @@ test("a read failure cannot hide a real command change or fabricate a timer chan
   assert.deepEqual([c.path, c.operation, c.before, c.after],
     ["pending[0].payload.units", "Stock.count", 100, 101]);
   assert.equal(c.publicChange.path, "views.v1");
+  assert.equal(c.publicChange.readFailure,true);
   assert.equal(c.publicChange.after.failed, "ProtocolError");
   const delayed = mutate(t, broken, "after 5s", "after 6s");
   const timer = compare("changed", broken, delayed).change;

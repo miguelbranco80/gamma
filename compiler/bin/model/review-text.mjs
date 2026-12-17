@@ -592,8 +592,11 @@ function printSamples(r, e, failures) {
       for (const line of refusalLines(runs,value)) console.log(" ",r.files.length===2 ? name+" · "+line : line);
     } else {
       console.log(" ", prefix+(firstFailure && runs.program?.ignoredEnforcements?" without executable guards":""), runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
-      if (runs.withGuards?.status==="repeated")
-        console.log("    With rules enabled, the generated decision also failed.",runs.withGuards.failure.message);
+      if (firstFailure?.view) console.log("    While reading",firstFailure.view,"after the decision.");
+      if (runs.withGuards?.status==="repeated") {
+        const f = runs.withGuards.failure;
+        console.log("    With rules enabled, "+(f.view?"reading "+f.view:"the generated decision")+" also failed.",f.message);
+      }
       if (runs.withGuards?.reason) console.log("    Replay with rules incomplete.",runs.withGuards.reason);
       const d = disagreement ?? firstFailure;
       if (d?.trace) console.log("  Replay without owner guards", d.trace.map(t => t.event?.kind ?? value(t.init)).join(" → "));

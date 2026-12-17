@@ -25,7 +25,7 @@ import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
 import { describe } from "./compare-runtime.mjs";
 import { candidates, replyCombinations } from "./compare-probe.mjs";
-import { actions, advance, starts } from "./decision-model.mjs";
+import { actions, advance, markRead, starts } from "./decision-model.mjs";
 
 const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
 const defaults = { depth: 32, limit: 6000, replySteps: 216, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
@@ -79,7 +79,7 @@ function follow(g, from, taken, edgeIds) {
   return [...after].sort((a, b) => a - b);
 }
 
-function detail(p, old, input) {
+function detail(p, old, input, site) {
   const path = [], commands = [], snapshots = [];
   const result = advance(p, old, input, (state, event, decision) => {
     // A replay may encounter a still-deferred item. The control graph
@@ -98,7 +98,7 @@ function detail(p, old, input) {
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
-  });
+  }, site && markRead(site));
   // Count handled replies, excluding ignored inputs. A real attempt is
   // looked up before retirement, independently of the field-flow pass.
   let received;
@@ -163,12 +163,13 @@ async function confirmFailure(compiler, file, digest, failure) {
   requireThat(digest === p.info.digest, "Source changed while reproducing an evaluation failure");
   let frame;
   for (const [i, input] of failure.trace.entries()) {
+    const site = {};
     try {
-      frame = detail(p, frame, input).frame;
+      frame = detail(p, frame, input, site).frame;
       requireThat(frame, "Input no longer accepted");
     } catch (error) {
-      requireThat(i === failure.trace.length - 1 && error.name === failure.error && error.message === failure.message,
-        "Evaluation failure changed on replay");
+      requireThat(i === failure.trace.length - 1 && error.name === failure.error && error.message === failure.message &&
+        failure.view === site.view, "Evaluation failure changed on replay");
       failure.replayed = true;
       return;
     }
@@ -201,12 +202,13 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     const [frame] = frames;
     e.tried++;
     let step;
+    const site = {};
     try {
-      step = execute(() => detail(p, frame, input));
+      step = execute(() => detail(p, frame, input, site));
     } catch (error) {
       if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
       e.failed++;
-      const failure={ trace:prefix,error:error.name,message:error.message };
+      const failure={ trace:prefix,error:error.name,message:error.message,...site };
       report.firstFailure??=failure;
       if (p.info.ignoredEnforcements && failures.length<failureLimits.histories) failures.push(failure);
       return { blocked: true };

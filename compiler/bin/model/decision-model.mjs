@@ -164,3 +164,10 @@ export function advance(program, previous, input, cover = () => {}, onViewError)
   if (done && (!Object.keys(views).length || state.tag === "Returned")) observation.result = state;
   return { observation, frame: { context, state, next, now, pending, timers, waiting, deferred } };
 }
+
+// A view and its preceding handler can throw the same error. Keep the
+// first failure at its actual site, including on guarded replay.
+export const markRead = site => (name,error) => {
+  site.view = name;
+  throw error;
+};

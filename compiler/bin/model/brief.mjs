@@ -29,12 +29,25 @@ const short = (s,n=126) => {
   return t.length <= n ? t : t.slice(0,n-1)+"…";
 };
 const value = x => x === undefined ? "absent" : short(JSON.stringify(x),35);
-const when = ms => ms > 0 && ms%1000 === 0 ? ms/1000+"s" : ms+"ms";
+function when(ms) {
+  if (ms>0 && Number.isSafeInteger(ms))
+    for (const [unit,scale] of [["d",86400000],["h",3600000],["s",1000]])
+      if (ms%scale===0) return ms/scale+unit;
+  return ms+"ms";
+}
 const last = xs => xs?.at(-1);
 const first = (xs,n=3) => xs.slice(0,n).join(", ")+(xs.length>n?" and "+(xs.length-n)+" more":"");
 const path = p => Array.isArray(p) ? p.join(".") : p;
 const field = p => String(path(p)).replace(/^views\./,"").replace(/^result\./,"");
 function difference(d) {
+  if (d.readFailure) {
+    const name = field(d.path), a = d.before.failed, b = d.after.failed;
+    if (!a) return name+" returned a value before. The candidate read failed with "+b+".";
+    if (!b) return name+" failed with "+a+" before. The candidate returned a value.";
+    return name+" failed in both versions. "+(a===b ? a+" gave different messages." : a+" changed to "+b+".");
+  }
+  if (/^timers\[\d+\]\.due(?:AtMs)?$/.test(d.path) && [d.before,d.after].every(Number.isSafeInteger))
+    return field(d.path)+" changed from "+when(d.before)+" to "+when(d.after)+".";
   const a = value(d.before), b = value(d.after);
   return (d.operation ? d.operation+" " : "")+field(d.path)+
     (a===b ? " differs. See the full values in the report." : " changed from "+a+" to "+b+".");
@@ -449,10 +462,13 @@ function issues(r,e,add,remaining) {
       }
       continue;
     }
-    if (!f || !f.replayed || checked && checked.message===f.message) continue;
+    if (!f || !f.replayed || !f.view && checked && checked.message===f.message) continue;
+    const view = e[name+"Views"]?.firstFailure;
+    if (f.view && f.view===view?.view && f.error===view.name && f.message===view.message) continue;
     const event = last(f.trace)?.event?.kind??"init";
     const guard = sampled.program?.ignoredEnforcements ? " without executable guards" : "";
-    add(prefix+"Replayed decision"+guard+" · "+event+" · "+f.message);
+    const action = f.view ? "Replayed read of "+f.view : "Replayed decision";
+    add(prefix+action+guard+" · "+event+" · "+f.message);
   }
   const c = e.currentContract;
   if (c && c.status!=="no-claims") {

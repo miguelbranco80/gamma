@@ -8,7 +8,7 @@ import { program } from "./upgrade-store.mjs";
 
 const timeout = event => event?.kind.endsWith("::TimedOut");
 
-export function decision(p, frame, input) {
+export function decision(p, frame, input, onViewError) {
   const steps = [], queued = [];
   const result = advance(p, frame, input, (before, event, next) => {
     const replay = event && event !== input.event;
@@ -20,7 +20,7 @@ export function decision(p, frame, input) {
     const ignored = event && !deferred && !Object.hasOwn(p.machine.source.states[before].on, event.kind);
     queued.push(next.outboxCmds);
     steps.push({ phase, event: event?.kind ?? "init", state: next.nextState.tag, atMs: input.atMs, deferred, ignored: !!ignored });
-  });
+  }, onViewError);
   return { frame: result.frame, steps, queued };
 }
 

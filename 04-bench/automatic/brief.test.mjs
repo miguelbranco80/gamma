@@ -201,3 +201,38 @@ test("omit a long replay as a whole and keep unconfirmed traces out",()=>{
   f.replayed=false;
   assert.doesNotMatch(show(),/short|Replay/);
 });
+
+test("a failed public read keeps its view name and distinguishes a value from an error",async t=>{
+  const {versions}=await import("../auto-holdout/museum/variants.mjs");
+  const dir=mkdtempSync(join(tmpdir(),"gamma-card-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  for (const id of ["base","I"]) writeFileSync(join(dir,id+".gamma"),versions.get(id));
+  const result = spawnSync(gamma,["review","base.gamma","I.gamma","--out","proof","--brief"],
+    {cwd:dir,encoding:"utf8",timeout:95000});
+  assert.ifError(result.error);
+  assert.equal(result.status,1,result.stderr+result.stdout);
+  assert.match(result.stdout,/SQLite committed Away\. Reading view v1 failed/);
+  assert.match(result.stdout,/v1 returned a value before\. The candidate read failed with ProtocolError/);
+  assert.doesNotMatch(result.stdout,/Replayed decision|pending|Replayed read/);
+  const report=JSON.parse(readFileSync(join(dir,"proof/report.json")));
+  assert.equal(report.evidence.currentExecutions.firstFailure.view,"v1");
+  delete report.evidence.currentViews;
+  assert.match(brief(report),/Replayed read of v1 .* Reading/);
+  const c=report.evidence.search.change;
+  [c.before,c.after]=[c.after,c.before];
+  assert.match(brief(report),/v1 failed with ProtocolError before\. The candidate returned a value/);
+  c.after={failed:"ProtocolError",message:"other failure"};
+  assert.match(brief(report),/ProtocolError gave different messages/);
+  delete c.readFailure;
+  assert.doesNotMatch(brief(report),/failed in both versions/);
+});
+
+test("only exact timer deadlines get compact time units",()=>{
+  const change={path:"timers[0].due",before:1209600000,after:604800000};
+  const show=()=>brief({files:["a","b"],status:"changed",evidence:{search:{change}}});
+  assert.match(show(),/changed from 14d to 7d/);
+  change.after++;
+  assert.match(show(),/changed from 14d to 604800001ms/);
+  change.path="views.v1.due";
+  assert.match(show(),/changed from 1209600000 to 604800001/);
+});

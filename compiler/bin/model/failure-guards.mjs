@@ -2,6 +2,7 @@
 // failing executions also get through the program's executable rules?
 import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram,supported } from "./compare-rules.mjs";
+import { markRead } from "./decision-model.mjs";
 import { launch } from "./guard-at-source.mjs";
 import { commitStep,decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
@@ -13,12 +14,14 @@ export const limits={histories:96,steps:512,replays:24,bytes:2<<20};
 function locate(p,failure) {
   let frame;
   for (const [i,input] of failure.trace.entries()) {
+    const site={};
     try {
-      frame=decision(p,frame,input).frame;
+      frame=decision(p,frame,input,markRead(site)).frame;
       requireThat(frame,"Input refused outside an executable guard");
     } catch (e) {
-      if (e instanceof ContractError) return {index:i,rule:p.checks.failure(e)};
-      if (i===failure.trace.length-1 && e.name===failure.error && e.message===failure.message) return;
+      if (!site.view && e instanceof ContractError) return {index:i,rule:p.checks.failure(e)};
+      if (i===failure.trace.length-1 && e.name===failure.error && e.message===failure.message &&
+          site.view===failure.view) return;
       throw e;
     }
   }
