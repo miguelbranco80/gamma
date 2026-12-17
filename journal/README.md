@@ -721,3 +721,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 649. [Is the fifth write still covered by the approval?](2026-12-17-same-approval-on-the-fifth-write.md) separate agreement across starts from keeping a payload unchanged during retries.
 650. [Does the lookup still name the original survey?](2026-12-17-same-survey-on-lookup.md) prove particular fields against both original programs even when the rest of the record changes.
 651. [How many census edits can the release check settle?](2026-12-17-census-both-directions.md) replay 28 differences and prove all twelve matching directions on the sealed exercise.
+652. [Why did the parcel check roll back after Ready?](2026-12-17-a-valid-reply-that-cannot-commit.md) prove that a required follow-up can prevent every matching answer of one kind from committing.

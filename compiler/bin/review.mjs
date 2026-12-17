@@ -9,6 +9,7 @@ import { messagePairs } from "./model/event-message.mjs";
 import { eventOpening } from "./model/event-opening.mjs";
 import { eventCoverage } from "./model/event-coverage.mjs";
 import { blockedAlarms } from "./model/blocked-alarm.mjs";
+import { blockedReplies,checkedBlockedReplies } from "./model/blocked-reply.mjs";
 import { checkedJointRefusals,eventMultiple } from "./model/event-multiple.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
@@ -216,6 +217,12 @@ async function inspect(name, file, observeWrite, peer) {
         report.evidence.eventMultiple = multiple;
         const alarms = await blockedAlarms(compiler,file,facts.digest,multiple,out && dir);
         if (alarms) report.evidence.blockedAlarms = alarms;
+      }
+      // A matching answer can pass validation and still roll back on
+      // a mandatory outgoing request. No grouped caller is required.
+      if (report.evidence.currentExecutions?.program?.ignoredEnforcements!==0) {
+        const refused=await blockedReplies(compiler,file,facts.digest,out && dir);
+        if (refused) report.evidence.blockedReplies=refused;
       }
       const handlers = await eventCoverage(compiler,file,facts.digest,report.evidence);
       if (handlers) report.evidence.eventCoverage = handlers;
@@ -508,7 +515,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.eventStops,e.workExclusion,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
@@ -675,6 +682,7 @@ async function review(files, recover, peer) {
   // Even with a passing example for each combination, a valid input
   // can roll back the entire group, including a due alarm.
   if (!both && checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest).length) return "review";
+  if (!both && checkedBlockedReplies(e.blockedReplies,e.currentInduction?.digest).length) return "review";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
   const [from, to] = e.compatibility.versions;

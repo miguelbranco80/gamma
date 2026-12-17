@@ -11,6 +11,7 @@ import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
 import { eventStopLines } from "./event-stops.mjs";
 import { alarmLines } from "./blocked-alarm.mjs";
+import { blockedReplyLines } from "./blocked-reply.mjs";
 import { checkedJointRefusals } from "./event-multiple.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
@@ -537,6 +538,7 @@ export function issues(r,e,add,remaining) {
     for (const line of eventStopLines(e,true)) add(line);
     if (e.deadlock) for (const line of workExclusionLines(e,true)) add(line);
     for (const line of alarmLines(e,true)) add(line);
+    for (const line of blockedReplyLines(e.blockedReplies,e.currentInduction?.digest,true)) add(line);
   }
   if (r.files.length===1) for (const {state,event,refusal} of checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest))
     add("SQLite · "+state+" + "+event+" rolled back at "+(refusal.rule.error==="RefinementError" ?

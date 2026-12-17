@@ -17,6 +17,7 @@ import { messagePairLines } from "./event-message.mjs";
 import { openingLines } from "./event-opening-text.mjs";
 import { eventCoverageLines } from "./event-coverage.mjs";
 import { alarmLines } from "./blocked-alarm.mjs";
+import { blockedReplyLines } from "./blocked-reply.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
 import { finalReadLines } from "./final-reads.mjs";
@@ -937,6 +938,7 @@ export function printReview(r, out) {
     for (const line of eventRuleLines(e.eventRules,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of multipleLines(e.eventMultiple,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of alarmLines(e)) console.log("  "+line);
+    for (const line of blockedReplyLines(e.blockedReplies,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);
     for (const line of repeatLines(e.repeatEntry,false)) console.log("  "+line);
   }

@@ -639,6 +639,23 @@ The [solver](../../compiler/bin/model/blocked-alarm.mjs) fixes the actual state,
 
 These are examples of individual saved checkpoints. They use ordinary pump order, nondecreasing clocks and no intervening input or upgrade. A caller or a pending reply could change the result. In the [window control](blocked-alarm.test.mjs) the only passing instant is 91 days after creation. Moving it before the due time rules out every retry.
 
+### Can a valid reply still leave its request unsettled?
+
+In the [parcel starter](../../compiler/starter/main.gamma), replace `Ready => resume parcel` with `Ready => resume operation`. Both are strings. A worker gets `Ready` for the correct parcel. Its next request uses the operation key as the parcel. The `original_parcel` rule refuses to print. The transaction rolls back, including settlement of the successful check.
+
+```sh
+dir=$(mktemp -d)
+sed 's/Ready => resume parcel/Ready => resume operation/' compiler/starter/main.gamma > "$dir/edit.gamma"
+compiler/bin/gamma review "$dir/edit.gamma" --brief
+node --test 04-bench/automatic/blocked-reply*.test.mjs
+```
+
+Look for `REVIEW` (exit 1) and `evidence.blockedReplies`. For one fresh claim, [three queries](../../compiler/bin/model/blocked-reply-proof.mjs) check that the observed rejection fits, every admitted reply of that tag has a route, and no allowed value or delivery time from the handoff onward can satisfy all the outgoing request checks. The last two queries must find no counterexample.
+
+[SQLite](../../compiler/bin/model/blocked-reply-run.mjs) confirms the incoming answer passed and the outgoing request failed. On reopening, the starter reissues the read and the second answer fails again. A write has separate recovery behavior. The [tests](blocked-reply.test.mjs) cover a successful recovery, a new attempt and a refusal of `UncertainCrash` even ahead of an overdue timer.
+
+The search tries a first handoff after launch and up to three callers. It needs one outstanding request and no deferred input. The proof keeps that exact checkpoint fixed. Other replies, new events or a different order can still succeed. Among 53 programs five had eligible handlers. The search found no refusals there. This gives no general assurance of acceptance.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.
