@@ -655,3 +655,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 583. [Can a reply have two exits and one answer?](2026-12-17-one-label-after-two-approvals.md) separate the caller’s view after deferred input from the immediate decision.
 584. [Did we send the number we displayed?](2026-12-17-the-number-the-ledger-received.md) check the public receipt against the saved field and the waiting Writer request.
 585. [What if a helper computes the whole card?](2026-12-17-follow-the-humidity-reading.md) check the calculation behind a museum card and the parts of a print ticket.
+586. [Did the sibling ticket change?](2026-12-17-two-local-tickets.md) observe both caller rows during the Writer transaction and again at commit.

@@ -1040,6 +1040,14 @@ The [source check](../../compiler/bin/model/reply-task-proof.mjs) checks every o
 
 Look in `evidence.replyTaskReads` for the linked digest, source proof and histories. Across three programs we checked 16 additional fields in 20 SQLite histories, including two reopens and eleven one-field changes. The first 49 programs now have 430 answers and 128 complete groups. The Writer's later reply is a separate question.
 
+### Which ticket did the Writer resume?
+
+Run `node --test 04-bench/automatic/reply-local-run.test.mjs` from the repository root with Node 24, the release compiler, Z3 and Git. The [replay](../../compiler/bin/model/reply-local-run.mjs) starts two real callers and a linked Writer. Both callers can use attempt 1. Check the caller key, attempt and full waiting subject, then follow that ticket through resumption.
+
+A [second SQLite connection](../../compiler/bin/model/reply-local-store.mjs) sees the old image while checking the Writer's evidence and during the nested caller decision. After commit it must see the Writer and exactly the selected caller advance together. A changed binding, saved answer, owner or sibling discards even earlier clean examples. [One-input changes](../../compiler/bin/model/reply-local-plans.mjs) are recorded separately from edits that need two or more coordinated values.
+
+The two payment versions and the publisher gave 34 deliveries in 17 fresh paired stores. Each run uses simulated remote responses and a verifier accepting the evidence for the active request. Separate tests use the payments database and a bare Git repository. Rejecting the Writer's evidence keeps two tickets waiting across a reopen. Two simultaneous edits against one empty branch give a publication and a conflict at the same revision. These are concrete histories. They cannot establish when a Writer will deliver or whether evidence from a production system is true.
+
 ### Same final state, different text
 
 Run `node --test 04-bench/automatic/reply-terminal-values.test.mjs` and `compiler/bin/gamma review 04-bench/exp6-first-use/print/main.gamma --out print-check`. In `evidence.replyTables` compare `Checking`, `Submitting` and `Reconciling`. The print spool can return an existing job. A matching key with different content must still give `"Conflict"` to meet this application's examples. Both that string and `"Queued"` travel through `Returned`.
