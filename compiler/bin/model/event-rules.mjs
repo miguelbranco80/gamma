@@ -36,7 +36,10 @@ function inventory(plan,p,h,reply=false) {
   requireThat(plan.digest && p.info.digest===plan.digest && !plan.gaps.length &&
     plan.handlers.filter(k=>k.from===h.from && k.event===h.event).length===1 &&
     from?.on[h.event]===h.line && h.domain && h.valid,"Incomplete handler inventory");
-  requireThat(!m.local && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
+  const stop=!reply && m.local?.role==="task" && m.source.task && m.inputs.events.has(h.event) &&
+    h.routes.length===1 && h.routes[0].entered && m.terminalTags.has(h.routes[0].to) &&
+    !h.routes[0].sends.length && Object.values(states).every(s=>!s.defer.length);
+  requireThat((!m.local || stop) && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
     "Local, keyed, bound or cancelled work");
   const timer=m.inputs.timers.has(h.event), caller=m.inputs.events.has(h.event);
   let input=p.layout.events[h.event];
@@ -151,7 +154,9 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
 }
 
 export function eventRule(plan,p,h) {
-  return decisionCases(plan,p,h,inventory(plan,p,h));
+  const result=decisionCases(plan,p,h,inventory(plan,p,h));
+  if (p.machine.local) result.claim.taskStop=p.machine.local.operation;
+  return result;
 }
 
 export function remoteRule(plan,p,h,refine) {

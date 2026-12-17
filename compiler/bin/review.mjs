@@ -148,7 +148,7 @@ async function inspect(name, file, observeWrite, peer) {
   const answers = name==="current" && facts.digest ? await answerFields(compiler,file,facts.digest,out && dir) : undefined;
   if (answers) report.evidence.currentAnswers = answers;
   const rules = name==="current" && report.files.length===1 && facts.digest ?
-    await eventRules(compiler,file,facts.digest,out && dir,{direct:true}) : undefined;
+    await eventRules(compiler,file,facts.digest,out && dir,{direct:true,peer}) : undefined;
   const start = name==="current" && report.files.length===1 && facts.digest ?
     await startRules(compiler,file,facts.digest,out && dir) : undefined;
   const ordered = result.projection?.batchCapacity ? await checkBatch(name,file,dir) : undefined;
@@ -456,6 +456,11 @@ async function review(files, recover, peer) {
       report.error = check.error;
       return "failed";
     }
+  }
+  if (e.eventRules?.writer && [e.replyTaskReads?.writer,e.replyCoverage?.writer,e.recovery?.local?.writer?.compiled]
+      .some(writer=>writer && writer!==e.eventRules.writer)) {
+    report.error = "The terminal event and the task review used different Writer builds.";
+    return "failed";
   }
   if (e.replyCoverage?.writer && e.recovery?.local?.writer &&
       e.replyCoverage.writer!==e.recovery.local.writer.compiled) {

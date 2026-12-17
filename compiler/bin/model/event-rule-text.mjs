@@ -90,6 +90,11 @@ export function eventRuleLines(report,digest) {
       const separator=when.split("\n").at(-1).length+first.length>112 ? "\n      → " : " → ";
       lines.push("    "+when+separator+first,...more.map(s=>"      "+s));
     }
+    if (c.taskStop) {
+      const work=examples[0].retired.map(r=>r.kind);
+      lines.push("    SQLite example · no call to "+c.taskStop+" on this ticket.");
+      if (work.length) lines.push("    Retired "+work.join(", ")+" in storage. A remote service may still act.");
+    }
     const changed=replays?.find(e=>e.batch.order[e.decision].next.tag!==e.state.tag);
     if (changed) {
       const {batch,decision,state}=changed;

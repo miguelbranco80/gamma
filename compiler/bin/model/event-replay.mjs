@@ -67,6 +67,10 @@ function trials(plan,h,claim,targets) {
 // views and active timers at transaction end separately.
 export async function replayEvent(p,path,claim,position=0) {
   checkEarly(same(eventBoundary(p).boundary,claim.boundary),"Changed decision boundary");
+  if (claim.taskStop) {
+    const {replayTaskStop}=await import("./event-task-stop.mjs");
+    return replayTaskStop(p,path,claim,position);
+  }
   const end=path.at(-1), previous=path.at(-2).frame;
   const {commits,requests,selected,batch}=claim.boundary ?
     await eventTransaction(p,path,position) : await replayEarly(p,path,undefined,{observeExpiry:true});
@@ -246,7 +250,7 @@ async function inspectSingles(report,plan,p,verified,candidates,checks,out) {
 // The focused analyses need choices and guard failures only. A full
 // review also covers each remaining one-exit caller or timer, with a
 // separate budget so it cannot displace a choice or a refused request.
-export async function eventRules(compiler,file,digest,out,{direct=false}={}) {
+export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}) {
   const rows=[],explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
     scope:"Each caller or timer decision in a committed transaction. Values use the input, state and clock at that decision. Later FIFO replays may change the state and retire its requests or timers before commit.",
@@ -257,6 +261,15 @@ export async function eventRules(compiler,file,digest,out,{direct=false}={}) {
     const program=()=>model??=enforcedProgram(compiler,file);
     const verified=async()=>fresh??=enforcedProgram(compiler,file,await program());
     const checks=()=>raw??=requestChecks(compiler,file,plan);
+    let linked;
+    async function bound() {
+      if (!linked) {
+        const {beforeHandoff}=await import("./scripted-peer.mjs");
+        linked=await beforeHandoff(compiler,file,await verified(),peer);
+        report.writer=linked.info.local.writer.compiled;
+      }
+      return linked;
+    }
     async function inspect(h,list,work,prefix) {
       const row={state:h.from,event:h.event,line:h.line,status:"open"};
       list.push(row);
@@ -265,7 +278,8 @@ export async function eventRules(compiler,file,digest,out,{direct=false}={}) {
         const p=await program();
         const partition=eventRule(plan,p,h);
         const {claim,script,expected}=partition;
-        const histories=await confirm(plan,p,verified,h,claim,work,gaps);
+        const histories=await confirm(plan,p,claim.taskStop?bound:verified,h,claim,work,gaps);
+        if (claim.taskStop) requireThat(histories.complete && histories.examples.length,"No linked task example");
         if (histories.refused && list!==rows) {
           // Guard failures on a one-exit request have a separate
           // admission check. A refusal cannot witness a committed step.
@@ -331,5 +345,7 @@ export async function eventRules(compiler,file,digest,out,{direct=false}={}) {
 export function checkedRules(r,digest,{direct=false}={}) {
   if (!digest || r?.digest!==digest || r.status!=="analyzed") return [];
   return (direct ? [...r.rows,...(r.direct??[])] : r.rows).filter(x=>x.status==="proved" && x.proof?.digest && x.proof.evidence===stamp(digest,x) &&
-    (!x.claim.boundary || x.complete && x.examples.length===x.targets && x.examples.every(e=>e.batch)));
+    (x.claim.taskStop ? r.writer && x.complete && x.examples.length===x.targets &&
+      x.examples.length && x.examples.every(e=>e.caller?.writer===r.writer) :
+      !x.claim.boundary || x.complete && x.examples.length===x.targets && x.examples.every(e=>e.batch)));
 }

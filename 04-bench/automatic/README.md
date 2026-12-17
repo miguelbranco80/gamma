@@ -220,6 +220,19 @@ In [Drain](../exp2-payout/tests/fixtures/drain.gamma) a caller reports a failure
 
 The [variant check](../../compiler/bin/model/event-options.mjs) compares the declaration with the projected fields of every alternative. It needs one fixed result tag. For an active payload it currently handles a complete copy from one input, context or state field. SQLite must agree on the tag and its entire payload. A computed reason stays open. This settled four of the ten missing handler accounts, bringing the total to 109 of 115 with 160 replayed examples and eight FIFO trials.
 
+### Can the task stop before handing work to its Writer?
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/payout.gamma --recover
+node --test 04-bench/automatic/event-task-stop.test.mjs
+```
+
+The payment task can receive `Cancel` before the remote approval completes. The event rule checks that the task returns `Cancelled` and issues no request. For the example, [the linked replay](../../compiler/bin/model/event-task-stop.mjs) binds the compiled Ledger Writer and runs an actual ticket through SQLite. It checks the original request, the terminal row, the owner and version, the cancellation receipt and the absence of a local call. A remote request marked `Cancelled` may already have been delivered.
+
+This check covers a single unconditional terminal caller decision without handoff or deferred input. The two payment versions and the publisher each supply one such decision. No matching Writer means no linked result. Changing the program to return `Declined` changes the result. Losing the event receipt, changing the owner or marking a pending request settled invalidates the account.
+
+Across [the audited 50 programs](event-rules-audit.mjs), all 115 explicit handlers for caller events and alarms now have checked decisions. Those cover 156 exits, 170 direct SQLite examples and 14 additional FIFO trials. The count excludes implicit ignores, deferrals, launch and replies. There are no missing field equations in those reports. The check assumes a committed decision. It cannot conclude that every input commits or that the result is right for the business.
+
 ### Which code releases the batch?
 
 Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.

@@ -45,7 +45,7 @@ function read(p,claim,index,prior,context,input,caller,views) {
   return shown;
 }
 
-export async function replayTaskReads(p,path,claims,index) {
+export async function replayTaskPrefix(p,path,finish) {
   const id=callerId(p,path);
   const dir=path.some(crash) && mkdtempSync(join(tmpdir(),"gamma-task-read-"));
   const witness={states:[],reboots:[],...(dir && {dbPath:join(dir,"task.db")})};
@@ -56,7 +56,16 @@ export async function replayTaskReads(p,path,claims,index) {
       let prior,state,context,caller;
       for (const [i,step] of path.entries()) {
         prior=state;
-        await commitReplyStep(run,step,inputs,alarms,check,id);
+        // A post-commit read can itself refuse a wrongly owned ticket.
+        // Distinguish that disagreement from a failed attempt to commit.
+        const owner=()=>run.store.db.prepare("SELECT machine_name FROM machine_owners WHERE instance_id=?").get(id);
+        try { await commitReplyStep(run,step,inputs,alarms,check,id); }
+        catch (e) {
+          if (run.store.db.prepare("SELECT 1 FROM envelopes WHERE id=?").get(id))
+            check(owner()?.machine_name===machine.name,"Different committed task owner");
+          throw e;
+        }
+        check(owner()?.machine_name===machine.name,"Different committed task owner");
         state=run.state();
         context=run.store.getContext(id);
         const row=run.store.db.prepare("SELECT context_json FROM envelopes WHERE id=?").get(id);
@@ -67,13 +76,19 @@ export async function replayTaskReads(p,path,claims,index) {
       }
       check(caller && inputs.length===path.length && same(witness.states,path.map(s=>s.frame.state)) &&
         witness.reboots.length===path.filter(crash).length,"Different task decision or restart history");
-      const views=Object.fromEntries([...new Set(claims.map(c=>c.field.view))].map(k=>[k,p.views[k](state)]));
-      const shown=claims.map(c=>read(p,c,index,prior,context,inputs.at(-1),caller,views));
-      return {case:index,inputs,prior,context,state,caller,shown,reboots:witness.reboots};
+      return finish(run,{inputs,prior,context,state,caller,reboots:witness.reboots});
     },{witness,id});
   } finally {
     if (dir) rmSync(dir,{recursive:true,force:true});
   }
+}
+
+export function replayTaskReads(p,path,claims,index) {
+  return replayTaskPrefix(p,path,(_run,{inputs,prior,context,state,caller,reboots})=>{
+    const views=Object.fromEntries([...new Set(claims.map(c=>c.field.view))].map(k=>[k,p.views[k](state)]));
+    const shown=claims.map(c=>read(p,c,index,prior,context,inputs.at(-1),caller,views));
+    return {case:index,inputs,prior,context,state,caller,shown,reboots};
+  });
 }
 
 // Prefer changing only the receipt, then a separate earlier value. For a
