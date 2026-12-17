@@ -161,3 +161,24 @@ It finds 720 changed saves and 480 pairs without a visible save. The
 the frozen results only after recording the comparisons. It finds 4,424
 matches and 246 differences, all in h03. There are 155 runs without a
 call, 38 without a visible commit and one with two calls and two rows.
+
+## How many teams?
+
+For nine people, the path needs five teams and the field needs three.
+The first report proved the team count never exceeded the volunteer
+count. Even zero teams for nine volunteers satisfies that inequality.
+
+`gamma review cleanup.gamma --brief` now gives the formula for each
+choice. It also proves the saved number comes from the last handled
+`Desk.count::SignedUp` in a fresh run. [Removing that explanation is a
+test](../automatic/round-law.test.mjs) when another path changes the
+number. The formulas still concern successfully queued messages.
+
+With Node 24, a built compiler, the workspace packages and Z3 on the
+path, run `node round-replay.mjs` here. The [comparison](round-replay.mjs)
+looks at all 19 programs and an extra shifted division. It rechecks
+the 20 solver files, 122 SQLite examples and 4,798 generated requests.
+Of the 120 possible positive counts, h04 loses a team on 30 field
+choices and h08 on 60 path choices. Nine volunteers give two teams
+on the field in h04. Five give two on the path in h08. Both calculations
+still obey the old bound. The organiser decides how a partial team works.

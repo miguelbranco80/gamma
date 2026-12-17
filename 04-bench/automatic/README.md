@@ -392,6 +392,8 @@ The earlier `sat` answers require two different nonzero exact multiples and at l
 
 This conclusion relies on the compiler's integer model and Z3. The search can miss a useful scale or lack examples. The rule describes a successful queue on valid inputs. It says nothing about how often the handler runs, which loads get rejected or which rule the yard wanted.
 
+One Boolean can also select between two different rules. The [cleanup experiment](../litter/README.md#how-many-teams) queues one team per two or four people, including a final partial team. Each branch needs its own examples and a single exception check covers both branches together. For a shifted rule `floor((n × x + a) / d)` the remainder `n × x − d × y` must be between `−a` and `d − 1 − a` inclusive. Both ends need examples. A stated origin for a saved quantity additionally checks every route that writes the state. A different origin on another path can remove that label even if the formula holds.
+
 ### Can the caller raise the budget?
 
 Run `node --test 04-bench/automatic/numeric-updates.test.mjs`. For the [desk command below](#which-parts-of-the-saved-order-reach-the-booking), also run `z3 "$out/run/current/numeric-updates.smt2"`. Look for `evidence.numericUpdates`. Lower, equal and higher proposals must each be possible. The final question asks whether any successful update breaks the proposed formula.

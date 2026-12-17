@@ -229,3 +229,210 @@ for (const down of [false,true]) test("CLI shows the "+(down?"rejected launch an
     assert(r.stdout.includes(JSON.stringify(first.init)));
   }
 });
+
+// The selected size is a caller decision. The input count is from an
+// earlier, validated provider reply, stored before that choice existed.
+const stock = `
+module Warehouse
+version 1
+type Pieces = Int where self >= 1 && self <= 173
+type Total { items: Pieces }
+fn boxes(q: Pieces, small: Bool) -> Int {
+  if small { (q + 4) / 5 } else { (q + 7) / 8 }
+}
+external Rack {
+  send readonly count(timeout: Duration) -> Found(Total) | TimedOut
+}
+external Dock {
+  send ship(boxes: Int, timeout: Duration) -> Ok | TimedOut | UncertainCrash
+}
+event { Pick { small: Bool } }
+states v1 { Waiting Ready(Pieces) Sent terminal Done }
+machine Pack() uses Rack, Dock {
+  init() => {
+    send Rack.count(timeout: 1s)
+    enter Waiting
+  }
+  state Waiting {
+    ignore Pick
+    on Rack.count::Found(r) => enter Ready(r.items)
+    on Rack.count::TimedOut => enter Done
+  }
+  state Ready(q) {
+    on Pick(p) => {
+      send Dock.ship(boxes(q, p.small), timeout: 1s)
+      enter Sent
+    }
+  }
+  state Sent {
+    ignore Pick
+    on Dock.ship::{Ok | TimedOut | UncertainCrash} => enter Done
+  }
+}
+`;
+
+const small = "(q + 4) / 5", large = "(q + 7) / 8";
+const edit = (a,b)=>stock.replace(small,a).replace(large,b);
+for (const [a,b,first,second,shift] of [
+  [small,large,"ceil","ceil",7],
+  ["q / 5",large,"floor","ceil",7],
+  [small,"(q + 4) / 8","ceil","nearest-ties-up",4],
+  [small,"(q + 2) / 8","ceil","floor",2],
+]) test("a stored reply and a later choice of "+a+" or "+b,async t=>{
+  const {file,dir,run} = fixture(t,edit(a,b));
+  const {bindings:{packMachine:m},digest} = await compile(gamma,file);
+  const report = await run(digest), [row] = report.rows;
+  assert.equal(report.status,"analyzed",report.error);
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.input,"saved");
+  assert.equal(row.flag,"input.small");
+  assert.deepEqual(row.source,{event:"Rack.count::Found",field:"input.items"});
+  assert.deepEqual(row.cases.map(c=>[c.value,c.numerator,c.divisor,c.rounding,c.offset]),
+    [[true,1,5,first,undefined],[false,1,8,second,shift===2 ? 2 : undefined]]);
+  const [brief] = roundShort(report);
+  assert(brief.length<=126,brief);
+  const right = shift===7 ? "ceil(saved / 8)" : "floor((saved + "+shift+") / 8)";
+  assert(brief.includes("Dock.ship.boxes = "+first+"(saved / 5) if input.small, else "+right),brief);
+  assert.match(roundFull(report)[1],/saved = last handled Rack\.count::Found\.items/);
+
+  const script = readFileSync(join(dir,row.proof.file),"utf8");
+  assert.equal(hash(script),row.proof.digest);
+  assert.deepEqual(row.proof.expected,["unsat",...row.cases.flatMap(c=>c.examples.map(()=>"sat")),"unsat"]);
+  assert.deepEqual(solve(script),row.proof.expected);
+  // Refute the source of the saved value without affecting the handler.
+  const badCopy = script.replace(/\(distinct (x\d+) \1\)/,"(distinct (+ $1 1) $1)");
+  assert.deepEqual(solve(badCopy),["sat",...row.proof.expected.slice(1)]);
+  const at = script.indexOf("; Any exception");
+  assert(at>0);
+  // Keep the witnesses, the selector and the other branch unchanged.
+  for (const d of [5,8]) {
+    const wrong = script.slice(0,at)+script.slice(at).replace("(* "+d+" x0_1)","(* "+(d+1)+" x0_1)");
+    assert.deepEqual(solve(wrong),[...row.proof.expected.slice(0,-1),"sat"]);
+  }
+
+  // Count complete cartons plus a final carton at the indicated cutoff.
+  // Exercise every reply and both choices using the actual bindings.
+  const count = (x,pick)=>pick ? Math.floor(x/5)+Number(first==="ceil" && x%5!==0) :
+    Math.floor(x/8)+Number(x%8>=8-shift);
+  const ctx = m.extractContext({}), start = m.init({},()=>1,0,ctx).nextState;
+  for (let items=1;items<=173;items++) {
+    const reply = {kind:"Rack.count::Found",attemptId:1,claimGen:1,payload:{items}};
+    m.protocol.event(reply);
+    const ready = m.step(start,reply,()=>2,0,ctx).nextState;
+    for (const small of [true,false]) {
+      const event = {kind:"Pick",payload:{small}};
+      const next = m.step(ready,event,()=>2,0,ctx);
+      m.protocol.decision(m.version,next,ctx);
+      assert.deepEqual(next.outboxCmds.map(c=>c.payload),[{boxes:count(items,small)}]);
+    }
+  }
+  for (const c of row.cases) {
+    const example = new Map(c.examples.map(e=>[e.x,e.y]));
+    assert.equal(example.get(c.divisor),1);
+    assert.equal(example.get(2*c.divisor),2);
+    if (!c.value && shift!==7) {
+      assert.equal(example.get(24-shift-1),2);
+      assert.equal(example.get(24-shift),3);
+    }
+    for (const {x,y,request,trace} of c.examples) {
+      assert.equal(trace[1].event.payload.items,x);
+      assert.equal(trace[2].event.payload.small,c.value);
+      assert.equal(request.status,"Dispatched");
+      assert.equal(request.payload.boxes,y);
+      assert.equal(y,count(x,c.value));
+    }
+  }
+});
+
+test("a selector can guard distinct send sites, with no literal divisor",async t=>{
+  const send = x=>"send Dock.ship("+x+", timeout: 1s)\n      enter Sent";
+  const half = "1 + (q - 1) / (1 + 1 + 1 + 1)";
+  const branches = "if !p.small { "+send(half)+" } else { "+send("q / 5")+" }";
+  const code = stock.replace(send("boxes(q, p.small)"),branches).replace(small,"q / 5");
+  const {file,run} = fixture(t,code);
+  const plan = JSON.parse(spawnSync(gamma,["__induction-plan",file],{encoding:"utf8"}).stdout);
+  assert(!plan.constants.includes(4));
+  const [row] = (await run()).rows;
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.lines.length,2);
+  assert.deepEqual(row.cases.map(c=>[c.value,c.divisor,c.rounding]),[[true,5,"floor"],[false,4,"ceil"]]);
+  await open(t,code.replace(half,"if q == 161 { 1 } else { "+half+" }"));
+  await open(t,code.replace(send(half),"send Dock.ship(42, timeout: 1s)\n      "+send(half)));
+});
+
+test("the short review keeps both rounded branches and the selector together",t=>{
+  const {file,dir} = fixture(t,edit(small,"(q + 4) / 8"));
+  const r = spawnSync(gamma,["review",file,"--brief","--out","audit"],{cwd:dir,encoding:"utf8",timeout:95000});
+  assert.ifError(r.error);
+  assert.equal(r.status,0,r.stdout+r.stderr);
+  const {evidence} = JSON.parse(readFileSync(join(dir,"audit/report.json")));
+  const [line] = roundShort(evidence.rounding);
+  assert(line.includes("ceil(saved / 5) if input.small, else floor((saved + 4) / 8)"));
+  assert(r.stdout.split("\n").some(s=>s.trim()===line),r.stdout);
+  const [,from] = roundShort(evidence.rounding);
+  assert.match(from,/saved in Ready = last handled Rack\.count::Found\.items\. ceil rounds up\. floor rounds down\./);
+  assert(r.stdout.split("\n").some(s=>s.trim()===from),r.stdout);
+});
+
+test("the reply label requires all writes to copy the same value",async t=>{
+  for (const code of [
+    stock.replace("Ready(r.items)","Ready(if r.items == 171 { 1 } else { r.items })"),
+    stock.replace("TimedOut => enter Done","TimedOut => enter Ready(3)"),
+  ]) {
+    const report = await fixture(t,code).run(), [row] = report.rows;
+    assert.equal(row.status,"proved",row.reason);
+    assert.equal(row.source,undefined);
+    assert(!roundFull(report).join("\n").includes("last handled"));
+    assert(roundShort(report)[0].includes("ceil(saved / 5)"));
+  }
+  const noOp = stock.replace("Ready(r.items)","Ready(r.items + 0)").replace(large,small);
+  const [row] = (await fixture(t,noOp).run()).rows;
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.source.field,"input.items");
+  assert.equal(row.flag,undefined);
+  assert.equal(row.rounding,"ceil");
+});
+
+const tagged = stock.replace("ship(boxes: Int,","ship(boxes: Int, small: Bool,")
+  .replace("boxes(q, p.small),","boxes(q, p.small), p.small,");
+test("an enforcement blocking only the second selector prevents a partial proof",async t=>{
+  const row = await open(t,tagged+"\ncontract { enforce small_only on Dock.ship(n, small) => small }\n");
+  assert.match(row.reason,/guarded SQLite/);
+  assert.equal(row.cases,undefined);
+});
+
+test("a changed adapter payload on the second selector invalidates the whole result",async t=>{
+  const proto = SqliteGammaStore.prototype, original = proto.claimPendingOutbox;
+  t.mock.method(proto,"claimPendingOutbox",function(...args) {
+    const rows = original.apply(this,args);
+    for (const r of rows) if (r.payload?.small===false) r.payload.boxes++;
+    return rows;
+  });
+  const report = await fixture(t,tagged).run();
+  assert.equal(report.status,"disagreement",report.error);
+  assert.equal(report.rows[0].status,"open");
+  assert.equal(report.rows[0].proof,undefined);
+  assert.match(roundShort(report)[0],/disagree/);
+});
+
+test("signed shifts and overflow remain conditional on a successful decision",async t=>{
+  const select = "if direct { value / 17 } else { if value >= -2 { (value + 2) / 11 } else { (value - 8) / 11 } }";
+  const code = signed.replace("value: Reading","value: Int, direct: Bool").replace(division,select);
+  const {file,run} = fixture(t,code);
+  const report = await run(), [row] = report.rows;
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.flag,"start.direct");
+  assert.deepEqual(row.cases.map(c=>[c.divisor,c.rounding,c.offset]),[[17,"trunc",undefined],[11,"floor",2]]);
+  assert.match(roundShort(report)[0],/If queued/);
+  const {bindings:{meterMachine:m}} = await compile(gamma,file);
+  for (const value of [-Number.MAX_SAFE_INTEGER,-91,-13,-3,-2,-1,0,1,9,20,Number.MAX_SAFE_INTEGER]) {
+    const run = direct=>{
+      const args = {value,direct};
+      return m.init(args,()=>1,0,m.extractContext(args)).outboxCmds[0].payload.ticks;
+    };
+    assert.equal(BigInt(run(true)),BigInt(value)/17n);
+    if (Math.abs(value)===Number.MAX_SAFE_INTEGER) assert.throws(()=>run(false),{name:"ArithmeticError"});
+    else assert.equal(run(false),Math.floor((value+2)/11));
+  }
+  await open(t,code.replace("(value - 8) / 11","(value + 2) / 11"));
+});
