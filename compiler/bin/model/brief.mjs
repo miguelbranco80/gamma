@@ -22,6 +22,7 @@ import { displayProofLines } from "./display-proof.mjs";
 import { readBlock } from "./reply-blocks.mjs";
 import { checkedInitial } from "./start-read.mjs";
 import { writerCompletionLines } from "./writer-completion.mjs";
+import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
 import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
@@ -684,6 +685,7 @@ function calculated(r,out,digest) {
   if (extra.length>2 || !extra.every(s=>short(s)===s)) return;
   const dispatch=shortDispatch(r);
   if (dispatch) body.push(dispatch+" Abandoned write claim → UncertainCrash. No resend of that attempt.");
+  if (body.length<11 && !extra.length) body.push(...finalReadLines(e,digest,true));
   body.push(...extra,
     "Committed steps, fresh SQLite, one owner. Providers may see duplicates. Examples use simulated services.");
   return finish(r,out,body);
@@ -785,6 +787,8 @@ export function brief(r,out) {
   if (lines.length<limit && e.currentExecutions?.status==="sampled") callerLines.forEach(add);
   // A saved equation may use free space, never displace a retry bound.
   if (lines.length<limit) savedLines.forEach(add);
+  if (lines.length<limit && !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements)
+    finalReadLines(e,e.currentInduction?.digest,true).forEach(add);
   // Keep the scope beside the proof and leave existing warnings first.
   if (pair && lines.length<=limit-2) displayProofLines(e.displayProof).forEach(add);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :

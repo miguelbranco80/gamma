@@ -2364,6 +2364,23 @@ In `currentExecutions.viewAmbiguity.guarded` look for the linked fields, `versio
 
 Run `node --test 04-bench/automatic/admitted-replies.test.mjs`. The [controls](admitted-replies.test.mjs) try two independent predicates across 16 programs. Of 128 calls through the public API, 104 completed and 24 were refused. The proof separated exactly the one program that excluded the overlap on both alternatives.
 
+### Can a caller recognize the last answer?
+
+On a fresh payout, `"Paid"` is a final answer. On the [parts counter](../depot/packet/baseline.gamma), `"Filed"` is final and `"Third count"` is still waiting. A stable saved result and a way to tell that work is finished are two separate properties.
+
+```sh
+npm run build:compiler
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out /tmp/payout-finish
+node --test 04-bench/automatic/final-reads.test.mjs
+node --test 04-bench/automatic/final-reads-lean.test.mjs
+```
+
+Set `LEAN` to the Lean 4.22.0 executable if needed. See `evidence.finalReads`. The [checker](../../compiler/bin/model/final-reads.mjs) takes the complete public answer for each state and checks terminal entry and dispatch in a fixed build. If a field has literal labels across all branches and the final set excludes all live labels, a caller seeing a final label knows that this instance has finished. Even one matching branch, an arbitrary string from the caller or a failed read can remove that conclusion. A given label may be unreachable.
+
+In the [worker model](FinalReads.lean) terminal entry retires existing work and admits no new work. For the same build, view and uninterrupted database history, later ordinary inputs and reopens keep the saved revision, state and complete listed answers. A fresh event ID may still be consumed. [Managed SQLite replays](../../compiler/bin/model/final-read-run.mjs) try abandoned writes, late replies, expired timers, fresh and duplicate caller IDs and creating the same instance again. See `replay.unobserved` for terminals without samples. These runs use simulated adapters.
+
+One owner, validated rows and the managed dispatch, rollback and reopen rules are assumptions. [Controls](final-reads.test.mjs) show why changing the host, altering a row or migrating the instance can change an answer. Keyed task admission and local queues require separate evidence. The check says nothing about reaching completion or what a recipient kept.
+
 ### Can the entire public response be read?
 
 A museum loan enters `Referred` with a peak humidity of 61. Its card displays the phase, custodian and excess over 60. The original returns 1. Reverse the subtraction and the stored loan and phase are unchanged, but a negative excess fails validation. Even a reader interested only in the phase gets no card.

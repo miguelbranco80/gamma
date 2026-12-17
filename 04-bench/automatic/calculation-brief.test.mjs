@@ -34,6 +34,8 @@ test("connect integer domains, opening, cutoff, ties, alarm, reply and displayed
   assert.match(text,/attempt, bib, heat, millis match the stored values/);
   assert.match(text,/TimedOut, UncertainCrash → "Check desk". "Posted" shows stored attempt, millis. Else both 0/);
   assert.match(text,/one owner.*Providers may see duplicates/);
+  assert.match(text,/terminal commit.*preserve v1 for the same instance/);
+  assert.deepEqual(r.evidence.finalReads.replay.samples.map(x=>x.state.tag).sort(),["CheckDesk","Posted","Rejected"]);
   assert.match(text,/No dispatch cutoff\. Timeout starts at dispatch\. Abandoned write claim → UncertainCrash/);
   assert.doesNotMatch(text,/Queues can expire/);
   const {caller,later}=r.evidence.eventOpening.example;
