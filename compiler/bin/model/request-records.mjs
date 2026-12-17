@@ -3,31 +3,12 @@
 import { enforcedProgram } from "./compare-rules.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat,wireKey } from "./load.mjs";
-import { leaves,project } from "./whole-record.mjs";
+import { leaves,named,project } from "./whole-record.mjs";
 import { sampleRecords } from "./request-record-replay.mjs";
 
 const schema = object=>["record",object];
 const wire = k=>k.split(".").map(wireKey).join(".");
 const entries = Object.entries;
-
-// A record nested inside another ordinary record can be the useful unit.
-// Avoid ambiguity, optional payloads and alternatives with different tags.
-function named(layout,root,prefix) {
-  const paths = new Map();
-  let count = 0;
-  function walk(t,path,depth) {
-    requireThat(depth<=12 && ++count<=160,"Record correspondence budget exceeded");
-    if (typeof t==="string") {
-      if (!Object.hasOwn(layout.types,t)) return;
-      const body = layout.types[t];
-      if (body[0]==="record") paths.set(t,paths.has(t) ? null : path);
-      return walk(body,path,depth+1);
-    }
-    if (t?.[0]==="record") for (const [k,v] of entries(t[1])) walk(v,path+"."+k,depth+1);
-  }
-  walk(root,prefix,0);
-  return paths;
-}
 
 function matches(out,h,s,fields) {
   const on = out.rows.filter(r=>r.operation===s.operation && (r.scope==="operation" ||

@@ -8,6 +8,7 @@ import { answerLines } from "./read-answers.mjs";
 import { readResultLines } from "./read-results.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
+import { recordAgreementLines } from "./record-agreement.mjs";
 import { remoteLines } from "./remote-rule-text.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
@@ -869,6 +870,8 @@ export function printReview(r, out) {
       if (duplicate?.length>1) for (const line of duplicate) console.log("    "+line);
       console.log("  SQLite used two real tickets with simulated external answers. The evidence verifier is a test double.");
     }
+    if (r.status==="analyzed")
+      for (const line of recordAgreementLines(e,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of remoteLines(e.remoteRules,e.currentInduction?.digest)) console.log("  "+line);
     const assignments=[...assignmentSummary(e.replyAssignments,e.currentInduction?.digest),
       ...helperSummary(e.replyHelpers,e.currentInduction?.digest),

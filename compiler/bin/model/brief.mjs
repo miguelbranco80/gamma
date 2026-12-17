@@ -7,6 +7,7 @@ import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
+import { recordAgreementLines } from "./record-agreement.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
 import { callerStrategyLines } from "./caller-strategy.mjs";
@@ -821,6 +822,9 @@ export function brief(r,out) {
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     const digest=e.currentExecutions.program?.digest;
     const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
+    const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
+    if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))
+      difference.forEach(add);
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;

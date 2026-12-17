@@ -3,6 +3,7 @@ import {deferralRows} from "./caller-deferrals.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
 import {checkedChoices} from "./choice-law.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
+import {recordAgreementLines} from "./record-agreement.mjs";
 import {replyRows} from "./decision-replies.mjs";
 import {calculationGroups} from "./event-calculation-text.mjs";
 import {checkedEvents} from "./event-coverage.mjs";
@@ -130,7 +131,7 @@ export function decisionLines(report) {
   const dispatch=shortDispatch(report);
   return [...notes,
     "On fresh commits · input is the event or reply. saved before, next after. Stays keep unlisted fields.",
-    ...body,...caveats,...workExclusionLines(e,true),shortWorkerCalls(report),dispatch,
+    ...body,...recordAgreementLines(e,d),...caveats,...workExclusionLines(e,true),shortWorkerCalls(report),dispatch,
     "Assumes successful reads. Some paths may be unreachable. Queued work may never arrive.",
     "Examples use simulated clocks and services."].filter(Boolean).flatMap(line=>wrap(line));
 }

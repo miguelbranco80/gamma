@@ -189,6 +189,44 @@ The [separate proof](../../compiler/bin/model/remote-commit-proof.mjs) in `commi
 
 This assumes a successful transaction, ordinary first-in first-out replay and cancellation of earlier work on entry. It says nothing about which signatures the verifier accepts or whether a bank executes a request. [Longer SQLite trials](remote-commit.test.mjs) go up to 67 callers. The audit repeats four extra solver files and runs two four-caller histories. [Changing the program](remote-commit-controls.test.mjs) to issue a request on a stay leaves final effects open. A disagreement with the store on the longer replay fails the check.
 
+### Did we send the order we just saved?
+
+The [recall program](../exp9-field-recalls/main.gamma) stores an
+`Order` and sends an `Order` to the crew. Both can pass the type
+checker while disagreeing about where the crew should go.
+
+```sh
+out=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$out/src"
+compiler/bin/gamma review "$out/src/7b01.gamma" --brief
+node --test 04-bench/automatic/record-agreement.test.mjs
+node 04-bench/automatic/record-agreement-audit.mjs "$out/edits" "$out"/src/*.gamma
+node 04-bench/automatic/record-agreement-audit.mjs "$out/apps" $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+```text
+Ready + Notice · Order values differed in one SQLite history.
+Start → Move → Notice → Sending · request #1 at L37
+next.yard = "yard-1" · Crew.dispatch.order.yard = "firstYard-1"
+```
+
+The [comparison](../../compiler/bin/model/record-agreement-proof.mjs)
+uses a single occurrence of a declared record type on each side.
+Every scalar leaf needs a checked equation. Different expressions
+can still agree whenever this exit runs. A possible difference
+must [replay](../../compiler/bin/model/record-agreement-run.mjs) on
+a guarded build before the review shows it. The result concerns the
+two outputs of a single decision before any further caller runs.
+Ambiguous pairings, optional records and records assembled from
+loose scalars can fall outside the check.
+
+Across 55 repository programs, 34 of 179 outgoing sites in explicit
+caller and reply handlers shared such a record. All 34 agreed.
+The 23 recall variants contributed a separate 47 comparisons. Of
+those, 45 agreed and two differed. `78f4` disagreed only on retry.
+An [archive example](record-agreement.test.mjs) sends the previous
+price on purpose. A difference leaves the review verdict alone.
+
 ### Which yard gets the next order?
 
 In [equipment recalls](../exp9-field-recalls/main.gamma) a crew can issue

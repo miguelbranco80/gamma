@@ -3,6 +3,25 @@ import { requireThat, wireKey } from "./load.mjs";
 const label = key => key.split(".").map(wireKey).join(".");
 const ordered = type => ["Int","Nat","Instant","Duration"].includes(type);
 
+// A record nested inside another ordinary record can be the useful unit.
+// Avoid ambiguity, optional payloads and alternatives with different tags.
+export function named(layout,root,prefix) {
+  const paths = new Map();
+  let count = 0;
+  function walk(t,path,depth) {
+    requireThat(depth<=12 && ++count<=160,"Record correspondence budget exceeded");
+    if (typeof t==="string") {
+      if (!Object.hasOwn(layout.types,t)) return;
+      const body = layout.types[t];
+      if (body[0]==="record") paths.set(t,paths.has(t) ? null : path);
+      return walk(body,path,depth+1);
+    }
+    if (t?.[0]==="record") for (const [k,v] of Object.entries(t[1])) walk(v,path+"."+k,depth+1);
+  }
+  walk(root,prefix,0);
+  return paths;
+}
+
 // Named records suggest trials. Reconstruct all the leaves independently
 // from the generated wire schema before equating two *whole* records.
 // The scalar plan can silently lack a coordinate at its depth or width cap.
