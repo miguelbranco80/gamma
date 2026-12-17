@@ -184,6 +184,32 @@ test("losing a reply, expiring a lease and recovering an active claim do not reo
   }
 });
 
+test("retiring a live write lets a retry send a second text while the first answer is in flight",async t=>{
+  const [,from,to] = edits.find(([name])=>name==="Resend after restart");
+  const program = build(t,cleanup.replace(from,to));
+  for (const [bootId,now,repeat] of [["same",2,false],["same",3,true],["replacement",0,true]]) {
+    const dir = temp(t), gate = Promise.withResolvers();
+    const a = await open(dir,program.module,{bootId:"same",wait:()=>gate.promise});
+    const b = await open(dir,program.module,{bootId});
+    let live;
+    try {
+      await a.queue();
+      live = a.pump();
+      assert.deepEqual(b.result().messages,[5]);
+      a.clock.now = b.clock.now = now;
+      assert.equal((await b.pump()).abandonedRecovered,Number(repeat));
+      // The original phone call has saved its message and still cannot answer.
+      assert.deepEqual(b.result().messages,repeat?[5,5]:[5]);
+      assert.equal(b.result().board.message,repeat?"Text sent":"Texting");
+      gate.resolve();
+      await live;
+      const calls = repeat ? [[2,1],[3,1]] : [[2,1]];
+      assert.deepEqual(b.result(),{board:{message:"Text sent",teams:5},
+        rows:calls.map(row=>[...row,"Settled"]),calls,messages:calls.map(()=>5)});
+    } finally { gate.resolve(); await live; await a.close(); await b.close(); }
+  }
+});
+
 test("two real worker mutations break one entry per queued write",async t=>{
   const call = "const response = await effects.execSend(structuredClone(claim));";
   const duplicate = build(t,cleanup,["runner.ts",call,

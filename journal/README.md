@@ -595,3 +595,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 523. [Which receipt fields make the locker show Opened?](2026-12-17-what-has-to-match.md) infer combinations of reply, saved and launch fields. The broader check establishes 29 tables on 46 programs, up from 16.
 524. [Did the playout request ever reach the console?](2026-12-17-before-airtime.md) choose startup values that allow a dated handoff. A reply can still arrive later.
 525. [Can a fresh run call the adapter twice?](2026-12-17-one-write-before-and-after-restart.md) the worker rule transfers 28 source limits to adapter calls across restarts.
+526. [Can a new attempt duplicate a live one?](2026-12-17-two-owners-one-phone.md) two recovery owners can turn a slow success into a second message.

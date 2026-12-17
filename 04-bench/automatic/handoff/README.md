@@ -57,6 +57,18 @@ A [SQLite claim](../../../runtime/src/sqlite-store.ts) moves a row out of `Pendi
 
 [Review](../../../compiler/bin/model/worker-calls.mjs) combines these rules with source induction. Named lanes share an adapter, so their bounds add. An open lane leaves the total open. This relies on the generated program and supplied worker following the model. Lean checks the abstract rules in CI. SQLite tests exercise the implementation. Use one recovery owner and no migration, manual queue edits, store replacement or fork. Nothing here checks a provider's deduplication.
 
+### What if four workers recover the same file?
+
+[This optional experiment](owners.mjs) intentionally exceeds the single-owner deployment rule. Run `node 04-bench/automatic/handoff/owners.mjs` at the root after building. Each process has a separate SQLite connection. A second database records adapter entries, returns and committed replies by worker. Each run queues one text in each of 96 independent instances. Twelve are already claimed without a call when the workers start.
+
+With one owner, 84 calls started and the organiser saw **Text sent** 84 times. In one run with four distinct boot IDs, 83 calls started. Ten organisers saw **Text sent**. For the other 73 calls an independent worker committed `UncertainCrash` before the first worker could commit `Accepted`. One further fresh claim never reached the adapter.
+
+The counts vary by schedule. `late` counts calls whose committed reply came from another worker. `missing` counts additional instances without an adapter call beyond the twelve preclaimed. The two other trials share a boot ID, with a 90-second or one-millisecond lease. A shared ID cannot tell one process which calls are still active in another.
+
+Run `node 04-bench/automatic/handoff/owners.mjs --retry` to try [h01](../../litter/edits.mjs), which issues a fresh text on `UncertainCrash`. The adapter saves a message in SQLite on every call before returning `Accepted`. In one run the single owner saved exactly 96 messages. Four owners with distinct boot IDs saved 152. The organiser saw **Text sent** for all 96 instances, including 43 with multiple messages and one or more with four. Every call still used a distinct attempt within its instance.
+
+Repeating the four-owner experiment gave 224 saved messages. Of the 96 boards, 79 had more than one. The [repeatable test](write-starts.test.mjs) holds the first answer until the second worker has pumped. With the same boot ID before expiry it leaves the call alone. Changing the boot ID or reaching the lease limit lets it retire the live command. A second message then arrives before the first answer can return. Only the controlled schedules run in CI.
+
 ## How many attempts can leave the worker?
 
 The [ticket desk](ticket.gamma) deliberately retries even when the runner answers `Expired`. It sets one deadline 12 ms from the first queue. Every retry must cross a fresh four-millisecond timer.
