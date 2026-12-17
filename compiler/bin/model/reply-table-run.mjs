@@ -92,7 +92,7 @@ export async function replayTable(fresh,path,claim,target) {
 // Prefer prefixes where a dated command could still be handed off.
 // The test belongs at issue time. Its reply may arrive after the cutoff.
 // A real Expired event needs no handoff and replays through the pump.
-function beforeCutoff(path) {
+export function beforeCutoff(path) {
   const tests=[];
   for (const [i,{h}] of path.entries()) {
     const [operation,reply]=h.event?.split("::") ?? [];

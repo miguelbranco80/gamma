@@ -1,5 +1,6 @@
 import { earlyInputLines } from "./early-inputs.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
+import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
@@ -816,6 +817,11 @@ export function printReview(r, out) {
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of tableLines(e.replyTables,e.currentInduction?.digest)) console.log("  "+line);
+    const assignments=assignmentSummary(e.replyAssignments,e.currentInduction?.digest);
+    if (assignments.length) {
+      console.log("  Proved on a matching reply and successful read. saved is the prior state, next the committed state.");
+      for (const line of assignments) console.log("    "+line);
+    }
     const regions=replyRegionLines(e.replyRegions,e.currentInduction?.digest);
     if (regions.length) {
       console.log("  Proved reply decisions. Admission and reachability remain separate.");

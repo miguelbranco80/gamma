@@ -897,6 +897,30 @@ Read the meter group from the top. `Missing/TimedOut` share a result. Under `For
 
 The [formatter](../../compiler/bin/model/reply-blocks.mjs) uses the complete checked table on a read-only path. It can group several constant answers and one branching reply. When two cases share tests and differ by the exact opposite final test, the remaining case is the failure of those shared tests. The short review must have room for all replies and the issuing read rules together. Concrete discrepancies and restart findings keep their places. This is a selection of evidence about committed decisions. Open checks and further details remain in the full report.
 
+### What number did the reply put on the screen?
+
+A paint meter reads 17 in daylight and 43 under the shop lights. The tolerance is 42. Both programs order **Retint**. One displays the worse reading, 43. The other displays 17. A correct label can hide the error.
+
+```text
+Measuring · Meter.read::Measured → SignOff/Retint · v1.worst = Some(max(input.daylight, input.shop)).
+```
+
+Run the [independent examples](reply-assignments.test.mjs) with Node 24, the release compiler and Z3. Use the normal review prerequisites for the CLI. The [audit](reply-assignment-audit.mjs) accepts a list of sources. Add `--without-hints` before that list to suppress input suggestions from the reply tables.
+
+```sh
+node --test 04-bench/automatic/reply-assignments.test.mjs
+dir=$(mktemp -d)
+compiler/bin/gamma review 04-bench/tint/tint.gamma --out "$dir/board"
+z3 "$dir/board/current/reply-assignment-0.smt2"
+node 04-bench/automatic/reply-assignment-audit.mjs $(git grep -lE '^(machine|task) ' 34a1eb3 -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^34a1eb3://')
+```
+
+[The check](../../compiler/bin/model/reply-assignments.mjs) verifies all deciding cases and their assignments against the original handler. It follows each field copied by the public view back through storage to a term in the caller context, prior state or received answer. Two branches can even enter the same state with different text. The [replay](../../compiler/bin/model/reply-assignment-run.mjs) checks the inputs, committed fields, queued effects and actual public answers on a second build. When possible, change one operand and repeat. A table can suggest inputs but cannot supply a passing example. See `evidence.replyAssignments`.
+
+For [two lanes](timing/safe.gamma), the final calculation can be correct and still show a margin of 538 instead of 130. The first answer saved a constant 2. Follow the `next.time` equation for that earlier reply and the `saved.time` equation for the later one. Each statement concerns its own matching reply, conditional on commit and a successful read.
+
+Across the 49 earlier programs 63 of 73 candidate handlers had proofs and examples, both with and without hints. They covered 89 cases, 92 displayed copies and 113 replays including 24 single-field changes and seven reopens. Seventeen of those changes altered a public answer. Six whole-variant handlers and four handlers with local peers remained open. These counts overlap the decision tables. They do not count unique fields.
+
 ### How many answers did we forget to ask about?
 
 Take [the race](../sprint/README.md). Four replies can arrive from the board. For each, ask what the status, attempt and time will say. That gives twelve questions. The first table proved the status for all four replies. A count of one table proved out of one proposed hides the other eight questions.

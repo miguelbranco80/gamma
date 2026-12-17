@@ -649,3 +649,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 577. [What does an empty answer mean?](2026-12-17-zero-on-a-stocked-shelf.md) check the condition that hides an optional value and the arithmetic that calculates it.
 578. [Which two checks have to pass together?](2026-12-17-which-two-requests.md) nine more contradictions once the solver accounts for the calls that stay off.
 579. [What did the table count leave out?](2026-12-17-more-questions-than-tables.md) count declared replies and public fields before asking the proof search.
+580. [The label was right. Why did we retint?](2026-12-17-right-label-wrong-reading.md) follow a reply through a state assignment to the displayed value.

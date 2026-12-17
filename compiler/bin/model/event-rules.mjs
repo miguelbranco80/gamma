@@ -25,16 +25,23 @@ export function eventJobs(plan) {
     (plan.callers.includes(h.event) || plan.timers.some(t=>t.state===h.from && t.event===h.event)));
 }
 
-function inventory(plan,p,h) {
+function inventory(plan,p,h,reply=false) {
   const m=p.machine, states=m.source.states, from=states[h.from];
   requireThat(plan.digest && p.info.digest===plan.digest && !plan.gaps.length &&
     plan.handlers.filter(k=>k.from===h.from && k.event===h.event).length===1 &&
     from?.on[h.event]===h.line && h.domain && h.valid,"Incomplete handler inventory");
   requireThat(!m.local && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
     "Local, keyed, bound or cancelled work");
-  const timer=m.inputs.timers.has(h.event);
-  requireThat(timer!==m.inputs.events.has(h.event) && (timer ? from.timer===h.event : plan.callers.includes(h.event)) &&
-    h.routes.length<=limits.branches,"Unsupported event");
+  const timer=m.inputs.timers.has(h.event), caller=m.inputs.events.has(h.event);
+  let input=p.layout.events[h.event];
+  if (reply) {
+    const [operation,tag]=h.event.split("::"), op=p.layout.operations[operation];
+    requireThat(m.inputs.replies.has(h.event) && !timer && !caller && ["read","write"].includes(op?.mode) &&
+      Object.hasOwn(op.replies,tag) && Object.values(states).every(s=>!s.defer.length),
+      "Expected a remote reply without deferred replay");
+    input=op.replies[tag];
+  } else requireThat(timer!==caller && (timer ? from.timer===h.event : plan.callers.includes(h.event)),"Unsupported event");
+  requireThat(h.routes.length<=limits.branches,"Unsupported event");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
   requireThat(timers.size===plan.entryTimers.length &&
     same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(timers.keys())) &&
@@ -49,7 +56,7 @@ function inventory(plan,p,h) {
         s.when==="true"),
       "Unsupported destination, conditional send or overlapping effects");
   }
-  return {timer,timers,omitted:checkOptions(plan,p,h)};
+  return {timer,timers,omitted:checkOptions(plan,p,h,input)};
 }
 
 // A partial account of assigned fields is explicit. In particular an
@@ -135,8 +142,12 @@ export function eventRule(plan,p,h) {
   return decisionCases(plan,p,h,inventory(plan,p,h));
 }
 
+export function remoteRule(plan,p,h,refine) {
+  return decisionCases(plan,p,h,{...inventory(plan,p,h,true),refine});
+}
+
 // Callers supply their independently checked handler and effects.
-export function decisionCases(plan,p,h,{timer,timers,omitted}) {
+export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
   const original=h;
   h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
@@ -169,6 +180,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted}) {
     cell.selection=pick.claim;
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
   }
-  const claim={state:h.from,event:h.event,timer,line:h.line,cells,...scope};
-  return {claim,...proveCases(plan,original,cells,omitted)};
+  const final=refine?.(plan,h,cells) ?? cells;
+  const claim={state:h.from,event:h.event,timer,line:h.line,cells:final,...scope};
+  return {claim,...proveCases(plan,original,final,omitted)};
 }

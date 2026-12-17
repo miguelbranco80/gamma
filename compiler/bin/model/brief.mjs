@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { launchIntervalLines } from "./launch-intervals.mjs";
+import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
@@ -637,7 +638,7 @@ export function brief(r,out) {
   const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
   const callerLines = !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements ?
     callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
-  let eventLines = [], readLines = [];
+  let eventLines = [], readLines = [], savedLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
@@ -694,6 +695,7 @@ export function brief(r,out) {
       options.forEach(add);
       start.forEach(add);
     }
+    if (canShow) savedLines=assignmentSummary(e.replyAssignments,digest,true).filter(s=>short(s)===s);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);
@@ -703,6 +705,8 @@ export function brief(r,out) {
     if (matches.every(s=>short(s)===s)) matches.forEach(add);
   }
   if (lines.length<limit && e.currentExecutions?.status==="sampled") callerLines.forEach(add);
+  // A saved equation may use free space, never displace a retry bound.
+  if (lines.length<limit) savedLines.forEach(add);
   // Keep the scope beside the proof and leave existing warnings first.
   if (pair && lines.length<=limit-2) displayProofLines(e.displayProof).forEach(add);
   const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
@@ -715,7 +719,7 @@ export function brief(r,out) {
     body.push(scope+" External policies and outcome files need separate checks.");
   } else if (r.status!=="invalid" && e.current) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
-    const replies = body.some(s=>tables.includes(s));
+    const replies = body.some(s=>tables.includes(s) || savedLines.includes(s));
     body.push(eventLines.length ?
       replies ? "Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services." :
       "Event rules assume commits. A queued write can expire before dispatch. Examples use simulated clocks and services." :
