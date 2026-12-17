@@ -12,9 +12,14 @@ function commitLines(row,compact) {
   if (commit.fold) return foldLines({claim,commit});
   const {possible}=claim.fifo;
   const lines=["      Proved at commit for any number of earlier "+possible.join(" and ")+" inputs"];
-  const values=commit.prefix?prefixLines(row,{compact}):[];
+  // With a surviving request, alarm or passive caller, retain the
+  // explicit inventory in both views. The short "all consumed" form
+  // is only accurate when the receiver handles every kind itself.
+  const concise=compact && commit.prefix && !commit.graph[0].passive &&
+    !commit.prefix.sent && !claim.cells[0].arm;
+  const values=commit.prefix?prefixLines(row,{compact:concise}):[];
   if (commit.valueLimit) lines.push("        Payload after replay open · "+commit.valueLimit);
-  if (compact && commit.prefix) return [...lines,...values];
+  if (concise) return [...lines,...values];
   const add=x=>append(lines,x,"          ");
   for (const [i,c] of claim.cells.entries()) {
     const g=commit.graph[i], start=issued(c);
@@ -27,7 +32,7 @@ function commitLines(row,compact) {
         add(caller+(action==="defer"?" inputs stay buffered":action==="ignore"?" inputs ignored":" inputs handled"));
       }
     } else if (canStay(g)) add("all inputs consumed");
-    if (c.arm) add(c.arm.event+" active");
+    if (c.arm) add(c.arm.event+" active"+(commit.prefix?" (requires a representable due time)":""));
     if (!c.entered) add("prior timers unchanged");
     if (!start.length) add("no new requests");
     for (const q of start) add(q.operation+" pending");

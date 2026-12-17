@@ -46,19 +46,33 @@ function tests(c) {
 
 export function prefixPlan(plan,p,h,claim,graph) {
   const [c]=claim.cells,[g]=graph, {possible}=claim.fifo;
-  if (graph.length!==1 || !g.scan || g.passive || g.fold || possible.length>2 ||
-      issued(c).length || !c.entered || c.terminal || c.condition || c.arm || c.index ||
+  if (graph.length!==1 || !g.scan || g.fold || possible.length>2 ||
+      issued(c).length>1 || !c.entered || c.terminal || c.condition || c.index ||
+      (g.passive || issued(c).length || c.arm) && exits(g).length ||
       h.routes.length!==1 || h.routes[0].when!=="true" || claim.boundary.emits ||
       exits(g).length>1 || g.routes.some(r=>r.arm || r.terminal ||
         r.requests.length!==Number(r.entered))) return;
   const {machine:m,layout}=p;
-  const args=possible.map(event=>plan.handlers.find(k=>k.from===c.to && k.event===event));
+  if (c.arm) requireThat(m.source.states[c.to].timer===c.arm.event &&
+    same(plan.entryTimers.find(t=>t.state===c.to),{state:c.to,...c.arm}),
+    "Different alarm on a FIFO receiver");
+  const handled=possible.filter(event=>!g.passive?.some(x=>x.caller===event));
+  const args=handled.map(event=>plan.handlers.find(k=>k.from===c.to && k.event===event));
   const clean=k=>k?.valid && k.domain && !Object.keys(k.slots).length &&
     !k.ambient.bind && !k.ambient.clock && !k.ambient.cancel;
-  if (!clean(h) || !args.every(clean)) return;
+  if (!clean(h) || !args.length || !args.every(clean)) return;
   const before=plan.states.find(s=>s.tag===c.to);
   inventory(layout,layout.states[m.version][c.to],"saved",before.shape);
-  const base=assignments(c);
+  const fields=assignments(c), base=fields.filter(v=>saved(v.field));
+  // Freeze the request separately. A later caller can replace saved
+  // values without changing a payload already copied to the outbox.
+  const sent=fields.filter(v=>!saved(v.field));
+  if (c.queue) {
+    const [s]=h.routes[0].sends;
+    requireThat(s && !s.safeUntil && s.when==="true" && ["read","write"].includes(s.kind),
+      "Unsupported surviving FIFO request");
+    inventory(layout,layout.operations[s.operation].payload,"sent",s.shape);
+  }
   requireThat(base.length && base.length===Object.keys(before.shape).length,"Missing initial FIFO field");
   let update,select;
   for (const k of args) {
@@ -85,5 +99,5 @@ export function prefixPlan(plan,p,h,claim,graph) {
     }
   }
   const source={smt:plan.smt,strings:plan.strings,reply:h,callers:args};
-  return {base,...update && {update},...select && {select},source};
+  return {base,...sent.length && {sent},...update && {update},...select && {select},source};
 }

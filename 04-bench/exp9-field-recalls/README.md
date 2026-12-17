@@ -179,6 +179,27 @@ ticket. This checks the explanation on a known case. The source
 already supported all 22 judgments. Neither reading experiment
 measures time saved for a human.
 
+### What if the yard changes during lookup?
+
+In `8db1` a deferred move takes effect as soon as the lookup
+starts. The screen can show a new yard while the lookup is
+still pending. A later retry can send the crew to that new
+yard. [Keeping the pending request separate](../automatic/README.md#which-work-survived-a-restart)
+lets Gamma explain the display after both timeout and worker loss.
+Together with the earlier checks, all 138 public results across
+the 23 versions have a conditional explanation. This includes
+the edits that send the crew to the wrong yard.
+
+From the repository root with the [review tools](../../scripts/README.md#tools)
+installed, run
+
+```sh
+scratch=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$scratch/src"
+node 04-bench/automatic/reply-coverage-audit.mjs "$scratch"/src/*.gamma
+compiler/bin/gamma review "$scratch/src/8db1.gamma" --decisions
+```
+
 ### Recheck or repeat the trial
 
 From the root with Node 24, rescore the saved judgments without a compiler.

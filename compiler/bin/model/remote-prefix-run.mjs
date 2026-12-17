@@ -28,7 +28,8 @@ function equal(field,value,actual) {
 }
 
 export function checkPrefix({claim,examples,buffered,commit,fifoExclusions}) {
-  const {base,update,select}=commit.prefix, [c]=claim.cells;
+  const {base,update,select,sent}=commit.prefix, [c]=claim.cells;
+  const passive=commit.graph[0].passive??[];
   let observedEntry=false;
   for (const t of [...buffered,...commit.extended,...commit.replacement?[commit.replacement]:[]]) {
     const {batch:{order,before},outbox}=t, e=examples[t.example];
@@ -39,6 +40,12 @@ export function checkPrefix({claim,examples,buffered,commit,fifoExclusions}) {
       for (const [field,value] of current) equal(field,value,{saved:state.value});
     }
     compare(order[0].next);
+    if (sent) {
+      const q=outbox.find(x=>x.attemptId===e.schedule.nextAttemptId);
+      check(q && q.kind===c.queue.operation && q.status==="Pending" && same(order[0].queued,[q.attemptId]),
+        "Different pending request at FIFO commit");
+      for (const v of sent) equal(v.field,valueAt(v.value,initial),{sent:q.payload,timeout:q.timeoutMs});
+    }
     let entered=false;
     for (const [i,item] of before.entries()) {
       const d=order[i+1];
@@ -49,6 +56,8 @@ export function checkPrefix({claim,examples,buffered,commit,fifoExclusions}) {
       const vars={start:e.context,input:item.payload,saved:order[i].next.value};
       if (item.kind===update?.event) {
         for (const v of update.values) current.set(v.field,valueAt(v.value,vars));
+      } else if (passive.some(x=>x.caller===item.kind)) {
+        check(!select && !d.queued.length && same(order[i].next,d.next),"Passive input changed FIFO payload");
       } else {
         check(item.kind===select?.event,"Missing FIFO selector");
         entered=!select.tests.length || matchesCondition({all:select.tests},vars);

@@ -6,6 +6,10 @@ import {test} from "node:test";
 import {setImmediate} from "node:timers/promises";
 import {createRunner,SqliteGammaStore} from "../../runtime/src/index.ts";
 import {compile,hash} from "../../compiler/bin/model/load.mjs";
+import {replyCoverage} from "../../compiler/bin/model/reply-coverage.mjs";
+import {readSafety} from "../../compiler/bin/model/read-safety.mjs";
+import {prefixProof} from "../../compiler/bin/model/remote-prefix-proof.mjs";
+import {checkPrefix} from "../../compiler/bin/model/remote-prefix-run.mjs";
 import {checkCommit} from "../../compiler/bin/model/remote-commit.mjs";
 import {remoteBranches} from "../../compiler/bin/model/remote-rule-text.mjs";
 import {checkedRemoteRules,remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
@@ -17,7 +21,7 @@ const recall=sources["8db1"];
 async function inspect(t,text) {
   const {dir,file}=fixture(t,text), report=JSON.parse(JSON.stringify(await remoteRules(gamma,file,undefined,dir)));
   assert.equal(report.status,"analyzed",report.error);
-  return {dir,report,rows:checkedRemoteRules(report,report.digest)};
+  return {dir,file,report,rows:checkedRemoteRules(report,report.digest)};
 }
 
 test("a marked notice stays queued anywhere, but a marked move never does",async t=>{
@@ -30,7 +34,13 @@ test("a marked notice stays queued anywhere, but a marked move never does",async
     assert.deepEqual(graph[0].routes.map(r=>[r.caller,r.entered,r.requests]),[["Move",false,[]]]);
     const script=readFileSync(join(dir,proof.file),"utf8");
     assert.equal(hash(script),proof.digest);
-    assert.deepEqual(proof.expected,["sat","unsat","sat","unsat","sat","unsat","unsat"]);
+    const queue=["sat","unsat","sat","unsat","sat","unsat","unsat"];
+    assert.deepEqual(proof.expected,[...queue,"sat","unsat","sat","unsat"]);
+    const terms=remoteBranches(row.event,row,{compact:true}).join(" ");
+    assert.match(terms,/Notice inputs stay buffered/);
+    assert.match(terms,/Crew.find pending/);
+    assert.match(terms,/next.yard = last Move.yard \(otherwise saved.yard\)/);
+    assert.doesNotMatch(terms,/all inputs consumed|no new requests/);
     assert.deepEqual(solve(script),proof.expected);
     // Keep the invariant but change the transition at the marked position.
     for (const bit of [0,1]) {
@@ -129,6 +139,12 @@ test("a receiver ignores labels while tuning, keeping its poll and alarm",async 
   const {rows}=await inspect(t,radio), row=rows.find(r=>r.event===connected);
   assert.equal(row.commit.status,"proved",row.commit.reason);
   assert.deepEqual(row.commit.graph[0].passive,[{caller:"Label",action:"ignore"}]);
+  assert.ok(row.commit.prefix,row.commit.valueLimit);
+  const text=remoteBranches(row.event,row,{compact:true}).join(" ");
+  assert.match(text,/Label inputs ignored/);
+  assert.match(text,/Receiver.poll pending/);
+  assert.match(text,/Stop active/);
+  assert.match(text,/next = last Tune.channel \(otherwise 0\)/);
   for (const {batch,state,timers,outbox} of row.buffered) {
     const channel=batch.before.findLast(x=>x.kind==="Tune")?.payload.channel??0;
     assert.deepEqual(state,{tag:"Listening",value:channel});
@@ -155,4 +171,100 @@ test("a deferred prefix and another entry remain outside the single-pass proof",
   const {report,rows}=await inspect(t,input);
   assert.ok(!rows.some(r=>r.event===connected));
   assert.match(report.rows.find(r=>r.event===connected).reason,/retried after entry/);
+});
+
+const withYard=recall.replace("find(serial: String, notice: Nat, timeout:",
+  "find(serial: String, notice: Nat, yard: String, timeout:").replaceAll(
+    "Crew.find(serial, order.notice, timeout:", "Crew.find(serial, order.notice, order.yard, timeout:");
+
+async function checked(t,text) {
+  const {file,report,rows}=await inspect(t,text);
+  const {digest}=report;
+  const reads=JSON.parse(JSON.stringify(await readSafety(gamma,file,digest)));
+  const coverage=await replyCoverage(gamma,file,digest,{remoteRules:report,readSafety:reads});
+  assert.equal(coverage.status,"counted",coverage.error);
+  return {rows,coverage,digest};
+}
+
+test("a pending lookup keeps the old yard when the next screen has already moved",async t=>{
+  const {rows,coverage,digest}=await checked(t,withYard);
+  assert.equal(coverage.totals.open,0);
+  for (const tag of ["TimedOut","UncertainCrash"]) {
+    const event="Crew.dispatch::"+tag;
+    const row=rows.find(r=>r.event===event);
+    const {graph,prefix}=row.commit;
+    const a=coverage.commits.values.find(x=>x.event===event);
+    assert.equal(a.method,"prefix");
+    assert.deepEqual(a.cases.map(c=>c.formula),[{join:[{literal:"Checking "},{from:"saved.yard"}]}]);
+    assert.equal(prefix.sent.find(x=>x.field==="sent.yard").value.key,"saved.yard");
+    const mixed=row.buffered.find(t=>t.batch.before.some(x=>x.kind==="Notice") &&
+      t.batch.before.some(x=>x.kind==="Move" && x.payload.yard!==t.outbox.at(-1).payload.yard));
+    assert.ok(mixed);
+    const next=mixed.batch.before.find(x=>x.kind==="Move").payload.yard;
+    const initial=row.examples[mixed.example].prior.value;
+    assert.equal(mixed.outbox.at(-1).payload.yard,initial.yard);
+    assert.equal(mixed.state.value.yard,next);
+    assert.equal(mixed.views.v1,"Checking "+next);
+    const damaged=structuredClone(row);
+    damaged.buffered[row.buffered.indexOf(mixed)].outbox.at(-1).payload.yard=next;
+    assert.throws(()=>checkPrefix(damaged),/Different FIFO value for sent.yard/);
+
+    // Keep the proposed reply and prefix consistent with each other.
+    // The emitted assignment must still refute this pre-move claim.
+    const claim=structuredClone(row.claim), changed=structuredClone(prefix);
+    for (const fields of [claim.cells[0].values,changed.sent])
+      fields.find(x=>x.field==="sent.yard").value.key="start.firstYard";
+    const {script,expected}=prefixProof(digest,claim,graph,changed);
+    assert.equal(expected[1],"unsat");
+    assert.equal(solve(script)[1],"sat");
+  }
+});
+
+test("a proof of the final tag without a payload proof leaves the display open",async t=>{
+  const conditional=withYard.replace("stay Checking(order with { yard: m.yard })",
+    'if m.yard == "West" { stay Checking(order) } else { stay Checking(order with { yard: m.yard }) }');
+  const {rows,coverage}=await checked(t,conditional);
+  const affected=rows.filter(r=>["Crew.dispatch::TimedOut","Crew.dispatch::UncertainCrash"].includes(r.event));
+  assert.equal(affected.length,2);
+  for (const r of affected) {
+    assert.equal(r.commit.status,"proved");
+    assert.equal(r.commit.prefix,undefined);
+    assert.equal(coverage.answers.find(x=>x.event===r.event).method,"open");
+  }
+});
+
+test("the alarm must actually fit before a receiver can publish the new channel",async t=>{
+  const {file,report,rows}=await inspect(t,radio), row=rows.find(r=>r.event===connected);
+  const {bindings:{radioMachine:m}}=await compile(gamma,file);
+  const {graph,prefix}=row.commit;
+  const terms=remoteBranches(connected,row,{compact:true}).join(" ");
+  assert.match(terms,/representable due time/);
+  // Pretending the alarm needs one ms less leaves a concrete error.
+  const shorter=structuredClone(row.claim);
+  shorter.cells[0].arm.delayMs--;
+  const wrong=prefixProof(report.digest,shorter,graph,prefix);
+  assert.equal(solve(wrong.script)[1],"sat");
+
+  const max=Number.MAX_SAFE_INTEGER;
+  for (const now of [max-3000,max-2999]) {
+    // A short lease lets both runs claim the command at the same
+    // instant as the reply, without overflowing the lease first.
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"live",leaseDurationMs:2000,nowMs:()=>now});
+    try {
+      db.createInstance(m,"radio",{key:"night"});
+      const [{attemptId,claimGen}]=db.claimPendingOutbox("radio",now,m.protocol.command);
+      db.dispatchEvent(m,"radio",{kind:"Tune",payload:{channel:9},eventId:"listen"});
+      const reply=()=>db.dispatchEvent(m,"radio",{kind:connected,attemptId,claimGen});
+      if (now===max-3000) {
+        reply();
+        assert.deepEqual(db.getState("radio").state,{tag:"Listening",value:9});
+        assert.deepEqual(db.findDueTimers("radio",max).map(t=>t.dueAtMs),[max]);
+      } else {
+        assert.throws(reply,/safe integer range/);
+        assert.deepEqual(db.getState("radio").state,{tag:"Connecting"});
+        assert.equal(db.findDueTimers("radio",max).length,0);
+        assert.equal(db.db.prepare("SELECT count(*) AS n FROM deferred_inbox").get().n,1);
+      }
+    } finally {db.close();}
+  }
 });

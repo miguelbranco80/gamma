@@ -18,9 +18,18 @@ const context=h=>sorted(h.vars).filter(k=>k==="now" || /^start(?:\.|$)/.test(k))
 export function prefixProof(digest,claim,graph,prefix) {
   const {source:{reply:h,callers,smt,strings},base,update,select}=prefix;
   const [c]=claim.cells, [g]=graph;
-  requireThat(g.scan && graph.length===1 && !g.passive && !g.fold && h.event===claim.event &&
-    h.from===claim.state && same(base,c.values) && same(callers.map(k=>k.event),claim.fifo.possible) &&
-    same([update,select].filter(Boolean).map(x=>x.event).sort(),[...claim.fifo.possible].sort()) &&
+  const saved=v=>/^saved(?:\.|$)/.test(v.field);
+  const passive=g.passive??[], sent=prefix.sent??[];
+  const kinds=claim.fifo.possible.filter(event=>!passive.some(x=>x.caller===event));
+  const mixed=claim.fifo.mixed?.find(x=>x.tag===c.to)?.actions;
+  requireThat(g.scan && graph.length===1 && !g.fold && h.event===claim.event && !c.requests &&
+    h.from===claim.state && same(base,c.values.filter(saved)) && same(sent,c.values.filter(v=>!saved(v))) &&
+    passive.length+kinds.length===claim.fifo.possible.length &&
+    passive.every(({caller,action})=>["defer","ignore"].includes(action) &&
+      mixed?.some(x=>x.event===caller && x.action===action)) &&
+    (!select || !passive.length && !c.queue && !c.arm) && callers.length &&
+    same(callers.map(k=>k.event),kinds) &&
+    same([update,select].filter(Boolean).map(x=>x.event).sort(),[...kinds].sort()) &&
     same(g.routes.map(r=>[r.caller,r.to,r.entered,r.line,r.requests]),callers.flatMap(k=>
       k.routes.map(r=>[k.event,r.to,r.entered,r.line,r.sends.map(({operation,kind,line})=>({operation,kind,line}))]))),
     "Changed FIFO prefix inventory");
@@ -37,7 +46,27 @@ export function prefixProof(digest,claim,graph,prefix) {
     expected.push("sat","unsat");
   }
   const [first]=h.routes;
-  prove("Initial state from "+h.event,active(h),[no(first.when),...unsafe(h),...compare(first.updates,initial)]);
+  requireThat(first.sends.length===Number(!!c.queue) && !!sent.length===!!c.queue,
+    "Different initial FIFO request inventory");
+  const errors=[no(first.when),...unsafe(h),...compare(first.updates,initial)];
+  if (c.queue) {
+    const [s]=first.sends;
+    requireThat(s.when==="true" && !s.safeUntil && same(c.queue,{operation:s.operation,kind:s.kind,line:s.line}),
+      "Different initial FIFO request");
+    const issued=Object.fromEntries(sent.map(v=>[v.field,term(h,v)]));
+    errors.push(...compare({...s.fields,timeout:s.timeout},issued));
+  }
+  // A committed entry with an alarm necessarily has a representable
+  // deadline. All safety checks, including the emitted timer site,
+  // must follow independently from that boundary and the input domain.
+  let admitted=active(h);
+  if (c.arm) {
+    requireThat(h.vars.now && Number.isSafeInteger(c.arm.delayMs) && c.arm.delayMs>=0 &&
+      h.sites.some(s=>s.kind==="timer"),"Missing receiver alarm");
+    const due="(+ "+h.vars.now+" "+c.arm.delayMs+")";
+    admitted=and([admitted,"(<= (- 9007199254740991) "+due+" 9007199254740991)"]);
+  }
+  prove("Initial state from "+h.event,admitted,errors);
   const current={...initial}, write=callers.find(k=>k.event===update?.event);
   let afterUpdate;
   if (write) {
@@ -60,11 +89,11 @@ export function prefixProof(digest,claim,graph,prefix) {
   for (const k of callers) {
     const frame=context(h);
     requireThat(same(frame,context(k)) && frame.every(f=>h.shape[f]===k.shape[f]),"Unlinked FIFO start");
-    const before=and([active(h),active(k),...frame.map(f=>eq(k.vars[f],h.vars[f])),
+    const before=and([admitted,active(k),...frame.map(f=>eq(k.vars[f],h.vars[f])),
       ...sorted(current).map(f=>eq(k.vars[f],current[f]))]);
     if (k===write) {
       const [r]=k.routes;
-      requireThat(k.routes.length===1 && !r.entered,"Changed FIFO update");
+      requireThat(k.routes.length===1 && !r.entered && !r.sends.length && r.to===c.to,"Changed FIFO update");
       prove(k.event+" replaces the previous update",before,
         [no(r.when),...unsafe(k),...compare(r.updates,afterUpdate)]);
       continue;

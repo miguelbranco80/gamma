@@ -378,8 +378,22 @@ extended histories.
 In [edit 8db1](../exp9-field-recalls/README.md) a lookup handles a
 move but holds on to every notice. The [position proof](remote-commit-passive.test.mjs)
 shows that this works on a queue of any finite length. A move is
-consumed, a notice stays buffered, and neither starts work. The claim
-is about the queue and requests. A move can still change the saved yard.
+consumed, a notice stays buffered, and neither starts work.
+
+The [value proof](../../compiler/bin/model/remote-prefix-proof.mjs)
+checks what stays fixed. The lookup carries the original serial
+and notice. The display reads the last move in the queue, or the
+yard before the reply when no move came in. One control also sends
+the yard with the lookup. The pending request keeps its old yard
+even while the new location appears on screen. A second control
+handles channel changes while ignoring labels and keeping a poll
+and an alarm live. For an alarm the due time must be representable.
+SQLite commits at the last valid instant and rolls back one ms later.
+
+This additional case allows a single direct request and a caller
+that replaces fields without entering or sending. A second input
+may be deferred or ignored. The check assumes a successful transaction.
+A conditional update can still leave the saved value open.
 
 A worker can die after sending an order and before the answer.
 The [restart check](../../compiler/bin/model/remote-restart.mjs)
