@@ -2015,6 +2015,27 @@ The same accepted input now determines every field of the immediate payment. Cha
 
 For this experiment even the *inputs* to the proof confirmation came from the program. The [prefix search](../../compiler/bin/model/exchange-search.mjs) prefers histories that have issued enough calls to match the replies. It tries up to four spellings assembled from the actual comparisons and joins, each at most 4,096 UTF-16 code units. The search can miss examples. Only the independent proof and a write reproduced through the store earn `determined`. No supplied example or policy is needed.
 
+### Can the same token accompany two amounts?
+
+```sh
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --brief
+compiler/bin/gamma review 04-bench/exp4-payments/payout.gamma --out payment-review
+node --test 04-bench/automatic/token-pairs.test.mjs
+node 04-bench/automatic/token-audit.mjs
+```
+
+1. The original payout queues different amounts on two starts with the same `Approve`, token and key. Earlier checks see different amounts.
+2. Add the amount to `Approve` and compare it with the order. One fixed accepted input now determines the payment. Change **both** the starting amount and that input amount. SQLite accepts both runs, queues different amounts and sends the very same token and key.
+3. Put the checked amount in the token too. The [source proof](../../compiler/bin/model/token-pair-proof.mjs) now establishes that matching tokens imply matching amounts on all direct sends of this operation from that handler. The application must still establish who supplies a trustworthy token.
+
+Gamma looks for a record passed alongside a separate value. It derives the question from the shapes. For example, a [shipping desk](token-matrix.mjs) checks that scanned sheets equal twelve times the box count. The count can change behind the same shipping label unless the label distinguishes it. The independent host tried 640 fresh SQLite runs.
+
+For a keyed task with a scalar reply copied into a write, the [comparison](../../compiler/bin/model/token-pairs.mjs) also tries varying just one field inside the record. The two payment tasks can post different currencies or payees with the same service key and permit. This takes separate stores and **different approval requests getting the same simulated answer**. The real service wrapper rejects a conflicting second start in one store. An adapter encoding the order in its reply distinguishes the orders.
+
+Look at `evidence.currentExchanges.tokenPairs`. The [search](../../compiler/bin/model/token-pair-run.mjs) holds other inputs and times fixed. The proof allows independent clocks and inputs, and requires matching records across all pairs of direct sites. Both need two fresh SQLite handoffs. No conclusion about later retries, a real service granting the reply, or delivery follows. Variations are observations. A recipe can accompany two different photo request IDs without anything being wrong.
+
+In the first [52-program audit](token-audit.mjs), 14 programs had a projected nested write, 13 had exchange analysis and four supplied candidate pairs. Six of ten questions varied and four were open, both `permit` and `order.gross` on both payment tasks. Search failure never counts as a proof.
+
 ### Can two inputs give the same text?
 
 In [Pi](../exp7-pi/proposal.gamma), the pair `["A", "B,C"]` gives `after:A,B,C`. So does `["A,B", "C"]`. [Two guarded SQLite runs](text-assemblies.test.mjs) show the same body at `Tools.finish`, then the same body at `Tools.receipt` after a timeout. Decide whether the text is a display label or must preserve the original split. In the parallel payout the bank's key on both operations and the two cancellation identifiers each determine the starting request ID.

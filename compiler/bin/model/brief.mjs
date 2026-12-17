@@ -24,6 +24,7 @@ import { checkedInitial } from "./start-read.mjs";
 import { writerCompletionLines } from "./writer-completion.mjs";
 import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
+import { tokenPairLines } from "./token-pairs.mjs";
 import { requestComparisonLines } from "./request-comparisons.mjs";
 import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
@@ -527,6 +528,10 @@ export function issues(r,e,add,remaining) {
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
     const pair=requestComparisonLines(e,{brief:true});
     if (pair.length===2 && pair.every(s=>short(s)===s)) pair.forEach(add);
+  }
+  if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
+    const pairs=tokenPairLines(e,{brief:true});
+    if (pairs.length===2 && pairs.every(s=>short(s)===s)) pairs.forEach(add);
   }
   if (r.files.length===1 && r.status==="analyzed" && e.fixedAlarm?.status==="moved")
     for (const line of fixedAlarmLines(e.fixedAlarm,e.currentInduction?.digest))
