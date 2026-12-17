@@ -81,9 +81,9 @@ export function branchPolicy(p,plan,h,prepare) {
   function domain(values) {
     return and([h.domain,h.valid,...facts.map(f=>different(f,h.vars)),...callerPins(h,values,[...plan.strings])]);
   }
-  function discover(until) {
+  function discover(available) {
     for (const values of choices) {
-      requireThat(performance.now()<until,"Caller branch budget");
+      requireThat(available(),"Caller branch budget");
       const base=domain(values);
       const checks=[and([base,or([...errors,not(once(conditions))])]),...conditions.map(t=>and([base,t]))];
       const [bad,...hits]=ask(plan.smt,checks);

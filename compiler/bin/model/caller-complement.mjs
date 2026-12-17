@@ -57,7 +57,7 @@ export async function callerComplement(compiler,file,p,fresh,row,until,out,index
       if ((!r.sends.length && !m.terminalTags.has(r.to)) ||
           r.entered && plan.entryTimers.some(t=>t.state===r.to)) continue;
       let rule;
-      try { rule=discharge(p,plan,h,i,requests,false,scope).discover(until); }
+      try { rule=discharge(p,plan,h,i,requests,false,scope).discover(()=>performance.now()<until); }
       catch (e) { if (e instanceof RequestMismatch) throw e; continue; }
       if (!rule) continue;
       const chains=new Map([[tag,{clock:rule.clock,rules:[rule]}]]);

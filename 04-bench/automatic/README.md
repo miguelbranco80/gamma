@@ -3036,6 +3036,16 @@ a sufficient call in all 36 possible idle states of 21, with 37 SQLite
 histories and 135 solver answers. The [recall machine](../exp9-field-recalls/README.md)
 defers inputs and remained open in that run.
 
+The search now budgets 128 groups of assignments across the idle tags.
+One group tries the assignments for a particular clock and exit, or one
+assignment against several exits. Each solver call keeps its own byte
+and time limits. A slow first call used to eat into the five seconds
+shared by the entire search. The [delay control](caller-strategy-cases.test.mjs)
+simulates six seconds between clock reads. The updated audit covers 59
+programs, with 22 strategies for the 24 that can need callers. It
+rechecks 139 solver answers and 38 SQLite histories. The mix desk needs a
+sequence of submissions and remains open alongside the recall machine.
+
 ### Can the caller get out of this wait?
 
 A payout times out and a lookup reports `Missing`. In a [variant of payout](caller-exits.test.mjs), `NeedsReview` accepts `Recheck` only when the two halves of a payment in whole cents agree. At two cents `Recheck(1)` queues a lookup. At one cent **no sequence of calls** can leave `NeedsReview`, queue a request or set a timer. Both runs use the same external replies and the same last caller input. The difference is the starting amount.

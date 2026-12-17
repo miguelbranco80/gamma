@@ -84,10 +84,10 @@ export function discharge(p,plan,h,index,requests,branch=false,region) {
   }
   // Query several synthesised policies at once. The released proof
   // below is regenerated separately using only the winning assignment.
-  function discover(until) {
+  function discover(available) {
     for (const clock of clocks.slice(0,24)) {
-      requireThat(performance.now()<until,"Caller search budget");
       if (!values.length) continue;
+      requireThat(available(),"Caller search budget");
       const candidates=values.map(v=>goal(v,clock));
       const answers=run(header+candidates.map(q=>query(q.base)+query(q.failure)).join(""));
       requireThat(answers.length===values.length*2 && answers.every(a=>a==="sat" || a==="unsat"),
@@ -125,7 +125,15 @@ export function discharge(p,plan,h,index,requests,branch=false,region) {
 
 export function strategyProof(p,plan,requests) {
   const table=strategyInventory(plan,p);
-  const until=performance.now()+5000;
+  // Bound attempted groups of inputs, not wall time between solvers.
+  // A busy host must not silently skip all the later alternatives.
+  // Every individual solver invocation keeps its byte and time limits.
+  let remaining=128;
+  function available() {
+    if (!remaining) return false;
+    remaining--;
+    return true;
+  }
   const branches=h=>branchPolicy(p,plan,h,i=>discharge(p,plan,h,i,requests,true));
   function propose(state,gaps) {
     const orders=[];
@@ -137,13 +145,13 @@ export function strategyProof(p,plan,requests) {
       }
     for (const {h,index} of orders.sort((a,b)=>a.priority-b.priority).slice(0,16)) {
       try {
-        const rule=discharge(p,plan,h,index,requests).discover(until);
+        const rule=discharge(p,plan,h,index,requests).discover(available);
         if (rule) return rule;
       } catch (e) { gaps.add(e.message.slice(0,140)); }
     }
-    for (const h of new Set(orders.map(o=>o.h))) if (h.routes.length>1 && performance.now()<until) {
+    for (const h of new Set(orders.map(o=>o.h))) if (h.routes.length>1 && remaining>0) {
       try {
-        const rule=branches(h).discover(until);
+        const rule=branches(h).discover(available);
         if (rule) return rule;
       } catch (e) { gaps.add(e.message.slice(0,140)); }
     }

@@ -811,3 +811,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 739. [Keep the local names](2026-12-17-keep-the-local-names.md) The same reservation of a chair should not require rereading the capacity three times.
 740. [Can you beat these two numbers?](2026-12-17-beat-these-two-numbers.md) A proof for every competing integer pair, plus an independent concrete calculation, explains two quite different programs.
 741. [One signup, two answers](2026-12-17-one-signup-two-answers.md) A missing proof led to a person both seated and waiting. A stored result gives the reviewer something concrete to check.
+742. [How much time did the first call take?](2026-12-18-one-clock-for-all-the-searches.md) A pause between solver calls could make the depot lose the evidence for its second alternative.

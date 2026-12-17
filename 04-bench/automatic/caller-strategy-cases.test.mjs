@@ -267,3 +267,12 @@ test("the host cannot drop a callback or change only the second caller alternati
     await inspect(t,depot,"disagreement");
   } finally { proto.emitAfterCommit=emit; proto.dispatchEvent=dispatch; }
 });
+
+test("a scheduling delay between policy queries still leaves the second alternative to check",async t=>{
+  // Advance the apparent wall time between calls. Each solver process
+  // keeps its actual timeout and all releases still require a certificate.
+  let elapsed=0;
+  t.mock.method(performance,"now",()=>elapsed+=6000);
+  const {r}=await inspect(t,depot);
+  assert.ok(r.rows.some(x=>x.rule.effect.kind==="choice" && x.example.additional?.length));
+});
