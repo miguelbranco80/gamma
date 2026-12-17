@@ -95,6 +95,30 @@ const place = { zone: "β", slot: high };
 const parcel = { place, code: "west", priority: high, tracked: true };
 const old = { ...parcel, code: "east" };
 
+test("a record alias checks the whole input and the returned record", solver, async t => {
+  const choose = body => app(t, "Range", body, `
+type Ends { low: Nat, high: Nat, note: String }
+type Range = Ends where self.low < self.high`);
+  const original = choose("item");
+  // Equality depends on a relation between the two fields, not just
+  // their individual domains. Even an unused field must be preserved.
+  const rewrite = choose('if item.high > item.low { item } else { item with { note: "" } }');
+  const changed = choose('if item.high > item.low + 1 { item } else { item with { note: "" } }');
+  const invalid = choose("item with { low: item.high }");
+  compare(original, rewrite, "proved", { replay: true });
+  compare(original, changed, "unverified", { model: true });
+  compare(original, invalid, "unverified", { model: false });
+  const input = { low: 8, high: 9, note: "fragile" };
+  for (const path of [original, rewrite]) assert.deepEqual((await open(t, path))(input), input);
+  assert.deepEqual((await open(t, changed))(input), { ...input, note: "" });
+  const reject = await open(t, invalid);
+  assert.throws(() => reject(input), { name: "RefinementError" });
+  const empty = body => app(t, "Impossible", body, `
+type Ends { low: Nat, high: Nat }
+type Impossible = Ends where self.low < self.high && self.low >= self.high`);
+  compare(empty("item"), empty("item with { low: 0 }"), "unverified", { gap: /nonempty domain/ });
+});
+
 test("an optional record crosses a nested helper with a tie and a full record comparison", solver, async t => {
   const choose = body => app(t, "Option<Parcel>", body, `
 fn first(x: Parcel, shelf: Rack) -> Bool {

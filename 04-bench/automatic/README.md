@@ -4505,6 +4505,21 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### What does a record alias change?
+
+Consider a pair of numbers and a note. Its type requires `low < high`.
+A helper now returns the pair if `high > low` and erases the note otherwise.
+Can anybody get the wrong note? Every admitted pair takes the first branch.
+Change the condition to `high > low + 1` and the pair `(8, 9)` loses its note.
+
+The [comparison](../../compiler/src/refine/scalar/induction/expressions/replacement.rs)
+follows a local alias to list every member, even a note no test reads.
+It keeps the declared predicates on the input and return. An empty domain,
+a possibly invalid result or a predicate outside the supported fragment
+cannot justify equivalence. The [controls](refine-structured.test.mjs)
+run both versions of the generated helper and reject the invalid result.
+After building the compiler, run `node --test 04-bench/automatic/refine-structured.test.mjs`.
+
 ### Can a helper change who gets a seat?
 
 Run `node --test 04-bench/automatic/refine-total-guards.test.mjs` after building the compiler. A [choir signup](refine-total-guards.test.mjs) checks the room and time before admitting a session. Four pairs of formulas agree on 50 inputs each, including both safe integer extremes. Swapping the boundary in each new helper changes the answer at equality.

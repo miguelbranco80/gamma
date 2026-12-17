@@ -797,3 +797,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 725. [Two ways to book the wrong order](2026-12-17-two-ways-to-book-the-wrong-order.md) Regenerate receipt proofs on the eight historical suites and check the actual queues separately.
 726. [Which three recordings?](2026-12-17-which-three-recordings.md) Compare fresh applications with an independent ranking of every feasible pair of fades.
 727. [One table for sixteen mixes](2026-12-17-one-table-for-sixteen-mixes.md) Compare the five reports with the producer's brief and all 160 sealed votes.
+728. [A range and a note](2026-12-17-a-range-and-a-note.md) A helper rewrite can rely on a relation between fields and still has to preserve the unused note.

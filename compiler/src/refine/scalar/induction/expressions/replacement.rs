@@ -38,6 +38,16 @@ fn layout<'a>(p: &Program, roots: impl Iterator<Item = (&'a str, &'a TypeRef)>) 
                 out.insert(key.into(), name.into());
             }
             (name, []) => {
+                // Follow a record alias only for its layout. The input
+                // and result validators still check the original type,
+                // including every predicate on the complete record.
+                if let Some(base) = p.types.iter().find_map(|t| match t {
+                    TypeDecl::Alias { name: n, base, .. } if n == name => Some(base),
+                    _ => None,
+                }) {
+                    ensure(aliases::record(p, name).is_some(), "Unsupported record alias")?;
+                    return add(p, out, key, base, d);
+                }
                 let fields = p
                     .types
                     .iter()
