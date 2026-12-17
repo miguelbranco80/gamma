@@ -592,3 +592,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 520. [Can a quote from before a revision win the booking?](2026-12-17-the-quote-before-the-revision.md) four separate runs vary an earlier and a new answer. A one-line change lets Pier win while its replacement quote is still outstanding.
 521. [Why did only one TLC experiment start?](2026-12-17-two-models-one-timestamp.md) use a per-process counter so simultaneous model checks have separate workspaces.
 522. [Did a fourth request reach the adapter?](2026-12-17-a-fourth-queue.md) replay both versions on the same clock. A delayed retry exposed a difference even with equal upper bounds.
+523. [Which receipt fields make the locker show Opened?](2026-12-17-what-has-to-match.md) infer combinations of reply, saved and launch fields. The broader check establishes 29 tables on 46 programs, up from 16.

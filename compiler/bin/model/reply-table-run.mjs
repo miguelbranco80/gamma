@@ -14,6 +14,7 @@ import { observingInputs } from "./receipt-run.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
 import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
+import { matchesCondition } from "./reply-conditions.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
 import { prefixLimits,proposals } from "./source-prefix.mjs";
 
@@ -23,14 +24,14 @@ const signature=(digest,row)=>hash(JSON.stringify([digest,row.claim,row.proof?.d
 const check=(ok,reason)=>{ if (!ok) throw new RequestMismatch(reason); };
 const reading=(p,state,{view,to})=>observed({display:p.views[view](state)},["display",...to].join("."));
 
-function targets({entries},hs) {
+function targets({entries},hs,strings) {
   const goals=[];
   for (const {event,cells} of entries) {
     const h=hs.find(r=>r.event===event);
     for (const cell of cells) {
       const values=cell.lo===undefined ? [cell.flag] : new Set([cell.lo,cell.hi]);
       for (const value of values) {
-        const goal=cell.lo===undefined ? membership(h,cell) : holds(h.vars,{a:cell.field,op:"==",b:value});
+        const goal=cell.lo===undefined ? membership(h,cell,strings) : holds(h.vars,{a:cell.field,op:"==",b:value});
         goals.push({h,goal,target:{event,cell,value}});
       }
     }
@@ -42,8 +43,10 @@ function targets({entries},hs) {
 // At the last step, compare the actual deciding input, before using the
 // example as evidence for a particular row. An outcome in the wrong row
 // is a disagreement even if another successful example would fit.
-function endpoint(input,{event,cell,value}) {
+function endpoint(input,{event,cell,value},state,context) {
   if (event!==input.event?.kind) return false;
+  if (cell.condition) return matchesCondition(cell.condition,
+    {input:input.event.payload,saved:state?.value,start:context,now:input.atMs});
   return !cell.field || observed({input:input.event.payload},cell.field)===value;
 }
 
@@ -54,10 +57,12 @@ export async function replayTable(fresh,path,claim,target) {
   try {
     return await scriptedRun({...fresh,machine},async run=>{
       const issued=[], trace=[];
+      let prior;
       for (const step of path) {
         const {input,frame}=step;
-        const from=trace.length ? run.state().tag : null;
-        const delivered=await commitStep(run,step);
+        prior=trace.length ? run.state() : undefined;
+        const from=prior?.tag ?? null;
+        const delivered=await commitStep(run,step,check);
         check(sameValue(run.state(),frame.state) && sameValue(run.store.getContext("sample"),frame.context),
           "SQLite stored a different state or launch context");
         checkCommands(run,issued,step);
@@ -68,7 +73,7 @@ export async function replayTable(fresh,path,claim,target) {
         "Different committed inputs, states or worker replacements");
       const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
       const {cell}=target;
-      check(last.from===claim.state && endpoint(last,target) && state.tag===cell.state &&
+      check(last.from===claim.state && endpoint(last,target,prior,run.store.getContext("sample")) && state.tag===cell.state &&
         machine.terminalTags.has(state.tag)===cell.terminal && shown===cell.value,
         "The committed reply or public value disagrees with the decision table");
       return {trace,reboots:witness.reboots,state:state.tag,shown};
@@ -79,7 +84,7 @@ export async function replayTable(fresh,path,claim,target) {
 }
 
 async function samples(plan,p,fresh,job,claim,explored) {
-  const goals=targets(claim,job.hs), found=new Map(), gaps=new Set();
+  const goals=targets(claim,job.hs,plan.strings), found=new Map(), gaps=new Set();
   const search={explored:{assignments:0}};
   const full=()=>explored.stores>=bounds.stores || explored.decisions>=bounds.decisions;
   async function visit(steps,target,path=[],frame) {
@@ -87,7 +92,7 @@ async function samples(plan,p,fresh,job,claim,explored) {
     if ((frame?.state.tag??null)!==step.from) return;
     for (const input of rebootInputs(p,step,frame,gaps)) {
       if (found.has(target) || full()) return;
-      if (!valid(p,input) || last && !endpoint(input,target)) continue;
+      if (!valid(p,input) || last && !endpoint(input,target,frame?.state,frame?.context)) continue;
       explored.decisions++;
       let next;
       try { next=decision(p,frame,input); }

@@ -162,20 +162,42 @@ test("deferred replay can change the first answer before the caller reads it",as
   assert.deepEqual(checkedTables(r,plan.digest),[]);
 });
 
-test("a second deciding value, a computed answer and prior state can leave a table open",async t=>{
-  const examples=[
-    gate.replace("air_temp: Temp","air_temp: Temp, wet: Bool").replace("x.air_temp == 0","x.air_temp == 0 && x.wet"),
-    gate.replace('"Ice"','if true { "Ice" } else { "No" }'),
-    gate.replace("x.air_temp == 0",'x.air_temp == 0 && city == "Bern"')
-  ];
-  for (const source of examples) {
-    const {run,plan}=build(t,source);
+test("a second deciding value or launch field can explain an exceptional answer",async t=>{
+  for (const fromStart of [false,true]) {
+    const source=fromStart ? gate.replace("x.air_temp == 0",'x.air_temp == 0 && city == "Bern"') :
+      gate.replace("air_temp: Temp","air_temp: Temp, wet: Bool").replace("x.air_temp == 0","x.air_temp == 0 && x.wet");
+    const {run,plan,dir,file}=build(t,source);
     const result=await run();
-    assert.equal(result.rows.length,1);
-    assert.equal(result.rows[0].status,"open");
-    assert.match(result.rows[0].reason,/conditional literal|one deciding reply field|different destinations/);
-    assert.deepEqual(checkedTables(result,plan.digest),[]);
+    const [row]=result.rows;
+    audit(row,dir);
+    const cells=row.claim.entries[0].cells;
+    assert.deepEqual(cells.map(c=>c.value),["Ice","Clear"]);
+    assert.deepEqual(cells[1].condition.otherwise,[cells[0].condition.all]);
+    const text=tableLines(result,plan.digest).join("\n");
+    assert.match(text,/input\.air_temp = 0/);
+    assert.match(text,fromStart ? /start\.city = "Bern"/ : /input\.wet=true/);
+    const p=await enforcedProgram(gamma,file);
+    const store=new SqliteGammaStore({dbPath:":memory:",bootId:"day",nowMs:()=>1});
+    try {
+      for (const wet of [false,true]) for (let n=-4;n<=8;n++) {
+        const id=JSON.stringify([wet,n]);
+        store.createInstance(p.machine,id,{city:wet ? "Bern" : "Fribourg"});
+        const [{attemptId,claimGen}]=store.claimPendingOutbox(id,1,p.machine.protocol.command);
+        const payload=fromStart ? {airTemp:n} : {airTemp:n,wet};
+        assert(store.dispatchEvent(p.machine,id,{kind:"Meter.read::Value",payload,attemptId,claimGen}).accepted);
+        assert.equal(p.views.v1(store.getState(id).state).road.stopSign,n===0 && wet ? "Ice" : "Clear");
+      }
+    } finally { store.close(); }
   }
+});
+
+test("a computed answer remains outside the literal table",async t=>{
+  const {run,plan}=build(t,gate.replace('"Ice"','if true { "Ice" } else { "No" }'));
+  const result=await run();
+  assert.equal(result.rows.length,1);
+  assert.equal(result.rows[0].status,"open");
+  assert.match(result.rows[0].reason,/conditional literal/);
+  assert.deepEqual(checkedTables(result,plan.digest),[]);
 });
 
 test("a stale display projection and a changed source cannot drive a table",async t=>{

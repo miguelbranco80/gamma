@@ -6,6 +6,7 @@ import { and, holds, numeric, or } from "./induction-logic.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
+import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 
 const limits={bytes:4<<20,events:12,branches:12,cells:32,ms:3500};
 const push=x=>"(push 1)\n(assert "+x+")\n";
@@ -53,7 +54,8 @@ function intervals(h,field,run) {
   return sorted.slice(1).map((stop,i)=>({field,lo:sorted[i],hi:stop-1}));
 }
 
-export function membership(h,c) {
+export function membership(h,c,strings) {
+  if (c.condition) return conditionTerm(h,c.condition,strings);
   if (!c.field) return "true";
   if (typeof c.flag==="boolean") return c.flag ? h.vars[c.field] : no(h.vars[c.field]);
   return and([holds(h.vars,{a:c.field,op:">=",b:c.lo}),holds(h.vars,{a:c.field,op:"<=",b:c.hi})]);
@@ -61,21 +63,30 @@ export function membership(h,c) {
 
 function propose(plan,h,run) {
   if (new Set(h.routes.map(r=>r.to)).size===1) return [{to:h.routes[0].to}];
-  const fields=dependencies(plan.smt)(h,h.routes.map(r=>r.when)).filter(([k])=>input(k));
-  requireThat(fields.length===1,"Need one deciding reply field");
+  const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
+  const fields=used.filter(([k])=>input(k));
+  function check(queries) {
+    const results=run(tests(h,queries)).split("\n");
+    requireThat(results.length===queries.length && results.every(x=>x==="sat" || x==="unsat"),
+      "Incomplete reply split");
+    return results.map(x=>x==="sat");
+  }
+  function relations() {
+    requireThat(!check([no(once(h.routes.map(r=>r.when)))])[0],"Incomplete proof of public replies");
+    return conditionalParts(plan,h,used,check);
+  }
+  if (fields.length!==1) return relations();
   const [[field,type]]=fields;
-  requireThat(numeric(type) || type==="Bool","Unsupported reply field");
+  if (!numeric(type) && type!=="Bool") return relations();
   const parts=type==="Bool" ? [false,true].map(flag=>({field,flag})) : intervals(h,field,run);
   requireThat(parts.length && parts.length<=limits.cells,"Missing or oversized reply ranges");
   const checks=parts.flatMap(c=>h.routes.map(r=>and([r.when,membership(h,c)])));
-  const results=run(tests(h,checks)).split("\n");
-  requireThat(results.length===checks.length && results.every(x=>x==="sat" || x==="unsat"),
-    "Incomplete reply split");
+  const results=check(checks);
   const cells=[];
   for (const [i,c] of parts.entries()) {
-    const possible=new Set(h.routes.filter((_,j)=>results[i*h.routes.length+j]==="sat").map(r=>r.to));
+    const possible=new Set(h.routes.filter((_,j)=>results[i*h.routes.length+j]).map(r=>r.to));
     if (!possible.size) continue;
-    requireThat(possible.size===1,"A reply range has different destinations");
+    if (possible.size!==1) return relations();
     const [to]=possible, prior=cells.at(-1);
     if (prior?.to===to && prior.hi!==undefined && prior.hi+1===c.lo) prior.hi=c.hi;
     else cells.push({...c,to});
@@ -124,7 +135,7 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
     requireThat(parts.length && expected.length+parts.length<=limits.cells,"Missing or oversized table");
     const cells=parts.map(({to,...part})=>({...part,...output(plan,m,field,to)}));
     entries.push({event:h.event,line:h.line,cells});
-    const terms=cells.map(c=>membership(h,c));
+    const terms=cells.map(c=>membership(h,c,plan.strings));
     proof+="; "+h.event+" at L"+h.line+" · "+Object.entries(h.vars).map(([k,v])=>k+"="+v).join(", ")+"\n";
     for (const [i,c] of cells.entries()) {
       proof+="; "+c.state+" at L"+c.line+"\n"+tests(h,[terms[i]]);

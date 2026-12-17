@@ -2,7 +2,15 @@
 // operation in that state. Never clip a label or a late exception.
 import { checkedTables } from "./reply-table-run.mjs";
 
+function conditionText({left,op,right,literal}) {
+  if (typeof literal==="boolean") return left+"="+(op==="==");
+  const readable={"==":"=","!=":"≠","<=":"≤",">=":"≥"}[op] ?? op;
+  return left+" "+readable+" "+(right ?? JSON.stringify(literal));
+}
+
 function band(c) {
+  if (c.condition) return c.condition.all ?
+    "if "+c.condition.all.map(conditionText).join(" and ")+" → " : "otherwise → ";
   if (!c.field) return "";
   const name=c.field==="input" ? "" : c.field.slice(6)+"=";
   const range=c.flag!==undefined ? String(c.flag) : c.lo===c.hi ? String(c.lo) : c.lo+"…"+c.hi;

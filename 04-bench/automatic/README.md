@@ -674,13 +674,43 @@ node --test 04-bench/automatic/reply-table.test.mjs
 node 04-bench/automatic/reply-table-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
 ```
 
-For one operation, state and public field, the [source check](../../compiler/bin/model/reply-table.mjs) requires a handler for each declared reply. It tries unconditional outcomes, one Boolean, or a partition by one integer. The minimum and maximum on each route propose boundaries. They are discarded as assumptions. On every validated input, exactly one cell and one decision path must apply. They must agree on the destination. Each cell needs a `sat` answer. The last answer must be `unsat` for gaps, overlaps or conflicting exits.
+For one operation, state and public field, the [source check](../../compiler/bin/model/reply-table.mjs) requires a handler for each declared reply. It tries unconditional outcomes, one Boolean, a partition by one integer or a [combination of facts](#which-fields-decide-the-answer). The minimum and maximum on each route propose boundaries. They are discarded as assumptions. On every validated input, exactly one cell and one decision path must apply. They must agree on the destination. Each cell needs a `sat` answer. The last answer must be `unsat` for gaps, overlaps or conflicting exits.
 
 In `--brief` a table fits on one line or goes to the detailed report. A compound reply label such as `Accepted/Refused` gives both replies the same displayed value. In a combined `From start` line, read `site ← date` as the request's site taking the starting date. If the exact calculation and its origin fit, the short report can leave a plain upper bound on the same field at the same sites to the detailed evidence.
 
-The compiler supplies the state flags and direct view literals. The [replay](../../compiler/bin/model/reply-table-run.mjs) exercises both ends of each interval, each Boolean and each unconditional case against a second build on SQLite. For a lost write reply it reopens the database to get the actual recovery event. `evidence.replyTables` keeps the inputs, observations and solver files. Try the signed temperature test with a single exception at zero.
+The compiler supplies the state flags and direct view literals. The [replay](../../compiler/bin/model/reply-table-run.mjs) exercises both ends of each interval, each Boolean, each inferred condition and each unconditional case against a second build on SQLite. For a lost write reply it reopens the database to get the actual recovery event. `evidence.replyTables` keeps the inputs, observations and solver files. Try the signed temperature test with a single exception at zero.
 
 A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Calculated answers, deferral, local peers and keyed replies are outside this check. The solver checks the relation to a state. The literal for that state comes from the source projection and is checked on the execution samples.
+
+### Which fields decide the answer?
+
+Run `node --test 04-bench/automatic/reply-conditions.test.mjs` and
+`compiler/bin/gamma review 04-bench/auto-holdout/field/pickup/app.gamma`.
+
+The locker displays **Opened** after a release receipt if the parcel,
+station, bay and lease match the saved slot and the slip is nonempty.
+Otherwise it shows **Ask staff**. The same rule applies to a lookup
+after losing the original reply. Removing just the lease comparison
+changes the rule and both actual displays for a receipt with the
+wrong lease.
+
+The [inference](../../compiler/bin/model/reply-conditions.mjs) considers
+equalities, numeric comparisons, flags and selected literals over at
+most 16 fields. It asks what has to hold on **every** route to each
+destination. It drops redundant conditions and can reserve a final
+case for all other answers. The [complete proof](../../compiler/bin/model/reply-table.mjs)
+asks again whether the proposed rules partition every admissible
+reply and agree with every exit. It accepts no assumption from the
+search. During replay the actual input, saved data, start arguments
+and time determine which rule applies.
+
+The [tests](reply-conditions.test.mjs) vary each slot field and the slip,
+reverse the race winner rule and try either finish time first. They
+also remove an equality from the proof while leaving every application
+example unchanged. Z3 finds the conflicting exit. A missing replay,
+a computed label or a decision without a simple rule can still leave
+a table open. Matching the saved slot alone cannot establish that it
+was the right slot to save.
 
 ### Which value did the ticket screen show?
 
