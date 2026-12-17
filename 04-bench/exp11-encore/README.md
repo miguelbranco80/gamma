@@ -151,6 +151,34 @@ runtime bounds. The claim concerns fresh decisions, with executable
 guards included. Equivalence after migrating an in-flight instance
 and the scheduler's behavior are separate questions.
 
+### Reading the short reports again
+
+At `dee0938` we reran all 50 commands on the same inputs. All 17
+single reviews finished, including `m10`. All 17 recovery runs gave
+samples. Each of the 13 changes had a reproduced difference, and
+all three refactors were preserved.
+
+Two new readers each received only the 16 anonymous short reports,
+the original instructions and the station brief. The [votes and
+evidence hashes](readers-dee0938.json) keep the reasons for every
+decision. The results below are per reader.
+
+| Compiler | Distinct reports | Lines | Characters including newlines | Correct | Unknown | Wrong |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `7652e42` | 8 | 176 | 14,099 | 6 | 10 | 0 |
+| `dee0938` | 16 | 177 | 16,613 | 16 | 0 | 0 |
+
+On `m15` both readers spotted that the same receipt went to
+`Investigate` when returned by the booking and `Booked` after
+lookup. One reader pointed out that this alone doesn't locate the
+bad check. Looking at the source, the lookup checked just the song.
+
+[The condensed decision](../../journal/2026-12-17-a-vote-on-one-screen.md)
+cost about 18% more characters. This is a second reading of cases
+used to improve the reports. Readers were agents, and the source
+group already scored 16 in the first trial. It takes a new task and
+a timed study with humans to test whether this saves review work.
+
 ### Reproduce the reading
 
 Run `node 04-bench/exp11-encore/reading.mjs score 04-bench/exp11-encore/readers-7652e42.json`
@@ -179,3 +207,10 @@ the reading, give each reader a separate copy of just their
 before pooling the two files in each folder. Use
 `node "$d/reading.mjs" freeze "$scratch/run" 7652e42 "$scratch/new.json"`
 to record a new set. Keep the original judgments intact.
+
+To reproduce the second reading, first check the archive with
+`node 04-bench/exp11-encore/reading.mjs score 04-bench/exp11-encore/readers-dee0938.json`.
+Repeat the commands above in a new scratch directory, replacing
+`7652e42` with `dee0938` and adding `brief` as the final argument
+to `prepare`. If recording new judgments, also add `brief` at the
+end of `freeze`.

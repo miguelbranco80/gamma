@@ -555,6 +555,8 @@ const checks = {
       "04-bench/exp11-encore/refine.test.mjs");
     gate("Blind readings of the radio poll", process.execPath, "04-bench/exp11-encore/reading.mjs",
       "score", "04-bench/exp11-encore/readers-7652e42.json");
+    gate("Radio short reports after the alarm and receipt changes", process.execPath,
+      "04-bench/exp11-encore/reading.mjs", "score", "04-bench/exp11-encore/readers-dee0938.json");
     gate("Fresh cue decisions across both directions of all edits", process.execPath, "--test", "04-bench/exp10-cue-meter/refine.test.mjs");
     gate("Frozen cue meter reviews", process.execPath, "04-bench/exp10-cue-meter/reports.mjs", "score",
       "04-bench/exp10-cue-meter/reports-7f79334.json");

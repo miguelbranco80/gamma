@@ -763,3 +763,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 691. [Reversing the winner test](2026-12-17-reversing-the-winner.md) Check the full alarm decision and pure helpers private to a changed branch.
 692. [A vote on one screen](2026-12-17-a-vote-on-one-screen.md) What fits when we keep the decision and drop repetitive examples?
 693. [A ticket nobody sees](2026-12-17-a-ticket-nobody-sees.md) Combine a checked decision with the read of its final record. A second order can hide the first receipt.
+694. [The same receipt, two answers](2026-12-17-the-same-receipt-two-answers.md) Each new reader answered 16 of 16 from the short reports. We still have no human time measurement.
