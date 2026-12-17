@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {test} from "node:test";
 import {SqliteGammaStore} from "@gamma/runtime";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {proveCases} from "../../compiler/bin/model/event-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {readSafety} from "../../compiler/bin/model/read-safety.mjs";
 import {remoteBranches} from "../../compiler/bin/model/remote-rule-text.mjs";
@@ -90,6 +91,21 @@ for (const {id,source} of programs(original)) test(id+" · the reply, replay and
   const row=remote.rows.find(x=>x.event===event);
   assert.equal(row.status,"proved",row.reason);
   assert.deepEqual(row.claim.cells.map(c=>c.to).sort(),["Finished","Scanning"]);
+  // The two outcomes of a single return can assign different fields.
+  // A full matching permit can justify either copy, a refusal neither.
+  for (const name of ["Fleet.hold::Issued","Fleet.lookup::Found"]) {
+    const receipt=remote.rows.find(r=>r.event===name);
+    const bikes=c=>c.values.find(v=>v.field==="saved.bikes");
+    assert.deepEqual(receipt.claim.cells.map(c=>bikes(c).value),
+      [{key:id==="m05"?"input.order.bikes":"saved.bikes"},{literal:0}]);
+    if (id==="original") {
+      const full=inductionPlan(gamma,file,plan.digest,{events:true});
+      const cells=structuredClone(receipt.claim.cells);
+      bikes(cells[1]).value={key:"saved.bikes"};
+      assert.throws(()=>proveCases(full,full.handlers.find(h=>h.event===name),cells),/conflicting/);
+      rerunProof(receipt,dir,["sat","sat","unsat"]);
+    }
+  }
   const readSafetyReport=await readSafety(gamma,file,plan.digest);
   const coverage=countReplies(plan,p,{remoteRules:remote,readSafety:readSafetyReport});
   assert.equal(coverage.totals.open,0);
@@ -97,6 +113,11 @@ for (const {id,source} of programs(original)) test(id+" · the reply, replay and
   assert.deepEqual(fields.map(r=>r.field).sort(),["v1.bikes","v1.code","v1.status"]);
   assert.ok(fields.every(r=>r.method==="composed"));
   const answer=coverage.commits.values.find(x=>x.event===event);
+  if (id==="original") {
+    const text=remoteBranches(event,row).join("\n");
+    assert.match(text,/next.order.bikes = min\(/);
+    assert.doesNotMatch(text,/next.order.bikes = \(0 if/);
+  }
   const early=id!=="m02";
   const states=early?["Finished","Reserving","Scanning"]:["Finished","Scanning"];
   assert.deepEqual(answer.cases.map(c=>c.state).sort(),states);

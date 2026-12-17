@@ -6,6 +6,7 @@ import {CoverageError} from "./decision-coverage.mjs";
 import {remoteRule} from "./event-rules.mjs";
 import {and} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
+import {shorterAssignments} from "./remote-assignments.mjs";
 import {remoteBounds,remoteExamples} from "./remote-examples.mjs";
 import {replayRemote} from "./remote-replay.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
@@ -15,7 +16,8 @@ import {solve} from "./source-prefix.mjs";
 export function standaloneReply(plan,p,h) {
   const rule=refine=>remoteRule(plan,p,h,refine,{standalone:true});
   const first=rule();
-  const result=first.claim.cells.some(c=>c.unknown.length) ? rule((plan,h,cells)=>textChoice(plan,h,cells,true)) : first;
+  const partition=first.claim.cells.some(c=>c.unknown.length) ? rule((plan,h,cells)=>textChoice(plan,h,cells,true)) : first;
+  const result=shorterAssignments(plan,h,partition,rule);
   if (result.excluded) result.claim.excluded=result.excluded;
   return result;
 }

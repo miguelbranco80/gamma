@@ -130,6 +130,17 @@ do
 done
 ```
 
+## How much must the reader recompute?
+
+The older decision table repeated the complete permit test inside the
+quantity on both branches. The [assignment check](../../compiler/bin/model/remote-assignments.mjs)
+tries the expression selected by an already established condition.
+The ordinary decision proof must still check the entire new table.
+If either step fails, keep the earlier version. For a valid permit
+the original reads `saved.bikes`. The equivalent `m05` reads
+`input.order.bikes`. These are equal on that branch. The failure
+branch reads zero in both. Verify with `node --test 04-bench/exp12-transfer/reply.test.mjs`.
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).
