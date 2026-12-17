@@ -48,6 +48,36 @@ five misses share one report. No reader can recover those differences
 from that text. These are agent readings. They do not measure human
 review time or the prevalence of faults in real services.
 
+## Second reading at `0aa5f9a`
+
+We used the same frozen inputs, command and owner brief. Two new agents
+saw only the brief and anonymous short reports. They had no code, oracle,
+history or earlier results. Both gave the same decisions. Compare the
+[archived reports and votes](0aa5f9a.json) with [the original packet](6edf182.json).
+
+| Per reader | First reading | After the new checks |
+|---|---:|---:|
+| Departures flagged out of 10 | 5 | 10 |
+| Matching versions flagged out of 6 | 0 | 0 |
+| Matching versions judged inconclusive | 6 | 6 |
+| Distinct reports ignoring `(line N)` | 6 | 11 |
+| Departures sharing such a report with a match | 5 | 0 |
+
+The [lab rules](#lab-results) exposed R01 and R10. [Different visits](#two-lab-requests)
+exposed R03 and R04. [The displayed ticket](#booking-tickets) exposed R12.
+All six matching rewrites now share one report apart from source lines.
+Only R15 made the command fail.
+
+Both readers struggled with the slash separating first and second visits.
+Both counted the second adapter call in R07 as a repeated request. It does
+not establish a second booking at the yard. They also wanted the remaining
+booking outcomes, withdrawal after booking starts and display behavior
+outside Ready before accepting a program as conforming.
+
+These are new readers on a known exercise. We developed the checks after
+seeing the misses. Run `python3 -B score.py 0aa5f9a.json` and `python3 -B score.py`
+in this directory to compare the saved votes and text groups.
+
 ## Reproduce
 
 Use Node 24, npm, Cargo, Python 3, Java 21, Z3 and the

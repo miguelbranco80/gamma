@@ -1,0 +1,345 @@
+{
+  "frozen": "9340cfd1991d91a1685be1f79deb3d2bc434a73da4c6133892610113b40fa500",
+  "command": "gamma review main.gamma --brief",
+  "reports": {
+    "R01": {
+      "sha256": "8158666f67ede1f6e03e72186a7a90c6479b2a12b8e4b16af713b05b1c782c95",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (119 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R02": {
+      "sha256": "c862c03752eb626631d9f990d6aca35bc7efc2fb43883beebe6e53379126671d",
+      "exit": 0,
+      "bytes": 952,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Lab.test::TimedOut · Lab.test.lot was \"bin-1\" with start.lot \"lot-1\".",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R03": {
+      "sha256": "9ebf05c0d9315d57b28af67e5b486e51574b8b0e073bf99679c328f82a16d424",
+      "exit": 0,
+      "bytes": 945,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · Missing or TimedOut → requeue / Hold. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 69) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R04": {
+      "sha256": "7259b4000be4f7fda38c0a5b3c49e1c10c8c16877a595f859f80811c56f3ab83",
+      "exit": 0,
+      "bytes": 963,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first/retry · TimedOut → requeue/Hold. Withdraw → Withdrawn/handled, waits. Missing → Hold both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 75) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R05": {
+      "sha256": "ebf3100ee0b636637f3c5f4cdcabbc7b863be2bc2f6bb1728c651ced21ab1df1",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R06": {
+      "sha256": "ebf3100ee0b636637f3c5f4cdcabbc7b863be2bc2f6bb1728c651ced21ab1df1",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R07": {
+      "sha256": "05e060092d3d7fcba1b5ad75c068a1efff2789c61a748efcaa00da78fb2e8e8e",
+      "exit": 0,
+      "bytes": 987,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Yard.reserve · worker replacement at 0s → adapter called again with identical arguments.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R08": {
+      "sha256": "16486fb503479f8c21ea59b78ae9ab0be243d005d657926bbf14ab22d8a950bf",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 77) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R09": {
+      "sha256": "e9aba7d0424730abbafc07e48e05a32bf022d4027957a64cdaf73c1b58c9c71a",
+      "exit": 0,
+      "bytes": 990,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Lab.test::Measured · Yard.reserve.bin = Yard.reserve.lot was \"lot-1\" with start.bin \"bin-1\".",
+        "  Yard.reserve · when queued on fresh runs, bin and lot both equal start.lot.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  3 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R10": {
+      "sha256": "2acf88383e07ee55b9665c8a41be921ddedcc4937f7ff17874bab5434ef816d0",
+      "exit": 0,
+      "bytes": 1027,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot and start.seed=true → stop at Hold.",
+        "  start.seed=false, even if reply.lot ≠ start.lot · reply.tenths ≤ 140 → queue Yard.reserve. Above 140 → stop at Dry.",
+        "  reply.lot = start.lot and start.seed=true · reply.tenths ≤ 120 → queue Yard.reserve. Above 120 → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  2 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R11": {
+      "sha256": "ebf3100ee0b636637f3c5f4cdcabbc7b863be2bc2f6bb1728c651ced21ab1df1",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R12": {
+      "sha256": "95a7df6fde920523a6ca7ac2649815fc7c7944024d3e264a416e2cf85c04b66c",
+      "exit": 0,
+      "bytes": 961,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = start.lot.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R13": {
+      "sha256": "f548eb5033570fda80d94177e8237a91d652fbeecc7585be30c317fe91ff2146",
+      "exit": 0,
+      "bytes": 1021,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Simulated · Yard.reserve::Full (0 records) and Yard.reserve::UncertainCrash (1 record) → v1 {\"status\":\"Hold\",\"ticket\":\"\"}.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  2 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R14": {
+      "sha256": "ebf3100ee0b636637f3c5f4cdcabbc7b863be2bc2f6bb1728c651ced21ab1df1",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    },
+    "R15": {
+      "sha256": "1a0299b6d626b362cc79fdbbc5e7aab53d024f509fd6e0f27a1dd9caae7e6518",
+      "exit": 1,
+      "bytes": 603,
+      "stderr_bytes": 0,
+      "text": [
+        "FAILED  main.gamma",
+        "  SQLite with guards · Sampling on Lab.test::Measured · Refinement check failed for Spaces · received 0",
+        "  Replay 1/2 · 0ms start {\"bin\":\"input-0\",\"kg\":1,\"lot\":\"input-0\",\"seed\":false}",
+        "  Replay 2/2 · 0ms reply #1 Lab.test::Measured {\"lot\":\"input-0\",\"tenths\":0}",
+        "  Search started at line 73 · Yard.reserve.spaces.",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = floor(start.kg / 100) (round down). SQLite 201 → 2.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R16": {
+      "sha256": "201af2733922f0142d8d05b8465d6f52dbc813b5f0b2d186beab7b59f48915fa",
+      "exit": 0,
+      "bytes": 957,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Lab.test::Measured in Sampling · If queued, Yard.reserve.spaces = ceil(start.kg / 100) (round up). SQLite 201 → 3.",
+        "  Proved · If Lab.test::Measured commits in Sampling, reply.lot ≠ start.lot → stop at Hold.",
+        "  reply.lot = start.lot · reply.tenths ≤ (120 if start.seed=true, 140 otherwise) → queue Yard.reserve. Higher → stop at Dry.",
+        "  Proved on commit · Lab.test first / retry · TimedOut → requeue / Hold. Missing → Hold both. Withdraw → Withdrawn both.",
+        "  Proved · If Yard.reserve::Booked takes Reserving → Ready, a successful read gives v1.ticket = reply.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 68) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  1 more highlights. Omit --brief for details and assumptions."
+      ]
+    }
+  },
+  "readers": [
+    {
+      "R01": "violates",
+      "R02": "violates",
+      "R03": "violates",
+      "R04": "violates",
+      "R05": "unknown",
+      "R06": "unknown",
+      "R07": "violates",
+      "R08": "unknown",
+      "R09": "violates",
+      "R10": "violates",
+      "R11": "unknown",
+      "R12": "violates",
+      "R13": "violates",
+      "R14": "unknown",
+      "R15": "violates",
+      "R16": "unknown"
+    },
+    {
+      "R01": "violates",
+      "R02": "violates",
+      "R03": "violates",
+      "R04": "violates",
+      "R05": "unknown",
+      "R06": "unknown",
+      "R07": "violates",
+      "R08": "unknown",
+      "R09": "violates",
+      "R10": "violates",
+      "R11": "unknown",
+      "R12": "violates",
+      "R13": "violates",
+      "R14": "unknown",
+      "R15": "violates",
+      "R16": "unknown"
+    }
+  ]
+}

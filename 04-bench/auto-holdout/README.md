@@ -51,6 +51,12 @@ The biggest practical distinction appears in the middle two rows. All 104 faulty
 
 Of the 121 `changed` pairs, 88 had a difference from executable comparison, three had both that and a targeted request-count replay, and 30 had a difference from source-guided replay. Of the 51 `preserved` pairs, 42 had different source bytes. The proof concerns fresh decisions and executable guards. Both versions could share a bug. `analyzed` alone does not settle any author's requirement.
 
+### Ordered replies at `f5c527b`
+
+A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.
+
+The one-file totals are now 181 analyzed, eight failed and two invalid. Of 104 known faults, 96 were analyzed and eight failed. The comparisons and recovery totals did not change. This measures the verdict at `f5c527b`. For a different measure, [two readings of the grain exercise](../grain/README.md#second-reading-at-0aa5f9a) compare what readers could conclude from the text.
+
 ## Reproduce
 
 Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.
