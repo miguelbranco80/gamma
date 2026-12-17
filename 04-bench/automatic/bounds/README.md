@@ -48,11 +48,28 @@ node --test 04-bench/automatic/bounds/elapsed.test.mjs
 
 The ordinary payout has a tighter counter limit of five. The independent clock argument still permits **103,680** queued payments. The [broken counter experiment](../README.md#can-the-six-day-bound-actually-be-reached) reaches that many. In both builds, the first issue opens six days, every later issue must precede expiry and every path back to the issue site costs at least five seconds.
 
-The report suggests the numbers, saved date fields and time already spent at each state entry. The reader recompiles, checks every proposed timer against the entry instructions and excludes caller or deferred firings. It constructs a **new** Z3 query for each method in `dates-0.smt2` and so on. Every possible first issue must set the original cutoff. Every subsequent route must preserve the proposed saved copies. Every later issue must satisfy the claimed strict or inclusive comparison with that original date, even after a change of lane. This check can decline a claim. It never loads saved solver commands or answers.
+The report suggests the numbers, saved date fields and time already spent at each state entry. The reader recompiles, checks every proposed timer against the entry instructions and excludes caller or deferred firings. It constructs a **new** Z3 query for each method in `dates-0.smt2` and so on. Every possible first issue must set the original cutoff. Every subsequent route must preserve the proposed saved copies. For a `queued` theorem every later issue must satisfy the claimed strict or inclusive comparison with that original date, even after a change of lane. A `handoffs` theorem rechecks that later issues retain the date and permits late queues. This check can decline a claim. It never loads saved solver commands or answers.
 
 Read `graph-0.json` alongside [the theorem](Elapsed.lean.in). Its paths start at any first issue, include all entry alternatives and allow any additional delay. A stay without an issue leaves the entry clock alone. After `n` retries, the elapsed time covers `n` minimum intervals plus the time already earned toward the next retry. Lean checks the proposed credits at every edge and the resulting limit for paths of any finite length. Each generated `queued` theorem counts the first issue too. Check `Elapsed.lean`, `lean.log` and `report.json` for the statements, axiom audits and input hashes.
 
-The result relies on the compiler's route and scalar projection, the reader, Z3, nondecreasing integer millisecond clocks across restarts and faithful durable timers. It applies to a fresh instance in one build. Writes count at queue time, even if later cancelled or expired. A maximum the business wants, delivery and recipient effects require separate evidence.
+The result relies on the compiler's route and scalar projection, the reader, Z3, nondecreasing integer millisecond clocks across restarts and faithful durable timers. It applies to a fresh instance in one build. Queue bounds include cancelled and expired writes. A maximum the business wants, delivery and recipient effects require separate evidence.
+
+### Can a later queue still be dispatched?
+
+Try the [ticket desk](../handoff/README.md#how-many-attempts-can-leave-the-worker). From the repository root run
+
+```sh
+out=$(mktemp -d)
+app=04-bench/automatic/handoff/ticket.gamma
+compiler/bin/gamma review "$app" --brief --out "$out/review"
+node 04-bench/automatic/bounds/elapsed.mjs "$app" "$out/review/report.json" "$out/proof"
+```
+
+Expect `handoffs0 · BoxOffice.hold at most 3 handoffs`. No theorem caps all queued writes here. The worker expires late commands but the application tries again after expiry.
+
+The `Handoffs` relation marks a committed attempt once if it reaches the adapter. The dispatch clock must be at least its queue time and strictly below the shared deadline. A first attempt counts at most once, even if the worker never claims it. Additional entries can take any amount of time above their minimum delay. They include late, cancelled and unclaimed sends. This lets Lean count distinct attempts even if the worker dispatches them out of order.
+
+Check the `measure` in the proof report. A program with both properties gets two statements and two date checks. The [negative controls](elapsed.test.mjs) try an impossible tighter number, reuse the handoff ceiling for all queues, and renew a deadline while keeping the old claim. No conclusion extends to calls made inside an adapter.
 
 ## What gets checked
 

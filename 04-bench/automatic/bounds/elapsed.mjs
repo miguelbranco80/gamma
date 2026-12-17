@@ -11,7 +11,7 @@ import { program } from "../../../compiler/bin/model/upgrade-store.mjs";
 import { audit } from "./audit.mjs";
 
 const compiler = resolve(import.meta.dirname,"../../../compiler/bin/gamma");
-const pin = "4545a6741a57e5c2b3fa754f1982a195c9043acfa091dcf7851b1226cd1e2f36";
+const pin = "8d94a1346e3b4fd2fe12bc019551597c00e99b814dbc823a02068aed50be9f2e";
 const natural = n=>Number.isSafeInteger(n) && n>=0;
 const positive = n=>natural(n) && n>0;
 const dump = value=>JSON.stringify(value,null,2)+"\n";
@@ -36,7 +36,7 @@ function timers(plan,machine,row) {
 // The report supplies candidate saved fields. Recheck all of them on
 // every route. Directly compare the later decision clock with the FIRST
 // cutoff, even if the method or lane is issued only conditionally.
-function guards(plan,steps,live,copies,row) {
+function guards(plan,steps,live,copies,row,measure) {
   const first = [], bad = [], fresh = new Set([null]);
   for (const state of fresh)
     for (const {h,r,s} of steps) if (h.from===state && s?.when!=="true") fresh.add(r.to);
@@ -61,8 +61,11 @@ function guards(plan,steps,live,copies,row) {
       const before = [...onRoute,saved(h.from,h.vars,"origin")];
       bad.push(and([...before,"(not "+saved(r.to,r.updates,"origin")+")"]));
       if (s) {
-        const eligible = "("+(row.inclusive?"<=":"<")+" "+h.vars.now+" origin)";
-        bad.push(and([...before,s.when,"(not "+and([eligible,equal(s.safeUntil,"origin")])+")"]));
+        // A late command may still be queued. A handoff uses the strict
+        // runner gate even when the program omits every expiry guard.
+        const required = [equal(s.safeUntil,"origin")];
+        if (measure==="queued") required.push("("+(row.inclusive?"<=":"<")+" "+h.vars.now+" origin)");
+        bad.push(and([...before,s.when,"(not "+and(required)+")"]));
       }
     }
   }
@@ -72,8 +75,9 @@ function guards(plan,steps,live,copies,row) {
   return query;
 }
 
-function collect(plan,machine,cutoffs,row) {
-  const {operation,offsetMs,inclusive,spacingMs,upperBound,entryLowerMs} = row;
+function collect(plan,machine,cutoffs,row,measure) {
+  const {operation,offsetMs,spacingMs,upperBound,entryLowerMs} = row;
+  const inclusive = measure==="queued" && row.inclusive;
   assert.ok([offsetMs,spacingMs,upperBound].every(positive) && typeof inclusive==="boolean","Invalid claim");
   const [window,other] = cutoffs.windows.rows.filter(w=>w.operation===operation);
   assert.ok(window && !other && window.offsetMs===offsetMs,"Need a single window proposal");
@@ -95,8 +99,8 @@ function collect(plan,machine,cutoffs,row) {
     edges.push({from:tags.indexOf(h.from),to:tags.indexOf(r.to),delay,sends:!!s,line:r.line,event:h.event});
   }
   assert.ok(edges.some(e=>e.sends) && edges.length<=1024 && tags.length<=97,"Missing or oversized graph");
-  const query = guards(plan,steps,live,copies,row);
-  return {query,graph:{operation,offsetMs,inclusive,spacingMs,upperBound,tags,edges,entryLowerMs,
+  const query = guards(plan,steps,live,copies,row,measure);
+  return {query,graph:{operation,measure,offsetMs,inclusive,spacingMs,upperBound,tags,edges,entryLowerMs,
     timers:[...delays.values()],copies:window.copies}};
 }
 
@@ -105,41 +109,51 @@ function instance(g,i) {
   const table = (name,type,fallback,fn)=>"private def "+name+i+" : Nat → "+type+"\n"+
     g.tags.flatMap((tag,k)=>Object.hasOwn(g.entryLowerMs,tag) && tag!==null ?
       ["  | "+k+" => "+fn(g.entryLowerMs[tag])+"\n"] : []).join("")+"  | _ => "+fallback+"\n";
-  const name = "queued"+i;
+  const name = g.measure+i;
+  const theorem = g.measure==="queued" ?
+    "theorem "+name+" {s age retries : Nat} (path : Run plan"+i+" s age retries) : retries + 1 ≤ "+g.upperBound+" :=\n"+
+    "  (counted (cap := "+g.upperBound+") (by decide) (by decide) (by decide) path).2.2" :
+    "theorem "+name+" {s age n : Nat} (path : Handoffs plan"+i+" s age n) : n ≤ "+g.upperBound+" :=\n"+
+    "  eligible (cap := "+g.upperBound+") rfl (by decide) (by decide) (by decide) path";
   const code = table("live","Bool",false,()=>true)+table("credit","Nat",0,n=>n)+
     "def plan"+i+" : Plan :=\n  ⟨["+lines.join(",\n    ")+"],\n   live"+i+", credit"+i+", "+
     [g.spacingMs,g.offsetMs,g.inclusive].join(", ")+"⟩\n"+
-    "theorem "+name+" {s age retries : Nat} (path : Run plan"+i+" s age retries) : retries + 1 ≤ "+g.upperBound+" :=\n"+
-    "  (counted (cap := "+g.upperBound+") (by decide) (by decide) (by decide) path).2.2\n#print axioms "+name+"\n";
+    theorem+"\n#print axioms "+name+"\n";
   return {code,name};
 }
 
 export async function prove(file,cutoffs,out) {
-  const digest = cutoffs?.elapsed?.digest;
-  assert.ok(digest && digest===cutoffs.program?.digest && cutoffs.elapsed.rows.length>0,"Need a clock bound in this review");
+  const digest = cutoffs?.program?.digest;
+  const proposals = [];
+  for (const [measure,group] of [["queued",cutoffs?.elapsed],["handoffs",cutoffs?.eligible]]) {
+    if (!group) continue;
+    assert.equal(group.digest,digest,"Stale clock proposal");
+    const {rows} = group;
+    assert.ok(rows.length<=12 && new Set(rows.map(r=>r.operation)).size===rows.length,"Ambiguous or oversized proposal");
+    for (const row of rows) proposals.push({row,measure});
+  }
+  assert.ok(digest && proposals.length>0,"Need a clock bound in this review");
   const plan = inductionPlan(compiler,file,digest);
   const p = await program(compiler,file);
   assert.ok(p.info.digest===digest && !p.machine.local,"Need the same standalone program");
-  const rows = cutoffs.elapsed.rows;
-  assert.ok(rows.length<=12 && new Set(rows.map(r=>r.operation)).size===rows.length,"Ambiguous or oversized proposal");
   const template = readFileSync(join(import.meta.dirname,"Elapsed.lean.in"),"utf8");
   assert.equal(hash(template),pin,"Review changes to the elapsed-time theorem");
   mkdirSync(out);
   const requests = [], examples = [];
-  for (const [i,row] of rows.entries()) {
-    const {graph,query} = collect(plan,p.machine,cutoffs,row);
+  for (const [i,{row,measure}] of proposals.entries()) {
+    const {graph,query} = collect(plan,p.machine,cutoffs,row,measure);
     const data = dump(graph);
     writeFileSync(join(out,"graph-"+i+".json"),data);
     writeFileSync(join(out,"dates-"+i+".smt2"),query);
     const {code,name} = instance(graph,i);
     examples.push(code);
-    requests.push({operation:row.operation,upperBound:row.upperBound,theorem:name,edges:graph.edges.length,
+    requests.push({operation:row.operation,measure,upperBound:row.upperBound,theorem:name,edges:graph.edges.length,
       graph:hash(data),dates:hash(query)});
   }
   const code = template.replace("/- INSTANCES -/",examples.join("\n"));
   const proof = audit(out,"Elapsed.lean",code,requests.map(r=>r.theorem),pin);
   const result = {digest,requests,...proof,
-    scope:"All finite entry paths from a first queue in a fresh instance. Trusts the compiler projection, extraction, Z3, nondecreasing millisecond clocks across restarts and private durable timers. Includes expired or cancelled writes. No delivery, tightness or recipient claim."};
+    scope:"All finite entry paths from a first queue in a fresh instance. Trusts the compiler projection, extraction, Z3, nondecreasing millisecond clocks across restarts and private durable timers. Queue bounds include expired or cancelled writes. Handoff bounds count distinct attempts with a strict dispatch gate sampled no earlier than queue time. No delivery, tightness or recipient claim."};
   writeFileSync(join(out,"report.json"),dump(result));
   return result;
 }
@@ -148,6 +162,6 @@ if (resolve(process.argv[1])===import.meta.filename) {
   assert.equal(process.argv.length,5,"usage: node elapsed.mjs PROGRAM REVIEW_JSON NEW_DIR");
   const [, , file,review,out] = process.argv;
   const result = await prove(file,json(review).evidence?.currentCutoffs,out);
-  for (const r of result.requests) console.log(r.theorem,"·",r.operation,"at most",r.upperBound,"queued");
+  for (const r of result.requests) console.log(r.theorem,"·",r.operation,"at most",r.upperBound,r.measure);
   console.log(result.scope);
 }

@@ -46,7 +46,7 @@ async function example(t,source=dispatch) {
   if (source.includes("approval.gamma"))
     writeFileSync(join(dir,"approval.gamma"),stripped("04-bench/exp2-payout/approval.gamma"));
   const result = await issueCutoffs(compiler,file,undefined,dir);
-  assert.ok(result.elapsed?.rows.length,result.error ?? result.status);
+  assert.ok(result.elapsed?.rows.length || result.eligible?.rows.length,result.error ?? result.status);
   return {dir,file,result};
 }
 
@@ -74,7 +74,8 @@ test("the second clock adds to the first one, a retry exactly at the cutoff chan
     const {dir,file,result} = await example(t,dispatch.replace(">=",op));
     const out = join(dir,"proof");
     const report = await prove(file,result,out);
-    assert.equal(report.requests[0].upperBound,cap);
+    assert.deepEqual(report.requests.map(r=>[r.measure,r.upperBound]),[["queued",cap],["handoffs",2]]);
+    assert.deepEqual(report.axioms,[]);
     const g = json(join(out,"graph-0.json"));
     assert.deepEqual([g.entryLowerMs.Waiting,g.spacingMs,g.inclusive],[2,7,cap===3]);
     assert.deepEqual(g.edges.filter(e=>e.delay).map(e=>e.delay).sort(),[2,5,5]);
@@ -110,7 +111,33 @@ test("bind to the supplied build and recheck it even after a digest has been cha
     writeFileSync(file,text);
     await assert.rejects(prove(file,result,join(dir,label)),/Program changed/);
     const f = structuredClone(result);
-    f.elapsed.digest = f.program.digest = inductionPlan(compiler,file).digest;
+    f.eligible.digest = f.elapsed.digest = f.program.digest = inductionPlan(compiler,file).digest;
     await assert.rejects(prove(file,f,join(dir,label)),reason,label);
   }
+});
+
+test("the ticket desk can keep queueing. Even a slower fourth dispatch cannot pass the gate",async t=>{
+  const source=readFileSync(join(import.meta.dirname,"../handoff/ticket.gamma"),"utf8");
+  const {dir,file,result} = await example(t,source);
+  assert.equal(result.elapsed,undefined);
+  const dest=join(dir,"proof");
+  const report=await prove(file,result,dest);
+  assert.deepEqual(report.requests.map(r=>[r.theorem,r.measure,r.upperBound]),[["handoffs0","handoffs",3]]);
+  assert.deepEqual(report.axioms,[]);
+  const wrong=structuredClone(result);
+  wrong.eligible.rows[0].upperBound=2;
+  await assert.rejects(prove(file,wrong,join(dir,"few")),/Lean rejected/);
+  // Reusing the same argument to count *all* requests would require
+  // an expiry guard which this program intentionally lacks.
+  const forged=structuredClone(result);
+  forged.elapsed=forged.eligible;
+  delete forged.eligible;
+  forged.elapsed.rows[0].inclusive=false;
+  await assert.rejects(prove(file,forged,join(dir,"all")),/all later guards/);
+  writeFileSync(file,source.replace("timeout: 3ms, safe_until: closes)\n      enter",
+    "timeout: 3ms, safe_until: now + 12ms)\n      enter"));
+  const next=inductionPlan(compiler,file).digest;
+  assert.notEqual(next,result.program.digest);
+  result.program.digest=result.eligible.digest=next;
+  await assert.rejects(prove(file,result,join(dir,"renewed")),/first date/);
 });

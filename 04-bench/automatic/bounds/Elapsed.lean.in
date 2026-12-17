@@ -83,4 +83,36 @@ private theorem counted {p : Plan} {s age n cap : Nat}
     have lt := Nat.lt_of_le_of_lt (Nat.le_trans paid allowed) endOfWindow
     exact Nat.lt_of_not_ge fun ge => Nat.not_le_of_lt lt (Nat.mul_le_mul_right p.spacing ge)
 
+-- Mark a queued attempt if it reaches the adapter. A later handoff can
+-- be out of order. Its dispatch clock must be at least its own issue clock.
+-- All other entries, including expired sends, remain possible at ANY age.
+inductive Handoffs (p : Plan) : Nat → Nat → Nat → Prop where
+  | first {e : Edge} {n : Nat} (mem : e ∈ p.edges) (issues : e.sends = true)
+      (once : n ≤ 1) : Handoffs p e.dst 0 n
+  | other {e : Edge} {age next n : Nat} (prev : Handoffs p e.src age n)
+      (mem : e ∈ p.edges) (time : age + e.delay ≤ next) : Handoffs p e.dst next n
+  | sent {e : Edge} {age next gate n : Nat} (prev : Handoffs p e.src age n)
+      (mem : e ∈ p.edges) (time : age + e.delay ≤ next) (issues : e.sends = true)
+      (ordered : next ≤ gate) (allowed : gate < p.cutoff) : Handoffs p e.dst next (n + 1)
+
+private theorem marked {p : Plan} {s age n : Nat} (strict : p.inclusive = false)
+    (path : Handoffs p s age n) : ∃ retries, Run p s age retries ∧ n ≤ retries + 1 := by
+  induction path with
+  | first mem issues once => exact ⟨0, .first mem issues, once⟩
+  | other _ mem time ih =>
+    obtain ⟨k, prev, bound⟩ := ih
+    exact ⟨k, .move prev mem time, bound⟩
+  | sent _ mem time issues ordered allowed ih =>
+    obtain ⟨k, prev, bound⟩ := ih
+    refine ⟨k + 1, .again prev mem time issues ?_, Nat.succ_le_succ bound⟩
+    unfold latest
+    rw [strict]
+    exact Nat.le_pred_of_lt (Nat.lt_of_le_of_lt ordered allowed)
+
+private theorem eligible {p : Plan} {s age n cap : Nat} (strict : p.inclusive = false)
+    (all : p.edges.all (valid p) = true) (positive : 0 < cap)
+    (endOfWindow : latest p < cap * p.spacing) (path : Handoffs p s age n) : n ≤ cap := by
+  obtain ⟨_, runs, bound⟩ := marked strict path
+  exact Nat.le_trans bound (counted all positive endOfWindow runs).2.2
+
 /- INSTANCES -/

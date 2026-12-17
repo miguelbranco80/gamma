@@ -56,4 +56,6 @@ node "$app/sweep.mjs" "$out/grid"
 * Adding a strict source guard caps queues at three. Allowing equality caps them at four. Refreshing the cutoff or skipping the alarm removes the handoff proof.
 * Rewinding **only** the dispatch clock let all eight attempts through in the deliberately skewed run. A one-line [runner mutation](commit.test.mjs) permitting equality gives four calls. Both controls violate an explicit premise.
 
+[Have Lean check the limit](../bounds/README.md#can-a-later-queue-still-be-dispatched) using the program and the review report. The proof explicitly allows later queues and out-of-order handoffs. No owner-written theorem is needed.
+
 The separate [sweep](sweep.mjs) compiles 96 deadline and timer combinations. Across 2,016 fresh SQLite schedules, each reached every integer from zero through the derived maximum. The test obtains the actual endpoints before asking the verifier for its answer.
