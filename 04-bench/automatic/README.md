@@ -17,6 +17,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [Can a state split preserve the public view?](view-split/README.md) tests a refactor where two different recovery states still show the same answer. See the failed upgrade of a saved row before drawing a release conclusion.
 
+[Seven original examples](answers.md) exercise the executable code independently, including the extra millisecond that changed a recipient's answer to a repeated debit.
+
 ## Reading a review
 
 Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.
