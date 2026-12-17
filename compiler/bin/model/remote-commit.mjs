@@ -9,6 +9,9 @@ import {commitGraph,commitProof,exits,issued} from "./remote-commit-proof.mjs";
 import {compareCallers,replayCallers} from "./remote-fifo-run.mjs";
 import {foldPlan,foldProof} from "./remote-fold-proof.mjs";
 import {checkFold,foldSuffix} from "./remote-fold-run.mjs";
+import {prefixPlan} from "./remote-prefix-plan.mjs";
+import {prefixProof} from "./remote-prefix-proof.mjs";
+import {checkPrefix,replacementTrial} from "./remote-prefix-run.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault} from "./source-inputs.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -57,10 +60,15 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
 // try numeric boundaries too. No inbox bound enters either proof.
 const sinks=row=>row.buffered.filter(t=>!t.terminal && t.batch.order.slice(1).some(d=>d.entered));
 async function longer(p,fresh,row,t,explored,bounds,fold) {
-  const {example}=t, e=row.examples[example], finish=e.inputs.at(-1);
+  const {example}=t, e=row.examples[example];
   const more=fold?foldSuffix(p,e,t,fold):
     t.inputs.slice(-3,-1).map(({event,atMs},i)=>({event:{...event,eventId:"early-"+(2+i)},atMs}));
-  const path=[], inputs=[...t.inputs.slice(0,-1),...more,finish];
+  return trial(p,fresh,row,{example,callers:[...t.inputs.slice(-3,-1),...more]},explored,bounds);
+}
+
+async function trial(p,fresh,row,{example,callers},explored,bounds) {
+  const e=row.examples[example];
+  const path=[], inputs=[...e.inputs.slice(0,-1),...callers,e.inputs.at(-1)];
   requireThat(inputs.length<=bounds.steps && explored.decisions+inputs.length<=bounds.decisions &&
     explored.stores<bounds.stores,"Longer FIFO example exceeds budget");
   for (const input of inputs) {
@@ -70,12 +78,23 @@ async function longer(p,fresh,row,t,explored,bounds,fold) {
     path.push(step);
   }
   explored.stores++;
-  try { return await replayCallers(fresh,row.claim,e,example,path,2+more.length); }
+  try { return await replayCallers(fresh,row.claim,e,example,path,callers.length); }
   catch (err) {
     if (fault(err) || err instanceof ContractError || err instanceof SyntaxError)
       throw new RequestMismatch("SQLite rejected a longer FIFO history · "+err.message);
     throw err;
   }
+}
+
+function obligations(digest,claim,{graph,fold,prefix}) {
+  if (fold) return foldProof(digest,claim,graph,fold);
+  const main=commitProof(digest,claim,graph);
+  if (prefix) {
+    const values=prefixProof(digest,claim,graph,prefix);
+    main.script+="(reset)\n"+values.script;
+    main.expected.push(...values.expected);
+  }
+  return main;
 }
 
 export async function finalCommit(plan,p,fresh,h,row,explored,bounds,out,number) {
@@ -84,15 +103,35 @@ export async function finalCommit(plan,p,fresh,h,row,explored,bounds,out,number)
     const repeated=foldPlan(plan,p,h,row.claim,bounds);
     const graph=repeated?.graph??commitGraph(plan,p,h,row.claim);
     const fold=repeated?.fold;
-    const {script,expected}=fold?foldProof(plan.digest,row.claim,graph,fold):commitProof(plan.digest,row.claim,graph);
-    requireThat(solve(script,bounds)===expected.join("\n"),"FIFO induction did not hold");
-    const proof={digest:hash(script),expected}, extended=[];
-    for (const t of fold?row.buffered:sinks(row)) extended.push(await longer(p,fresh,row,t,explored,bounds,fold));
-    const commit={status:"proved",graph,proof,extended,...fold && {fold}};
+    const commit={status:"proved",graph,extended:[],...fold && {fold}};
+    function prove(scope) {
+      const result=obligations(plan.digest,row.claim,scope);
+      requireThat(solve(result.script,bounds)===result.expected.join("\n"),"FIFO induction did not hold");
+      return result;
+    }
+    let proof=prove(commit);
+    for (const t of fold?row.buffered:sinks(row))
+      commit.extended.push(await longer(p,fresh,row,t,explored,bounds,fold));
+    // A missing payload proof leaves the position and survival proof intact.
+    // A contradiction with the running program invalidates the whole result.
+    if (!fold) try {
+      const prefix=prefixPlan(plan,p,h,row.claim,graph);
+      if (prefix) {
+        const combined=prove({graph,prefix}), test=replacementTrial(row,prefix);
+        if (test) commit.replacement=await trial(p,fresh,row,test,explored,bounds);
+        commit.prefix=prefix;
+        proof=combined;
+      }
+    } catch (err) {
+      if (err instanceof RequestMismatch) throw err;
+      commit.valueLimit=err.message.slice(0,170);
+    }
+    const {script,expected}=proof;
+    commit.proof={digest:hash(script),expected};
     checkCommit({...row,commit},plan.digest);
     if (out) {
-      proof.file="remote-commit-"+number+".smt2";
-      writeFileSync(join(out,proof.file),script,{flag:"wx"});
+      commit.proof.file="remote-commit-"+number+".smt2";
+      writeFileSync(join(out,commit.proof.file),script,{flag:"wx"});
     }
     return commit;
   } catch (err) {
@@ -108,7 +147,7 @@ export function checkCommit(row,digest) {
   const {proof,graph,extended}=commit, required=sinks(row);
   check(claim.fifo?.decision && commit.status==="proved" && graph.length===claim.cells.length &&
     extended.length===required.length,"Incomplete FIFO induction evidence");
-  const {script,expected}=commitProof(digest,claim,graph);
+  const {script,expected}=obligations(digest,claim,commit);
   check(proof.digest===hash(script) && same(expected,proof.expected),"Different FIFO graph or proof obligations");
   for (const [i,t] of extended.entries()) {
     const prior=required[i];
@@ -117,7 +156,16 @@ export function checkCommit(row,digest) {
       same(t.state,prior.state) && (t.batch.order.at(-1).ignored || t.batch.order.at(-1).deferred),
       "Different extended FIFO example");
   }
-  for (const t of [...buffered,...extended]) {
+  const extra=commit.prefix && replacementTrial(row,commit.prefix);
+  const added=commit.replacement;
+  check(!!extra===!!added,"Missing or unexpected replacement history");
+  if (extra) {
+    compareCallers(claim,examples[extra.example],added,4);
+    check(added.example===extra.example && same(added.inputs.slice(-5,-1),extra.callers) &&
+      added.batch.order[3].entered,"Different replacement history");
+  }
+  if (commit.prefix) checkPrefix(row);
+  for (const t of [...buffered,...extended,...added?[added]:[]]) {
     const e=examples[t.example], i=e.target.i;
     checkTrial(claim.cells[i],graph[i],e,t);
   }

@@ -1,15 +1,20 @@
+import {prefixLines} from "./remote-prefix-text.mjs";
 import {foldLines} from "./remote-fold-text.mjs";
 import {canStay,exits,issued} from "./remote-commit-proof.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 
-function commitLines({claim,commit,fifoExclusions}) {
+function commitLines(row,compact) {
+  const {claim,commit,fifoExclusions}=row;
   if (!commit) return [];
   if (commit.status!=="proved") return ["      Final FIFO effects open · "+commit.reason];
   if (commit.fold) return foldLines({claim,commit});
   const {possible}=claim.fifo;
   const lines=["      Proved at commit for any number of earlier "+possible.join(" and ")+" inputs"];
+  const values=commit.prefix?prefixLines(row,{compact}):[];
+  if (commit.valueLimit) lines.push("        Payload after replay open · "+commit.valueLimit);
+  if (compact && commit.prefix) return [...lines,...values];
   const add=x=>append(lines,x,"          ");
   for (const [i,c] of claim.cells.entries()) {
     const g=commit.graph[i], start=issued(c);
@@ -43,7 +48,7 @@ function commitLines({claim,commit,fifoExclusions}) {
       }
     }
   }
-  return lines;
+  return [...lines,...values];
 }
 
 // A queued caller can run between the decision and the return from
@@ -65,11 +70,11 @@ export function remoteBranches(label,row,{compact=false}={}) {
     lines.push("      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");
     lines.push("      Excludes migration, restored or imported state and earlier releases.");
   }
-  lines.push(...commitLines(row));
+  lines.push(...commitLines(row,compact));
   const mixed=!!c.fifo.mixed;
   if (buffered.some(t=>t.recovery))
     lines.push("      Recovered a dispatched write after restart. Request statuses are at commit, before the next handoff.");
-  if (compact && row.commit?.status==="proved" && row.commit.fold) return lines;
+  if (compact && row.commit?.status==="proved" && (row.commit.fold || row.commit.prefix)) return lines;
   lines.push(mixed?"      SQLite examples with earlier callers in arrival order":
     "      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
   for (const {batch,state,outbox,timers} of buffered) {

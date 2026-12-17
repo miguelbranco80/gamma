@@ -45,7 +45,9 @@ test("the two successful replies cover a marked position anywhere in the inbox",
     const script=readFileSync(join(dir,proof.file),"utf8");
     assert.equal(hash(script),proof.digest);
     assert.deepEqual(solve(script),proof.expected);
-    assert.deepEqual(proof.expected,[...Array(6).fill(["sat","unsat"]).flat(),"unsat"]);
+    const positions=[...Array(6).fill(["sat","unsat"]).flat(),"unsat"];
+    const payloads=["sat","unsat","sat","unsat","sat","unsat","sat","sat"];
+    assert.deepEqual(proof.expected,[...positions,...payloads]);
     // Change the step relation alone. The tag and work still match, but
     // dropping a later Move violates membership for a particular position.
     const drop=script.replace("(ite (= mark (+ taken 1)) 1 held)","(ite (= mark (+ taken 1)) 0 held)");

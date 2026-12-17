@@ -262,6 +262,50 @@ A missing destination example leaves the row open unless a separate
 proof rules out that destination. A replay can encounter a rejected
 request or a restart. These ordinary mixed trials exclude such prefixes.
 
+### Which values survive a long queue?
+
+On a successful crew reply the first notice with a number greater
+than the completed order starts the next one. For example, given
+order 5 and the following queue,
+
+```text
+Move(East)   Notice(4)   Move(Hill)   Notice(7)   Move(Lake)
+```
+
+the new order is 7 at Hill. The move to Lake is still buffered.
+If no notice qualifies, all the moves take effect and no new order
+is sent. The [decision view](../../compiler/bin/model/remote-prefix-text.mjs)
+shows the calculation for an arbitrary queue.
+
+```sh
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma --decisions
+node --test 04-bench/automatic/remote-prefix.test.mjs
+out=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$out/src"
+node 04-bench/automatic/remote-audit.mjs "$out/check" --files "$out"/src/*.gamma
+```
+
+The [position proof](../../compiler/bin/model/remote-commit-proof.mjs)
+tells us which inputs remain. A [second proof](../../compiler/bin/model/remote-prefix-proof.mjs)
+compares the saved values before the next input against the reply
+and the most recent replacement. It checks that another replacement
+restores that relation, a skipped notice preserves it, and the first
+matching notice queues exactly the displayed arguments and timeout.
+After the entry only deferral and ignoring are possible on these inputs.
+
+Across 23 versions all 46 replies returning to `Ready` had this
+calculation. For 38 we could also try two distinct moves before the
+qualifying notice and repeat the first move afterward. The two
+[other commits](remote-restart.test.mjs) in this audit enter a
+different state on timeout or recovery.
+
+The check assumes a successful transaction. It needs direct scalar
+assignments and at most one replacement kind and one entering kind.
+The same proof shape works in a meter that records the first level
+**below** a threshold. If a skipped input changes a value, the
+position proof can still stand while the value calculation stays
+open. This says nothing about a later dispatch or service response.
+
 ### Why did no second order appear?
 
 In [edit 7f9c](../exp9-field-recalls/README.md) the crew takes a new

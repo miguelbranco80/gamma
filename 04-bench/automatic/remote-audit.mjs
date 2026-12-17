@@ -26,7 +26,8 @@ else {
 
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
   cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0,
-  finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0,followups:0,provedFollowups:0,peerFollowups:0};
+  finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0,followups:0,provedFollowups:0,peerFollowups:0,
+  prefixes:0,replacements:0,folds:0};
 function verify(dir,proof) {
   const q=readFileSync(join(dir,proof.file),"utf8");
   assert.equal(hash(q),proof.digest);
@@ -94,6 +95,9 @@ for (const [i,file] of files.entries()) {
     if (row.commit?.status==="proved") {
       verify(out,row.commit.proof);
       totals.finalCommits++;
+      totals.prefixes+=Number(!!row.commit.prefix);
+      totals.replacements+=Number(!!row.commit.replacement);
+      totals.folds+=Number(!!row.commit.fold);
       totals.extended+=row.commit.extended.length;
     }
     totals.withoutViews+=Number(!Object.keys(p.views).length);
