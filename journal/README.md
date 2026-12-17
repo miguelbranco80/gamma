@@ -593,3 +593,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 521. [Why did only one TLC experiment start?](2026-12-17-two-models-one-timestamp.md) use a per-process counter so simultaneous model checks have separate workspaces.
 522. [Did a fourth request reach the adapter?](2026-12-17-a-fourth-queue.md) replay both versions on the same clock. A delayed retry exposed a difference even with equal upper bounds.
 523. [Which receipt fields make the locker show Opened?](2026-12-17-what-has-to-match.md) infer combinations of reply, saved and launch fields. The broader check establishes 29 tables on 46 programs, up from 16.
+524. [Did the playout request ever reach the console?](2026-12-17-before-airtime.md) choose startup values that allow a dated handoff. A reply can still arrive later.

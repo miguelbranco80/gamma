@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep,decision } from "./guided-replay.mjs";
-import { holds } from "./induction-logic.mjs";
+import { and, holds, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { hash,requireThat,same } from "./load.mjs";
@@ -16,7 +16,7 @@ import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { matchesCondition } from "./reply-conditions.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
-import { prefixLimits,proposals } from "./source-prefix.mjs";
+import { prefixLimits,proposals,rename } from "./source-prefix.mjs";
 
 const bounds={...prefixLimits,steps:8,paths:36,perGoal:4,goals:18,assignments:26,decisions:260,stores:32,rows:6};
 const crash=s=>s.input.event?.kind.endsWith("::UncertainCrash");
@@ -83,6 +83,28 @@ export async function replayTable(fresh,path,claim,target) {
   }
 }
 
+// Prefer prefixes where a dated command could still be handed off.
+// The test belongs at issue time. Its reply may arrive after the cutoff.
+// A real Expired event needs no handoff and replays through the pump.
+function beforeCutoff(path) {
+  const tests=[];
+  for (const [i,{h}] of path.entries()) {
+    const [operation,reply]=h.event?.split("::") ?? [];
+    if (!reply || reply==="Expired") continue;
+    const choices=[];
+    for (let j=i-1;j>=0;j--) {
+      const prior=path[j];
+      for (const s of prior.r.sends) if (s.operation===operation && s.safeUntil) {
+        const possible=and([s.when,"(< "+prior.h.vars.now+" "+s.safeUntil+")"]);
+        choices.push(rename(possible,j));
+      }
+      if (prior.r.entered) break;
+    }
+    if (choices.length) tests.push(or(choices));
+  }
+  return and(tests);
+}
+
 async function samples(plan,p,fresh,job,claim,explored) {
   const goals=targets(claim,job.hs,plan.strings), found=new Map(), gaps=new Set();
   const search={explored:{assignments:0}};
@@ -118,7 +140,7 @@ async function samples(plan,p,fresh,job,claim,explored) {
       }
     }
   }
-  for (const {steps,target} of proposals(plan,goals,search,gaps,bounds)) {
+  for (const {steps,target} of proposals(plan,goals,search,gaps,bounds,beforeCutoff)) {
     if (!found.has(target)) await visit(steps,target);
     if (found.size===goals.length || full()) break;
   }

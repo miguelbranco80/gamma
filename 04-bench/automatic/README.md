@@ -712,6 +712,14 @@ a computed label or a decision without a simple rule can still leave
 a table open. Matching the saved slot alone cannot establish that it
 was the right slot to save.
 
+[Radio bookings](../auto-holdout/radio/app.gamma) need a usable deadline
+at handoff. The replay search can ask for a launch where a matching
+command is still eligible when queued. This narrows the examples only.
+The actual worker decides whether to send. In a one-millisecond window
+the worker starts the call in time and can receive the timeout three
+seconds later. If the window closes immediately the replay cannot
+justify displaying the table. Run the same test command above.
+
 ### Which value did the ticket screen show?
 
 ```sh

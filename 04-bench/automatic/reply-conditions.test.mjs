@@ -122,3 +122,46 @@ test("losing one equality in the final proof admits a contradictory destination"
   cells[0].condition.all.pop();
   assert(!checkedTables(report,plan.digest).some(r=>r.operation==="Locker.release"));
 });
+
+const radio=source("../auto-holdout/radio/app.gamma");
+
+test("an on-air slot needs a handoff before airtime, including on the way to the lookup",async t=>{
+  const {start,report,text}=await examine(t,radio);
+  assert.match(text,/input\.station = saved\.station/);
+  assert.equal(report.rows.length,2);
+  for (const row of report.rows) for (const sample of row.samples) {
+    const take=sample.trace.find(s=>s.event?.kind==="Take");
+    const first=sample.trace.find(s=>s.event?.kind.startsWith("Playout.queue::"));
+    const deadline=sample.trace[0].init.airTime;
+    if (first.event.kind.endsWith("::Expired")) assert(first.atMs>=deadline);
+    else assert(take.atMs<deadline);
+  }
+  for (let bits=0;bits<32;bits++) for (const lookup of [false,true]) {
+    const run=start(JSON.stringify([bits,lookup]),{station:"R",slot:"S",window:60,daytime:true,airTime:18});
+    const cut={track:"Brass",seconds:55,licence:"*",clean:true,canFade:false};
+    run.step({kind:"Offer",payload:{cut}});
+    run.step({kind:"Take"});
+    const [queued]=run.claim();
+    const cue={station:"R",slot:"S",track:"Brass",seconds:55,fade:false};
+    assert.deepEqual(queued.payload,{cue:{...cue}});
+    if (lookup) run.answer(queued,"TimedOut",undefined,"Checking playout");
+    for (const [i,k] of ["station","slot","track"].entries()) if (bits&(1<<i)) cue[k]+="2";
+    if (bits&8) cue.seconds++;
+    if (bits&16) cue.fade=true;
+    run.answer(lookup?run.claim()[0]:queued,lookup?"Found":"Booked",cue,bits?"Check the console":"Queued");
+  }
+});
+
+test("an immediate cutoff leaves the question open but a later timeout need not",async t=>{
+  const closed=fixture(t,radio.replace("safe_until: air_time","safe_until: now"));
+  const plan=inductionPlan(gamma,closed.file);
+  const report=await replyTables(gamma,closed.file,plan.digest,plan);
+  assert.equal(report.rows.length,2);
+  assert(report.rows.every(r=>r.status==="open" && r.reason.startsWith("Missing guarded replay")));
+  assert.deepEqual(checkedTables(report,plan.digest),[]);
+  const edge=await examine(t,radio.replace("safe_until: air_time","safe_until: now + 1ms"));
+  const request=edge.report.rows.find(r=>r.operation==="Playout.queue");
+  const {trace}=request.samples.find(s=>s.trace.at(-1).event.kind.endsWith("::TimedOut"));
+  const issued=trace.find(s=>s.event?.kind==="Take");
+  assert.equal(trace.at(-1).atMs-issued.atMs,3000);
+});
