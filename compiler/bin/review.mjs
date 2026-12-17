@@ -1,5 +1,6 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
+import { intervalMultiples } from "./model/interval-contrast-multiples.mjs";
 import { singleContrasts } from "./model/single-contrasts.mjs";
 import { earlyInputs } from "./model/early-inputs.mjs";
 import { inputRanges } from "./model/input-ranges.mjs";
@@ -290,6 +291,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (scaling) report.evidence.scaling = scaling;
       const rounding = await roundLaws(compiler,file,facts.digest,out && dir);
       if (rounding) report.evidence.rounding = rounding;
+      const multiples = await intervalMultiples(compiler,file,facts.digest,report.evidence,out && dir);
+      if (multiples) report.evidence.intervalMultiples = multiples;
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
       if (start) report.evidence.startRules = start;
@@ -551,7 +554,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
+    e.launchIntervals,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
     ...singleContrasts.map(({key})=>e[key+"Contrast"])]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

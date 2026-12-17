@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {receiptContrast,receiptContrastLines} from "./receipt-selection.mjs";
+import {intervalMultiples,intervalMultipleLines} from "../../compiler/bin/model/interval-contrast-multiples.mjs";
 import {singleContrasts} from "../../compiler/bin/model/single-contrasts.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
@@ -34,6 +35,17 @@ for (const {app,id,group,sourceSHA256,previousSHA256} of manifest) {
     const lines=explain(result,digest);
     assert.deepEqual(explain(JSON.parse(JSON.stringify(result??null)),digest),lines);
     assert.equal(lines.length,result?.status==="sampled"?result.rows.length:0);
+    // A proof that an interval is ordered has no contrasting pair.
+    // Divisibility can still exclude a value. Count that separately,
+    // even on intentional refusals. Never label it as a faulty edit.
+    if (key==="interval" && result) {
+      const m=await intervalMultiples(compiler,file,digest,{...e,intervalContrast:result});
+      assert.notEqual(m?.status,"disagreement",file+" · "+m?.error);
+      const text=intervalMultipleLines(m,digest);
+      assert.deepEqual(intervalMultipleLines(JSON.parse(JSON.stringify(m??null)),digest),text);
+      row.emptyMultiple=m?.status==="analyzed" && m.rows.some(x=>x.availability==="example");
+      if (row.emptyMultiple) assert(text.length>0);
+    }
     for (const line of lines) console.log(app,id,key,line);
     row[key]={status:result?.status??"outside",examples:lines.length};
   }
@@ -44,5 +56,5 @@ for (const [group,part] of Object.entries(Object.groupBy(rows,r=>r.group))) {
   const byCheck=Object.fromEntries(Object.keys(checks).map(key=>[key,Object.fromEntries(
     Object.entries(Object.groupBy(part,r=>r[key].status)).map(([s,rs])=>[s,count(rs)]))]));
   const any=part.filter(r=>Object.keys(checks).some(k=>r[k].examples));
-  console.log(group,JSON.stringify({analyzed:count(part),...byCheck,any:count(any)}));
+  console.log(group,JSON.stringify({analyzed:count(part),...byCheck,any:count(any),emptyMultiple:count(part.filter(r=>r.emptyMultiple))}));
 }

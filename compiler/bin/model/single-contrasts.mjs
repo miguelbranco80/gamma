@@ -1,6 +1,8 @@
 // All comparisons below start from one program's examples. Keep the
 // command, the failure checks, both long views and the corpus audit on
 // the same list. A missing example cannot supply a positive answer.
+import {intervalContrast} from "./interval-contrast.mjs";
+import {intervalContrastLines} from "./interval-contrast-text.mjs";
 import {handleContrast,handleContrastLines} from "./handle-contrast.mjs";
 import {stageContrast,stageContrastLines} from "./stage-contrast.mjs";
 import {clockContrast} from "./clock-contrast.mjs";
@@ -13,6 +15,7 @@ import {retryContrast} from "./retry-contrast.mjs";
 import {retryContrastLines} from "./retry-contrast-text.mjs";
 
 export const singleContrasts=[
+  {key:"interval",check:intervalContrast,lines:intervalContrastLines},
   {key:"stage",check:stageContrast,lines:stageContrastLines},
   {key:"handle",check:handleContrast,lines:handleContrastLines,afterOwnership:true},
   {key:"retry",check:retryContrast,lines:retryContrastLines},

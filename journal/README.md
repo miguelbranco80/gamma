@@ -772,3 +772,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 700. [Let the checks share inputs](2026-12-17-let-the-checks-share-inputs.md) A later reply can suggest how to reach a write. A second store still has to confirm the exchange.
 701. [Who may still finish?](2026-12-17-who-may-still-finish.md) Follow the same two messages or the same two handles across a change.
 702. [Can the van take two?](2026-12-17-can-the-van-take-two.md) Ten blind readers agreed when comparing releases. What if there is only one release?
+703. [Two endpoints and no load](2026-12-17-two-endpoints-and-no-load.md) An ordered range can still be empty for this program.

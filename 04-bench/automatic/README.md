@@ -4364,3 +4364,53 @@ alone tells us neither the recipient's key nor which item it processed.
 ```sh
 node --test 04-bench/automatic/stage-contrast.test.mjs 04-bench/automatic/handle-contrast.test.mjs
 ```
+
+## Can any quantity fit?
+
+Try the [depot](../auto-holdout/supply/app.gamma). The program starts
+counting with an order for one to five crates. Every offer has to be
+a multiple of six. Six would fit if the maximum were six. The same
+two stock and space readings lead to a real offer in that second run.
+A separate test supplies space for seven and a range from seven to
+twelve. Twelve is a multiple in the interval, yet the offer still fails.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --out "$out/depot"
+z3 "$out/depot/current/interval-contrast-1.smt2"
+z3 "$out/depot/current/interval-multiples-1.smt2"
+node --test 04-bench/automatic/interval-contrast*.test.mjs
+```
+
+The [first proof](../../compiler/bin/model/interval-contrast-proof.mjs)
+starts with a possible pair of launch fields from the usual induction.
+It checks the saved field against both endpoints on *every* route to
+the state, including transfers from another state. It checks whether
+all nonterminal starts leave room for an integer between the endpoints,
+allowing for strict comparisons. This first question considers only
+those comparisons. A reversed range or adjacent open endpoints may be
+enough to exclude the state. See `evidence.intervalContrast`.
+
+[Divisibility](../../compiler/bin/model/interval-contrast-multiples.mjs)
+is a separate proof. Factors in the code or earlier results supply
+guesses. Each needs its own induction and a nonzero example. Z3 checks
+that the proposed first multiple meets the bounds and the base type,
+and that no eligible integer can be smaller. It checks starts both
+with and without an assumption of at least one integer in the range.
+[Independent enumeration](interval-contrast-multiples.test.mjs) covers
+36,008 short ranges including both ends of the safe integer domain.
+See `evidence.intervalMultiples`. Other refinements, later inputs and
+service behavior may prevent an offer even when the arithmetic works.
+
+The examples use fresh SQLite histories with simulated replies, up
+to twelve inputs and no queued write or deferred replay. The search
+limits itself to eight endpoint pairs and eight factor checks. The
+proof about successful decisions from fresh starts has no such bound
+on execution length. A later refusal may be exactly what was intended.
+
+On the 181 previously analyzed programs in the
+[historical comparison](../auto-holdout/README.md#run-all-eight-historical-suites),
+25 variants of one depot supplied such a pair. Two allowed an empty
+integer interval. All 25 admitted a range with integers but no multiple,
+including six controls. The [audit](../auto-holdout/contrasts.mjs)
+counts these separately under `emptyMultiple`.

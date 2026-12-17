@@ -121,6 +121,16 @@ review. This [audit](receipt-selection.mjs) reuses archived
 prefixes and checks each new record and typed response. The five
 comparisons together gave examples on 34 of the 96 faulty edits.
 
+[The same input on either side of a change](../automatic/README.md#who-can-finish-after-a-change)
+adds one. [Following two handles](../automatic/README.md#which-handle-supplied-both-requests)
+adds two examples, one on a program with an earlier example.
+[Checking the endpoints](../automatic/README.md#can-any-quantity-fit)
+adds two more. The eight comparisons together reached 38 distinct
+edits across 11 previous programs. Count a separate observation
+about divisibility under `emptyMultiple`. All 25 depot versions
+allow a range without a multiple, including the six controls.
+Neither count measures how many bugs can be diagnosed automatically.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.
