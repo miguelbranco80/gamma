@@ -57,6 +57,22 @@ A fresh build ran the same 460 commands. The scorer validated all 191 single rep
 
 The one-file totals are now 181 analyzed, eight failed and two invalid. Of 104 known faults, 96 were analyzed and eight failed. The comparisons and recovery totals did not change. This measures the verdict at `f5c527b`. For a different measure, [two readings of the grain exercise](../grain/README.md#second-reading-at-0aa5f9a) compare what readers could conclude from the text.
 
+### Where two short reports say the same thing
+
+At `6039b84` we reran all 460 reviews. The verdict counts matched `f5c527b`. Each of the 104 faulty versions has its actual predecessor among the 58 controls. For 25, the one-file `--brief` text matched that predecessor byte for byte. **All 25 differed on at least one checked expression for the same decision or read.**
+
+| Edits against a known control with different source bytes | Total | Same short report | Of those, a shared question had a different expression |
+| --- | ---: | ---: | ---: |
+| Faults | 104 | 25 | 25 |
+| Intentional changes | 26 | 9 | 9 |
+| Controls, including rewrites | 43 | 34 | 15 |
+
+Twenty of the 25 involved a caller or alarm, two a read, two a reply table, one a reply assignment and one a start. One edit changed both a reply table and an assignment. In `supply/e274f0c5f543` the earlier rule stopped a transfer if both depots were the same **or** the bounds were inverted. The later rule required **both** faults. A transfer between identical depots with valid bounds could now proceed. The startup rule showed the change.
+
+The [scorer](overlap.mjs) uses matching source hashes to find predecessors. It compares the formatter's entire output including whitespace. It then compares checked claims for corresponding states, events, views or operations, excluding source line numbers, examples and proof identifiers. Caller rules need complete coverage. A missing rule alone cannot count as a changed expression. The `overlaps` section of the score includes case IDs. Run the commands above in one revision. To reproduce the original measurement, use a fresh archive of `6039b84` and copy `history.mjs` and `overlap.mjs` from this experiment into its `04-bench/auto-holdout` before scoring.
+
+A different expression is a place to look. Fifteen controls also changed expression with identical short reports, including a rewrite of the same arithmetic. The count measures information left out by the formatter. It says nothing about how reliably a reader can judge a requirement.
+
 ## Reproduce
 
 Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.

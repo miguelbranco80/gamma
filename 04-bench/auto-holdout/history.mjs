@@ -13,6 +13,7 @@ import { variants as measure } from "./measure/variants.mjs";
 import { cases as radio } from "./radio/prepare.mjs";
 import { candidates as supply, checkFreeze } from "./supply/produce.mjs";
 import { edits } from "./pocket/edits.mjs";
+import { fingerprints, overlap } from "./overlap.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
 
 const [mode, dir, ...filters] = process.argv.slice(2);
@@ -180,7 +181,10 @@ for (const row of selected) for (const m of modes) {
   row[m]=status;
   row[m+"File"]=reportFile;
   if (mode!=="score") console.log(m,app,id,status);
-  else if (m==="single") row.brief=brief(report);
+  else if (m==="single") {
+    row.brief=brief(report);
+    row.facts=fingerprints(report);
+  }
 }
 if (mode==="score") {
   const totals = {};
@@ -195,5 +199,7 @@ if (mode==="score") {
     selfPairs: counts(selected.filter(r=>r.pair && r.sourceSHA256===r.previousSHA256),r=>r.pair),
     differentSources: counts(selected.filter(r=>r.pair && r.sourceSHA256!==r.previousSHA256),r=>r.pair),
   };
-  console.log(JSON.stringify({fingerprint,complete:selected.length===rows.length,scope,totals,rows:selected},null,2));
+  const overlaps=overlap(selected);
+  for (const row of selected) delete row.facts;
+  console.log(JSON.stringify({fingerprint,complete:selected.length===rows.length,scope,totals,overlaps,rows:selected},null,2));
 }

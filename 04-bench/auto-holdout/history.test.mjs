@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fingerprints, overlap } from "./overlap.mjs";
 import { digest } from "./subjects.mjs";
 
 test("rebuild all historical inputs and refuse partial or inconsistent scores",t=>{
@@ -63,9 +64,32 @@ test("rebuild all historical inputs and refuse partial or inconsistent scores",t
       save(meta,run);
     },reason);
   }
+  const sample=load(report);
+  const keep=fingerprints(sample), keys=Object.keys(keep);
+  assert(keys.some(k=>JSON.parse(k)[0]==="event"));
+  delete sample.evidence.eventCoverage;
+  assert(!Object.keys(fingerprints(sample)).some(k=>JSON.parse(k)[0]==="event"));
+  delete sample.evidence.currentInduction;
+  assert.deepEqual(fingerprints(sample),{});
   alter("single",(_,run)=>run.args=run.args.filter(a=>a!=="--recover"));
   alter("single",data=>delete data.evidence.recovery);
   alter("pair",data=>delete data.evidence.proof);
   alter("pair",(data,run)=>{data.status="changed";run.exit=1;},/Missing difference/);
   alter("single",(data,run)=>{data.status="failed";run.exit=1;},/Need confirmed failure/);
+});
+
+test("compare only to the exact predecessor and separate coverage from changed claims",()=>{
+  const key=JSON.stringify(["read","v1","Checking"]);
+  const previous={sourceSHA256:"a",previousSHA256:"a",group:"good",brief:"summary",facts:{[key]:"first"}};
+  const change={...previous,sourceSHA256:"b",group:"fault"};
+  const rows=[previous,change,
+    {...change,previousSHA256:"missing"},{...change,brief:"summary "},
+    {...change,facts:{}},{...change,facts:{[key]:"second"}},
+    {...previous,sourceSHA256:"c",previousSHA256:"c",facts:{}},
+    {...change,previousSHA256:"c",facts:{}}];
+  const {fault:{examples,...counts},...other}=overlap(rows);
+  assert.deepEqual(other,{});
+  assert.deepEqual(counts,{pairs:5,identical:4,changedFact:1,coverageOnly:1,
+    sameFacts:1,empty:1,families:{read:1}});
+  assert.deepEqual(examples.map(x=>x.changes),[[],[],["read"],[]]);
 });
