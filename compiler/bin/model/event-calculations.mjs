@@ -3,6 +3,8 @@
 // strict orders, even if the source groups it with one of them.
 import {formulaReader} from "./decision-formula.mjs";
 import {expressionTerm} from "./decision-rule.mjs";
+import {layoutCheck} from "./event-options.mjs";
+import {recordChoice,recordPaths} from "./event-record-choice.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {requireThat,same} from "./load.mjs";
 
@@ -101,15 +103,24 @@ export function calculationTerm(h,rule,strings,errors=[]) {
   return expressionTerm(h,["and",...rule],strings,errors)[1];
 }
 
-export function calculation(h,cell,strings,when,check) {
+export function calculation(h,cell,strings,when,check,p) {
   const test=common(cell);
   if (!Array.isArray(test)) return;
   try {
-    const paths=alternatives(test), errors=[];
+    let record;
+    if (!cell.queue) {
+      // The scalar projection can omit a member at its depth or width
+      // limit. A whole-record label also needs the generated schema.
+      const {layout,machine}=p;
+      layoutCheck(layout,h,{saved:layout.states[machine.version][h.from],input:layout.events[h.event],
+        start:["record",layout.context],now:"Instant"},true);
+      record=recordChoice(h,cell);
+    }
+    const paths=record ? recordPaths(record) : alternatives(test), errors=[];
     const terms=paths.map(c=>calculationTerm(h,c.rule,strings,errors));
     const [unsafe,...live]=check([or(errors),...terms].map(x=>and([when,x])));
     const cases=paths.filter((_,i)=>live[i]);
-    if (!unsafe && cases.length && cases.length<=cap) return {test,cases};
+    if (!unsafe && cases.length && cases.length<=cap) return {test,cases,...record && {record}};
   } catch { /* The original field equations stand on their own. */ }
 }
 
@@ -117,9 +128,14 @@ export function calculation(h,cell,strings,when,check) {
 // terms separately. Here check that every published subcase must select
 // the indicated side of their shared condition.
 export function calculationProof(h,cell,strings,errors) {
-  const {test,cases}=cell.calculation;
+  const {test,cases,record}=cell.calculation;
   requireThat(Array.isArray(test) && same(test,common(cell)) && cases.length && cases.length<=cap,
     "Changed calculation test or missing paths");
+  if (!cell.queue || record) {
+    requireThat(record && same(record,recordChoice(h,cell)),"Changed conditional record");
+    const paths=recordPaths(record);
+    requireThat(cases.every(c=>paths.some(x=>same(x,c))),"Changed record comparisons");
+  }
   const decision=calculationTerm(h,[test],strings,errors);
   return cases.map(({rule,take})=>{
     requireThat(Array.isArray(rule) && typeof take==="boolean","Invalid calculation case");

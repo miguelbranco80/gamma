@@ -176,6 +176,8 @@ Where a write copies a field from an answer, [two guarded runs](bin/model/author
 
 A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-bench/automatic/evaluation-records.test.mjs) can compare two whole records. For a direct comparison, review can follow all scalar fields, including nested records, when both shapes are fully known. The projection visits at most 128 nodes through four levels and uses at most 64 scalar fields. A list or another unsupported member keeps this comparison open. The caller still has to satisfy every argument check.
 
+For a [conditional record update](../04-bench/automatic/README.md#which-version-did-the-update-keep), `--decisions` can show which version wins, any fields that stay behind and the comparison that selects the source. A reversed order of tests can produce the same line.
+
 The [checked decision model](../04-bench/automatic/README.md#which-fields-does-a-validated-event-expose) can use members of a record alias. Parent predicates on caller data apply only under the relevant constructor. The general primitive domain still permits invalid combinations.
 
 [Which branches did the solver receive?](../04-bench/automatic/README.md#did-every-branch-reach-the-proof) A second traversal of the lowered decisions must agree with the solver input on handlers, exits and request structure. A mismatch prevents that projection from supporting a proof. This checks coverage separately from the meanings of the expressions. Before proving caller matches, quantities or dispatch dates, Gamma also checks that this projection still contains the same terms and effects.

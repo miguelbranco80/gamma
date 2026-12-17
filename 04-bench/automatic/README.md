@@ -4553,6 +4553,28 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Which version did the update keep?
+
+```sh
+compiler/bin/gamma review 04-bench/exp13-radio/original.gamma --decisions
+node --test 04-bench/automatic/event-record-choice.test.mjs
+```
+
+Look for `next.feature = input.sheet if input.sheet.revision > saved.feature.revision, else saved.feature`.
+The [calculation](../../compiler/bin/model/event-record-choice.mjs) groups
+assignments only when the complete layouts match and each member comes
+from the corresponding field. If the outro stays behind, the line has to
+say so. A test against another sheet keeps that other name. The proof
+checks the individual equations and that the cases cover the decision
+exactly once. An incoming sheet with the same revision and different
+timing makes the tie visible in SQLite.
+
+The [controls](event-record-choice.test.mjs) also try an update with
+identical timing and a larger revision. One variant ignores it. The
+search can try several edits to reach a later publication. Having a
+proof of a decision and obtaining examples for all its alternatives
+are separate checks. A corrupted stored member withdraws the report.
+
 ### Which fields does a validated event expose?
 
 The mix desk takes a sheet with a positive revision. Previously the

@@ -277,8 +277,9 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
   });
   for (const cell of cells) {
     const r=active(h.routes[cell.index],cell.sites), pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
-    if (!refine && h.from!==null && !scope.boundary && cell.queue) {
-      const choice=calculation(h,cell,plan.strings,r.when,check);
+    const update=h.routes.length===1 && !cell.entered && plan.callers.includes(h.event);
+    if (!refine && h.from!==null && !scope.boundary && (cell.queue || update)) {
+      const choice=calculation(h,cell,plan.strings,r.when,check,p);
       if (choice) cell.calculation=choice;
     }
     if (cell.unknown.includes("safeUntil")) {

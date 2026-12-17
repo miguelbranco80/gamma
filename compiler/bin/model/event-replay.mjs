@@ -10,6 +10,7 @@ import {inspectActivations} from "./event-activation-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event-boundary.mjs";
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
+import {recordPreference} from "./event-record-choice.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
@@ -27,6 +28,7 @@ import {matchesCondition} from "./reply-conditions.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault,inputsFor,valid} from "./source-inputs.mjs";
 import {prefixLimits,proposals} from "./source-prefix.mjs";
+import {writers} from "./source-writers.mjs";
 
 const limits={...prefixLimits,steps:8,paths:24,perGoal:4,assignments:20,decisions:320,stores:32,rows:8};
 const stamp=(digest,r)=>hash(JSON.stringify([digest,r.state,r.event,r.line,r.claim,r.proof?.digest,r.proof?.expected,r.examples,r.complete,r.targets,r.replays]));
@@ -41,7 +43,8 @@ function goals(plan,h,claim) {
     const flags=new Set(c.values.flatMap(({value:v})=>v.flag?[v.flag]:[]));
     if (c.calculation) for (const [part,{rule}] of c.calculation.cases.entries()) {
       const test=calculationTerm(h,rule,plan.strings);
-      list.push({h,goal:and([when,test]),target:{i,part}});
+      const record=c.calculation.record;
+      list.push({h,goal:and([when,test]),target:{i,part},prefer:record && recordPreference(h,record,rule)});
     }
     if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:prefer?.(c)});
     for (const flag of flags) for (const value of [true,false]) {
@@ -195,7 +198,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
   }
   const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
   const ordered=preferPresent(plan,h);
-  if (!claim.outside) for (const {steps,target} of proposals(ordered,trials(plan,h,claim,targets),search,gaps,bounds)) {
+  if (!claim.outside) for (const {steps,target} of proposals(ordered,writers(ordered,trials(plan,h,claim,targets)),search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
     if (claim.boundary && claim.timer && found.has(target))

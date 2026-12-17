@@ -801,3 +801,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 729. [Three loads before a reading](2026-12-17-three-loads-before-a-reading.md) A short search that tries setting each needed field reaches seven more radio changes.
 730. [The sheet that disappeared at the input](2026-12-17-incoming-sheets.md) A parent predicate permits a stronger event proof while an independent launch check needs the complete combination.
 731. [Change one member](2026-12-17-change-one-member.md) A proposed numeric range has to work with every valid set of other fields.
+732. [What wins a tie?](2026-12-17-what-wins-a-tie.md) Three orders, partial updates and revised sheets with identical timing now have their own examples.
