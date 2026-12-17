@@ -98,6 +98,13 @@ export function eventRuleLines(report,digest) {
 }
 
 function conflictLine(row,conflict,brief) {
+  if (conflict.sites) {
+    const where=row.state+" + "+row.event+" · ";
+    const names=conflict.sites.map(s=>s.operation+" L"+s.line).join(", ");
+    const full=where+names+" cannot pass their guards together.";
+    if (!brief || full.length<=126) return full;
+    return "The requests at handler L"+row.line+" cannot pass together. See the full report.";
+  }
   const {index,line,condition,operation}=conflict;
   const all=xs=>xs.map(t=>testText(t)).join(" and ");
   const when=!condition ? "" : condition.all ? all(condition.all) :

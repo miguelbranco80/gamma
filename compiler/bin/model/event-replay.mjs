@@ -7,6 +7,7 @@ import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
+import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
@@ -86,7 +87,7 @@ export async function replayEvent(p,path,claim,position=0) {
 
 async function confirm(plan,p,verified,h,claim,explored,gaps) {
   const single=h.routes.length===1;
-  const targets=single ? [{h,goal:h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
+  const targets=single ? [{h,goal:claim.active??h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
   const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
   const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores || single && blocked.size>0;
@@ -107,10 +108,17 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       }
       explored.decisions++;
       let next;
-      try { next=decideEarly(p,frame,input); }
+      try {
+        if (last && claim.group) {
+          const trial=jointTrial(p,frame,input,claim.group);
+          if (trial) blocked.set(target,{path,input,...trial});
+          continue;
+        }
+        next=decideEarly(p,frame,input);
+      }
       catch (e) {
         if (!(fault(e) || e instanceof ContractError)) throw e;
-        if (last && !claim.timer && e instanceof ContractError && !blocked.has(target))
+        if (last && !claim.group && !claim.timer && e instanceof ContractError && !blocked.has(target))
           blocked.set(target,{path,input,rule:p.checks.failure(e)});
         gaps.add(e.name);
         continue;
@@ -186,11 +194,10 @@ async function inspectSingles(report,plan,p,verified,candidates,checks,out) {
     rows.push(row);
     const gaps=new Set();
     try {
-      requireThat(sends.length===1 && h.routes[0].sends[0].when==="true","Multiple or conditional requests");
-      const partition=eventRule(plan,p,h);
-      const question=admissionQuery(p,plan,h,partition,0,checks());
+      const partition=sends.length===1 && eventRule(plan,p,h);
+      const question=partition ? admissionQuery(p,plan,h,partition,0,checks()) : jointAdmission(p,plan,h,checks());
       if (question.reason) { row.reason=question.reason; continue; }
-      const histories=await confirm(plan,p,verified,h,partition.claim,explored,gaps);
+      const histories=await confirm(plan,p,verified,h,partition?.claim??question.claim,explored,gaps);
       checkEarly(!histories.complete,"SQLite admitted a request the proof excluded");
       const refusal=histories.refused?.get(0);
       requireThat(refusal,"No confirmed refusal from a fresh start");
@@ -198,7 +205,8 @@ async function inspectSingles(report,plan,p,verified,candidates,checks,out) {
       row.status="conflict";
       row.refusal=refusal;
       row.refusalEvidence=refusalStamp(plan.digest,row);
-      row.reason="No typed request passes all guards on this exit";
+      row.reason=question.claim?.group ? "These requests cannot pass their guards together" :
+        "No typed request passes all guards on this exit";
     } catch (e) {
       if (e instanceof RequestMismatch) throw e;
       row.reason=e.message.slice(0,180);

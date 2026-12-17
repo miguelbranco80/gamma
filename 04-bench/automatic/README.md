@@ -213,6 +213,14 @@ Run `node --test 04-bench/automatic/event-refusal.test.mjs 04-bench/automatic/ev
 
 [Independent schedules](event-clocks.test.mjs) include 150 pairs of early approvals with both orders of the two checks. Of these, 118 committed and 32 rolled back on deadline overflow. Another 25 child retries cover both sides of the cutoff and a timer overflow. With a payout retry alarm days late, a second adapter call starts one millisecond before cutoff, and none starts at cutoff or one millisecond after. These 178 runs exercise a single owner and simulated clocks.
 
+### Can both requests pass together?
+
+A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.
+
+Run `node --test 04-bench/automatic/event-requests.test.mjs`. [The check](../../compiler/bin/model/event-requests.mjs) links each request to the same caller variables, preserving separate names for the two guard checks. The solver must find a decision and properly typed requests. It records whether each guard can pass on its own and asks whether they can all pass together. For a conflict the joint answer is `unsat`. A separate final `sat` query matches the direct SQLite trial, including every sent field in order and the first rejected operation.
+
+In `evidence.eventRules.singleExits` read `refusal.conflict.sites` and `refusal.commands`. The first experiment covers two to eight distinct, unconditional guarded operations on one caller exit. An unsupported field, a repeated operation, deferred work or a missing guard leaves the case open. [Changing the other queued argument](event-requests.test.mjs) while retaining exactly the original refusal breaks the comparison. A single common admissible input, however rare, prevents a claim that every transaction is blocked.
+
 ### Which optional fields did the event save?
 
 Run `node --test 04-bench/automatic/event-options.test.mjs` or inspect `compiler/bin/gamma review 04-bench/auto-holdout/radio/app.gamma`. A radio slot can be empty or carry data when the producer chooses `Take`. To follow a copy through this decision the [checker](../../compiler/bin/model/event-options.mjs) reconstructs the layout from the generated wire types. It checks the presence tag first. A payload equation must hold when the value is present. An unconditional read requires proof of presence on that branch.

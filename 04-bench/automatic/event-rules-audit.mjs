@@ -57,7 +57,11 @@ for (const file of process.argv.slice(2)) {
       assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
       const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
       assert.deepEqual(answers,proof.expected);
-      assert.deepEqual(answers.slice(-3),["sat","sat","unsat"]);
+      const {sites}=x.refusal.conflict;
+      if (sites) {
+        assert.deepEqual(sites.map(({operation,line})=>({operation,line})),row.sends);
+        assert.deepEqual(answers,["sat","sat",...sites.map(s=>s.alone),"unsat","sat"]);
+      } else assert.deepEqual(answers.slice(-3),["sat","sat","unsat"]);
       singles.conflicts++;
     }
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}

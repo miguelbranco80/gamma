@@ -28,6 +28,17 @@ export function singleCandidates(plan,checks) {
   return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
 }
 
+export function linkedRequest(checks,s,context,strings,index) {
+  const check=checks.find(v=>v.operation===s.operation && v.reply===null);
+  const q=check?.query;
+  requireThat(q && !q.queue && !q.joins?.length && s.kind===(check.readonly?"read":"write") &&
+    same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"]),
+    "Unsupported caller guard context");
+  const part=requestTerms(q,s,context,strings,128,index);
+  requireThat(part.linked.length===q.variables.length,"Incomplete caller guard fields");
+  return part;
+}
+
 // Only a directly dispatched caller with one unconditional send on this
 // exit. No additional transition can be responsible for this refusal.
 export function admissionQuery(p,plan,h,partition,index,checks) {
@@ -42,14 +53,7 @@ export function admissionQuery(p,plan,h,partition,index,checks) {
   requireThat(h.from===claim.state && h.event===claim.event && h.line===claim.line &&
     p.info.digest===plan.digest,"Different request guard build");
   guardCoverage([p,p],checks);
-  const check=checks.find(v=>v.operation===operation && v.reply===null);
-  const q=check?.query;
-  requireThat(q && !q.queue && !q.joins?.length && s.kind===(check.readonly?"read":"write") &&
-    same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"]),
-    "Unsupported caller guard context");
-  const context=cells("context",plan.context,h.vars);
-  const part=requestTerms(q,s,context,plan.strings,128,0);
-  requireThat(part.linked.length===q.variables.length,"Incomplete caller guard fields");
+  const part=linkedRequest(checks,s,cells("context",plan.context,h.vars),plan.strings,0);
 
   // The partition already checks the condition against the exact source
   // index, even if another exit goes to the same state and operation.
