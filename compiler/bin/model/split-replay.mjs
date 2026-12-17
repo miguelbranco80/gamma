@@ -27,3 +27,25 @@ export function splitMatches(claim,vars,next) {
   const diff=claim.remainder;
   return x===chosen && y===total-chosen && (!diff || saved(diff.field)===BigInt(diff.sign)*(t-total));
 }
+
+// A failed hint is evidence only when the *stored* answer disagrees.
+// Keep intermediate sums as decimal strings, even for safe operands.
+export function splitDisagreement(question,vars,next) {
+  const {claim,field,sign,violation}=question;
+  const {x,y,a,b,t,k,saved}=values(claim,vars,next);
+  const {parts,target,capacity}=claim;
+  const fields=parts.map(p=>p.field);
+  if (violation==="difference") {
+    const actual=saved(field), expected=BigInt(sign)*(t-x-y);
+    if (actual!==expected) return {violation,field,sign,fields,target,goal:String(t),
+      amounts:[String(x),String(y)],actual:String(actual),expected:String(expected)};
+  } else if (violation==="limits") {
+    for (const [i,amount] of [x,y].entries()) {
+      const value=i?b:a, {field,limit}=parts[i];
+      if (amount<0n || amount>value) return {violation,fields:[field],actual:String(amount),
+        limit:amount<0n ? 0 : limit,bound:String(amount<0n?0n:value),kind:amount<0n?"below":"above"};
+    }
+    if (capacity!==undefined && x+y>k) return {violation,fields,actual:String(x+y),
+      limit:capacity,bound:String(k),kind:"above"};
+  }
+}

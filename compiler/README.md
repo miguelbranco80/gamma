@@ -176,7 +176,7 @@ Where a write copies a field from an answer, [two guarded runs](bin/model/author
 
 A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-bench/automatic/evaluation-records.test.mjs) can compare two whole records. For a direct comparison, review can follow all scalar fields, including nested records, when both shapes are fully known. The projection visits at most 128 nodes through four levels and uses at most 64 scalar fields. A list or another unsupported member keeps this comparison open. The caller still has to satisfy every argument check.
 
-A terminal decision can have a [proved allocation](../04-bench/automatic/README.md#could-any-other-pair-do-better). Read the constraints, target, tie break and optional remainder under `split` in the event cell. The proof uses two arbitrary competing integers. Changing a limit can change the statement that holds.
+A terminal decision can have a [proved allocation](../04-bench/automatic/README.md#could-any-other-pair-do-better). Read the constraints, target, tie break and optional remainder under `split` in the event cell. The proof uses two arbitrary competing integers. Changing a limit can change the statement that holds. A `comparison` on an example shows a concrete disagreement with a possible bound or remainder. The numbers are from the stored decision. Treat the suggested comparison as a question for review.
 
 The [inductive search](../04-bench/automatic/README.md#how-can-a-weaker-bound-survive) shares a premise within one solver round. It keeps weaker bounds among the questions even if a stronger one is still being considered. See `stats.unresolved` for candidates dropped without an answer.
 

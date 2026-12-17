@@ -17,3 +17,19 @@ export function splitLines({parts,target,capacity,order,remainder}) {
     (remainder.sign===1?"target − total":"total − target")+".");
   return lines;
 }
+
+export function disagreementLines(c,examples) {
+  const e=examples.find(x=>x.index===c.index && x.comparison);
+  if (!e) return [];
+  const v=e.comparison;
+  const label=e.target.outcome ? " ("+JSON.stringify(e.target.outcome.value)+")" : "";
+  const prefix="SQLite example"+label+" · ";
+  if (v.violation==="difference") {
+    const [x,y]=v.amounts,calc=v.sign===1?v.goal+" − "+x+" − "+y:x+" + "+y+" − ("+v.goal+")";
+    return [prefix+output(v.field)+" = "+v.actual+".",
+      "Compare with "+(v.sign===1?"target − total":"total − target")+" = "+calc+" = "+v.expected+".",
+      "Here target is "+show(v.target)+" and total is "+v.fields.map(output).join(" + ")+"."];
+  }
+  const bound=typeof v.limit==="number" ? v.bound : show(v.limit)+" = "+v.bound;
+  return [prefix+v.fields.map(output).join(" + ")+" = "+v.actual+", "+v.kind+" "+bound+"."];
+}

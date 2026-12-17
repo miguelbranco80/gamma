@@ -4612,6 +4612,16 @@ checks any stated remainder. Look for `splitU` and `splitV` in the
 event proof. The [SQLite check](../../compiler/bin/model/split-replay.mjs)
 solves each concrete split again using integer arithmetic.
 
+**Try to disprove the guess.** If the computed amounts can cross an
+apparent bound, or another output can differ from a suggested remainder,
+try to reach that case while replaying each result label. For example,
+the [miscount](../exp14-split/edits.mjs) seats one person in the aisle
+and puts one on the waiting list for a single signup. In `examples`
+look for `comparison`. It includes the actual numbers from a fresh
+SQLite history. The preference can fail on a particular path. A failed
+solver guess alone produces no message. The numerical comparison is an
+observation and carries no assumption about what the owner intended.
+
 **Read the limits.** Delete the check on available kits and the altered
 plan can still be optimal for the chairs alone. The displayed comparison
 then has no separate total cap. Change only the meaning of `"Seated"`

@@ -31,7 +31,7 @@ async function open(t,source,event) {
 
 test("all radio edits have a checked calculation and a real publication",async t=>{
   for (const {id,source} of programs(radio)) {
-    const {dir,row,cell,coverage}=await open(t,source,"Publish");
+    const {dir,row,cell,coverage,report,plan}=await open(t,source,"Publish");
     assert.equal(coverage.status,"complete",id);
     rerunProof(row,dir,["sat","sat","sat","sat","unsat"]);
     assert.deepEqual(new Set(cell.outcomes.values),new Set(["Short","Long","Ready"]));
@@ -52,6 +52,25 @@ test("all radio edits have a checked calculation and a real publication",async t
     if (id==="m11") assert.match(text,/saved.closer.outro/);
     if (id==="m14") assert.match(text,/saved.opener.seconds − 2/);
     const runs=row.examples.filter(x=>x.index===cell.index);
+    const comparisons=runs.filter(e=>e.comparison);
+    assert.equal(!!comparisons.length,["m01","m06"].includes(id),id);
+    for (const {inputs,prior,views,comparison:v} of comparisons) {
+      const {opener,feature,closer}=prior.value;
+      const {first,second,drift}=views.v1;
+      if (id==="m01") {
+        const want=opener.seconds+feature.seconds+closer.seconds-inputs[0].init.slot-first-second;
+        assert.notEqual(drift,want);
+        assert.deepEqual([v.field,v.actual,v.expected],["saved.drift",String(drift),String(want)]);
+      } else {
+        const bound=Math.min(feature.outro,closer.intro);
+        assert.ok(second>bound);
+        assert.deepEqual([v.fields,v.actual,v.bound],[["saved.second"],String(second),String(bound)]);
+      }
+    }
+    if (comparisons.length) {
+      const message=eventRuleLines(report,plan.digest).join("\n");
+      assert.match(message,id==="m01"?/Compare with target − total/:/above min\(saved.feature.outro, saved.closer.intro\)/);
+    }
     assert.equal(runs.length,3,id);
     assert.deepEqual(new Set(runs.map(e=>e.state.value.status)),new Set(cell.outcomes.values));
     for (const e of runs) assert.equal(e.state.value.status,e.target.outcome.value);
@@ -192,11 +211,32 @@ test("a locally feasible label can still be unreachable from the actual opening"
 test("share long proven outputs when the shorter equations still explain both labels",async t=>{
   const source=readFileSync(new URL("../exp14-split/workshop.gamma",import.meta.url),"utf8");
   for (const edit of [undefined,...edits]) {
-    const {row,cell,dir,coverage,h,plan,file}=await open(t,edit?applyEdit(source,edit):source,"Seat");
+    const {row,cell,dir,coverage,h,plan,file,report}=await open(t,edit?applyEdit(source,edit):source,"Seat");
     assert.equal(coverage.status,"complete");
     assert.deepEqual(new Set(row.examples.map(e=>e.state.value.status)),new Set(["Seated","Waitlist"]));
     assert.equal(cell.equations.lets.length,7);
     const id=edit?.[0];
+    const differences=row.examples.filter(x=>x.comparison);
+    assert.equal(!!differences.length,["miscount","drop-overflow"].includes(id),id);
+    for (const e of differences) {
+      const {actual,expected,bound}=e.comparison;
+      const {waiting,window,aisle}=e.views.v1;
+      if (id==="miscount") {
+        const want=e.inputs.at(-1).event.payload.signups-window-aisle;
+        assert.notEqual(want,waiting);
+        assert.deepEqual([actual,expected],[String(waiting),String(want)]);
+      } else {
+        const limit=e.inputs[0].init.aisleSeats;
+        assert.ok(aisle>limit);
+        assert.deepEqual([actual,bound],[String(aisle),String(limit)]);
+      }
+    }
+    if (differences.length) {
+      const original=differences[0].comparison.actual;
+      differences[0].comparison.actual="changed";
+      assert.ok(!checkedRules(report,plan.digest,{direct:true}).includes(row));
+      differences[0].comparison.actual=original;
+    }
     if (id==="drop-overflow") assert.equal(cell.split,undefined);
     else {
       const {order,remainder,target,capacity}=cell.split;

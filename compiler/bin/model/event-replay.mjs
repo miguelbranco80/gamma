@@ -12,7 +12,7 @@ import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {recordPreference} from "./event-record-choice.mjs";
 import {calculationMatches} from "./shared-calculation.mjs";
-import {splitMatches} from "./split-replay.mjs";
+import {splitDisagreement,splitMatches} from "./split-replay.mjs";
 import {observedOutcome,outcomeTerms,outcomePreference} from "./calculated-outcomes.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
@@ -38,7 +38,7 @@ const stamp=(digest,r)=>hash(JSON.stringify([digest,r.state,r.event,r.line,r.cla
 const before=(f,input)=>({input:input.event.payload,now:input.atMs,start:f.context,saved:f.state.value});
 const fits=(c,vars)=>!c.condition || matchesCondition(c.condition,vars);
 
-function goals(plan,h,claim) {
+function goals(plan,h,claim,questions) {
   const list=[];
   const prefer=claim.timer?undefined:callerPreference(plan,h,claim);
   for (const [i,c] of claim.cells.entries()) {
@@ -51,11 +51,11 @@ function goals(plan,h,claim) {
     }
     if (c.outcomes) {
       const r=h.routes[c.index], {field,values}=c.outcomes;
-      const preference=outcomePreference(c,r);
+      const preference=questions?.get(i)?.term??outcomePreference(c,r);
       for (const [n,term] of outcomeTerms(c,r,plan.strings).entries()) {
         list.push({h,goal:and([when,term]),target:{i,outcome:{field,value:values[n]}},prefer:preference});
       }
-    } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:prefer?.(c)});
+    } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:questions?.get(i)?.term??prefer?.(c)});
     for (const flag of flags) for (const value of [true,false]) {
       const x=h.vars[flag];
       list.push({h,goal:and([when,value?x:"(not "+x+")"]),target:{i,flag,value}});
@@ -121,7 +121,6 @@ export async function replayEvent(p,path,claim,position=0) {
     c.unknown.includes("safeUntil")),"Different cutoff on this exit");
   checkEarly(optionsMatch(c,vars,{saved:next.value,sent:request?.payload}),
     "Event rule disagrees on optional result");
-  if (c.split) checkEarly(splitMatches(c.split,vars,next.value),"Stored amounts differ from the optimal split");
   if (c.equations) checkEarly(calculationMatches(c.equations,vars,next.value),
     "Event rule disagrees on calculated result");
   for (const {field,value} of c.values) {
@@ -129,6 +128,7 @@ export async function replayEvent(p,path,claim,position=0) {
       observed({saved:next.value,sent:request?.payload},field);
     checkEarly(actual!==undefined && actual===valueAt(value,{...vars,sent:request?.payload}),"Event rule disagrees on "+field);
   }
+  if (c.split) checkEarly(splitMatches(c.split,vars,next.value),"Stored amounts differ from the optimal split");
   return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
     state:last.state,timers:last.timers,views:last.views,...request && {request},
     ...selected && {decision:selected.n,batch,...alarmEvidence(claim,selected,commits,path)},
@@ -146,11 +146,11 @@ function preferPresent(plan,h) {
   return {...plan,handlers:handlers.sort((a,b)=>sets(b.routes[0])-sets(a.routes[0]))};
 }
 
-async function confirm(plan,p,verified,h,claim,explored,gaps) {
+async function confirm(plan,p,verified,h,claim,explored,gaps,questions) {
   // Direct refusals have one target. An ordinary one-exit handler can
   // still select several request values, including a plain Boolean flag.
   const single=!!claim.group || h.routes.length===1 && !!claim.boundary;
-  const targets=single ? [{h,goal:claim.active??h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
+  const targets=single ? [{h,goal:claim.active??h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim,questions);
   const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
   const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores || single && blocked.size>0;
@@ -202,6 +202,12 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
         const run=await replayEvent(await verified(),more,claim);
         checkEarly(observedOutcome(target,run.state),"Different calculated result in SQLite");
         checkEarly(run.index===claim.cells[target.i].index,"Direct input reached a different branch");
+        const question=questions?.get(target.i);
+        if (question) {
+          const vars=before({state:run.prior,context:run.context},run.inputs.at(-1));
+          const comparison=splitDisagreement(question,vars,run.state.value);
+          if (comparison) run.comparison=comparison;
+        }
         found.set(target,{target,...run});
         paths.push(more);
       } catch (e) {
@@ -330,7 +336,7 @@ export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}
         const p=await program();
         const partition=eventRule(plan,p,h);
         const {claim,script,expected}=partition;
-        const histories=await confirm(plan,p,claim.taskStop?bound:verified,h,claim,work,gaps);
+        const histories=await confirm(plan,p,claim.taskStop?bound:verified,h,claim,work,gaps,partition.questions);
         if (claim.taskStop) requireThat(histories.complete && histories.examples.length,"No linked task example");
         if (histories.refused && list!==rows) {
           // Guard failures on a one-exit request have a separate
