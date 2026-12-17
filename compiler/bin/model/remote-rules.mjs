@@ -5,16 +5,15 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {CoverageError} from "./decision-coverage.mjs";
-import {remoteRule} from "./event-rules.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
+import {checkAdmission,standaloneExamples,standaloneReply} from "./remote-admission.mjs";
 import {checkCommit,finalCommit} from "./remote-commit.mjs";
-import {remoteBounds,remoteExamples,remoteTargets} from "./remote-examples.mjs";
+import {remoteBounds,remoteTargets} from "./remote-examples.mjs";
 import {bufferedExamples,checkBuffered} from "./remote-fifo-run.mjs";
 import {remotePeer,checkRemotePeerExample} from "./remote-peer.mjs";
 import {checkRemoteExample} from "./remote-replay.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
-import {textChoice} from "./reply-assignments.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -23,7 +22,8 @@ const id=(state,event)=>JSON.stringify([state,event]);
 const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
 const proved=r=>r.status==="proved";
 const requests=c=>c.requests?.length??Number(!!c.queue);
-const answers=c=>[...c.fresh?.liveFlag?["sat","unsat"]:[],...(c.fresh?.absent??[]).flatMap(()=>["sat","unsat"]),
+const answers=c=>[...(c.fresh?.admission?.blocked??[]).map(()=>"sat"),
+  ...c.fresh?.liveFlag?["sat","unsat"]:[],...(c.fresh?.absent??[]).flatMap(()=>["sat","unsat"]),
   ...c.cells.flatMap(x=>x.calculation?x.calculation.cases.map(()=>"sat"):["sat"]),
   ...(c.excluded??[]).map(()=>"unsat"),"unsat",...c.fresh?.fifo?["sat","unsat"]:[]];
 
@@ -100,6 +100,7 @@ function validate(row,digest) {
     else checkRemoteExample(c,e);
     requireThat(e.source.readonly===(row.mode==="read"),"Different source operation mode");
   }
+  checkAdmission(row);
   checkBuffered(row,digest);
   checkCommit(row,digest);
 }
@@ -117,6 +118,7 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
       scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migration, imported, restored or replaced state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
       limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies remain open. Reply decisions precede caller replay. A separate FIFO induction, where proved, covers the final tag and new work at commit for any finite queue of the listed caller kinds, including which positions remain buffered. It assumes ordinary FIFO dispatch and atomic entry cancellation."};
     const search={explored,cache:[],traces:suggestions(hints,digest)};
+    const direct=standaloneExamples(compiler,file,plan,p,search);
     let fresh,link;
     for (const [i,{h,row}] of jobs.entries()) {
       if (i>=remoteBounds.rows) {
@@ -129,13 +131,8 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
         // All handlers in one account share the same compiled partner.
         if (p.machine.local) link??=remotePeer(compiler,file,plan,p,peerFile,search);
         const bound=await link;
-        let partition=bound ? bound.rule(h) : remoteRule(plan,p,h,undefined,{standalone:true});
-        if (!bound && partition.claim.cells.some(c=>c.unknown.length))
-          partition=remoteRule(plan,p,h,(plan,h,cells)=>textChoice(plan,h,cells,true),{standalone:true});
-        const {claim,expected,excluded}=partition;
-        let {script}=partition;
-        if (excluded) claim.excluded=excluded;
-        const unknown=claim.cells.flatMap(c=>c.unknown.map(field=>({field,line:c.line})));
+        let partition=bound ? bound.rule(h) : standaloneReply(plan,p,h);
+        const unknown=partition.claim.cells.flatMap(c=>c.unknown.map(field=>({field,line:c.line})));
         if (unknown.length) {
           row.unknown=unknown;
           row.reason="Unresolved reply assignments";
@@ -147,7 +144,11 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
             !same(p.machine.terminalTags,fresh.machine.terminalTags))
             throw new CoverageError("Changed generated dispatch in fresh reply build");
         }
-        const examples=bound ? await bound.examples(h,claim,gaps) : await remoteExamples(plan,p,fresh,h,claim,search,gaps);
+        let examples;
+        if (bound) examples=await bound.examples(h,partition.claim,gaps);
+        else ({examples,partition}=await direct(fresh,h,partition,gaps));
+        const {claim,expected}=partition;
+        let {script}=partition;
         const fifo=await bufferedExamples(plan,p,fresh,claim,examples,explored,remoteBounds,gaps);
         const {buffered,fifoExclusions}=fifo;
         if (fifoExclusions) {

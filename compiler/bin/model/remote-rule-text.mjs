@@ -50,8 +50,16 @@ function commitLines({claim,commit,fifoExclusions}) {
 // dispatch. Separate checked step semantics from particular final commits.
 export function remoteBranches(label,row,{compact=false}={}) {
   const {claim:c,buffered}=row;
-  if (!c.fifo?.decision) return branches(label,c);
-  const lines=branches(label+" (before caller replay)",c);
+  const lines=branches(label+(c.fifo?.decision?" (before caller replay)":""),c);
+  const admission=c.fresh?.admission;
+  if (admission) {
+    const rules=admission.rules.map(r=>r.name+" (L"+r.line+")").join(", ");
+    lines.push("      Fresh runs check "+rules+" on this exchange.");
+    for (const x of admission.blocked)
+      lines.push("        This reply cannot take exit "+(x.index+1)+" (L"+x.line+") to "+x.to+
+        (x.sends.length?" with "+x.sends.join(", "):"")+".");
+  }
+  if (!c.fifo?.decision) return lines;
   if (row.fifoExclusions) {
     const tags=row.fifoExclusions.destinations.join(" or ");
     lines.push("      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");

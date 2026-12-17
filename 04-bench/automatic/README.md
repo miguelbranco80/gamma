@@ -840,6 +840,38 @@ The [controls](event-multiple-admission.test.mjs) exercise the three combination
 
 Both positive results concern these handlers on a fresh run. Another sender of the same operation can have a different answer. Other evaluation errors, later decisions in the transaction, database failures or upgrades can invalidate a larger claim. The proof stops before delivery.
 
+### Which reply exits are impossible?
+
+A ticket desk checks that the serial number in a reply matches
+the number on the request. Imagine the handler also compares the
+serial, but with the test reversed. Every accepted reply takes
+the dispute branch. The usual example for the valid branch will
+never appear.
+
+```sh
+node --test 04-bench/automatic/remote-admission.test.mjs
+```
+
+On a missing history the [review](../../compiler/bin/model/remote-admission.mjs)
+asks about each exit twice. Could it run on a typed reply? Could it
+still run after the exchange check with any of the possible issuing
+sites, including retries? Only the second question can exclude the
+valid branch in this example. Each remaining case needs its own
+SQLite history. A previously seen commit that contradicts the proof
+fails the review.
+
+Both the full and decision views name the rule and the affected
+exit. This applies to a matching reply on a fresh standalone
+instance. Another reply can still reach the same state. The rule
+may deliberately make a defensive branch impossible. `ANALYZED`
+leaves that judgment with the reader.
+
+A [test](remote-admission.test.mjs) reclaims a read after restart.
+Another sends a different lot on retry and keeps all three exits.
+The 55-program audit still checked 371 of 371 remote handlers.
+The new cases exercise guarded variants, including variations of
+the [grain program](../grain/main.gamma).
+
 ### Can a reply pass and still produce a rejected command?
 
 When a Payout check fails, Gamma may have to cancel the other
