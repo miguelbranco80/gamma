@@ -614,6 +614,8 @@ const checks = {
     gate("Process recovery", "npm", "run", "test:app");
     gate("Write attempts strictly before the adapter cutoff", process.execPath,
       "04-bench/automatic/handoff/exercise.mjs", path.join(out, "handoff"));
+    gate("Opening timer identity through restarts", process.execPath, "--test",
+      "04-bench/automatic/fixed-alarm.test.mjs");
     gate("Lean proof of worker claim and retirement counts", process.execPath,
       "04-bench/automatic/handoff/claims.mjs");
     gate("Lean proof of restart and blind retry outcomes", process.execPath,

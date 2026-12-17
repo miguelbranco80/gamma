@@ -25,6 +25,7 @@ test("connect integer domains, opening, cutoff, ties, alarm, reply and displayed
   assert.equal(calculationBrief(r,digest).length,8);
   assert.match(text,/start.first and input.run accept elapsed 1\.\.600000, misses 0\.\.20/);
   assert.match(text,/saved = start time \+ 90s/);
+  assert.match(text,/original Finish timer, due time and saved date\. It can fire late/);
   assert.match(text,/input.bib = start.bib and input.heat = start.heat/);
   assert.match(text,/B = input.run.elapsed \+ \(input.run.misses × 2500\)/);
   assert.match(text,/now < saved and \(B < A or \(B = A and input.run.misses < start.first.misses\)\)/);

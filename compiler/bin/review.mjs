@@ -28,6 +28,7 @@ import { displayCarry } from "./model/display-carry.mjs";
 import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
+import { fixedAlarm } from "./model/fixed-alarm.mjs";
 import { startRules } from "./model/start-replay.mjs";
 import { writerCompletion } from "./model/writer-completion.mjs";
 import { recordMatches } from "./model/event-records.mjs";
@@ -253,6 +254,8 @@ async function inspect(name, file, observeWrite, peer) {
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
       if (start) report.evidence.startRules = start;
+      const alarm=await fixedAlarm(compiler,file,facts.digest,report.evidence,out && dir);
+      if (alarm) report.evidence.fixedAlarm=alarm;
       if (start?.claim?.assignment) {
         report.evidence.writerCompletion = await writerCompletion(compiler,file,facts.digest,report.evidence,peer);
       }
@@ -474,7 +477,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches]) {
+    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";

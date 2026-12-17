@@ -379,6 +379,27 @@ A race has two possible attempts. Each miss costs 2,500 milliseconds. Can the de
 
 Across 50 sources at `c317185` the [audit](event-rules-audit.mjs) counted 28 branching decisions and nine more with one request. All 37 had proved conditions and 88 checked examples in total. One field still lacked an equation, the Pi tool's message. Eleven further single-request callers fell outside the selection. Read the two counts separately when assessing coverage.
 
+### Does a stray input restart the clock?
+
+At the [robot desk](../sprint/packet/baseline.gamma), the wrong bib leaves the first score waiting. At 37 ms, the saved cutoff and the alarm both point to 90,037 ms. A stray input at 38 ms can have four different effects.
+
+| Decision | Same timer? | Alarm due (ms) | Saved cutoff (ms) |
+| --- | --- | ---: | ---: |
+| `stay Waiting(cutoff)` | yes | 90037 | 90037 |
+| `enter Waiting(cutoff)` | no | 90038 | 90037 |
+| `stay Waiting(now + 90s)` | yes | 90037 | 90038 |
+| `enter Waiting(now + 90s)` | no | 90038 | 90038 |
+
+```sh
+npm run build:compiler
+compiler/bin/gamma review 04-bench/sprint/packet/baseline.gamma --brief --out /tmp/desk-timer
+node --test 04-bench/automatic/fixed-alarm.test.mjs
+```
+
+Use Z3 and Lean 4.22.0 for the [tests](fixed-alarm.test.mjs). Set `LEAN` to the executable if needed. Look in `evidence.fixedAlarm`. For a single direct timed start, the [solver check](../../compiler/bin/model/fixed-alarm.mjs) covers every decision that ends in the initial state, including a return from elsewhere. It has to exclude reentry, spending the timer and changing a saved instant. [Lean](FixedAlarm.lean) shows why those conditions suffice across any number of commits and restarts in the stated model. The compiler and SQLite implementations remain trusted. A [separate replay](../../compiler/bin/model/fixed-alarm-run.mjs) checks the timer rows before and after reopening the same file. A possible change needs a real execution before it is reported as `moved`.
+
+A deadline can be unrelated to the timer even at creation. Check the [opening dates](#when-does-the-wait-end) too. The [late worker test](fixed-alarm.test.mjs) first pumps 8,176 ms after the due time. Preserving the alarm says nothing about when a worker wakes. Deferral, upgrades, replacing the database and multiple owners are outside this rule.
+
 ### From the first input to the posted number
 
 ```sh

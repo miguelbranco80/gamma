@@ -22,6 +22,7 @@ import { displayProofLines } from "./display-proof.mjs";
 import { readBlock } from "./reply-blocks.mjs";
 import { checkedInitial } from "./start-read.mjs";
 import { writerCompletionLines } from "./writer-completion.mjs";
+import { fixedAlarmLines } from "./fixed-alarm.mjs";
 import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
@@ -521,6 +522,9 @@ function issues(r,e,add,remaining) {
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
     for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
+  if (r.files.length===1 && r.status==="analyzed" && e.fixedAlarm?.status==="moved")
+    for (const line of fixedAlarmLines(e.fixedAlarm,e.currentInduction?.digest))
+      add(short(line)===line ? line : "SQLite saw a change to the original alarm or a saved date. See full review.");
   if (e.recovery && e.recovery.status!=="sampled") {
     const h=e.recovery;
     add("Recovery "+h.status+" · "+(h.message ?? h.error ?? "See recovery details."));
@@ -669,6 +673,8 @@ function calculated(r,out,digest) {
   const body=calculationBrief(r,digest);
   if (!body.length) return;
   const e=r.evidence, witness=answerExamples(e.currentAnswers)[0];
+  const alarm=fixedAlarmLines(e.fixedAlarm,digest)[0];
+  if (alarm && short(alarm)===alarm) body.splice(1,0,alarm);
   if (witness?.rank<=1) {
     const line=reply(witness);
     if (short(line)===line) body.push(line);
@@ -767,6 +773,8 @@ export function brief(r,out) {
     if (canShow) savedLines=[...assignmentSummary(e.replyAssignments,digest,true),
       ...variantSummary(e.replyVariants,digest,true)].filter(s=>short(s)===s);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
+    if (canShow && e.fixedAlarm?.status==="proved")
+      for (const line of fixedAlarmLines(e.fixedAlarm,digest)) if (short(line)===line) add(line);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);
   }

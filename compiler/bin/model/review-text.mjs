@@ -17,6 +17,7 @@ import { openingLines } from "./event-opening-text.mjs";
 import { eventCoverageLines } from "./event-coverage.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
+import { fixedAlarmLines } from "./fixed-alarm.mjs";
 import { recordLines } from "./event-records.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
@@ -902,6 +903,7 @@ export function printReview(r, out) {
       console.log("  Launch validation left open · "+row.name+". "+row.reason);
     for (const line of openingLines(e.eventOpening,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of startRuleLines(e)) console.log("  "+line);
+    for (const line of fixedAlarmLines(e.fixedAlarm,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) console.log("  "+line);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of optionLines(e.displayOptions,e.currentInduction?.digest)) console.log("  "+line);

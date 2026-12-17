@@ -692,3 +692,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 620. [Why did both callers lose their answer?](2026-12-17-when-the-second-caller-blocks-the-first.md) a single-file review now fails on an observed mismatch between Writer completion and the assigned queue.
 621. [Can a rewrite preserve a helper’s choice of witness?](2026-12-17-name-the-record-and-invert-the-choice.md) both directions proved for all six stock rewrites, plus 1,600 independent parcel histories.
 622. [Did anyone cast the vote in the outbox?](2026-12-17-two-values-one-vote.md) check whole records across differently named fields and reproduce the mixed request.
+623. [Does a stray score restart the race clock?](2026-12-17-one-clock-or-two.md) separate timer identity, due time and the saved cutoff through arbitrary stays and same-store restarts.
