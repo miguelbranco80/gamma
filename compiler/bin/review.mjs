@@ -61,6 +61,7 @@ import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
 import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
+import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { checkViolation } from "./model/invariant-replay.mjs";
@@ -334,7 +335,12 @@ async function review(files, recover, peer) {
         { facts:e.currentInduction, out:out && join(out,"current") });
     }
     if (e.deadlock && e.deadlock.status !== "replayed" && x?.status!=="replayed") {
-      report.blocked = e.deadlock.status === "caller-wait"
+      const digest=e.currentInduction?.digest;
+      if (!both && digest) {
+        const stops=await eventStops(compiler,candidate,digest,e);
+        if (stops) e.eventStops=stops;
+      }
+      if (!checkedEventStops(e,digest).length) report.blocked = e.deadlock.status === "caller-wait"
         ? "SQLite still accepts caller inputs at the end of the model path."
         : "The model's deadlock has no confirmed SQLite replay.";
     }
@@ -488,7 +494,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.eventStops,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
@@ -616,7 +622,8 @@ async function review(files, recover, peer) {
     (e.currentContract?.status === "counterexample" && e.currentContract.claims.some(c => c.status === "violated"));
   if (e.recovery?.status === "failed" || e.batchRecovery?.status === "failed" ||
       e.recoveryEquations?.status === "disagreement" || e.recoveryRequestLimits?.status === "disagreement" ||
-      failure || claimed || e.writerCompletion?.status==="blocked" ||
+      failure || claimed || checkedEventStops(e,e.currentInduction?.digest).length ||
+      e.writerCompletion?.status==="blocked" ||
       e.writeBatches?.attempts?.execution?.status==="replayed" ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||

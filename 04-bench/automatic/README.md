@@ -147,6 +147,18 @@ When sampling misses, the checker follows every branch consistent with the repor
 
 The [search](../../compiler/bin/model/deadlock-replay.mjs) shares 32 model steps, 4,096 candidate inputs and 32 database runs. Sampling covers 30 simulated days. A source-guided attempt can use a later safe integer clock. It handles ordinary decisions and leaves ignored or deferred paths to ordinary replay. Crashes, abstract clock advances, local peers and additional assumptions remain outside this check. A bounded FIFO filled by callers can appear stuck while the real store still accepts calls.
 
+### Can a false model path conceal a real stop?
+
+In [Parcel](parcel-case.mjs) the model reports a deadlock after `init → Dispatch`. On that path the program still has two labels, so it issues two requests. Drop both labels first and either `Dispatch` or the three-second `LastCall` now enters `Busy` with no requests. There are no timers left. `Busy` ignores every caller.
+
+```sh
+node --test 04-bench/automatic/event-stops.test.mjs
+```
+
+After the single-file model replay misses, a [separate search](../../compiler/bin/model/event-stops.mjs) can reuse inputs from previously checked caller and timer examples. It tries at most 128 histories of up to 16 inputs in up to eight fresh stores. It checks generated decisions and committed SQLite work again, including any buffered inputs and retired replies. It skips peers, keyed replies, complex pump schedules, migration and extra model assumptions.
+
+Here `deadlock.pathCheck` excludes the short path. The new `eventStops` records the two other runs. Each independently warrants `FAILED`. Keep one label and they disappear. An adapter may already be handling the surviving request even when `wake()` says `Blocked`. The [test](event-stops.test.mjs) lets it finish. Missing a stop gives no guarantee of eventual progress.
+
 ### Can a cancelled call still start?
 
 Run `node --test --test-name-pattern='one expiry' 04-bench/automatic/recovery.test.mjs`. This [compiled control](recovery.test.mjs) queues a read expiring immediately and a write. Both are already claimed when the read expires. The handler stops the program and cancels the write. The runner used to send that write while the machine was already stopped. The [runtime controls](../../runtime/tests/siblings.test.ts) check the new handoff guard, including a clock or adapter dispatching another event synchronously.

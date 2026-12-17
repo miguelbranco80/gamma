@@ -54,6 +54,7 @@ import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printAfterLoss } from "./loss-review.mjs";
 import { printExchanges } from "./exchange-text.mjs";
+import { eventStopLines } from "./event-stops.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
@@ -809,6 +810,7 @@ export function printReview(r, out) {
     if (h.status !== "changed") console.log("  Lost value has no confirmed old history.", h.error ?? "");
   }
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
+  for (const line of eventStopLines(e)) console.log("  "+line);
   printSamples(r, e, true);
   if (both) compare(r, e);
   printScope(e, both);

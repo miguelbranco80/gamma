@@ -715,3 +715,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 643. [Why did deleting a redundant rule lose the diagnosis?](2026-12-17-argument-checks-without-guards.md) included unguarded remote payloads in the request check while keeping upgrade comparisons stable.
 644. [Can the wrong millisecond strand a timer?](2026-12-17-due-and-dispatch.md) allowed late delivery in grouped request searches, including a single failing instant.
 645. [What does RunnableNow promise?](2026-12-17-retrying-a-refused-alarm.md) checked the same failed timer across clocks and found two pending checks the worker could never reach by waiting.
+646. [Can a false deadlock trace conceal a real stop?](2026-12-17-two-paths-to-busy.md) replayed two separate Parcel histories and kept the original model exclusion intact.
