@@ -2,6 +2,7 @@
 // A queue position carries the object that supplied the request argument.
 // It need not be the one consumed by the handler for that position.
 import { compile, requireThat, same } from "./load.mjs";
+import { replayHandleLoss } from "./batch-idle.mjs";
 import { handleAnswers } from "./handle-answers.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { Unsupported } from "./recover-local.mjs";
@@ -77,19 +78,15 @@ function audit(build,batch,find) {
   const name = Object.keys(build.bindings).find(k=>k.endsWith("Machine") && build.bindings[k]?.protocol);
   const records = [], m = observe({observed:build.observed[name],closes:$releases},records);
   const ctx = m.extractContext(batch.init);
-  function check(before,reply,next) {
-    const row = find(before?.state.tag,reply);
-    let id = before?.pending.length ?? 0;
-    const alloc = ()=>++id;
-    const d = before ? m.step(before.state,{kind:row.event},alloc,0,ctx) : m.init(batch.init,alloc,0,ctx);
-    const {copies,closes} = records.pop();
+  function inspect({before,event,step:d,copies,closes},row,next,id) {
+    requireThat((event?.kind??"")===row.event && (before?.tag??"")===row.from,"Unexpected handle input");
     const original = v=>copies.get(v) ?? v;
     const read = (value,path)=>path==="saved" ? value : value[path.slice("saved.".length)];
     const source = new Map();
     for (const [slot,key] of Object.entries(row.saved)) {
       const value = original(read(d.nextState.value,slot));
       requireThat(value && typeof value==="object","Absent handle in "+slot);
-      if (before) requireThat(value===read(before.state.value,key),"Changed handle in "+slot);
+      if (before) requireThat(value===read(before.value,key),"Changed handle in "+slot);
       else {
         const site = sites[Number(key.slice(4))-1];
         requireThat(site && same($recordSites.get(value),{resource,...site}),"Different constructor for "+slot);
@@ -97,12 +94,12 @@ function audit(build,batch,find) {
       }
     }
     requireThat(new Set(source.values()).size===source.size,"Repeated launch object");
-    const holder = key=>before ? read(before.state.value,key) : source.get(key);
+    const holder = key=>before ? read(before.value,key) : source.get(key);
     requireThat(d.entered===row.entered && same(d.nextState,next.state) && closes.length===row.closes.length &&
       d.outboxCmds.length===row.sends.length,"Different observed handle decision");
     for (const [i,c] of row.closes.entries()) {
       const actual = closes[i];
-      requireThat(actual.state===before?.state.tag && same(actual.event,{kind:row.event}) &&
+      requireThat(actual.state===before?.tag && same(actual.event,event) &&
         actual.line===c.line && actual.ordinal===c.ordinal && original(actual.handle)===holder(c.source),
         "Different handle closed at L"+c.line);
     }
@@ -116,8 +113,34 @@ function audit(build,batch,find) {
         "Different request handle at L"+s.line);
     }
   }
+  function check(before,reply,next) {
+    const row = find(before?.state.tag,reply);
+    let id = before?.pending.length ?? 0;
+    const alloc = ()=>++id;
+    if (before) m.step(before.state,{kind:row.event},alloc,0,ctx);
+    else m.init(batch.init,alloc,0,ctx);
+    inspect(records.pop(),row,next,id);
+  }
   check(null,null,batch.nodes[0]);
   for (const n of batch.nodes) for (const s of n.steps) check(n,s.reply,batch.nodes[s.to]);
+  // The second SQLite run captures actual saved objects, attempt IDs and
+  // all steps of a restart. Compare each input before following references.
+  function verify(path,trace) {
+    requireThat(records.length===trace.length && records.length===path.length+1,"Different count of observed steps");
+    let previous, id=0;
+    for (const [i,record] of records.entries()) {
+      const step = path[i-1], next = batch.nodes[step?.to??0];
+      const row = find(previous?.state.tag,step?.reply);
+      const {event} = record, input = trace[i].input.event;
+      requireThat(same(record.before,previous?.state) && event?.kind===input?.kind &&
+        event?.attemptId===input?.attemptId && event?.claimGen===input?.claimGen &&
+        same(event?.payload,input?.payload),"Different handle or attempt before a close");
+      id+=row.sends.length;
+      inspect(record,row,next,id);
+      previous=next;
+    }
+  }
+  return {plain:build.bindings[name],machine:m,verify};
 }
 
 export async function batchHandles(compiler,file,control,batch,build) {
@@ -131,11 +154,13 @@ export async function batchHandles(compiler,file,control,batch,build) {
     need(moves,"Expected direct moves of two to four launch handles and unconditional field reads and closes");
     const find = table(control,moves);
     const graph = explore(control,find,moves.allocations);
-    audit(build,batch,find);
-    return {status:"proved",resource:moves.resource,sites:moves.sites,reply:moves.reply,digest:build.digest,...graph,
+    const probe = audit(build,batch,find);
+    const result = {status:"proved",resource:moves.resource,sites:moves.sites,reply:moves.reply,digest:build.digest,...graph,
       ...handleAnswers(control,graph,moves.reply),transfers:moves.rows,checkedDecisions:1+batch.edges,bounds,
       scope:"All successful fresh decisions under the queue rules. slots[i] names the initial saved position of allocation i. Each history pairs a request field source with the source-level close executed on its reply.",
       limits:"Every ending has an answer for each required allocation. In every ending each matched handle closed on a reply to a request built from a field of that handle. This need not be the same field, value or attempt across retries. Without an ending both lists are empty. The private build observes closes erased by ordinary builds. Paths can be hypothetical. No guarantee of completion, remote identity or effects."};
+    if (result.lost.length) result.execution = await replayHandleLoss(batch,result,probe);
+    return result;
   } catch (e) {
     return {status:e instanceof Unsupported ? "unsupported" : status,reason:e.message.slice(0,200)};
   }

@@ -126,6 +126,32 @@ guarantee if there is one, then any required answer without a matching
 close, then any mismatch. The shortest such path in the graph can
 include a hypothetical timeout or recovery.
 
+### Did the worker really close a different handle?
+
+For a lost match, `handles.execution` looks for a timed run. Review tries
+the model sequence first, then searches for a path to the same terminal
+state where the same original handle closes on another's answer. On each
+path it claims the whole group, waits for a timeout or reopens the SQLite
+file for a crash. A restart visits the abandoned attempts in order.
+
+In the swap example, attempt 1 times out at three seconds. Attempt 3 uses
+A's code, answers and closes B. Attempt 4 closes A. Give the first request
+seven seconds instead and attempt 2 times out first. The reported slot
+and the attempt ID can differ after a retry.
+
+Of the 48 losses above, SQLite replayed 16 on the model path and 32 on a
+different path. See `samePath`. In a [separate control](origins.test.mjs),
+only recovery swaps the saved loans. Abandon two requests and one restart
+swaps twice. The model permits a single swap, but the search leaves the
+example open. Let a timeout first drain one request and the worker can
+replay the loss after a restart.
+
+[Replay](../../compiler/bin/model/batch-idle.mjs) compares two fresh files.
+The ordinary and observed builds must agree on each claim, commit, saved
+state, cancellation and ending. The private build also checks which
+objects supplied the requests and closed. This uses simulated service
+answers and time. An open result neither validates nor rules out a path.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

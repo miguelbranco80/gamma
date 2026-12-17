@@ -62,6 +62,12 @@ export function handleLines(c) {
   const end = tags.size===1 ? [...tags][0] : "a terminal state";
   const lines = [];
   if (g.lost.length) {
+    const x = g.execution;
+    if (x?.status==="replayed") {
+      const at = x.trace[x.atStep+1].atMs, event = x.choices[x.atStep].reply;
+      lines.push("SQLite, separate run · At "+at+" ms, "+event+" #"+x.attemptId+" for the original "+label(x.source)+
+        " closed the original "+label(x.closed)+". This took a failure.");
+    }
     const fail = g.example.path.find(e=>e.closed===undefined);
     const id = g.example.path[g.example.atStep].closed;
     lines.push("Queue model · "+end+" requires the original "+label(id)+

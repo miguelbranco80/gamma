@@ -326,7 +326,13 @@ test("an interruption can remove an agreement that holds on every clean completi
   assert.deepEqual(path.map(e=>e.reply),["TimedOut","Filed","Filed"]);
   assert.equal(path[atStep].source,0);
   assert.equal(path[atStep].closed,1);
-  assert.match(handleLines(control)[0],/Queue model.*Clear.*First.b.*TimedOut/);
+  const x = g.execution;
+  assert.equal(x.status,"replayed");
+  assert.deepEqual([x.samePath,x.source,x.closed,x.attemptId],[true,0,1,3]);
+  assert.deepEqual(x.trace.map(t=>t.atMs),[0,3000,3000,3000]);
+  assert.deepEqual(x.trace.slice(1).map(t=>t.input.event.attemptId),[1,3,4]);
+  assert.match(handleLines(control)[0],/SQLite.*3000 ms.*Filed #3.*First.a.*First.b/);
+  assert.match(handleLines(control)[1],/Queue model.*Clear.*First.b.*TimedOut/);
   const {paths} = explore(swap,true);
   const found = paths.find(p=>p.length===path.length && p.every((s,i)=>
     s.slot===path[i].slot && s.reply===path[i].reply && s.body==="AB"[path[i].source] &&
@@ -337,4 +343,56 @@ test("an interruption can remove an agreement that holds on every clean completi
   assert.deepEqual(single.g.matched,[0,1]);
   assert.equal(single.g.example,undefined);
   assert.deepEqual(single.g.lost,[]);
+});
+
+test("a slower head changes which actual timeout exposes the lost close",async t=>{
+  const {g} = await analyze(t,shared(swap).replace("x.code, timeout: 3s","x.code, timeout: 7s"));
+  const x = g.execution;
+  assert.equal(x.status,"replayed");
+  assert.equal(x.samePath,false);
+  assert.deepEqual([g.example.path[0].slot,x.choices[0].slot],[0,1]);
+  assert.deepEqual(x.trace.slice(1).map(t=>t.input.event.attemptId),[2,3,4]);
+  assert.deepEqual([x.source,x.closed,x.attemptId],[0,1,3]);
+});
+
+test("two swaps in one recovery sweep can undo the model's first swap",async t=>{
+  const crash = shared(swap).replace("on Desk.return_item::{TimedOut | UncertainCrash} => {",
+    "on Desk.return_item::TimedOut => { send Desk.return_item(s.a.code, timeout: 3s) stay First(s) } on Desk.return_item::UncertainCrash => {");
+  const two = await analyze(t,crash);
+  assert.deepEqual(two.g.lost,[1]);
+  assert.equal(two.g.execution.status,"open");
+  assert.match(handleLines(two.control)[0],/Queue model.*UncertainCrash/);
+  const {g} = await analyze(t,crash.replace("send Desk.return_item(s.a.code, timeout: 3s) stay First(s)","stay First(s)"));
+  const x = g.execution;
+  assert.equal(x.status,"replayed");
+  assert.equal(x.samePath,false);
+  assert.deepEqual(x.choices.map(s=>s.reply),["TimedOut","UncertainCrash","Filed","Filed"]);
+  assert.deepEqual(x.reboots,[{attemptId:2,kind:"Desk.return_item",atMs:3000,boot:1}]);
+  assert.deepEqual(x.calls.map(c=>c.boot),[1,1,2,2]);
+  assert.deepEqual([x.source,x.closed,x.attemptId],[0,1,3]);
+});
+
+test("an altered claim or a different equal-valued close only on real attempts invalidates the history",async t=>{
+  const {file,control,batch} = await analyze(t,shared(swap));
+  const runtime = new URL("../../compiler/bin/model/ownership-probe.mjs",import.meta.url).href;
+  const build = await compile(gamma,file,runtime,{observeReleases:true});
+  const {returnsMachine:m,$releases} = build.observed;
+  const changed = {...m,step(...args) {
+    const d = m.step(...args);
+    if (args[1].attemptId===3) $releases.at(-1).handle=d.nextState.value.current;
+    return d;
+  }};
+  const observed = {...build.observed,returnsMachine:changed};
+  const g = await batchHandles(gamma,file,control,batch,{...build,observed});
+  assert.equal(g.status,"disagreement",g.reason);
+  assert.match(g.reason,/Different handle closed/);
+  assert.equal(g.execution,undefined);
+  const proto = SqliteGammaStore.prototype, original = proto.claimPendingOutbox;
+  t.mock.method(proto,"claimPendingOutbox",function(...args){
+    return original.apply(this,args).map(c=>c.attemptId===3 ? {...c,timeoutMs:c.timeoutMs-1} : c);
+  });
+  const rejected = await batchControl(gamma,file,batch);
+  assert.equal(rejected.status,"disagreement",rejected.reason);
+  assert.match(rejected.reason,/claim|command/i);
+  assert.equal(rejected.handles,undefined);
 });

@@ -120,7 +120,13 @@ function printWriteBatch(batch) {
       for (const line of handleLines(c)) console.log("   ",line);
       if (h.example) console.log("    Model queue positions ·",
         h.example.path.map(s=>s.reply+" at "+(s.slot+1)).join(" → "),"→",h.example.terminal);
-      console.log("    A request from a handle uses one of its fields. The field or value can change. These paths can be hypothetical.");
+      const x = h.execution;
+      if (x?.status==="replayed") {
+        console.log("    SQLite ·",x.samePath ? "same sequence" : "different sequence with the same lost match",
+          "·",x.trace.slice(1).map(t=>t.event.split("::").at(-1)+" #"+t.input.event.attemptId+" at "+t.atMs+" ms").join(" → "));
+        console.log("   ",x.scope);
+      } else if (x) console.log("    No SQLite confirmation.",x.reason);
+      console.log("    A request from a handle uses one of its fields. The field or value can change. Model paths can be hypothetical.");
     } else if (h) console.log("    Original handles remain open.",h.reason);
   } else if (c) console.log("  No general queue claim.",c.reason);
   const a = batch.attempts;

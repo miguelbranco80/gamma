@@ -13,7 +13,7 @@ const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const source = subjects.find(s=>s.id==="returns/parallel").source.replace("code: second","code: first");
 const names = ids=>ids.map(i=>"AB"[i]).join("");
 const outcomes = new Map();
-let nodes=0, edges=0, decisions=0, losses=0;
+let nodes=0, edges=0, decisions=0, losses=0, exact=0, other=0, open=0;
 
 async function check(file,mask) {
   const [first,second,reverse,retry,swap,close,fresh] = Array.from({length:7},(_,i)=>(mask>>i)&1);
@@ -71,6 +71,34 @@ async function check(file,mask) {
   assert.deepEqual(g.withoutFailures.matched,direct);
   assert.deepEqual(g.lost,direct.filter(i=>!matched.includes(i)));
   losses+=Number(!!g.lost.length);
+  if (g.lost.length) {
+    const x = g.execution;
+    if (x.status==="replayed") {
+      if (x.samePath) exact++;
+      else other++;
+      let at=0, next=3, ids=[1,2];
+      const calls = x.calls.map(c=>c.attemptId);
+      for (const [i,{slot,reply}] of x.choices.entries()) {
+        const [objects,live] = todo.get(at);
+        const {attemptId} = x.trace[i+1].input.event;
+        assert.equal(attemptId,ids[slot]);
+        assert.ok(calls.includes(attemptId));
+        if (i===x.atStep) {
+          assert.equal(reply,"Filed");
+          assert.equal(attemptId,x.attemptId);
+          assert.equal(objects[objects.length===1 ? 0 : close],"AB"[x.closed]);
+          assert.equal(live[slot],"AB"[x.source]);
+          assert.notEqual(x.source,x.closed);
+          assert.ok(g.lost.includes(x.closed));
+        }
+        ids = reply==="Filed" ? [] : ids.filter((_,j)=>j!==slot);
+        at = g.nodes[at].steps.find(s=>s.slot===slot && s.reply===reply).to;
+        if (todo.get(at)[0]) ids.push(next++);
+      }
+      assert.deepEqual(ids,[]);
+      assert.equal(todo.get(at)[0],"");
+    } else open++;
+  }
   if (g.example) {
     const e = g.example.path[g.example.atStep];
     assert.notEqual(e.closed,e.source);
@@ -87,6 +115,6 @@ try {
   const result = {variants:128,nodes,edges,decisions,outcomes:Object.fromEntries(outcomes)};
   assert.deepEqual(result,{variants:128,nodes:1536,edges:4248,decisions:1280,
     outcomes:{"A/A":16,"/":88,"B/B":16,"B/":2,"A/":2,"AB/AB":4}});
-  assert.equal(losses,48);
-  console.log({...result,losses});
+  assert.deepEqual([losses,exact,other,open],[48,16,32,0]);
+  console.log({...result,losses,exact,other,open});
 } finally { rmSync(dir,{recursive:true,force:true}); }
