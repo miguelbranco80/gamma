@@ -10,6 +10,7 @@ import {branchConflict} from "../../compiler/bin/model/event-admission.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {eventJobs,eventRule} from "../../compiler/bin/model/event-rules.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
+import {checkedRefusals} from "../../compiler/bin/model/event-refusal.mjs";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
 import {eventRuleLines} from "../../compiler/bin/model/event-rule-text.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
@@ -46,8 +47,8 @@ async function trial(t,source=rail) {
   const file=join(dir,"rail.gamma");
   writeFileSync(file,source);
   const {digest}=inductionPlan(bin,file);
-  const report=JSON.parse(JSON.stringify(await eventRules(bin,file,digest,dir)));
-  assert.equal(existsSync(join(dir,"event-rule-1.smt2")),report.rows[0].status==="proved");
+  const run=await eventRules(bin,file,digest,dir),report=run && JSON.parse(JSON.stringify(run));
+  assert.equal(existsSync(join(dir,"event-rule-1.smt2")),report?.rows[0]?.status==="proved");
   return {report,digest,lines:eventRuleLines(report,digest),file,dir};
 }
 
@@ -230,4 +231,62 @@ test("an unsupported guard expression leaves the original refusal intact",async 
   assert.equal(report.rows[0].refusal.conflict,undefined);
   assert.match(lines[0],/one SQLite trial/);
   assert.doesNotMatch(lines.join("\n"),/No typed/);
+});
+
+const single=rail.replace("Route(Int)","Route(Nat)").replace("if n > 0 {","{").replace(" else { stay Choosing }","");
+
+test("a caller with no choice still needs an admissible send and a real refusal",async t=>{
+  const {report,digest,file,dir}=await trial(t,single);
+  assert.deepEqual(report.rows,[]);
+  const [{refusal,sends,status}]=report.singleExits;
+  assert.equal(status,"conflict");
+  assert.deepEqual(sends,[{operation:"Sign.turn",line:refusal.conflict.line}]);
+  assert.ok(refusal.inputs.at(-1).event.payload>=0);
+  assert.equal(refusal.rule.name,"direction");
+  const {proof}=refusal.conflict,path=join(dir,proof.file);
+  assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
+  assert.deepEqual(proof.expected,["sat","unsat","sat","sat","unsat"]);
+  assert.deepEqual(execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n"),proof.expected);
+  assert.equal(checkedRefusals(report,digest).length,1);
+  for (const edit of [r=>r.sends[0].line++,r=>r.refusal.inputs.pop(),r=>r.refusal.conflict.proof.expected.pop()]) {
+    const stale=structuredClone(report);
+    edit(stale.singleExits[0]);
+    assert.deepEqual(eventRuleLines(stale,digest),[]);
+  }
+  const out=join(dir,"single");
+  const run=spawnSync(bin,["review",file,"--brief","--out",out],{encoding:"utf8",timeout:90000});
+  assert.equal(run.status,1,run.stderr);
+  assert.equal(JSON.parse(readFileSync(join(out,"report.json"))).status,"review");
+  assert.match(run.stdout,/No typed Sign.turn request from this handler can pass/);
+  assert.match(run.stdout,/direction .*blocked Sign.turn. Rolled back/);
+});
+
+test("a rare admissible value, an unreachable site and an unguarded caller cannot justify review",async t=>{
+  const rare=await trial(t,single.replace("n < 0","n == 718219"));
+  const unreachable=await trial(t,single.replace("init() => enter Choosing","init() => enter Off")
+    .replace(" after 2s => Stop","").replace("on Stop => enter Off",""));
+  for (const {report,lines} of [rare,unreachable]) {
+    assert.deepEqual(lines,[]);
+    assert.equal(report.singleExits[0].status,"open");
+    assert.equal(report.singleExplored.stores,0);
+  }
+  assert.match(rare.report.singleExits[0].reason,/permits a passing/);
+  assert.match(unreachable.report.singleExits[0].reason,/fresh start/);
+  const {machine}=await enforcedProgram(bin,rare.file);
+  const store=new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>0});
+  t.after(()=>store.close());
+  store.createInstance(machine,"desk",{});
+  assert.equal(store.dispatchEvent(machine,"desk",{kind:"Route",payload:718219}).state.tag,"Turning");
+  assert.equal((await trial(t,single.split("contract {")[0])).report,undefined);
+});
+
+test("two handlers can use the same operation with different admission outcomes",async t=>{
+  const both=rail.replace("Route(Int)","Route(Int) Express").replace("machine Rail uses","machine Rail(limit: Int) uses")
+    .replace("on Route(n)","on Express => { send Sign.turn(limit, timeout: 1s) enter Turning } on Route(n)")
+    .replace("ignore Route","ignore Route, Express").replace("n < 0","n != limit");
+  const {report,digest}=await trial(t,both);
+  assert.deepEqual(checkedRules(report,digest).map(r=>r.event),["Route"]);
+  const [{event,refusal}]=checkedRefusals(report,digest);
+  assert.equal(event,"Express");
+  assert.deepEqual(refusal.conflict.linked.toSorted(),["context.limit","request.lane"]);
 });

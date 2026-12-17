@@ -27,12 +27,16 @@ export async function confirmRefusal(fresh,{path,input,rule}) {
 }
 
 export function refusalStamp(digest,r) {
-  return hash(JSON.stringify([digest,r.state,r.event,r.line,r.refusal,r.additionalRefusals]));
+  const parts=[digest,r.state,r.event,r.line,r.refusal,r.additionalRefusals];
+  if (r.sends) parts.push(r.sends);
+  return hash(JSON.stringify(parts));
 }
 
 export function checkedRefusals(report,digest) {
   if (!digest || report?.digest!==digest || report.status!=="analyzed") return [];
-  return report.rows.filter(r=>r.status==="open" && r.refusal && r.refusalEvidence===refusalStamp(digest,r))
+  const branches=report.rows.filter(r=>r.status==="open" && r.refusal);
+  const singles=(report.singleExits??[]).filter(r=>r.status==="conflict" && r.refusal?.conflict);
+  return [...branches,...singles].filter(r=>r.refusalEvidence===refusalStamp(digest,r))
     .flatMap(r=>[r.refusal,...(r.additionalRefusals??[])].map(refusal=>({
       state:r.state,event:r.event,line:r.line,refusal
     })));

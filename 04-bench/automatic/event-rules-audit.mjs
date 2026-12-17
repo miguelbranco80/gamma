@@ -5,11 +5,14 @@ import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {checkedRefusals} from "../../compiler/bin/model/event-refusal.mjs";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
+const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,open:0,conflicts:0};
 const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
 for (const file of process.argv.slice(2)) {
   totals.files++;
@@ -21,7 +24,43 @@ for (const file of process.argv.slice(2)) {
   try {
     const digest=hash(p.source);
     const run=await eventRules(bin,file,digest,dir);
-    if (!jobs.length) {assert.equal(run,undefined);continue;}
+    // Count source exits and generated request guards independently.
+    let guarded;
+    const expected=[];
+    for (const [state,event,line,,,exits] of p.coverage) {
+      if (exits.length!==1 || !p.callers.includes(event)) continue;
+      singles.callers++;
+      const sends=exits[0][3].map(([operation,,line])=>({operation,line}));
+      if (!sends.length) { singles.noSend++; continue; }
+      if (sends.length===1) singles.oneSend++;
+      else singles.multiple++;
+      if (!guarded) {
+        const program=await enforcedProgram(bin,file);
+        assert.equal(program.info.digest,digest);
+        guarded=new Set((program.layout.rules??[]).filter(r=>!r.reply&&!r.from).map(r=>r.operation));
+      }
+      if (sends.some(s=>guarded.has(s.operation))) expected.push({state,event,line,sends});
+    }
+    singles.guarded+=expected.length;
+    const actual=run?.singleExits??[];
+    assert.deepEqual(actual.map(({state,event,line,sends})=>({state,event,line,sends})),expected,file);
+    for (const row of actual) {
+      if (row.status==="open") {
+        singles.open++;
+        console.log(file,row.state,row.event,"single open",row.reason);
+        continue;
+      }
+      assert.equal(row.status,"conflict");
+      const copy=JSON.parse(JSON.stringify(run));
+      const x=checkedRefusals(copy,digest).find(x=>x.state===row.state && x.event===row.event);
+      const {proof}=x.refusal.conflict, path=join(dir,proof.file);
+      assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
+      const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
+      assert.deepEqual(answers,proof.expected);
+      assert.deepEqual(answers.slice(-3),["sat","sat","unsat"]);
+      singles.conflicts++;
+    }
+    if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
     assert.equal(run.status,"analyzed",file+" "+run.error);
     const rows=checkedRules(JSON.parse(JSON.stringify(run)),digest);
     for (const [state,event,line,,,exits] of jobs) {
@@ -64,4 +103,6 @@ for (const file of process.argv.slice(2)) {
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 assert.equal(totals.proved+totals.open,totals.candidates);
+assert.equal(singles.conflicts+singles.open,singles.guarded);
+console.log(JSON.stringify({singleExits:singles}));
 console.log(JSON.stringify(totals));

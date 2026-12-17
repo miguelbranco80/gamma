@@ -104,7 +104,8 @@ function conflictLine(row,conflict,brief) {
     condition.rule ? labeledCases([{condition}])[0][1].replace(/^if /,"") :
     "not ("+condition.otherwise.map(xs=>"("+all(xs)+")").join(" or ")+")";
   const head=row.state+" + "+row.event;
-  const rule="No typed "+operation+" request from this branch can pass its guards.";
+  const source=condition ? "branch" : "handler";
+  const rule="No typed "+operation+" request from this "+source+" can pass its guards.";
   const full=head+(when ? " when "+when : "")+" · send L"+line+" · "+rule;
   if (!brief || full.length<=126 && full.replace(/\s+/g," ")===full) return full;
   const short=head+" · exit "+(index+1)+", send L"+line+" · "+rule;

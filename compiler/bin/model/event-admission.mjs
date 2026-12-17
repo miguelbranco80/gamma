@@ -12,25 +12,37 @@ import {solve} from "./source-prefix.mjs";
 
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
+export function requestChecks(compiler,file,plan) {
+  const raw=guardPlan(compiler,[file,file]);
+  requireThat(raw.before===raw.after && hash(raw.before)===plan.digest,"Different request guard build");
+  return raw.checks;
+}
+
+// A reply guard also creates a request query. Filter those out against
+// the generated protocol before scheduling any single-exit jobs.
+export function singleCandidates(plan,checks) {
+  const callers=plan.handlers.filter(h=>h.routes.length===1 && plan.callers.includes(h.event) &&
+    h.routes[0].sends.length);
+  if (!callers.length) return [];
+  const remote=new Set(checks().filter(c=>c.reply===null).map(c=>c.operation));
+  return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
+}
+
 // Only a directly dispatched caller with one unconditional send on this
 // exit. No additional transition can be responsible for this refusal.
-export function branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,number) {
+export function admissionQuery(p,plan,h,partition,index,checks) {
   const {claim,script,expected}=partition;
-  const {operation,name,line,reply}=refusal.rule;
-  if (!claim.boundary?.guarded || claim.timer || claim.boundary.emits ||
-      claim.boundary.deferred.length || reply) return;
+  requireThat(claim.boundary?.guarded && !claim.timer && !claim.boundary.emits &&
+    !claim.boundary.deferred.length,"Deferred work, emissions or non-caller dispatch");
   const cell=claim.cells.find(c=>c.index===index), r=h.routes[index];
   const [s]=r.sends;
-  if (r.sends.length!==1 || s.when!=="true" || s.operation!==operation || cell?.queue?.line!==s.line) return;
-  requireThat(h.from===claim.state && h.event===claim.event && claim.state===refusal.prior.tag &&
-    claim.event===refusal.inputs.at(-1).event.kind &&
-    p.layout.rules.some(v=>v.operation===operation && v.name===name && v.line===line && !v.reply && !v.from),
-    "Missing caller or matching request guard");
-  const raw=guardPlan(compiler,[file,file]);
-  requireThat(raw.before===raw.after && hash(raw.before)===plan.digest && p.info.digest===plan.digest,
-    "Different request guard build");
-  guardCoverage([p,p],raw.checks);
-  const check=raw.checks.find(v=>v.operation===operation && v.reply===null);
+  requireThat(r.sends.length===1 && s.when==="true" && cell?.queue?.line===s.line &&
+    cell.queue.operation===s.operation,"Expected one unconditional request on this exit");
+  const {operation}=s;
+  requireThat(h.from===claim.state && h.event===claim.event && h.line===claim.line &&
+    p.info.digest===plan.digest,"Different request guard build");
+  guardCoverage([p,p],checks);
+  const check=checks.find(v=>v.operation===operation && v.reply===null);
   const q=check?.query;
   requireThat(q && !q.queue && !q.joins?.length && s.kind===(check.readonly?"read":"write") &&
     same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"]),
@@ -42,18 +54,37 @@ export function branchConflict(compiler,file,p,plan,h,partition,index,refusal,ou
   // The partition already checks the condition against the exact source
   // index, even if another exit goes to the same state and operation.
   const base=and([h.domain,h.valid,r.when,s.when]);
-  const checks=script+"; "+h.from+" + "+h.event+" exit "+(index+1)+" · "+operation+" L"+s.line+"\n"+
+  const text=script+"; "+h.from+" + "+h.event+" exit "+(index+1)+" · "+operation+" L"+s.line+"\n"+
     "; Separate guard variables for "+part.linked.join(", ")+"\n"+part.header+
     "; Is the exit possible, is a typed request possible, can its guards pass?\n"+
     query(base)+query(and([base,part.typed]))+query(and([base,part.condition]));
-  const answers=solve(checks,{bytes:4<<20}).split("\n");
+  const answers=solve(text,{bytes:4<<20}).split("\n");
   requireThat(answers.length===expected.length+3 && same(answers.slice(0,-3),expected) &&
     answers.slice(-3).every(a=>a==="sat" || a==="unsat"),"Incomplete caller guard comparison");
-  if (!same(answers.slice(-3),["sat","sat","unsat"])) return;
-  const proof={digest:hash(checks),expected:answers};
-  if (out) {
-    proof.file="event-conflict-"+number+"-"+(index+1)+".smt2";
-    writeFileSync(join(out,proof.file),checks,{flag:"wx"});
-  }
-  return {operation,index,line:s.line,condition:cell.condition,linked:part.linked,proof};
+  if (!same(answers.slice(-3),["sat","sat","unsat"])) return {reason:answers.at(-1)==="sat" ?
+    "The projection permits a passing request. Reachability is unknown." : "No typed request established on this exit"};
+
+  // Do not publish a contradiction from a hypothetical starting state.
+  // Only a checked SQLite prefix and the matching refusal release it.
+  return {confirm(refusal,out,number) {
+    const {name,line,reply}=refusal.rule;
+    requireThat(!reply && refusal.rule.operation===operation && claim.state===refusal.prior.tag &&
+      claim.event===refusal.inputs.at(-1).event.kind &&
+      p.layout.rules.some(v=>v.operation===operation && v.name===name && v.line===line && !v.reply && !v.from),
+      "Missing caller or matching request guard");
+    const proof={digest:hash(text),expected:answers};
+    if (out) {
+      proof.file="event-conflict-"+number+"-"+(index+1)+".smt2";
+      writeFileSync(join(out,proof.file),text,{flag:"wx"});
+    }
+    return {operation,index,line:s.line,...h.routes.length>1 && {condition:cell.condition},linked:part.linked,proof};
+  }};
+}
+
+export function branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,number,checks) {
+  const {claim}=partition;
+  if (!claim.boundary?.guarded || claim.timer || claim.boundary.emits ||
+      claim.boundary.deferred.length || refusal.rule.reply) return;
+  const result=admissionQuery(p,plan,h,partition,index,checks?.()??requestChecks(compiler,file,plan));
+  return result.confirm?.(refusal,out,number);
 }

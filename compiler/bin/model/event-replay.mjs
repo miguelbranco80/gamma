@@ -5,7 +5,7 @@ import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
-import {branchConflict} from "./event-admission.mjs";
+import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
@@ -84,10 +84,12 @@ export async function replayEvent(p,path,claim,position=0) {
     ...selected && {decision:selected.n,batch},...last.afterPump && {afterPump:last.afterPump}};
 }
 
-async function confirm(plan,p,fresh,h,claim,explored,gaps) {
-  const targets=goals(plan,eventWords(plan,h),claim), found=new Map(), search={explored:{assignments:0}};
+async function confirm(plan,p,verified,h,claim,explored,gaps) {
+  const single=h.routes.length===1;
+  const targets=single ? [{h,goal:h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
+  const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
-  const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores;
+  const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores || single && blocked.size>0;
   async function visit(steps,target,path=[],frame) {
     const step=steps[path.length], last=path.length===steps.length-1;
     if ((frame?.state.tag??null)!==step.from) return;
@@ -121,7 +123,7 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
       }
       explored.stores++;
       try {
-        const run=await replayEvent(fresh,more,claim);
+        const run=await replayEvent(await verified(),more,claim);
         found.set(target,{target,...run});
         paths.push(more);
       } catch (e) {
@@ -147,11 +149,12 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
       const index=claim.cells[target.i].index;
       if (!found.has(target) && blocked.has(target) && !refused.has(index)) {
         explored.stores++;
-        refused.set(index,await confirmRefusal(fresh,blocked.get(target)));
+        refused.set(index,await confirmRefusal(await verified(),blocked.get(target)));
       }
     }
     if (refused.size) return {refused};
-    requireThat(complete,"Missing committed examples under runtime guards or deferred work");
+    requireThat(complete,single ? "No matching refusal reached from a fresh start" :
+      "Missing committed examples under runtime guards or deferred work");
     if (claim.boundary.deferred.length) for (const [i,path] of paths.entries()) {
       const trial=deferredTrial(p,claim,path,paths,()=>{
         requireThat(!full(),"FIFO example budget exhausted");
@@ -160,12 +163,48 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
       if (!trial) continue;
       requireThat(explored.stores<limits.stores,"FIFO store budget exhausted");
       explored.stores++;
-      const run=await replayEvent(fresh,trial.path,claim,trial.position);
+      const run=await replayEvent(await verified(),trial.path,claim,trial.position);
       requireThat(run.index===examples[i].index,"Deferred input reached a different branch");
       replays.push({example:i,...run});
     }
   }
   return {examples,complete,targets:targets.length,...replays.length && {replays}};
+}
+
+// One exit has no choice to explain. Keep its guard coverage separate
+// from the branch table and give it a separate bounded search budget.
+async function inspectSingles(report,plan,p,verified,candidates,checks,out) {
+  const guarded=new Set(p.layout.rules.filter(r=>!r.reply && !r.from).map(r=>r.operation));
+  const jobs=candidates.filter(h=>h.routes[0].sends.some(s=>guarded.has(s.operation)));
+  if (!jobs.length) return;
+  const rows=report.singleExits=[];
+  const explored=report.singleExplored={candidates:jobs.length,decisions:0,stores:0};
+  for (const h of jobs) {
+    if (rows.length>=limits.rows) { explored.truncated=true; break; }
+    const sends=h.routes[0].sends.map(({operation,line})=>({operation,line}));
+    const row={state:h.from,event:h.event,line:h.line,status:"open",sends};
+    rows.push(row);
+    const gaps=new Set();
+    try {
+      requireThat(sends.length===1 && h.routes[0].sends[0].when==="true","Multiple or conditional requests");
+      const partition=eventRule(plan,p,h);
+      const question=admissionQuery(p,plan,h,partition,0,checks());
+      if (question.reason) { row.reason=question.reason; continue; }
+      const histories=await confirm(plan,p,verified,h,partition.claim,explored,gaps);
+      checkEarly(!histories.complete,"SQLite admitted a request the proof excluded");
+      const refusal=histories.refused?.get(0);
+      requireThat(refusal,"No confirmed refusal from a fresh start");
+      refusal.conflict=question.confirm(refusal,out,"single-"+rows.length);
+      row.status="conflict";
+      row.refusal=refusal;
+      row.refusalEvidence=refusalStamp(plan.digest,row);
+      row.reason="No typed request passes all guards on this exit";
+    } catch (e) {
+      if (e instanceof RequestMismatch) throw e;
+      row.reason=e.message.slice(0,180);
+    }
+    if (gaps.size) row.gaps=[...gaps];
+  }
 }
 
 export async function eventRules(compiler,file,digest,out) {
@@ -175,23 +214,24 @@ export async function eventRules(compiler,file,digest,out) {
     assumptions:"Trust the checked projection, Z3 and runtime. Alarms require a live timer. Runtime guards can block the transaction. Emissions are compared on examples only. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
   try {
     const plan=inductionPlan(compiler,file,digest,{events:true}), jobs=eventJobs(plan);
-    if (!jobs.length) return;
-    let p,fresh;
+    let model,fresh,raw;
+    const program=()=>model??=enforcedProgram(compiler,file);
+    const verified=async()=>fresh??=enforcedProgram(compiler,file,await program());
+    const checks=()=>raw??=requestChecks(compiler,file,plan);
     for (const h of jobs) {
       if (rows.length>=limits.rows) { report.truncated=true; break; }
       const row={state:h.from,event:h.event,line:h.line,status:"open"};
       rows.push(row);
       const gaps=new Set();
       try {
-        p??=await enforcedProgram(compiler,file);
+        const p=await program();
         const partition=eventRule(plan,p,h);
         const {claim,script,expected}=partition;
-        fresh??=await enforcedProgram(compiler,file,p);
-        const histories=await confirm(plan,p,fresh,h,claim,explored,gaps);
+        const histories=await confirm(plan,p,verified,h,claim,explored,gaps);
         if (histories.refused) {
           for (const [index,refusal] of histories.refused) {
             try {
-              const conflict=branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,rows.length);
+              const conflict=branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,rows.length,checks);
               if (conflict) refusal.conflict=conflict;
             } catch (e) { gaps.add(e.message.slice(0,140)); }
           }
@@ -216,6 +256,9 @@ export async function eventRules(compiler,file,digest,out) {
       }
       if (gaps.size) row.gaps=[...gaps];
     }
+    const candidates=singleCandidates(plan,checks);
+    if (candidates.length) await inspectSingles(report,plan,await program(),verified,candidates,checks,out);
+    if (!jobs.length && !report.singleExits) return;
   } catch (e) {
     report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
     report.error=e.message.slice(0,185);
