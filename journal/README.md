@@ -738,3 +738,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 666. [Which twelve samples did we measure?](2026-12-17-twelve-samples.md) freeze 47 cue meter reviews before seeing the answers. Eleven behavior changes replayed and two equivalent edits remained open.
 667. [Why can the crew take only one order?](2026-12-17-no-second-dispatch.md) distinguish a missing replay example from an unreachable destination using all earlier decisions and every queued prefix.
 668. [Which caller survived the restart?](2026-12-17-before-the-next-claim.md) inspect the lookup at commit and after claim. Recover the final reply history in the recall suite.
+669. [What comes after the last notice?](2026-12-17-last-legal-notice.md) find closed waits at both ends of a number range, then check whether a reset or an equal number really opens them.

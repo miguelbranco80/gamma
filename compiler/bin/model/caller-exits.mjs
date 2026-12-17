@@ -3,6 +3,7 @@
 // Require a guarded SQLite run there and closure under every future call.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { boundaryLimits, idleBoundaries } from "./caller-boundaries.mjs";
 import { classIncludes, classText, widenWait } from "./caller-classes.mjs";
 import { callerCycle,cycleLines,cycleMatches } from "./caller-cycles.mjs";
 import { fields,movingWait,relates,relationLines,relations,relationTerm } from "./caller-relations.mjs";
@@ -13,7 +14,7 @@ import { and, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { hash, requireThat, same } from "./load.mjs";
-import { checkCommands } from "./replay-commands.mjs";
+import { checkCommands, RequestMismatch } from "./replay-commands.mjs";
 import { timerExit,timerExitLines } from "./timer-exits.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { solve } from "./source-prefix.mjs";
@@ -152,6 +153,10 @@ function stopped(run,frame,rows) {
     !db.prepare("SELECT 1 FROM deferred_inbox").get(),"Instance has other work");
 }
 
+function agrees(ok,reason) {
+  if (!ok) throw new RequestMismatch(reason);
+}
+
 // Replay the caller as well as the prefix. A proof is about the idle
 // snapshot *before* that input. A successful call supplies a real witness
 // that the state and at least one of its handlers can be reached.
@@ -191,10 +196,10 @@ async function replay(p,fresh,path,tag,closed,cycle,plan) {
       }
       const next = decision(p,frame,input);
       requireThat(next.frame,"Invalid input");
-      await commitStep(run,{input,...next});
+      await commitStep(run,{input,...next},agrees);
       frame = next.frame;
       rows = checkCommands(run,issued,next);
-      requireThat(same(run.state(),frame.state) && same(run.store.getContext("sample"),frame.context),
+      agrees(same(run.state(),frame.state) && same(run.store.getContext("sample"),frame.context),
         "Stored state or context differs");
     }
     const n = run.trace.length;
@@ -202,7 +207,7 @@ async function replay(p,fresh,path,tag,closed,cycle,plan) {
     requireThat(n===run.trace.length,"A late answer committed");
     const pending = rows.filter(r=>r.status==="Pending" || r.status==="Dispatched").map(c=>c.kind);
     const timers = run.store.db.prepare("SELECT name FROM timers WHERE status='Active' ORDER BY timer_id").all().map(t=>t.name);
-    requireThat(same(pending,frame.pending.map(c=>c.kind)) && same(timers,frame.timers.map(t=>t.name)),
+    agrees(same(pending,frame.pending.map(c=>c.kind)) && same(timers,frame.timers.map(t=>t.name)),
       "SQLite work differs from proposed result");
     const waiting = frame.state.tag===tag && !pending.length && !timers.length;
     requireThat(waiting===closed,"Caller changed the proposed result");
@@ -282,7 +287,7 @@ export function callerExits(p,work) {
     }
   }
   async function check(compiler,file,out) {
-    const result = {status:"sampled",digest:p.info.digest,bounds:limits,examined:0,flags:0,runs:0,rows:[],
+    const result = {status:"sampled",digest:p.info.digest,bounds:{...limits,boundaries:boundaryLimits},examined:0,flags:0,runs:0,rows:[],
       scope:"One fresh instance at a replayed, unfinished wait. An exit changes tag, queues a request or arms a timer. A closed wait admits no such exit under any sequence of caller inputs.",
       limits:"Trusts the checked source projection, generated code, SQLite semantics and Z3. Data and emitted notifications may still change. Prefixes use simulated time and hypothetical replies. Other histories, upgrades and local peers are outside this check."};
     const until = performance.now()+limits.ms;
@@ -293,11 +298,48 @@ export function callerExits(p,work) {
       requireThat(probe.info.digest===p.info.digest,"Source changed before caller replay");
       async function witness(row,paths,closed,cycle) {
         for (const path of paths) {
+          if (result.status==="disagreement") return;
           if (result.runs>=limits.runs || performance.now()>=until) { skips.add("budget"); break; }
           result.runs++;
           try { return await replay(probe,fresh,path,row.tag,closed,cycle,plan); }
-          catch (e) { skips.add(e.message.slice(0,100)); }
+          catch (e) {
+            // Invalid proposals can be skipped. A committed decision
+            // disagreeing with the database must fail the whole check.
+            if (e instanceof RequestMismatch) {
+              result.status="disagreement";
+              result.disagreement={check:"caller wait",tag:row.tag,reason:e.message};
+              return;
+            }
+            skips.add(e.message.slice(0,100));
+          }
         }
+      }
+      async function close(row,{before,paths}) {
+        result.examined++;
+        let candidate = callerClosure(plan,p,before,until);
+        if (!candidate) return false;
+        const sample = await witness(row,paths,true);
+        if (!sample) return false;
+        if (!same(sample.before,{state:before.state,context:before.context})) {
+          candidate = callerClosure(plan,p,sample.before,until);
+          if (!candidate) return false;
+        }
+        const {script,proof,facts,callers} = candidate;
+        if (!includes(facts,sample.before) ||
+            !includes(facts,{state:sample.after.state,context:sample.before.context}) ||
+            (row.exit && includes(facts,row.exit.before))) {
+          result.status="disagreement";
+          result.disagreement={check:"caller wait",tag:row.tag,facts,sample,exit:row.exit,
+            reason:"A guarded SQLite run contradicted the caller wait proof in "+row.tag};
+          result.skipped=[...skips];
+          return true;
+        }
+        if (out) {
+          proof.file = "caller-wait-"+result.rows.indexOf(row)+".smt2";
+          writeFileSync(join(out,proof.file),script,{flag:"wx"});
+        }
+        row.closed = {facts,callers,proof,sample};
+        return true;
       }
       for (const source of tags.values()) {
         const row = {tag:source.tag};
@@ -311,42 +353,17 @@ export function callerExits(p,work) {
             result.skipped = [...skips];
             return result;
           }
-          for (const {before,paths} of source.still.values()) {
-            result.examined++;
-            let candidate = callerClosure(plan,p,before,until);
-            if (!candidate) continue;
-            const sample = await witness(row,paths,true);
-            if (!sample) continue;
-            if (!same(sample.before,{state:before.state,context:before.context})) {
-              candidate = callerClosure(plan,p,sample.before,until);
-              if (!candidate) continue;
-            }
-            const {script,proof,facts,callers} = candidate;
-            if (!includes(facts,sample.before) ||
-                !includes(facts,{state:sample.after.state,context:sample.before.context}) ||
-                (row.exit && includes(facts,row.exit.before))) {
-              result.status="disagreement";
-              result.disagreement={check:"caller wait",tag:row.tag,facts,sample,exit:row.exit,
-                reason:"A guarded SQLite run contradicted the caller wait proof in "+row.tag};
-              result.skipped=[...skips];
-              return result;
-            }
-            if (out) {
-              proof.file = "caller-wait-"+(result.rows.length-1)+".smt2";
-              writeFileSync(join(out,proof.file),script,{flag:"wx"});
-            }
-            row.closed = {facts,callers,proof,sample};
-            break;
-          }
+          for (const trial of source.still.values()) if (await close(row,trial)) break;
+          if (result.status==="disagreement") return result;
         } catch (e) { skips.add(e.message.slice(0,120)); }
       }
       // Spend only the remaining budget on broader explanations. Keep
       // the original proof and SQLite trace even if a search times out.
-      for (const [i,row] of result.rows.entries()) if (row.closed?.facts.length) {
+      function broaden(row,i) {
         try {
           const model = checks(plan,fresh,row.closed.sample.before.state,until);
           const wide = widenWait(plan,fresh.machine,row,model);
-          if (!wide) continue;
+          if (!wide) return;
           const {script,...claim} = wide;
           const {sample} = row.closed;
           if (!classIncludes(claim.condition,sample.before) ||
@@ -355,7 +372,7 @@ export function callerExits(p,work) {
             result.status="disagreement";
             result.disagreement={check:"caller wait class",tag:row.tag,condition:claim.condition,sample,exit:row.exit,
               reason:"A guarded SQLite run contradicted the broader caller wait proof in "+row.tag};
-            break;
+            return;
           }
           if (out) {
             claim.proof.file = "caller-class-"+i+".smt2";
@@ -363,6 +380,10 @@ export function callerExits(p,work) {
           }
           row.closed.wider = claim;
         } catch (e) { skips.add(e.message.slice(0,120)); }
+      }
+      for (const [i,row] of result.rows.entries()) if (row.closed?.facts.length) {
+        broaden(row,i);
+        if (result.status==="disagreement") return result;
       }
       // A failed single-field proof can mean the data moves together.
       // Only a replayed idle-to-idle caller move can start this search.
@@ -419,6 +440,20 @@ export function callerExits(p,work) {
           result.cycle=claim;
         }
       } catch (e) { skips.add(e.message.slice(0,120)); }
+      // Last priority. Try a stored number at a limit only after all
+      // ordinary waits, moving relations and cycles had their chance.
+      if (result.status==="sampled" && !result.cycle) for (const row of result.rows) {
+        if (row.closed || performance.now()>=until || result.runs>=limits.runs) continue;
+        try {
+          const model=checks(plan,fresh,{tag:row.tag},until);
+          for (const trial of idleBoundaries(plan,probe,model,skips)) {
+            if (!idle(trial.before) || !await close(row,trial)) continue;
+            if (row.closed?.facts.length) broaden(row,result.rows.indexOf(row));
+            if (result.status==="disagreement") return result;
+            break;
+          }
+        } catch (e) { skips.add(e.message.slice(0,120)); }
+      }
     } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
     result.skipped = [...skips];
     return result;

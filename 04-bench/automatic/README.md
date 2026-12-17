@@ -2286,6 +2286,35 @@ Run `node --test 04-bench/automatic/caller-exits.test.mjs` and `node 04-bench/au
 
 We also ran the 22 example programs with and without contracts. Each pass reached 11 candidate waits in six programs. Every wait had an example of a working exit and none had a confirmed closed example. An exit on one input says nothing about another saved value.
 
+### What happens after the largest notice?
+
+```sh
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma --brief
+node --test 04-bench/automatic/caller-boundaries.test.mjs
+```
+
+After a successful dispatch with notice `9007199254740991`, `Ready`
+can change yards. No legal number is larger, so no sequence of moves
+and notices can lead to another dispatch. A caller that normally
+counts up one at a time may never hit this in practice. A single
+input is enough to get there.
+
+The [extra search](../../compiler/bin/model/caller-boundaries.mjs)
+looks at numeric fields used to decide whether to leave a wait.
+It tries integer limits and values near constants from the program.
+A proposed wait needs a path from startup, a new committed SQLite
+history and a separate [closure proof](../../compiler/bin/model/caller-exits.mjs)
+against every caller. The search takes the remaining caller budget,
+with at most four fields, eight targets, 24 paths and 12 assignments
+per candidate state. No result from it means the question stays open.
+
+Of the 23 recall versions, 19 give the result at the highest notice.
+The single-order edit `7f9c` closes at **every positive** recorded
+notice. Three others dispatch again. They accept an equal number,
+accept a different number even when smaller, or reset the saved
+number to zero. The tests supply a real second order in each case.
+None of these observations says whether reuse is allowed.
+
 ### Which other orders are stuck for the same reason?
 
 In the two-way split, **every odd amount** has the same problem once idle in `NeedsReview`. The [second proof](../../compiler/bin/model/caller-classes.mjs) can replace an observation about one amount with a condition on one field. It tries exclusions, cutoffs and divisibility. It must include the original case and at least one additional value accepted by the generated validators. Each handler needs a possible assignment both inside and outside the original example. Every step from the wider class must keep it closed, even after updates.
