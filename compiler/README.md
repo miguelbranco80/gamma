@@ -178,6 +178,8 @@ A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-
 
 The [inductive search](../04-bench/automatic/README.md#how-can-a-weaker-bound-survive) shares a premise within one solver round. It keeps weaker bounds among the questions even if a stronger one is still being considered. See `stats.unresolved` for candidates dropped without an answer.
 
+The full review can [exercise each literal result](../04-bench/automatic/README.md#did-we-actually-get-each-answer) of a computed terminal label. A proof about a possible saved state and a complete execution reaching it are separate results.
+
 For [shared calculations](../04-bench/automatic/README.md#why-did-this-publication-run-long), `--decisions` names intermediate results once. Each displayed equation has its own comparison with the original term inside the event proof. The SQLite replay recomputes the results using integer arithmetic.
 
 For a [conditional record update](../04-bench/automatic/README.md#which-version-did-the-update-keep), `--decisions` can show which version wins, any fields that stay behind and the comparison that selects the source. A reversed order of tests can produce the same line.

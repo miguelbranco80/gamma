@@ -3,6 +3,7 @@ import {checkedRefusals} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 import {recordText} from "./event-record-choice.mjs";
 import {equationText} from "./shared-calculation.mjs";
+import {outcomeLines} from "./calculated-outcomes.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
 const label=v=>JSON.stringify(v);
@@ -175,6 +176,7 @@ export function eventRuleLines(report,digest) {
       const [first,...more]=describe(cell);
       const separator=when.split("\n").at(-1).length+first.length>112 ? "\n      → " : " → ";
       lines.push("    "+when+separator+first,...more.map(s=>"      "+s));
+      lines.push(...outcomeLines(cell,examples));
     }
     if (c.taskStop) {
       const work=examples[0].retired.map(r=>r.kind);

@@ -4569,6 +4569,28 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Did we actually get each answer?
+
+A terminal state can contain several different answers. For one
+[computed text field](../../compiler/bin/model/calculated-outcomes.mjs)
+that selects between literals, the final proof can check that the labels
+cover the whole exit exactly once. It tests the proposed labels
+individually on valid input and saved data. Up to six labels fit this
+check, within the existing limit on examples for a decision.
+
+The [search](../../compiler/bin/model/event-replay.mjs) then tries to
+produce each answer from startup. It prefers different positive output
+numbers when possible. In the full review look for `next.status` on
+the [mix desk](../exp13-radio/original.gamma). One run showed two
+seconds and one second at an exact fit, eight and three on a long
+publication and zero overlap on a short one. Other inputs are possible.
+
+Run `node --test 04-bench/automatic/shared-calculation.test.mjs` with
+the compiler built. A [control](shared-calculation.test.mjs) has a
+positive count in the domain of the handler but never reaches that
+count. The two labels pass the decision proof. Only one has a SQLite
+example, so handler coverage remains partial.
+
 ### Why did this publication run long?
 
 ```sh

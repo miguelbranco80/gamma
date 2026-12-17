@@ -12,6 +12,7 @@ import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {recordPreference} from "./event-record-choice.mjs";
 import {calculationMatches} from "./shared-calculation.mjs";
+import {observedOutcome,outcomeTerms,outcomePreference} from "./calculated-outcomes.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
@@ -47,7 +48,13 @@ function goals(plan,h,claim) {
       const record=c.calculation.record;
       list.push({h,goal:and([when,test]),target:{i,part},prefer:record && recordPreference(h,record,rule)});
     }
-    if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:prefer?.(c)});
+    if (c.outcomes) {
+      const r=h.routes[c.index], {field,values}=c.outcomes;
+      const preference=outcomePreference(c,r);
+      for (const [n,term] of outcomeTerms(c,r,plan.strings).entries()) {
+        list.push({h,goal:and([when,term]),target:{i,outcome:{field,value:values[n]}},prefer:preference});
+      }
+    } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:prefer?.(c)});
     for (const flag of flags) for (const value of [true,false]) {
       const x=h.vars[flag];
       list.push({h,goal:and([when,value?x:"(not "+x+")"]),target:{i,flag,value}});
@@ -187,9 +194,11 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
         if (next.frame.state.tag===step.to) await visit(steps,target,more,next.frame);
         continue;
       }
+      if (!observedOutcome(target,next.frame.state)) continue;
       explored.stores++;
       try {
         const run=await replayEvent(await verified(),more,claim);
+        checkEarly(observedOutcome(target,run.state),"Different calculated result in SQLite");
         checkEarly(run.index===claim.cells[target.i].index,"Direct input reached a different branch");
         found.set(target,{target,...run});
         paths.push(more);

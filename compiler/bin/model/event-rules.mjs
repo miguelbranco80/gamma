@@ -11,10 +11,11 @@ import {remoteBoundary} from "./remote-fifo.mjs";
 import {freshDomain,remoteSites} from "./remote-domain.mjs";
 import {alarmSources,eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
-import { solve } from "./source-prefix.mjs";
+import { prefixLimits, solve } from "./source-prefix.mjs";
 import { cutoffError, cutoffValue } from "./date-equation.mjs";
 import { computed, formulaErrors } from "./event-formulas.mjs";
 import { calculations, equationError } from "./shared-calculation.mjs";
+import { outcomeTerms, suggestOutcomes } from "./calculated-outcomes.mjs";
 import { calculation, calculationProof, conditionalRequest } from "./event-calculations.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
@@ -193,7 +194,9 @@ export function proveCases(plan,h,cells,omitted=new Map(),local) {
       requireThat(local,"Missing local answer proof");
       differences.push(...local.errors(h,r,c));
     }
-    const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) : [];
+    requireThat(!c.outcomes || c.equations && !c.calculation,"Unexpected result alternatives");
+    const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) :
+      c.outcomes ? outcomeTerms(c,r,plan.strings) : [];
     if (tests.length) {
       differences.push(no(once(tests)));
       for (const test of tests) live.push({line:c.line,term:and([terms[i],test])});
@@ -305,6 +308,19 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
     if (check([and([r.when,pick.bad])])[0]) continue;
     cell.selection=pick.claim;
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
+  }
+  // Keep the original exit proof if the example budget cannot also
+  // accommodate the distinct result labels.
+  if (cells.some(c=>c.equations)) {
+    let available=prefixLimits.goals-cells.reduce((n,c)=>n+(c.calculation?.cases.length??
+      Math.max(1,2*new Set(c.values.map(x=>x.value.flag).filter(Boolean)).size)),0);
+    for (const c of cells) {
+      const choices=suggestOutcomes(c,h.routes[c.index],plan.strings,check);
+      if (choices && choices.values.length-1<=available) {
+        c.outcomes=choices;
+        available-=choices.values.length-1;
+      }
+    }
   }
   const final=refine?.(plan,h,cells) ?? cells;
   const claim={state:h.from,event:h.event,timer,...timer && alarmSources(plan.timers,p.machine.source.states,h),

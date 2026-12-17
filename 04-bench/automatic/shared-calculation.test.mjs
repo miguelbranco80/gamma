@@ -7,6 +7,7 @@ import {branches} from "../../compiler/bin/model/decision-rows.mjs";
 import {countEvents} from "../../compiler/bin/model/event-coverage.mjs";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
 import {eventRule,proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {eventRuleLines} from "../../compiler/bin/model/event-rule-text.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {calculationMatches,equationText} from "../../compiler/bin/model/shared-calculation.mjs";
 import {programs} from "../exp13-radio/edits.mjs";
@@ -31,7 +32,8 @@ test("all radio edits have a checked calculation and a real publication",async t
   for (const {id,source} of programs(radio)) {
     const {dir,row,cell,coverage}=await open(t,source,"Publish");
     assert.equal(coverage.status,"complete",id);
-    rerunProof(row,dir,["sat","sat","unsat"]);
+    rerunProof(row,dir,["sat","sat","sat","sat","unsat"]);
+    assert.deepEqual(new Set(cell.outcomes.values),new Set(["Short","Long","Ready"]));
     const {equations}=cell;
     assert.equal(equations.lets.length,8,id);
     assert.equal(equations.outputs.length,4,id);
@@ -43,7 +45,13 @@ test("all radio edits have a checked calculation and a real publication",async t
     if (id==="m11") assert.match(text,/saved.closer.outro/);
     if (id==="m14") assert.match(text,/saved.opener.seconds − 2/);
     const runs=row.examples.filter(x=>x.index===cell.index);
-    assert.ok(runs.length);
+    assert.equal(runs.length,3,id);
+    assert.deepEqual(new Set(runs.map(e=>e.state.value.status)),new Set(cell.outcomes.values));
+    for (const e of runs) assert.equal(e.state.value.status,e.target.outcome.value);
+    if (id==="original") {
+      const {first,second,drift}=runs.find(e=>e.state.value.status==="Ready").state.value;
+      assert.ok(first>0 && second>0 && first!==second && !drift);
+    }
     for (const {inputs,state,views} of runs) {
       assert.equal(state.tag,"Published");
       assert.deepEqual(views.v1,state.value);
@@ -79,6 +87,15 @@ test("the final query rechecks every name, safe intermediate, output and text ch
     const cells=structuredClone(row.claim.cells);
     edit(cells.find(c=>c.terminal).equations);
     assert.throws(()=>proveCases(plan,h,cells),undefined,String(edit));
+  }
+  for (const edit of [
+    x=>x.values.pop(),
+    x=>x.values.push(x.values[0]),
+    x=>x.field="saved.first",
+  ]) {
+    const cells=structuredClone(row.claim.cells);
+    edit(cells.find(c=>c.terminal).outcomes);
+    assert.throws(()=>proveCases(plan,h,cells));
   }
   const changed=structuredClone(report);
   changed.rows[0].claim.cells.find(c=>c.terminal).equations.lets[0].formula=1;
@@ -132,6 +149,8 @@ test("repeated arithmetic stays linear in depth and cannot conceal a possible ov
   const {cell,coverage,h,plan,file}=await open(t,packing,"Pack");
   assert.equal(coverage.status,"complete");
   assert.equal(cell.equations.lets.length,8);
+  assert.deepEqual(cell.outcomes.values,["empty","full"]);
+  assert.equal(coverage.examples,2);
   for (const n of [0,1,2,120,2999,3000]) {
     const result={pieces:n*256,size:n?"full":"empty"};
     assert.ok(calculationMatches(cell.equations,{input:n},result));
@@ -146,4 +165,19 @@ test("repeated arithmetic stays linear in depth and cannot conceal a possible ov
   const check=inductionPlan(gamma,other,undefined,{events:true}), run=await enforcedProgram(gamma,other);
   const incomplete=eventRule(check,run,check.handlers.find(x=>x.event==="Pack")).claim.cells[0];
   assert.ok(!incomplete.equations && incomplete.unknown.includes("saved.pieces"));
+});
+
+test("a locally feasible label can still be unreachable from the actual opening",async t=>{
+  const saved=packing.replace("Waiting terminal","Waiting(Cases) terminal")
+    .replace("enter Waiting","enter Waiting(0)").replace("state Waiting {","state Waiting(last) {")
+    .replace("Packed(count(n))","Packed(count(last))");
+  const {row,report,coverage,plan,dir}=await open(t,saved,"Pack");
+  assert.equal(coverage.status,"partial");
+  assert.equal(row.targets,2);
+  assert.equal(row.examples.length,1);
+  assert.equal(row.examples[0].state.value.size,"empty");
+  rerunProof(row,dir,["sat","sat","unsat"]);
+  const text=eventRuleLines(report,plan.digest).join("\n");
+  assert.match(text,/next.size = "empty" · SQLite/);
+  assert.match(text,/next.size = "full" · no committed example found/);
 });
