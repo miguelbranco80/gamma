@@ -162,6 +162,18 @@ can take the loan, and 131, where matching the load alone suffices
 at the wrong dock. Run [the inventory commands](cases.md#reproduce-the-checks)
 to check both the old and new counts.
 
+### When can a later caller extend the cutoff?
+
+[Changing the queue time](../automatic/README.md#can-the-caller-move-the-deadline)
+at `bf14d55` gave 43 examples on the same set of inputs. They cover 27
+faults, eleven good versions and five deliberate changes. Only two
+faults and three deliberate changes had different example lines from
+the original. One deliberate change lost its example. In A99 and A141
+the caller can nearly double the time to hand off the write. These cases
+already had clock examples. The new result proves how the cutoff moves
+for that handler and shows what happens if an already claimed request
+only reaches the worker's final check at expiry.
+
 ### Will it offer every load that fits?
 
 Run `node 04-bench/auto-holdout/offers.mjs "$out"` after `plan` and
@@ -257,6 +269,23 @@ The audit assumes fresh instances, valid inputs and simulated services.
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.
 
 The one-file totals are now 181 analyzed, eight failed and two invalid. Of 104 known faults, 96 were analyzed and eight failed. The comparisons and recovery totals did not change. This measures the verdict at `f5c527b`. For a different measure, [two readings of the grain exercise](../grain/README.md#second-reading-at-0aa5f9a) compare what readers could conclude from the text.
+
+### Do the verdicts change with better examples?
+
+We [rebuilt and scored](#run-all-eight-historical-suites) all 460 commands
+at `5676342`. Each program and mode kept its classification from `2fd36b2`,
+including the reasons for the eight failures. One-file totals were 181
+analyzed, eight failed and two invalid. Of the 185 comparisons, 51 were
+preserved, 121 changed, three incompatible, eight failed and two invalid.
+Separate recovery gave 81 analyzed and three failed. The checklist
+refactor still changed the order of two calls.
+
+The examples can differ even if the verdicts agree. To
+[check the inventory](cases.md#reproduce-the-checks) from the later run,
+add `--between` to the `cases.mjs` commands. In row 167 the adapter
+starts at 10,002 ms, strictly after ready and before expiry. At that
+same instant in the older fixture it had already expired. The compiler
+found a wider pair of input dates. The application did not change.
 
 ### Which differences survive a shorter view?
 

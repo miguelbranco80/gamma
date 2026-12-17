@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const [, , root, extra] = process.argv;
-assert(root, "node cases.mjs HISTORY_DIR [CONTRASTS_LOG | --ids]");
+const between=process.argv.includes("--between");
+const [, , root, extra] = process.argv.filter(a=>a!=="--between");
+assert(root, "node cases.mjs HISTORY_DIR [CONTRASTS_LOG | --ids] [--between]");
 const read = (...parts) => readFileSync(join(root,...parts));
 const json = (...parts) => JSON.parse(read(...parts));
 const hash = x => createHash("sha256").update(x).digest("hex");
@@ -157,7 +158,13 @@ const events = trace => trace.map(x=>x.event);
   eq(row.proved,["sent.quote.expires"]);
   const x = row.samples.find(r=>r.first==="sent.quote.ready");
   const {ready,expires} = x.command.payload.quote;
-  eq([x.queued,ready,expires,x.command.safeUntilMs],[10000,10001,10002,10002]);
+  if (between) {
+    eq([x.queued,ready,expires,x.command.safeUntilMs],[10000,10001,10003,10003]);
+    eq(x.points.map(p=>[p.atMs,p.status]),[[10000,"adapter"],[10001,"adapter"],[10002,"adapter"],
+      [10003,"expired"],[10004,"expired"]]);
+  } else {
+    eq([x.queued,ready,expires,x.command.safeUntilMs],[10000,10001,10002,10002]);
+  }
   eq([ready,expires].map(t=>x.points.find(p=>p.atMs===t).status),["adapter","expired"]);
 }
 {
@@ -219,13 +226,13 @@ if (extra) {
   console.log("Ten comparisons, 45 examples on 42 programs. Rows 23 and 46 each have two checks. Row 105 has two lanes.");
 }
 
-// Count caller matches separately. An unchanged test on an edited
-// program is useful context, but cannot explain that edit on its own.
-if (extra) {
+// Count each newer comparison separately. An unchanged example on
+// an edited program cannot explain that edit on its own.
+if (extra) for (const [mode,title] of [["match","Caller matches"],["claim","Dispatch dates"]]) {
   const lines=new Map();
   for (const line of readFileSync(extra,"utf8").trim().split("\n")) {
     const [app,id,k,...rest]=line.split(" ");
-    if (k!=="match") continue;
+    if (k!==mode) continue;
     const name=app+"/"+id;
     if (!lines.has(name)) lines.set(name,[]);
     lines.get(name).push(rest.join(" "));
@@ -239,7 +246,7 @@ if (extra) {
     const changed=manifest.flatMap((r,i)=>text(r)!==text(byHash.get(r.previousSHA256))?[i+1]:[]);
     const both=changed.filter(i=>lines.has(key(manifest[i-1])) &&
       lines.has(key(byHash.get(manifest[i-1].previousSHA256))));
-    console.log("Caller matches",names.length,"programs,",[...lines.values()].flat().length,"examples.",counts);
+    console.log(title,names.length,"programs,",[...lines.values()].flat().length,"examples.",counts);
     for (const [label,ns] of [["Different lines",changed],["With examples on both sides",both]]) {
       console.log(label,"on faults",ns.filter(i=>manifest[i-1].group==="fault").join(", "),
         "and other edits",ns.filter(i=>manifest[i-1].group!=="fault").join(", "));

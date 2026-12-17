@@ -79,8 +79,13 @@ and deciding which behavior is required.
 
 Use the [historical setup](README.md#run-all-eight-historical-suites)
 through `score`, retaining its `out` directory. For the original review
-evidence use a build at `2fd36b2`. The comparison run used `7ae90e8`.
-Use the first revision containing this table for the checking scripts.
+evidence use a build at `2fd36b2`. The first ten comparisons used `7ae90e8`. Use `bf14d55` for the
+[caller matches](README.md#what-happens-if-only-one-identifier-matches)
+and [dispatch dates](README.md#when-can-a-later-caller-extend-the-cutoff).
+Run the checking scripts from this checkout. For a review archive
+at `5676342` add `--between` to each `cases.mjs` command. That switch
+requires the later five-point schedule for A167. Both runs check the
+adapter at the ready time and expiry without changing any labels.
 The first command checks the
 manifest, the 460 recorded statuses and report digests, the source
 files, every entry below and the eleven earlier examples. It reads

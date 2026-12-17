@@ -786,3 +786,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 714. [One field on a permit](2026-12-17-one-field-on-a-permit.md) A changed revision can still say Held while a changed job redirects the driver.
 715. [When the start matters](2026-12-17-when-the-start-matters.md) A conditional equality and a difference across starts can both be true.
 716. [When the scan buys more time](2026-12-17-when-the-scan-buys-time.md) Separate the instant a request queues, the worker claim and the final handoff.
+717. [The same verdict can answer a different question](2026-12-17-verdict-and-example.md) Rerun the 460 reviews and check both schedules for the dispatch example.
