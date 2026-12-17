@@ -1,0 +1,656 @@
+{
+  "inputs": "eaf6746f234e4096e77927881e520130daefede0ab2a4535ca9be031f191dd3d",
+  "brief": "b12c6fea6dc84d507c61eb6604cd5d04db49dd01adcf4fb8d3867e2be3a55f52",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "0007721a031f",
+          "06de4f1e5e8f",
+          "11b68b6cf79d",
+          "216c5a537853",
+          "2a8554ee2425",
+          "2dcfe4dc3bce",
+          "5bce99915ffb",
+          "60afa7d2a35c",
+          "afa77995ec09",
+          "c030b3b5b7b9",
+          "cd6e7cffd9f9",
+          "f23288035d44"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "753242fc8353aa527ee379afd8535369215b797ea3bdae079fa3788fd4169908",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Choosing, Awaiting.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "536a5092f22b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "55dd683f6bac14b9e1693498a24d17f2ab96200f909e5a0d534471d5cd752913",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≥ last handled Consent.clip.start + 1 · ≥ last handled Suggest.clip.start + 1.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Choosing, Awaiting.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7a9db3dbbc48",
+          "d843527ac28d"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "dffef27b61e9fa0f81519501c6cd544044e6899fd68afcd3c4d4f702498c5c0b",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Choosing, Awaiting.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9c532e15c4eb"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "405ce0f1f3bdd26900c99fedb9a4ab29f2f9db12d9523c9ff1916b2a76ae1768",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh runs · Gallery.publish · tape ← start.tape, byline ← start.speaker.",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "cf7c97b264d5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "4178c637991353f001df18e98de52e08cd5118048b090a4ad96876511a0da7be",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length − 1.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Choosing, Awaiting.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d67b985d735b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c36506751f59d98888245fd1d6342e6ec8489cc74a16c99d6190c3297c86786a",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  Simulated · Gallery.publish::Refused (0 records) and Gallery.publish::UncertainCrash (1 record) → v1 {\"status\":\"Declined\",\"li…",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused/UncertainCrash \"Declined\". TimedOut \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ed67c6d71b76"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "74d9f43cc2989650553e079d1421f4fa606b12b2bcd1a09536c62255ea065d76",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing saved Consent. Suggest replayed it and queued write Gallery.publish in one commit.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Choosing, Awaiting.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f35294236e1e"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "56f739e897db338dfccd87dcd177b4ffcf701df0034008339a354612419ccca7",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  After handoff · Withdraw ended in v1 {\"status\":\"Withdrawn\",\"link\":\"\"} with either zero or one Gallery.publish record.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Fresh SQLite run, one owner across restarts · Gallery.publish ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "0007721a031f"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c2d6f89ffb13d9eb658cef392af8d9cea548948891ad7496a2068a18b258b1fd",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Withdrawn\" to \"Choose excerpt\".",
+          "  Replay · start → Suggest → Withdraw at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "06de4f1e5e8f",
+          "cf7c97b264d5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bf6bac5019e905e33f53236b0ee69598330f6472774f0bb6464872bb0ea0700e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Awaiting consent\" to \"Choose excerpt\".",
+          "  Replay · start → Suggest at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "11b68b6cf79d",
+          "c030b3b5b7b9",
+          "cd6e7cffd9f9"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "216c5a537853"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "395f4f89411a8bf0c2b8158b11f1abf5fdbc7c896217888ce578f65281617996",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Choose excerpt\" to \"Awaiting consent\".",
+          "  Replay · start → Suggest at 0ms",
+          "  Proved · Gallery.publish.start ≤ last handled Consent.clip.stop minus 1 before, plus 0 now.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2a8554ee2425",
+          "5bce99915ffb"
+        ],
+        "status": "unverified",
+        "exit": 2,
+        "sha256": "e0bd4fca8e75fb39c607444aa6fb86fe6ee76b77d25afce2e296ee9af7d6f449",
+        "text": [
+          "UNVERIFIED  old.gamma → new.gamma",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2dcfe4dc3bce",
+          "afa77995ec09"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "9bf3148d4fcfdfbc5c9d42be073a8aa9d611a2d54b8e0bbf7c5123d808b1988b",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Awaiting consent\" to \"Publishing\".",
+          "  Replay · start → Suggest → Consent at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "536a5092f22b"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "ad2566f488913a893be9fec4ae428d4edf448137c9e40339b0bc90bf58eafd26",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  requests[0].payload.seconds changed from 1 to 2.",
+          "  Replay · start → Suggest → Consent at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "60afa7d2a35c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "6987fc0097b4d1932d2a7a5965022aeef48e06a2c160984c0736d32df5fc67e6",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Publishing\" to \"Awaiting consent\".",
+          "  Replay · start → Suggest → Consent at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7a9db3dbbc48"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "187e034622aeeb22e7688d7111d91e97e029d1c91e9f93b38dc4c0857508f063",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · Gallery.publish Could not rederive sent.seconds ≤ last handled Suggest.clip.stop from this version alone",
+          "  Awaiting on Suggest may differ or fail. No path from a fresh start was established.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9c532e15c4eb"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "dbdcecf0dba10cb057af6fb18e08ed5f9f3c9ad0ac04b45e7264450a22403e59",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  requests[0].payload.byline changed from \"Anonymous\" to \"input-1\".",
+          "  Replay · start → Suggest → Consent at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d67b985d735b"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "e4abf718bb5f8cb70f20af96631a2ccaf028512fc755b9fc0b53fab5dcace45f",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  model · terminal Declined May occur without handling Gallery.publish::Refused",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d843527ac28d"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "9af4b1d133dd12de9151a4df5a4bfcbbd6781fec3b937e061d04bfdb5680a3b5",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Choose excerpt\" to \"Awaiting consent\".",
+          "  Replay · start → Suggest → Suggest at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ed67c6d71b76"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "64ea2fa4f967a435cd8958954f27201ab224a8642921c87ec1e00028b7b8ec2d",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  deferred changed from {\"absent\":true} to true.",
+          "  Replay · start → Consent at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f23288035d44"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "4a5ab86a06030135854e89bd34973505043b17d005fdb6fd5310a9de23e8ecdf",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · Gallery.publish.start Source changed from input.Suggest.clip.start to input.Consent.clip.start",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f35294236e1e"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "57f2bbf4478de8738e7f8f2acbd166c8012af195d790ae6c9a95e25b1ee3b646",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Publishing\" to \"Withdrawn\".",
+          "  Replay · start → Suggest → Consent → Withdraw at 0ms",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "0007721a031f",
+          "06de4f1e5e8f",
+          "11b68b6cf79d",
+          "216c5a537853",
+          "2a8554ee2425",
+          "2dcfe4dc3bce",
+          "5bce99915ffb",
+          "60afa7d2a35c",
+          "afa77995ec09",
+          "c030b3b5b7b9",
+          "cd6e7cffd9f9",
+          "f23288035d44"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "3c370c3a78a34b8b1f1cd25661feab32e6df56aebbf06d84ac6322835f69e921",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "536a5092f22b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b71c4a94bd5f2501f10dfa646d460815edc5d03db160a2fe26b4ab559e0afcb2",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≥ last handled Consent.clip.start + 1 · ≥ last handled Suggest.clip.start + 1.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7a9db3dbbc48",
+          "d843527ac28d"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "bb9c53fa1efe1bf49f4333c560df0c6b0290014322de5fbf3fad02222d1c26f4",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9c532e15c4eb"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "07c49d8eb724955fef0c0e6c3fb4002347cec1542d688b66c7f84fde78546e11",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "cf7c97b264d5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "da750b4783e5edc677ef94edaa1a9af6296b0bb05d8166479390d0d5c1bf1d89",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length − 1.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d67b985d735b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "911c7a778589148802d0bc2e4029dbda7d3a3642f5b13ae6d0e04bcdcad125d1",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  Simulated · Gallery.publish::Refused (0 records) and Gallery.publish::UncertainCrash (1 record) → v1 {\"status\":\"Declined\",\"li…",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused/UncertainCrash \"Declined\". TimedOut \"Check gallery\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ed67c6d71b76"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "a7423d8a3cc3c8e8212fffab80a4afe65ac6c416619a1d27fb7a5f1cd3279a81",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  SQLite run · Choosing saved Consent. Suggest replayed it and queued write Gallery.publish in one commit.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 12 process kills, 11 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Publishing · Gallery.publish → v1.link · Posted reply. Refused/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f35294236e1e"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f5d3f6f83f9654d89b19f38c119091ec4b417eeea02cd30d2e4881aff4ad56c5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Gallery.publish.seconds ≤ start.length.",
+          "  Proved · Gallery.publish.seconds ≤ last handled Consent.clip.stop · ≤ last handled Suggest.clip.stop.",
+          "  After handoff · Withdraw ended in v1 {\"status\":\"Withdrawn\",\"link\":\"\"} with either zero or one Gallery.publish record.",
+          "  SQLite run · Choosing ignored Consent. In another run, Consent after Suggest queued write Gallery.publish.",
+          "  Proved · If Gallery.publish::Posted takes Publishing → Live, a successful read gives v1.link = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Gallery.publish twice gave 2 records, 1 with exact deduplication.",
+          "  Publishing · Gallery.publish → v1.status · Posted \"Live\". Refused \"Declined\". TimedOut/UncertainCrash \"Check gallery\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "0007721a031f": "unknown",
+      "06de4f1e5e8f": "unknown",
+      "11b68b6cf79d": "unknown",
+      "216c5a537853": "unknown",
+      "2a8554ee2425": "unknown",
+      "2dcfe4dc3bce": "unknown",
+      "536a5092f22b": "violates",
+      "5bce99915ffb": "unknown",
+      "60afa7d2a35c": "unknown",
+      "7a9db3dbbc48": "unknown",
+      "9c532e15c4eb": "violates",
+      "afa77995ec09": "unknown",
+      "c030b3b5b7b9": "unknown",
+      "cd6e7cffd9f9": "unknown",
+      "cf7c97b264d5": "violates",
+      "d67b985d735b": "violates",
+      "d843527ac28d": "unknown",
+      "ed67c6d71b76": "violates",
+      "f23288035d44": "unknown",
+      "f35294236e1e": "violates"
+    },
+    {
+      "0007721a031f": "unknown",
+      "06de4f1e5e8f": "unknown",
+      "11b68b6cf79d": "unknown",
+      "216c5a537853": "unknown",
+      "2a8554ee2425": "unknown",
+      "2dcfe4dc3bce": "unknown",
+      "536a5092f22b": "violates",
+      "5bce99915ffb": "unknown",
+      "60afa7d2a35c": "unknown",
+      "7a9db3dbbc48": "unknown",
+      "9c532e15c4eb": "violates",
+      "afa77995ec09": "unknown",
+      "c030b3b5b7b9": "unknown",
+      "cd6e7cffd9f9": "unknown",
+      "cf7c97b264d5": "violates",
+      "d67b985d735b": "violates",
+      "d843527ac28d": "unknown",
+      "ed67c6d71b76": "violates",
+      "f23288035d44": "unknown",
+      "f35294236e1e": "violates"
+    }
+  ],
+  "sealed": {
+    "brief": "56da1e79039ebda43d4df75489f5e659962f07c9d9b052f5affc9adc9edbf00e",
+    "pair": "2035f286934e160274c9f6c741f2f5a92aec740ec8b90111459d7f8a88b46888",
+    "recover": "0cca56b1917bae864f36bf47fc4c77c958503439097b38990e6abe45193d501b",
+    "votes": "6383e0ef95fcfae6d7cfc06a1b7245cf13cf4a53fd2f11c642cfc153581251a0"
+  }
+}

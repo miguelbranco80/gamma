@@ -18,7 +18,7 @@ def digest(raw):
 
 
 def capture(mode, output, here, inputs, base, cases):
-    assert mode in modes
+    assert mode in (*modes, "full")
     brief = digest((here / "BRIEF.md").read_bytes())
     output.mkdir()
     packet = output / "packet"
@@ -29,7 +29,10 @@ def capture(mode, output, here, inputs, base, cases):
         with TemporaryDirectory(prefix="gamma-reading-") as tmp:
             for name, raw in files.items():
                 (Path(tmp) / name).write_bytes(raw)
-            command = [gamma, "review", *files, "--brief", "--out", "audit"]
+            command = [gamma, "review", *files]
+            if mode != "full":
+                command.append("--brief")
+            command.extend(["--out", "audit"])
             if mode == "recover":
                 command.append("--recover")
             job = subprocess.run(command, cwd=tmp, capture_output=True, timeout=250)
@@ -84,6 +87,10 @@ def load(keys, args, archive, inputs, brief):
 
 def score(args, archive, inputs, brief, cases, differences):
     outputs, readers = load(cases, args, archive, inputs, brief)
+    tally(outputs, readers, cases, differences)
+
+
+def tally(outputs, readers, cases, differences):
     keys = set(cases)
     assert set(differences) == keys
     changed = {k for k in keys if differences[k]}

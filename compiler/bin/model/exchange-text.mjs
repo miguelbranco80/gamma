@@ -81,7 +81,7 @@ export function exchangeMessages(report, limit = 3) {
     if (across.length && !row.pairs?.some(p => p.from === "secondCaller"))
       lines.push("    Changed across queued items · " + across.join(", "));
     if (kept.length) lines.push("    Same values as " + row.request + " · " + kept.join(", "));
-    const fixed = row.request ? "matching request and reply" : "matching caller input";
+    const fixed = row.request ? "matching request and reply" : "the same caller input";
     for (const [mode,label] of [["exchange","Equal across runs with " + fixed],
         ["sameKey","Also fixing the service key keeps"], ["sameStart","Also fixing all starting values keeps"]]) {
       const fields = row.fields.filter(f => f.determinedBy === mode).map(f => f.name);
@@ -96,7 +96,7 @@ export function exchangeMessages(report, limit = 3) {
       const {before:a,after:b} = p;
       const start = p.alsoChanged.includes("start") ? " Starting values also differed." : "";
       if (p.from === "repeatedCaller")
-        lines.push("    The matching " + row.event + " queued no request. A later " + row.event +
+        lines.push("    Both runs received the same " + row.event + " input and queued no request. A later " + row.event +
           " differed across runs, as did " + p.changed.join(", ") + "." + start);
       if (p.from === "inputVariation") {
         const i = a.inputs.findIndex((s,j) => j && !same(s.event,b.inputs[j].event));

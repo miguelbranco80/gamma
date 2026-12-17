@@ -113,7 +113,7 @@ test("two valid later approvals can differ after the same handled refusal, check
   }
   assert.notEqual(broad.before.write.payload.key,broad.after.write.payload.key);
   const messages = exchangeMessages(r,r.rows.length).join("\n");
-  assert.match(messages,/matching Approve queued no request\. A later Approve differed across runs/);
+  assert.match(messages,/Both runs received the same Approve input and queued no request\. A later Approve differed across runs/);
   assert.match(messages,/Approve input before Bank\.bank_lookup::NotFound differed across runs/);
   const direct = find("Approve",false);
   assert.equal(direct.scope,"same-decision");

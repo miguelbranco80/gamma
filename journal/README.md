@@ -676,3 +676,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 604. [Which integers can a caller submit?](2026-12-17-all-the-numeric-inputs.md) check 29 launch fields and 13 incoming event fields, including predicates on optional payloads.
 605. [Did readers now catch the wrong winner?](2026-12-17-race-after-the-clock.md) two fresh readers found all 14 known race departures, up from six, and withheld judgment on all six matching versions.
 606. [Which recording did the speaker approve?](2026-12-17-gallery-consent.md) replay 506 gallery observations, including two adapter changes that leave the Gamma file alone.
+607. [Did the solver miss the wrong duration?](2026-12-17-what-the-short-report-omitted.md) two readers found six gallery departures in a short report. Two others found all fourteen in the complete evidence from the same build.
