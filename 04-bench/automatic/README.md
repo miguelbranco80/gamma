@@ -3328,6 +3328,41 @@ After [checking the entire read](#can-the-entire-public-response-be-read), prese
 
 The [audit above](#can-the-entire-public-response-be-read) checked 209 expressions in 37 views with 936 generated examples. The examples may be unreachable. The result still trusts expression lowering. Separate SQLite runs check a stored 53 displayed as 53, 1 or 17 after division by three. All three are valid natural numbers. Choosing which is owed to a customer requires independent evidence.
 
+### Is the ticket actually displayed?
+
+[Two versions of the compressor shop](../exp9-field-recalls/README.md#reading-the-same-22-edits-again)
+both save `Ticket/雪` on notice 7. Only the first displays it.
+On the other, `--decisions` now shows
+
+`Ready · v1 = ("No orders" if saved.latest = 0, else "Order on file")`
+
+A public read can choose a saved string or literal, compare it with
+another string and use the result to guard a calculation. In
+[the read proof](../../compiler/bin/model/read-calculations.mjs)
+all literal strings share the same table. An input can equal one of
+them or be another value. A selection keeps its text type. A joined
+string still needs its own length bound. An unsafe subtraction on
+a selected branch keeps the whole display open.
+
+[The tests](read-safety.test.mjs) check the committed state and
+the actual view under both edits. They also reverse a condition,
+alter a generated answer and test empty, numeric-looking and Unicode
+strings. Run the two commands below from the repository root.
+
+```sh
+node --test 04-bench/automatic/read-safety.test.mjs
+out=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$out/inputs"
+compiler/bin/gamma review "$out/inputs/de46.gamma" --decisions
+```
+
+The [public response audit](reply-coverage-audit.mjs) now supplies a
+checked formula for all 242 state arms in the 55-program inventory,
+1,194 in 189 compilable historical inputs, 69 in the recall trial
+and 112 in the cue trial. Two historical inputs fail static checking.
+The suites overlap. A formula for reading a given state does not tell
+us which state is visible after a reply replays its inbox.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

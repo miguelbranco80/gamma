@@ -15,6 +15,9 @@ import {answerLines,answerText,checkedAnswers} from "../../compiler/bin/model/re
 import {probeRead,readAnswer,ReadMismatch,readFormula} from "../../compiler/bin/model/read-formula.mjs";
 import {readArm} from "../../compiler/bin/model/read-structure.mjs";
 import {scriptedRun} from "../../compiler/bin/model/scripted-run.mjs";
+import {expressionTerm} from "../../compiler/bin/model/decision-rule.mjs";
+import {sources} from "../exp9-field-recalls/recipe.mjs";
+
 import {versions} from "../auto-holdout/museum/variants.mjs";
 
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
@@ -192,6 +195,63 @@ view v1 -> String {
   Missing => "?"
   Done(n) => "Mr " + n.first + " " + n.last
 }`;
+
+test("the saved ticket and the conditional display disagree after a real crew reply",async t=>{
+  const init={serial:"C17",firstYard:"A"}, ticket="Ticket/雪";
+  const events=[{eventId:"n",kind:"Notice",payload:{number:7}},
+    {kind:"Crew.dispatch::Issued",attemptId:1,claimGen:1,payload:ticket}];
+  for (const [source,display,expression] of [
+    [sources.original,ticket,"saved.ticket"],
+    [sources.de46,"Order on file",'("No orders" if saved.latest = 0, else "Order on file")'],
+  ]) {
+    const {rows,plan,report,fresh}=await analyze(t,source);
+    const {formula}=rows[0].arms.find(a=>a.state==="Ready").evidence;
+    assert.equal(answerText(formula),expression);
+    assert(answerLines(report,plan.digest).includes("  Ready → "+expression));
+    assert.equal(readAnswer(formula,{tag:"Ready",value:{latest:0,yard:"A",ticket:"No orders"}}),"No orders");
+    await committed(fresh,init,events,state=>{
+      assert.deepEqual(state,{tag:"Ready",value:{latest:7,yard:"A",ticket}});
+      assert.equal(fresh.views.v1(state),display);
+      assert.equal(readAnswer(formula,state),display);
+    });
+    if (formula.calc) {
+      const swapped={...fresh,views:{v1:state=>state.value.ticket}};
+      assert.throws(()=>probeRead(swapped,"v1","Ready",formula),ReadMismatch);
+      formula.calc[3]="unexpected";
+      assert.deepEqual(checkedAnswers({...report,versions:rows},plan.digest),[]);
+    }
+  }
+});
+
+test("a choice of text can compare atoms without turning them into numbers",async t=>{
+  const select='if n.first == "" { n.last } else { if n.first == "0" { "one" } else { n.first } }';
+  const source=names.replace('"Mr " + n.first + " " + n.last',select);
+  const {rows,fresh}=await analyze(t,source);
+  const {formula}=rows[0].arms.find(a=>a.state==="Done").evidence;
+  for (const [first,last,wanted] of [["","0","0"],["0","🎈","one"],["❄","0","❄"],["","",""]])
+    await committed(fresh,{},seen({first,last}),state=>{
+      assert.equal(fresh.views.v1(state),wanted);
+      assert.equal(readAnswer(formula,state),wanted);
+    });
+  const choice=["ite",true,"x","y"], choices=["x","y"];
+  assert.throws(()=>expressionTerm({},choice,choices,[]),/unsupported/);
+  for (const expr of [["<",choice,choice],["+",choice,choice],["=",choice,0],["ite",true,"x",1]])
+    assert.throws(()=>expressionTerm({},expr,choices,[],{textChoice:true}),/unsupported/);
+});
+
+test("a guard on selected text cannot hide an unsafe calculation in an active branch",async t=>{
+  const source=scale.replace('  let probe = if n < 9007199254740991 { n + 1 } else { n }',
+    '  let label = if n == 0 { "none" } else { "some" }\n  let probe = if label == "none" { n } else { n - 1 }')
+    .replace('phase: "available", units: n','phase: label, units: probe');
+  for (const mistake of [false,true]) {
+    const {rows,fresh}=await analyze(t,mistake?source.replace('label == "none"','label == "some"'):source);
+    assert.deepEqual(rows.map(r=>r.view),mistake?["v2"]:["v1","v2"]);
+    await committed(fresh,{},seen(0),state=>{
+      if (mistake) assert.throws(()=>fresh.views.v1(state),/units/);
+      else assert.deepEqual(fresh.views.v1(state),{phase:"none",units:0});
+    });
+  }
+});
 
 test("every intermediate text join must fit using distinct serialized leaves",async t=>{
   const {rows,fresh}=await analyze(t,names);

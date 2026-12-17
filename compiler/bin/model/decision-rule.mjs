@@ -30,7 +30,7 @@ export function ruleTerm(h,rule,strings) {
 // A computed output needs extra checks. Collect any missing payload or
 // unsafe intermediate on the paths where the expression would use it.
 // A condition still requires a syntactically guarded optional read.
-export function expressionTerm(h,expression,strings,errors) {
+export function expressionTerm(h,expression,strings,errors,{textChoice=false}={}) {
   let left=192;
   function emit(expr,active,path) {
     function ensure(test) {
@@ -95,7 +95,7 @@ export function expressionTerm(h,expression,strings,errors) {
         return emit(expr,scope,errors ? [...path,truth ? x : "(not "+x+")"] : path);
       };
       const [ty,y]=arm(b,true),[tz,z]=arm(c,false);
-      valid(ty===tz && ty!=="string");
+      valid(ty===tz && (ty!=="string" || textChoice));
       return [ty,"(ite "+x+" "+y+" "+z+")"];
     }
     const [tb,y]=emit(b,active,path);

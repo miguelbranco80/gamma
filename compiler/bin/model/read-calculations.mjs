@@ -51,7 +51,10 @@ export function calculations(state) {
   }
   function check(expr,active,target) {
     const errors=[];
-    const [sort,text]=expressionTerm(h,expr,strings,errors);
+    // Either branch of a text choice is an existing atom in this same
+    // table or a validated input. Selecting one cannot grow the string.
+    // Keep the string sort so only equality can inspect the result.
+    const [sort,text]=expressionTerm(h,expr,strings,errors,{textChoice:true});
     requireThat(!target || kind(target)===sort,"Invalid type at a read boundary");
     if (unsigned(target)) errors.push("(< "+text+" 0)");
     if (errors.length) {

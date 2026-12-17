@@ -752,3 +752,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 680. [Who owns the request after the first answer?](2026-12-17-after-answering-the-first-caller.md) Checking the remaining queue adds six handlers. An ordinary-looking second payment can still invalidate both updates.
 681. [The crew ticket was saved. Was it shown?](2026-12-17-the-ticket-was-saved.md) With the owner's rules, fresh decision readers classified 21 of 22 equipment edits, up from ten. The short report still left 16 open.
 682. [The sample hid the rule that explained it](2026-12-17-a-sample-hid-the-rule.md) Restore the deadline, scoring rule and alarm beside the concrete saved and queued mismatch.
+683. [The screen can choose a string](2026-12-17-choosing-what-the-screen-says.md) A conditional text choice now appears in the read proof. Both stored tickets match and only one reaches the screen.

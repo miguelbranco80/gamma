@@ -162,6 +162,13 @@ whether the explanation omits useful facts. It cannot isolate which
 change helped, show an advantage over reading Gamma, or measure
 human review time.
 
+### What was hidden on the screen?
+
+A [later read check](../automatic/README.md#is-the-ticket-actually-displayed)
+now prints both choices for `de46`. With notice 7 both versions
+save the same crew ticket. The edited view displays “Order on file”.
+The scores above are frozen observations from before that change.
+
 ### Recheck or repeat the trial
 
 From the root with Node 24, rescore the saved judgments without a compiler.
