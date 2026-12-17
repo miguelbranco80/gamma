@@ -677,8 +677,12 @@ function printSamples(r, e, failures) {
       }
       const more = x.replyPaths?.additionalEndings;
       if (more?.length) console.log("    Replaying guarded reply examples in the model also reached", list(more)+".");
+      const paths = x.eventPaths;
+      if (paths) console.log("    Replayed", paths.completed, "of", paths.available, "SQLite event histories against the graph." +
+        (paths.skipped ? " Skipped "+paths.skipped+" outside the replay bounds." : "") +
+        (paths.additionalEndings.length ? " This also reached "+list(paths.additionalEndings)+"." : ""));
       const only = runs.terminalCoverage?.modeledOnly ?? [];
-      if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
+      if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there in this graph check.");
     } else if (allRefused(runs)) {
       for (const line of refusalLines(runs,value)) console.log(" ",r.files.length===2 ? name+" · "+line : line);
     } else {

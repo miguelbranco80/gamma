@@ -917,6 +917,22 @@ A timer firing can occupy the same FIFO as a caller. Run `node --test 04-bench/a
 
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
+### Can the graph follow a stock report with no paper?
+
+The [print desk](../auto-holdout/measure/app.gamma) can finish in `Short` when it needs one sheet and has none. Ordinary execution samples originally reached `Ready` and `Expired`. A [separate event check](#what-exactly-triggers-the-camera) had already reached `Short` on SQLite.
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/measure/app.gamma
+node --test 04-bench/automatic/event-paths.test.mjs 04-bench/automatic/event-fifo-paths.test.mjs
+node 04-bench/automatic/event-paths-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+[The graph check](../../compiler/bin/model/event-paths.mjs) now takes the inputs from the committed examples and runs them again from startup. Each generated decision has to fit the same continuing path in the TLC graph. [A control](event-paths.test.mjs) exports a second program with `Expired` in place of `Short`. The original sampler alone accepts that model. Replaying the actual inputs shows the error and reproduces it on a fresh build.
+
+Look for `explored.eventPaths` under `evidence.currentExecutions`. A second decision from [the same inbox](event-fifo-paths.test.mjs) is part of the same dispatch. Public reads wait until commit. Expiry after the timer transaction is another dispatch even in the same worker pass. Each active alarm must match its stored number, name and due time before the runner can use its active position. This search has 216 additional inputs and retains the depth, clock and inbox limits.
+
+The [audit](event-paths-audit.mjs) compares the same graph and reply inputs with and without the event examples. Across 48 programs, 15 had branching caller or timer handlers. The 70 histories replayed 201 inputs and 207 decisions. They added ten possible edges, three vertices, one projected answer and the missing `Short` ending. Counts can overlap. These paths give no proof about unexplored inputs. The graph still omits executable guards, exact time and emitted values.
+
 ### Is Returned a public result?
 
 A machine keeps a note, either `"blue"` or `"red"`, in a terminal

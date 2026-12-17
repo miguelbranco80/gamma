@@ -136,9 +136,11 @@ async function inspect(name, file, observeWrite) {
   report.evidence[name + "Induction"] = facts;
   const answers = name==="current" && facts.digest ? await answerFields(compiler,file,facts.digest,out && dir) : undefined;
   if (answers) report.evidence.currentAnswers = answers;
+  const rules = name==="current" && report.files.length===1 && facts.digest ?
+    await eventRules(compiler,file,facts.digest,out && dir) : undefined;
   const ordered = result.projection?.batchCapacity ? await checkBatch(name,file,dir) : undefined;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers, ordered?.control);
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers, ordered?.control, rules);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     report.evidence[name + "Executions"] = runs;
@@ -180,7 +182,6 @@ async function inspect(name, file, observeWrite) {
       if (early) report.evidence.earlyInputs = early;
       const actions = await callerActions(compiler,file,facts.digest,result.projection);
       if (actions) report.evidence.callerActions = actions;
-      const rules = await eventRules(compiler,file,facts.digest,out && dir);
       if (rules) report.evidence.eventRules = rules;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;

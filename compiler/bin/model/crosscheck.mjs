@@ -5,6 +5,7 @@ import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtim
 import { requireThat, same, wireKey } from "./load.mjs";
 import { checkFailures,limits as failureLimits } from "./failure-guards.mjs";
 import { callerCombinations } from "./caller-values.mjs";
+import { checkEventPaths } from "./event-paths.mjs";
 import { compareOrdered } from "./ordered-writes.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { replyDecisions } from "./reply-decisions.mjs";
@@ -31,7 +32,7 @@ import { candidates, replyCombinations } from "./compare-probe.mjs";
 import { actions, advance, markRead, starts } from "./decision-model.mjs";
 
 const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
-const defaults = { depth: 32, limit: 6000, replySteps: 216, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
+const defaults = { depth: 32, limit: 6000, replySteps: 216, eventSteps: 216, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // Compare only known Boolean facts against the actual generated state.
@@ -182,7 +183,7 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out, answers, source) {
+async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out, answers, source, events) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
@@ -319,6 +320,15 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     }
     extra.additionalEndings = [...reached].filter(x=>!before.has(x)).sort();
   }
+  if (!report.disagreement && events) {
+    const before=new Set(reached), count=e.decisions;
+    const added=checkEventPaths(p,events,bounds,exercise);
+    if (added) {
+      e.eventPaths={...added.extra,decisions:e.decisions-count,
+        additionalEndings:[...reached].filter(x=>!before.has(x)).sort()};
+      if (added.change) report.disagreement=await reproduce(compiler,file,p.info.digest,g,added.trace,added.change,audit);
+    }
+  }
   report.terminalCoverage = {
     reached: [...reached].sort(),
     modeledOnly: [...terminals].filter(tag => !reached.has(tag)).sort(),
@@ -361,7 +371,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite, answers, control) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite, answers, control, events) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
@@ -408,7 +418,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       }
       matches?.observe(step, prefix);
     } };
-    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers, input.report);
+    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers, input.report, events);
     if (report.disagreement?.check === "live work" && report.liveWork) report.liveWork.status = "contradicted";
     if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
     if (report.status === "sampled" && inputs) {
