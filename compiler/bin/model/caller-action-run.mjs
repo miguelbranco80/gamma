@@ -6,6 +6,7 @@ import { candidates } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { actions, starts } from "./decision-model.mjs";
 import { checkEarly, decideEarly, replayEarly } from "./early-input-run.mjs";
+import { checkedRules } from "./event-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, wireKey } from "./load.mjs";
 import { RequestMismatch } from "./replay-commands.mjs";
@@ -49,10 +50,11 @@ function checkSample(claim,row,path,history) {
       const shown=d.to.reduce((o,k)=>o?.[wireKey(k)],last.views[d.view]);
       checkEarly(shown===d.value,"Terminal view differs from the caller table");
     }
-  } else if (row.kind==="queue") {
+  } else if (row.kind==="queue" || row.kind==="read") {
+    const read=row.kind==="read";
     checkEarly(last.state.tag===row.to && step.queued.length===1 &&
-      writes.some(c=>c.attemptId===step.queued[0] && c.kind===row.operation && c.status==="Pending"),
-      "Caller did not queue the expected write");
+      requests.some(c=>c.attemptId===step.queued[0] && c.kind===row.operation && c.status==="Pending" &&
+        c.readonly===read),"Caller did not queue the expected "+(read?"read":"write"));
   }
   return {inputs:commits.map(c=>c.input),result:last.state,views:last.views,
     attempts:last.attempts,timers:last.timers,writes:writes.map(c=>c.kind)};
@@ -61,11 +63,43 @@ function checkSample(claim,row,path,history) {
 // One prefix per live tag and list of pending operations. Two replies
 // can pass through the same state before a caller acts. Only complete tables
 // with every active cell exercised get the compact presentation.
-async function sample(p,fresh,report,gaps) {
+async function sample(p,fresh,report,gaps,rules) {
   const {claim,explored,samples}=report;
   const seen=new Set(), pending=[[]];
   const goal=claim.rows.filter(r=>r.kind!=="handler").length;
-  for (const path of pending) {
+  // The ordinary breadth-first search can miss a state gated by a rare
+  // service response. Try reaching that state with the inputs of a
+  // checked rule. They supply no premise for the caller inventory and
+  // must pass validation and the full SQLite replay again.
+  function* paths() {
+    yield* pending;
+    const reached=new Set(pending.map(a=>a.at(-1)?.frame.state.tag));
+    for (const row of checkedRules(rules,report.digest)) {
+      if (samples.length===goal || explored.decisions>=bounds.decisions) return;
+      if (row.claim.boundary || row.claim.timer || reached.has(row.state)) continue;
+      const hint=row.examples[0];
+      if (!hint || hint.inputs.length>bounds.steps) continue;
+      const path=[];
+      for (const input of hint.inputs.slice(0,-1)) {
+        if (explored.decisions>=bounds.decisions || !valid(p,input)) break;
+        explored.decisions++;
+        let next;
+        try { next=decideEarly(p,path.at(-1)?.frame,input); }
+        catch (e) {
+          if (!(e instanceof ContractError) && !fault(e)) throw e;
+          gaps.add(e.name);
+          break;
+        }
+        if (!next || next.observation.done) break;
+        path.push(next);
+      }
+      if (path.length===hint.inputs.length-1 && same(path.at(-1)?.frame.state,hint.prior)) {
+        reached.add(row.state);
+        yield path;
+      }
+    }
+  }
+  for (const path of paths()) {
     if (path.length>=bounds.steps) { gaps.add("steps"); continue; }
     const frame=path.at(-1)?.frame, state=frame?.state.tag;
     for (const {input,execute} of candidates([p],seeds(p,frame,gaps,path.length),bounds.probes)) {
@@ -97,21 +131,21 @@ async function sample(p,fresh,report,gaps) {
   }
 }
 
-export async function callerActions(compiler,file,digest,projection) {
+export async function callerActions(compiler,file,digest,projection,rules) {
   const report={status:"unverified",digest,bounds,explored:{decisions:0,stores:0},samples:[],
     scope:"For a fresh instance of this version, if a new caller input commits in the named active state. View constants require a successful read.",
     limits:"All handler exits, including infeasible ones. No claim of reachability or successful delivery. Reads are assumed read-only. An ignored input may still consume an ID. Samples use simulated services and clocks."};
   const gaps=new Set();
   try {
     const plan=inductionPlan(compiler,file,digest);
-    if (!plan.callers.length || !plan.handlers.some(h=>h.routes.some(r=>r.sends.some(s=>s.kind==="write")))) return;
+    if (!plan.callers.length || !plan.handlers.some(h=>h.routes.some(r=>r.sends.length))) return;
     requireThat(same(projection?.viewConstants,plan.viewConstants),"Changed source view metadata");
     const p=await enforcedProgram(compiler,file);
     const claim=callerTable(plan,p);
-    if (!claim.rows.some(r=>r.kind==="stop" || r.kind==="queue")) return;
+    if (!claim.rows.some(r=>r.kind==="stop" || r.kind==="queue" || r.kind==="read")) return;
     report.claim=claim;
     const fresh=await enforcedProgram(compiler,file,p);
-    await sample(p,fresh,report,gaps);
+    await sample(p,fresh,report,gaps,rules);
     report.status="proved";
     report.evidence=stamp(report);
   } catch (e) {

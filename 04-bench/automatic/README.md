@@ -272,9 +272,17 @@ node 04-bench/automatic/caller-actions-audit.mjs $(git grep -lE '^(machine|task)
 
 The [proof](../../compiler/bin/model/caller-actions.mjs) includes every branch, including any that cannot run. Start with states entered by a write and mark everything reachable from them. The remaining states have no previous writes. Reverse the walk to find states with no possible future writes. This works across any number of timer firings, replies or retries. A handler which sometimes queues a command needs a closer look. Reaching a terminal alone cannot rule out an earlier write.
 
-The [audit](caller-actions-audit.mjs) found 16 tables in 46 programs. Among 93 active combinations of states and inputs, 19 stop before any write, 59 ignore the input, four queue a write and 11 have other handlers. [SQLite](../../compiler/bin/model/caller-action-run.mjs) confirmed 64 examples. The short form requires a complete set of examples and a classification for every active combination. The full form distinguishes a handled stay from an ignored input. Either can consume the input ID.
+The [audit](caller-actions-audit.mjs) found 16 tables in 46 programs. Among 93 active combinations of states and inputs, 19 stop before any write, 59 ignore the input, four queue a write and 11 have other handlers. [SQLite](../../compiler/bin/model/caller-action-run.mjs) confirmed 64 examples. The summary of stops and writes requires a complete set of examples and a classification for every active combination. The full form distinguishes a handled stay from an ignored input. Either can consume the input ID.
 
 This applies to fresh instances, new committed inputs and successful reads. See `evidence.callerActions` for individual histories. The table excludes deferrals, local peers, keyed replies and emissions. A [control](caller-actions.test.mjs) saves a message in a declared read. Even a proof of zero queued writes cannot rule that out.
+
+### Can we discard during a read?
+
+Run `compiler/bin/gamma review 04-bench/tint/tint.gamma --brief` and `node --test 04-bench/automatic/caller-reads.test.mjs`. In the paint shop a discard in `Measuring` cancels the pending meter read. An [edit](../tint/edits.json) turns that handler into an ignore. Now the queued read survives and the shop can still get an answer. Repeating the same event ID does nothing.
+
+The [inventory](../../compiler/bin/model/caller-actions.mjs) distinguishes reads from writes and lists each state that ignores the event. For a program that only reads, the shorter stop rule needs every live state's response to that event and a SQLite example in each. The [search](../../compiler/bin/model/caller-action-run.mjs) first missed `SignOff`. Reusing the inputs from the release check reached it with both meter codes matching. Only a fresh replay of the whole history counts.
+
+Running the audit above on 49 programs produced 20 tables with 118 cells. Of these, 27 finish, six queue reads, four queue writes, 69 ignore the event and 12 have other handlers. Fresh SQLite trials exercised 89. On the paint shop the 14 simple cases all have examples. A separate event rule covers both outcomes of `Release` in `SignOff`. A real read that already crossed the boundary can still reach the meter.
 
 ### What can happen on the second wait?
 

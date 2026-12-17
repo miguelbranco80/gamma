@@ -68,10 +68,10 @@ function action(h,m) {
   const {routes,line}=h, to=routes[0].to;
   if (routes.every(r=>r.entered && r.to===to)) {
     if (m.terminalTags.has(to) && routes.every(r=>!r.sends.length)) return {kind:"stop",line,to};
-    const operation=routes[0].sends[0]?.operation;
-    if (routes.every(r=>r.sends.length===1 && r.sends[0].kind==="write" &&
-        r.sends[0].when==="true" && r.sends[0].operation===operation))
-      return {kind:"queue",line,to,operation};
+    const {operation,kind}=routes[0].sends[0]??{};
+    if (["read","write"].includes(kind) && routes.every(r=>r.sends.length===1 &&
+        r.sends[0].kind===kind && r.sends[0].when==="true" && r.sends[0].operation===operation))
+      return {kind:kind==="read"?"read":"queue",line,to,operation};
   }
   // A handled stay is observably different from an ignored input for
   // progress. A conditional queue must never be described as mandatory.

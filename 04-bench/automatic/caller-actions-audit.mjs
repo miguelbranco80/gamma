@@ -5,15 +5,16 @@ import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {callerActions,checkedActions} from "../../compiler/bin/model/caller-action-run.mjs";
 import {callerActionLines} from "../../compiler/bin/model/caller-action-text.mjs";
+import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass one or more Gamma sources");
-const totals={files:0,outside:0,unverified:0,proved:0,cells:0,stop:0,queue:0,ignore:0,handler:0,
+const totals={files:0,outside:0,unverified:0,proved:0,cells:0,stop:0,queue:0,read:0,ignore:0,handler:0,
   cleanStops:0,once:0,edges:0,samples:0,complete:0,compact:0};
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20})), plan=inductionPlan(gamma,file);
-  const report=await callerActions(gamma,file,plan.digest,plan);
+  const report=await callerActions(gamma,file,plan.digest,plan,await eventRules(gamma,file,plan.digest));
   if (!report) {totals.outside++;continue;}
   if (report.status==="unverified") {
     totals.unverified++;
@@ -52,11 +53,11 @@ for (const file of process.argv.slice(2)) {
     if (r.kind==="stop") {
       assert.ok(terminal.includes(r.to));
       if (before.has(tag)) totals.cleanStops++;
-    } else if (before.has(tag) && after.has(r.to)) totals.once++;
+    } else if (r.kind==="queue" && before.has(tag) && after.has(r.to)) totals.once++;
     for (const [to,entered,,requests,local] of exits) {
       assert.ok(entered && to===r.to && !local.length);
       assert.deepEqual(requests.map(([k,m,,guarded])=>[k,m,guarded]),
-        r.kind==="stop" ? [] : [[r.operation,"write",false]]);
+        r.kind==="stop" ? [] : [[r.operation,r.kind==="read"?"read":"write",false]]);
     }
   }
   assert.equal(report.samples.length,new Set(report.samples.map(s=>s.cell)).size);
@@ -65,7 +66,18 @@ for (const file of process.argv.slice(2)) {
   totals.complete+=Number(confirmed===n);
   const compact=callerActionLines(report,plan.digest,true);
   totals.compact+=Number(!!compact.length);
-  if (compact.length) assert.equal(confirmed,n);
+  if (compact.length) {
+    if (!c.rows.some(r=>r.kind==="read")) assert.equal(confirmed,n);
+    else for (const line of compact) {
+      const event=line.split(" · ")[0];
+      assert.ok(c.callers.includes(event));
+      for (const [i,row] of c.rows.entries()) if (row.event===event) {
+        assert.ok(["stop","ignore"].includes(row.kind));
+        assert.ok(report.samples.some(s=>s.cell===i));
+        assert.ok(line.includes(row.state));
+      }
+    }
+  }
   console.log(file,confirmed+"/"+n,c.rows.map(r=>r.kind[0]).join(""),compact[0]??"");
 }
 console.log(JSON.stringify(totals));

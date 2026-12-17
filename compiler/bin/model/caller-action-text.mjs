@@ -22,6 +22,27 @@ function twoEvents(c,stops,queues,label) {
   return parts.join(" ");
 }
 
+// One caller can act in every live state, including while a read is
+// pending. A separate caller's branching handler need not be summarized
+// to say which states ignore this one. Account for every state here.
+function readStops(c,samples) {
+  if (!c.rows.some(r=>r.kind==="read") || c.noPriorWrites.length!==c.live.length+c.finals.length) return [];
+  const lines=[];
+  for (const event of c.callers) {
+    const rows=c.rows.filter(r=>r.event===event);
+    const stops=rows.filter(r=>r.kind==="stop");
+    const idle=rows.filter(r=>r.kind==="ignore");
+    if (!stops.length || stops.length+idle.length!==c.live.length ||
+        stops.some(r=>r.to!==stops[0].to) ||
+        rows.some(r=>!samples.some(s=>s.cell===c.rows.indexOf(r)))) continue;
+    const where=xs=>xs.map(r=>r.state).join("/");
+    const line=event+" · "+where(stops)+" → finish in "+stops[0].to+"."+
+      (idle.length ? " Ignored in "+where(idle)+"." : "");
+    if (line.length<=126) lines.push(line);
+  }
+  return lines;
+}
+
 // Keep the existing paired execution instead if even one cell is open
 // or the line is long. Never clip an exception or silently drop a state.
 function compact(c,samples) {
@@ -43,7 +64,7 @@ function compact(c,samples) {
 export function callerActionLines(report,digest,brief=false) {
   const c=checkedActions(report,digest);
   if (!c) return [];
-  if (brief) return compact(c,report.samples);
+  if (brief) return c.rows.some(r=>r.kind==="read") ? readStops(c,report.samples) : compact(c,report.samples);
   const lines=["Caller actions on fresh instances · Assumes the new input commits and the view can be read.",
     "  A write here means a queued command. Cancellation cannot recall an earlier delivery."];
   for (const g of groups(c,"stop")) {
@@ -58,6 +79,10 @@ export function callerActionLines(report,digest,brief=false) {
     const once=c.noPriorWrites.includes(state) && c.noFutureWrites.includes(to);
     lines.push("  "+when(g)+" → "+to+". Queues one "+operation+"."+(once?" No other writes in this instance.":""));
   }
+  for (const g of groups(c,"read")) {
+    const {to,operation}=g[0];
+    lines.push("  "+when(g)+" → "+to+". Queues one read of "+operation+".");
+  }
   for (const state of c.live) {
     const rows=c.rows.filter(r=>r.state===state);
     const ignored=rows.filter(r=>r.kind==="ignore").map(r=>r.event);
@@ -67,6 +92,6 @@ export function callerActionLines(report,digest,brief=false) {
   }
   const n=c.rows.filter(r=>r.kind!=="handler").length;
   lines.push("  Terminal states ignore further caller inputs. Ignoring an input can still consume its ID.",
-    "  SQLite examples for "+report.samples.length+" of "+n+" stops, writes or ignores. Some inputs may be unreachable.");
+    "  SQLite examples for "+report.samples.length+" of "+n+" stops, reads, writes or ignores. Some inputs may be unreachable.");
   return lines;
 }
