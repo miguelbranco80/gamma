@@ -72,6 +72,7 @@ import { elapsedLines, eligibleLines, printIssueCutoffs } from "./issue-text.mjs
 import { updateFull } from "./numeric-updates.mjs";
 import { textChoiceFull } from "./text-choice.mjs";
 import { scaleFull } from "./scale-law.mjs";
+import { quantityLines } from "./quantity-text.mjs";
 import { intervalMultipleLines } from "./interval-contrast-multiples.mjs";
 import { roundFull } from "./round-law.mjs";
 import { recordFull } from "./request-record-text.mjs";
@@ -904,6 +905,8 @@ export function printReview(r, out) {
     for (const line of roundFull(e.rounding)) console.log("  "+line);
     if (r.status==="analyzed")
       for (const line of intervalMultipleLines(e.intervalMultiples,e.currentInduction?.digest)) console.log("  "+line);
+    if (r.status==="analyzed")
+      for (const line of quantityLines(e,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of textChoiceFull(e.textChoices)) console.log("  "+line);
     printRequestDates(e.requestDates);
     printTimers(e.currentTimers);

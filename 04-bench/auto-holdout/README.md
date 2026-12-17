@@ -144,6 +144,22 @@ leaves open. The inventory checks all 460 archived runs. A separate
 [SQLite driver](case-replays.mjs) exercises six of the cases outside
 the ten comparisons, including the original alongside each edit.
 
+### Will it offer every load that fits?
+
+Run `node 04-bench/auto-holdout/offers.mjs "$out"` after `plan` and
+`single`. [This audit](offers.mjs) uses archived verdicts only to
+choose 181 analyzed programs. It runs the read checks again, generates
+[candidate rules](../automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
+and regenerates each successful proof from the checked decisions.
+
+All 28 depot versions yield an exact rule at the offer. One checks
+for more than eight crates but can offer the entire stock. Another
+allows three above the tightest limit and can offer 24 for 21 free
+spaces. The [SQLite controls](../automatic/quantity.test.mjs)
+exercise both. A Pocket Copy edit suggests limits on width and height
+but the rule does not follow. The other programs offered no candidates.
+The exercise uses known edits. A proved rule can describe a mistake.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after

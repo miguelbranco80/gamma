@@ -141,6 +141,26 @@ the original reads `saved.bikes`. The equivalent `m05` reads
 `input.order.bikes`. These are equal on that branch. The failure
 branch reads zero in both. Verify with `node --test 04-bench/exp12-transfer/reply.test.mjs`.
 
+## What fits in two racks?
+
+Later work uses the known edits to improve the review. Keep those
+results separate from the first reading. Run
+`node --test 04-bench/automatic/quantity.test.mjs`. The
+[derived rule](../automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
+now distinguishes these four programs. Here the target is four.
+
+| Program | Rule | Nine bikes to spare, two racks | Two bikes to spare, four racks |
+| --- | --- | --- | --- |
+| Original | Largest load within all three limits | 2 | 2 |
+| `m08` | Omits the rack limit | 4 | 2 |
+| `m09` | Requires the entire target | No offer | No offer |
+| `m15` | Keeps one extra bike at the dock | 2 | 1 |
+
+All four rules also satisfy the old upper bound of four bikes.
+The proof covers the choice on inspection. A queued scan can
+immediately act on the result. A real fleet can still reject the
+reservation.
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).

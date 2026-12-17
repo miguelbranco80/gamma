@@ -1,0 +1,48 @@
+// Recreate quantity proofs with today's compiler and solver. Frozen
+// labels never enter the search. The old reports define the denominator.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {join,resolve} from "node:path";
+import {hash} from "../../compiler/bin/model/load.mjs";
+import {quantities,checkedQuantities} from "../../compiler/bin/model/quantity.mjs";
+import {remoteRules,checkedRemoteRules} from "../../compiler/bin/model/remote-rules.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
+import {solve} from "../../compiler/bin/model/source-prefix.mjs";
+import {quantityCertificate,limits} from "../../compiler/bin/model/quantity-proof.mjs";
+
+const dir=process.argv[2], gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
+assert(dir,"Pass a directory produced by history.mjs plan and single");
+const manifest=JSON.parse(readFileSync(join(dir,"manifest.json")));
+assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
+
+const total={analyzed:0,withReply:0,proposed:0,proved:0,stores:0};
+for (const {id,app,sourceSHA256} of manifest) {
+  const root=join(dir,"single",app,id), file=join(root,"app.gamma");
+  const run=JSON.parse(readFileSync(join(root,"run.json")));
+  const bytes=readFileSync(join(root,run.args.at(-1),"report.json"));
+  assert.equal(hash(bytes),run.sha256);
+  assert.equal(hash(readFileSync(file)),sourceSHA256);
+  const report=JSON.parse(bytes);
+  if (report.status!=="analyzed") continue;
+  total.analyzed++;
+  const digest=report.evidence.currentInduction.digest;
+  const e={remoteRules:await remoteRules(gamma,file,digest)};
+  if (checkedRemoteRules(e.remoteRules,digest).length) total.withReply++;
+  const r=e.quantities=await quantities(gamma,file,digest,e);
+  if (!r) continue;
+  total.proposed++;
+  assert.ok(["proved","open"].includes(r.status),r.error);
+  total.stores+=r.explored.stores;
+  const rows=checkedQuantities(JSON.parse(JSON.stringify(e)),digest);
+  assert.deepEqual(rows,r.rows);
+  assert.equal(rows.length>0,r.status==="proved");
+  if (rows.length) total.proved++;
+  for (const row of rows) {
+    const plan=inductionPlan(gamma,file,digest);
+    const c=quantityCertificate(plan,row.claim);
+    assert.equal(c.proof.digest,row.proof.digest);
+    assert.deepEqual(solve(c.script,limits).split("\n"),c.proof.expected);
+  }
+  console.log(app,id,r.status,JSON.stringify(rows.map(row=>row.claim)));
+}
+console.log(total);

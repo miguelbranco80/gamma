@@ -4407,6 +4407,42 @@ alone tells us neither the recipient's key nor which item it processed.
 node --test 04-bench/automatic/stage-contrast.test.mjs 04-bench/automatic/handle-contrast.test.mjs
 ```
 
+## Does it offer the largest quantity that fits?
+
+Open [the bike transfer](../exp12-transfer/README.md) and
+[the depot](../auto-holdout/supply/app.gamma). In the first, a van
+asking for four can take two if the dock can spare them and there are
+only two free racks. In the second, seven empty places can take six
+crates. A minimum of seven makes that offer impossible.
+
+```sh
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --brief
+compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --out quantity-review
+node --test 04-bench/automatic/quantity.test.mjs
+```
+
+[Candidate limits](../../compiler/bin/model/quantity-proposals.mjs)
+come from the expressions in a checked read decision. Both minimum
+and maximum can suggest the very same fields. A
+[separate proof](../../compiler/bin/model/quantity-proof.mjs) checks
+each candidate against the original handler. Can the program decline
+while *any* eligible integer fits? Can it choose an ineligible amount?
+Can a larger eligible integer fit? A single counterexample to any of
+these defeats the rule. The exported `current/quantity-1.smt2` also
+checks that both outcomes are possible and that they partition the
+input domain. Expect `sat sat unsat unsat`.
+
+The reported rule applies at a successful decision on valid inputs,
+before replay. It can include a reserve, a minimum, a multiple and
+agreement of text fields. Search tries up to sixteen proposals,
+considers twelve possible lower bounds and keeps at most four results.
+No match leaves the question open. A [separate calculation](../../compiler/bin/model/quantity-runs.mjs)
+with integer arithmetic must agree with real SQLite examples of both
+outcomes. Additional examples vary a single reply field at a time.
+Keeping the same record on one pair is an observation about that pair.
+This cannot tell whether the depot counted accurately, whether the
+quantity is right for the crew or how many crates actually moved.
+
 ## Can any quantity fit?
 
 Try the [depot](../auto-holdout/supply/app.gamma). The program starts

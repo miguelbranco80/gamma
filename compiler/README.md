@@ -304,6 +304,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Changing a single value](../04-bench/automatic/README.md#which-value-changes-the-call) can reveal that the same quantity reaches the adapter even after the maximum drops. Other examples compare changing two fields of one message, one at a time.
 
+[Does the program choose the largest amount that fits?](../04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits) A review can now derive an exact offer rule on a read reply. It checks a larger alternative and a refusal as well as the offered amount. The rule applies before queued events run.
+
 [An offer can be impossible](../04-bench/automatic/README.md#can-any-quantity-fit) even when the program accepted the order. For example, a range of one to five contains no multiple of six. See the saved-state proof and the example changing one endpoint in the full report.
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.

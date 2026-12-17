@@ -100,3 +100,12 @@ Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`
 The first run left two helper extractions open. One names a valid order by reversing a rejection test. The other accepts a validated count and destination and tests both against a move. [The proof rules](../../automatic/README.md#can-a-helper-change-who-gets-a-seat) now retain known numeric domains and reorder comparisons that cannot fail. The checks also preserve the outcome exactly at a limit. Moving a calculation that could fail across a short circuit still needs a different argument.
 
 After building the compiler with Z3 on `PATH`, run `node 04-bench/auto-holdout/supply/refine.mjs "$(mktemp -d)/proofs"`. [This gate](refine.mjs) checks the frozen sources and both directions of each edit. All five refactors had proofs in both directions, including four scalar obligations replayed with Z3. The 44 comparisons for the changed programs received no proof. That last test alone does not establish a change. The [independent histories](score.mjs) supply distinct observations. The equivalence starts from a fresh instance and assumes unchanged validators and service inputs.
+
+## Which loads can the dispatcher actually offer?
+
+The [later review](../README.md#will-it-offer-every-load-that-fits)
+derives the amount at offer time in all 28 versions. A check that the
+depot has more than eight crates still permits an offer of twelve from
+a stock of twelve in one edit. The subtraction in the original is what
+keeps the reserve. Run `node --test 04-bench/automatic/quantity.test.mjs`
+to compare both with the edit that rounds 21 available places up to 24.
