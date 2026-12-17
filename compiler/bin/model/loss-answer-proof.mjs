@@ -1,4 +1,4 @@
-// Once a write timeout or uncertain crash was handled, can this public
+// Once a write timeout or uncertain crash was settled, can this public
 // answer still be read at completion? Mark the event, never a field of
 // the application. A later successful payment does not erase that event.
 import {readFileSync,writeFileSync} from "node:fs";
@@ -139,10 +139,14 @@ function history(plan,operations) {
   }
   for (const m of moves) add(m,null,null);
   const outgoing=Map.groupBy(moves,m=>m.h.from);
-  for (const [operation,losses] of operations) {
+  for (const [operation,{losses,silent}] of operations) {
     endings.set(operation,[]);
     const reached=new Set();
-    for (const m of moves) if (losses.includes(m.h.event)) {
+    // An ignored reply consumes the live claim but preserves state and
+    // saved fields. The next explicit decision can be ANY exit from
+    // that state. It may be in the same transaction. We do not assume
+    // the old claim can actually exist for every such saved value.
+    for (const m of moves) if (losses.includes(m.h.event) || silent.has(m.h.from)) {
       add(m,null,operation);
       reached.add(m.r.to);
     }
@@ -162,7 +166,8 @@ function prove(plan,operations,answers,out) {
   requireThat(base.startsWith(header) && proof.digest===hash(base),"Different loss induction");
   let script="; Build "+plan.digest+"\n"+header+"(push 1)\n"+base.slice(header.length)+"(pop 1)\n";
   const rows=[];
-  for (const [operation,losses] of operations) {
+  for (const [operation,{losses,silent}] of operations) {
+    if (silent.size) script+="; Include ignored settlements in "+[...silent].join(", ")+"\n";
     const entries=endings.get(operation);
     for (const {item:s} of entries) {
       const enabled=and([invariant(states.get(s.h.from),s.pre),s.guard]);
@@ -181,7 +186,7 @@ function prove(plan,operations,answers,out) {
         return index>=0 && term ? and([item.id,"(= "+term+" "+index+")"]) : item.id;
       });
       script+="; Possible terminal arms: "+possible.join(", ")+"\n"+
-        "; After handling "+losses.join(" or ")+", can a terminal read show "+
+        "; After settling "+losses.join(" or ")+", can a terminal read show "+
         JSON.stringify(selector)+"?\n"+query(or(candidates));
       rows.push({operation,losses,selector});
     }
@@ -202,7 +207,7 @@ export async function lossAnswerProof(compiler,file,e,out) {
   const digest=e.currentInduction?.digest??e.currentExecutions?.program?.digest;
   if (!digest || e.currentInduction?.requests?.every(r=>r.kind!=="write")) return;
   const report={digest,limit,gaps:[],
-    scope:"Fresh successful decisions. At or after handling one of the listed write replies, exclude the selected literal from successful terminal reads, or the named terminal tag when there is no view.",
+    scope:"Fresh successful decisions. At or after settling one of the listed write replies, including an ignored reply, exclude the selected literal from successful terminal reads, or the named terminal tag when there is no view.",
     limits:"Trust the checked compiler projections, Z3 and managed dispatch. No upgrades or peer queues. Open rows and abstract solver models establish no reachability, delivery, authorization or recipient effect."};
   try {
     const plan=inductionPlan(compiler,file,digest);
@@ -215,11 +220,18 @@ export async function lossAnswerProof(compiler,file,e,out) {
     freshReplyStates(plan,p);
     const {fields,inputs}=replyInventory(plan,p);
     const operations=new Map();
-    for (const i of inputs) if (i.mode==="write" && i.handling==="on" && loss(i.tag)) {
-      if (!operations.has(i.operation)) operations.set(i.operation,[]);
-      const names=operations.get(i.operation);
-      if (!names.includes(i.event)) names.push(i.event);
+    const ignored=[];
+    for (const i of inputs) if (i.mode==="write" && loss(i.tag) &&
+      plan.replySchema.pending.some(([s,k])=>s===i.state && k===i.operation)) {
+      if (!operations.has(i.operation)) operations.set(i.operation,{losses:[],silent:new Set()});
+      const {losses,silent}=operations.get(i.operation);
+      if (!losses.includes(i.event)) losses.push(i.event);
+      if (i.handling!=="on") {
+        silent.add(i.state);
+        ignored.push({state:i.state,event:i.event,handling:i.handling});
+      }
     }
+    if (ignored.length) report.ignored=ignored;
     if (!operations.size) return;
     const reads=checkedAnswers(e.readSafety,digest);
     if (reads.length) report.reads=e.readSafety.evidence;

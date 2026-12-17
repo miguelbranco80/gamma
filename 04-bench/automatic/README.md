@@ -3683,7 +3683,7 @@ successful decisions on the same fresh build. A timeout during an
 earlier compliance check is a different question.
 
 The [proof](../../compiler/bin/model/loss-answer-proof.mjs) keeps a
-second copy of the states downstream of the handled loss. It checks each
+second copy of the states downstream of the settled loss. It checks each
 entrance, including through timers, re-entry and queued callers. Later
 steps remain in that copy. An inductive bound on attempts in this copy
 can differ from the one that applies before the first payment. The check
@@ -3699,6 +3699,20 @@ check. A missing projection can leave every value possible. The first two
 solver answers check the underlying induction. Each further `unsat` rules
 out the corresponding selected value. A `sat` answer needs a real history
 before anyone can claim that a caller can see it.
+
+A loss counts when the store settles a live write, including an
+explicitly ignored timeout or uncertain crash. An ignored event
+preserves the saved state. For each such state the proof includes
+every possible next decision, including a timer. It can leave answers
+open that need a second live request. A stale reply to an already
+cancelled request cannot count as a settlement.
+
+Run `node --test 04-bench/automatic/lantern.test.mjs`. In the
+[lamp controller](lantern.gamma) a lost unlock and a lost lighting
+command give different guarantees. The [test](lantern.test.mjs)
+adds a second place that can send the lighting command. Ignoring a
+timeout there still lets the timer report `dark`. The runner also
+checks recovery with a newly opened SQLite store.
 
 This proves neither that the loss occurs nor that the program finishes.
 The service can record the request with no answer reaching Gamma. The

@@ -1,0 +1,53 @@
+module Lantern
+version 1
+
+external Tower {
+  send unlock(code: String, timeout: Duration) -> Granted | Denied | TimedOut | UncertainCrash
+  send light(code: String, timeout: Duration) -> Lit | Denied | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Unlocking(Bool)
+  Cooling
+  Lighting(Bool)
+  terminal Finished(String)
+}
+
+machine Lantern(code: String) uses Tower {
+  init() => {
+    send Tower.unlock(code, timeout: 1s)
+    enter Unlocking(false)
+  }
+
+  state Unlocking(retry) {
+    on Tower.unlock::Granted => {
+      send Tower.light(code, timeout: 1s)
+      enter Lighting(false)
+    }
+    on Tower.unlock::Denied =>
+      if retry { enter Finished("inspect lock") } else { enter Finished("locked") }
+    on Tower.unlock::{TimedOut | UncertainCrash} => enter Cooling
+  }
+
+  state Cooling after 2s => Retry {
+    on Retry => {
+      send Tower.unlock(code, timeout: 1s)
+      enter Unlocking(true)
+    }
+  }
+
+  state Lighting(retry) {
+    on Tower.light::Lit => enter Finished("lit")
+    on Tower.light::Denied =>
+      if retry { enter Finished("inspect lamp") } else { enter Finished("dark") }
+    on Tower.light::{TimedOut | UncertainCrash} => {
+      send Tower.light(code, timeout: 1s)
+      stay Lighting(true)
+    }
+  }
+}
+
+view v1 -> String {
+  Unlocking | Cooling | Lighting => "pending"
+  Finished(answer) => answer
+}
