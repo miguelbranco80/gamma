@@ -618,3 +618,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 546. [Which rule refused the call?](2026-12-17-one-refused-caller.md) reproduce a refusal with the same guard and check the SQLite rollback.
 547. [A stock report finds a missing model check](2026-12-17-paper-in-the-model.md) reuse real inputs in graph comparison and count extra paths separately.
 548. [Can we rebuild a saved cut?](2026-12-17-rebuilding-a-retry.md) check every way into a state before replacing an outgoing record with its constructor.
+549. [What can see the entry marker?](2026-12-17-entering-open-again.md) a display proof covers idle reentry while the release stays in review.

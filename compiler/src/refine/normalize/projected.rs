@@ -5,9 +5,12 @@ mod display;
 use super::split_cases;
 use crate::{
     ast::*,
+    checker::Checker,
     json,
     refine::{emitted, ensure, input, Check, Input},
 };
+
+use std::collections::BTreeSet;
 
 type Pair = (String, String);
 const LIMIT: usize = 128;
@@ -45,12 +48,58 @@ fn prepare(path: &str) -> Check<Input> {
     Ok(side)
 }
 
+// A fresh state with no incoming send cannot have pending work. Every
+// enter retires old attempts, stay is checked to keep the same state, and
+// the checker includes both forms when collecting possible new attempts.
+// Decline the entire rule when a clock or FIFO could observe re-entry.
+fn idle(p: &Program) -> BTreeSet<String> {
+    let m = p.machine.as_ref().unwrap();
+    if m.handlers
+        .iter()
+        .any(|h| h.timer.is_some() || !h.defers.is_empty())
+    {
+        return BTreeSet::new();
+    }
+    Checker::collect_inflight_sends(m)
+        .into_iter()
+        .filter_map(|(tag, calls)| calls.is_empty().then_some(tag))
+        .collect()
+}
+
+fn omit_entry(entry: &mut Transition, stay: &Transition, tag: &str) -> bool {
+    use Transition::*;
+    use TransitionPayload::Unit;
+    match (&*entry, stay) {
+        (
+            Enter {
+                state_tag: a,
+                payload: Unit,
+                line,
+            },
+            Stay {
+                state_tag: b,
+                payload: Unit,
+                ..
+            },
+        ) if a == tag && b == tag => {
+            *entry = Stay {
+                state_tag: a.clone(),
+                payload: Unit,
+                line: *line,
+            };
+            true
+        }
+        _ => false,
+    }
+}
+
 // Pairs include all syntactically aligned branches, even infeasible ones.
 // The same source state may have different partners on different paths.
 struct Relation<'a> {
     before: &'a Program,
     after: &'a Program,
     pairs: Vec<Pair>,
+    entry_flags: BTreeSet<String>,
 }
 
 impl Relation<'_> {
@@ -73,11 +122,25 @@ impl Relation<'_> {
         Ok(())
     }
 
-    // Traverse both continuations even for a constant guard. Never turn
-    // 'stay' into 'enter'. Entry can drop pending calls and re-arm timers.
-    // Every untouched test, payload and effect is compared after lowering.
-    fn align(&mut self, left: &mut Block, right: &mut Block) -> Check<()> {
+    // Traverse both continuations even for a constant guard. The display
+    // proof alone can omit an idle self-entry marker. Every untouched test,
+    // payload and effect is compared after lowering.
+    fn align(
+        &mut self,
+        left: &mut Block,
+        right: &mut Block,
+        at: Option<(&str, &str)>,
+    ) -> Check<()> {
         use Transition::*;
+        if let Some((tag, event)) = at {
+            if omit_entry(&mut left.tail, &right.tail, tag) {
+                self.entry_flags
+                    .insert(format!("{tag} on {event} · enter → stay"));
+            } else if omit_entry(&mut right.tail, &left.tail, tag) {
+                self.entry_flags
+                    .insert(format!("{tag} on {event} · stay → enter"));
+            }
+        }
         match (&mut left.tail, &mut right.tail) {
             (Enter { state_tag: a, .. }, Enter { state_tag: b, .. })
             | (Stay { state_tag: a, .. }, Stay { state_tag: b, .. }) => self.target(a, b),
@@ -93,14 +156,14 @@ impl Relation<'_> {
                     ..
                 },
             ) => {
-                self.align(x, u)?;
-                self.align(y, v)
+                self.align(x, u, at)?;
+                self.align(y, v, at)
             }
             (Match { arms: a, .. }, Match { arms: b, .. }) => {
                 ensure(a.len() == b.len(), "Changed case count")?;
                 for (x, y) in a.iter_mut().zip(b) {
                     ensure(x.tag == y.tag && x.binding == y.binding, "Changed match arms")?;
-                    self.align(&mut x.block, &mut y.block)?;
+                    self.align(&mut x.block, &mut y.block, at)?;
                 }
                 Ok(())
             }
@@ -167,25 +230,34 @@ pub(crate) fn plan(before: &str, after: &str, displays_only: bool) -> Check<Stri
         a.machine.as_ref().unwrap().name == b.machine.as_ref().unwrap().name,
         "Changed machine name",
     )?;
+    let idle_tags: BTreeSet<String> = if displays_only {
+        idle(a).intersection(&idle(b)).cloned().collect()
+    } else {
+        BTreeSet::new()
+    };
     let mut graph = Relation {
         before: a,
         after: b,
         pairs: vec![],
+        entry_flags: BTreeSet::new(),
     };
     let (mut left, mut right) = (terminals(a), terminals(b));
     graph.align(
         &mut left.machine.as_mut().unwrap().init.body,
         &mut right.machine.as_mut().unwrap().init.body,
+        None,
     )?;
     let mut i = 0;
     while i < graph.pairs.len() {
-        let (x, y) = &graph.pairs[i];
-        let mut first = copy_state(a, &mut left, x, i)?;
-        let mut second = copy_state(b, &mut right, y, i)?;
+        let (x, y) = graph.pairs[i].clone();
+        let mut first = copy_state(a, &mut left, &x, i)?;
+        let mut second = copy_state(b, &mut right, &y, i)?;
         ensure(first.ons.len() == second.ons.len(), "Changed handlers")?;
         for (l, r) in first.ons.iter_mut().zip(&mut second.ons) {
             ensure(l.patterns[0].event_key == r.patterns[0].event_key, "Changed event")?;
-            graph.align(&mut l.body, &mut r.body)?;
+            let at = (x == y && idle_tags.contains(&x))
+                .then_some((x.as_str(), l.patterns[0].event_key.as_str()));
+            graph.align(&mut l.body, &mut r.body, at)?;
         }
         left.machine.as_mut().unwrap().handlers.push(first);
         right.machine.as_mut().unwrap().handlers.push(second);
@@ -204,6 +276,12 @@ pub(crate) fn plan(before: &str, after: &str, displays_only: bool) -> Check<Stri
     // tests, effects, timer metadata, declarations, guards or public views.
     let common = emitted(&left)?;
     ensure(common == emitted(&right)?, "Unequal projected programs")?;
+    let omitted = if graph.entry_flags.is_empty() {
+        omitted
+    } else {
+        let changes = json::strings(&graph.entry_flags.into_iter().collect::<Vec<_>>());
+        format!(r#"{omitted},"entryFlags":[{changes}]"#)
+    };
     let pairs = graph
         .pairs
         .iter()

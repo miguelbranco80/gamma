@@ -75,3 +75,17 @@ test("the release verdict still distinguishes preserved, changed, incompatible a
   assert.match(broken.text, /division by zero/);
   assert.equal(broken.evidence.displayProof, undefined);
 });
+
+test("a self-entry can preserve views while the release stays in review", t => {
+  const a = before.replace("event { Confirm }", "event { Confirm { who: String } }")
+    .replace("machine Desk {", "machine Desk(owner: String) {")
+    .replace('on Confirm => enter Returned("blue")',
+      'on Confirm(c) => { if c.who == owner { stay Waiting } else { enter Returned("blue") } }');
+  const result = review(t, a, a.replace("stay Waiting", "enter Waiting"), "review");
+  assert.equal(result.evidence.proof.status, "unverified");
+  const proof = result.evidence.displayProof;
+  assert.equal(proof.status, "proved");
+  assert.deepEqual(proof.omittedEntryFlags, ["Waiting on Confirm · stay → enter"]);
+  assert.match(result.text, /Waiting on Confirm · stay → enter/);
+  assert.match(result.text, /entry flags.*may differ/);
+});

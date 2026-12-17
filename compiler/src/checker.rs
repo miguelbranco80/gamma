@@ -1207,9 +1207,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn collect_inflight_sends(&self) -> BTreeMap<String, SendSites> {
+    pub(crate) fn collect_inflight_sends(m: &MachineDecl) -> BTreeMap<String, SendSites> {
         let mut inflight = BTreeMap::new();
-        let Some(m) = &self.prog.machine else { return inflight; };
         let empty = SendSites::new();
         collect_sends_in_block(&m.init.body, &empty, &mut inflight);
         for sb in &m.handlers {
@@ -1252,7 +1251,7 @@ impl<'a> Checker<'a> {
         all_known_events.extend(all_timer_events.iter().cloned());
         all_known_events.extend(self.all_reply_keys.iter().cloned());
 
-        let inflight_sends = self.collect_inflight_sends();
+        let inflight_sends = Self::collect_inflight_sends(machine);
 
         // 3. Check every non-terminal state has a handler block
         let handler_tags: BTreeSet<String> = machine.handlers.iter().map(|h| h.state_tag.clone()).collect();

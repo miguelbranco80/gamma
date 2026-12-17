@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { compile, hash } from "../../../compiler/bin/model/load.mjs";
-import { ContractError } from "../../../runtime/src/index.ts";
+import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { fixture, gamma } from "../choice-cases.mjs";
 
 function file(t, source) {
@@ -307,4 +307,75 @@ test("the proof and independent SQLite answers agree across every choice of two 
     }
   }
   assert.deepEqual({ proved, refused }, { proved: 16, refused: 92 });
+});
+
+const wait = `module Desk
+version 1
+event { Tap Start }
+states v1 { Waiting terminal Done }
+machine Desk {
+  init() => enter Waiting
+  state Waiting {
+    on Tap => stay Waiting
+    on Start => enter Done
+  }
+}
+view v1 -> String { Waiting => "pending" Done => "done" }`;
+
+async function tap(path, start = false) {
+  const { bindings: { deskMachine: machine, deskViews } } = await compile(gamma, path);
+  const calls = [];
+  let now = 0;
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => now });
+  const runner = createRunner(machine, store, {
+    execEmit: assert.fail,
+    async execSend({ kind }) { calls.push(kind); return { tag: "Found" }; },
+  });
+  try {
+    runner.create("one", {});
+    if (start) runner.dispatch("one", { kind: "Start" });
+    const event = { kind: "Tap" };
+    now = 500;
+    const raw = machine.step(runner.getState("one").state, event, () => 1, now, {});
+    runner.dispatch("one", event);
+    const wake = runner.wake("one");
+    await runner.pump("one");
+    return { entered: raw.entered, wake, calls, view: deskViews.v1(runner.getState("one").state) };
+  } finally { store.close(); }
+}
+
+test("entry can change a marker, restart a timer or cancel a pending request", async t => {
+  const pair = s => [file(t, s), file(t, s.replace("stay Waiting", "enter Waiting"))];
+  const [a, b] = pair(wait);
+  const left = await tap(a), right = await tap(b);
+  assert.equal(left.entered, false);
+  assert.deepEqual(right, { ...left, entered: true });
+  assert.equal(left.view, "pending");
+  plan(a, b, false, true);
+  assert.deepEqual(plan(a, b, true).entryFlags, ["Waiting on Tap · stay → enter"]);
+  assert.deepEqual(plan(b, a, true).entryFlags, ["Waiting on Tap · enter → stay"]);
+  plan(a, file(t, wait.replace("stay Waiting", "enter Done")), false);
+  plan(...pair(wait.replace("Tap Start", "Tap Start Later").replace("on Tap", "defer Later on Tap")), false);
+
+  const timed = pair(wait.replace("state Waiting {", "state Waiting after 2s => Late { on Late => enter Done"));
+  plan(...timed, false);
+  assert.equal((await tap(timed[0])).wake.dueAtMs, 2000);
+  assert.equal((await tap(timed[1])).wake.dueAtMs, 2500);
+
+  const queued = wait.replace("machine Desk {", `external Mail {
+    send readonly check(timeout: Duration) -> Found | TimedOut
+  }
+  machine Desk uses Mail {`).replace("on Tap", "on Mail.check::{Found | TimedOut} => enter Done on Tap");
+  const send = "send Mail.check(timeout: 1s)";
+  for (const start of [false, true]) {
+    const armed = pair(start
+      ? queued.replace("Start => enter Done", "Start => { " + send + " stay Waiting }")
+      : queued.replace("init() => enter Waiting", "init() => { " + send + " enter Waiting }"));
+    plan(...armed, false);
+    const first = await tap(armed[0], start), second = await tap(armed[1], start);
+    assert.deepEqual(first.calls, ["Mail.check"]);
+    assert.equal(first.view, "done");
+    assert.deepEqual(second.calls, []);
+    assert.equal(second.view, "pending");
+  }
 });

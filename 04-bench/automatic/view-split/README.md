@@ -61,3 +61,11 @@ The [additional rule](../../../compiler/src/refine/normalize/projected/display.r
 The two checked copies must still agree on completion status, terminal tags, all declared views, ordered work, timers, cancellation, deferral and executable guards. Assume identical valid inputs, deliveries, clocks and attempt IDs, with enough resources to serialize and store the values. Both programs can fail. No path or eventual completion is established.
 
 The [SQLite controls](displays.test.mjs) vary the sources of two fields and an emission, then choose which fields to display. Across 108 pairs with nine inputs per pair, all 16 proofs agreed with the observations. Each of the 92 refusals had a concrete difference in this matrix.
+
+## Does entering the same state change the answer?
+
+The [radio station](../../aircheck/README.md#reconstructing-the-order) rejects the producer's own signature in `Open`. One version stays in `Open`. The other enters `Open` again. The generated `StepResult.entered` flag differs. The station still shows the same answer and queues the same work.
+
+This [display proof](../../../compiler/src/refine/normalize/projected.rs) handles a narrow case. Both machines must have no timers or deferrals. The transition targets its own state with no payload. The compiler collects sends reaching each state, including at startup and in `stay` handlers. If either version can enter or stay there while issuing a request, the proof declines. On a fresh run, entering a state retires earlier work. Without a new send, there can be no pending request for reentry to cancel.
+
+Read `evidence.displayProof.omittedEntryFlags`. The difference remains visible to direct callers. [The controls](displays.test.mjs) also exercise the rejected cases in SQLite. Reentry can move a wake from 2,000 to 2,500 ms or cancel a real request. [The CLI](display-review.test.mjs) keeps `REVIEW` for the radio-style edit. A proof about the screen cannot certify identical internal decisions.

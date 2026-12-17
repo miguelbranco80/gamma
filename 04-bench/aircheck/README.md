@@ -107,5 +107,5 @@ After [checking every writer](../automatic/README.md#can-a-retry-safely-rebuild-
 repeating the 18 comparisons preserved six of the seven matching edits. It
 exposed all eleven changed cases. The two new proofs cover rebuilding the
 whole cut (`44c48d2bbf36`) and reading the launch cue directly on a repeated
-lookup (`6a7e879683ca`). The entry marker (`d2cc497d18b5`) still differs.
+lookup (`6a7e879683ca`). The entry marker (`d2cc497d18b5`) still differs. A [separate proof about the views](../automatic/view-split/README.md#does-entering-the-same-state-change-the-answer) establishes what the station can see.
 This is a repeat on exposed cases. It does not update either original ballot.
