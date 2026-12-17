@@ -6,7 +6,7 @@ import { bind, Unsupported } from "./recover-local.mjs";
 import { program } from "./upgrade-store.mjs";
 import { batchReplay } from "./writer-batch.mjs";
 
-const caller = "sample";
+const defaultCaller = "sample";
 const frontier = new Error("Stop before answering the new write");
 const claimFor = (cmd, id) => ({ ...cmd, instanceId: id, claimGen: 1, safeUntilMs: cmd.safeUntilMs ?? null });
 
@@ -55,7 +55,7 @@ export function repetitionImage(db, id, now, paired) {
   return { live, history, counters };
 }
 
-function check(db, machine, id, frame, version, local, batchCaller = false) {
+function check(db, machine, id, frame, version, local, batchCaller = false, caller = defaultCaller) {
   const saved = db.prepare("SELECT * FROM envelopes WHERE id=?").get(id);
   requireThat(saved?.schema_ver === machine.version && saved.is_terminal === Number(batchCaller && machine.terminalTags.has(frame.state.tag)) &&
     saved.ver === version && saved.next_attempt_id === frame.next &&
@@ -84,14 +84,15 @@ function check(db, machine, id, frame, version, local, batchCaller = false) {
 
 // Discovery returns the batch assigned by flush. The final replay
 // reconstructs it from scratch, without seeding rows or local events.
-export async function replay(p, prefix, target, second) {
+export async function replay(p, prefix, target, second, caller = defaultCaller) {
   const trace = [], decisions = [], snapshots = [], committed = [];
   const timeout = target?.timeout === true, emits = [];
   if (timeout) requireThat(prefix && p.writer && !second && !target.frontier && !target.witness,
     "Writer timeouts need one real caller and no local answer");
   let now = 0, round, emitted;
   const store = new SqliteGammaStore({
-    dbPath: target?.checkpoint?.dbPath ?? ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => {
+    dbPath: target?.checkpoint?.dbPath ?? ":memory:", enforceClockOrder: target?.checkpoint?.clock === true,
+    bootId: "repeat", nowMs: () => now, onTrace: t => {
       decisions.push(t);
       if (target?.witness) committed.push(t);
     },
@@ -132,7 +133,7 @@ export async function replay(p, prefix, target, second) {
         !row.deferred && row.stateTag === frame.state.tag && row.phase === (reply ? "Step" : "Init") &&
         row.eventKind === (input.event?.kind ?? "Init"), "Expected exactly one matching committed decision");
       decisions.length = 0;
-      check(db, machine, id, frame, version, local, !!batch && machine === p.machine);
+      check(db, machine, id, frame, version, local, !!batch && machine === p.machine, caller);
       const line = reply ? machine.source.states[trace.at(-1).state].on[row.eventKind] : machine.source.init;
       trace.push({ instance: id, machine: machine.name, atMs: now, event: row.eventKind, line, state: row.stateTag,
         ...(reply ? { request: round.claim, reply } : { args: input.init }) });
@@ -168,7 +169,7 @@ export async function replay(p, prefix, target, second) {
         record(id, machine, step, i + 1);
         if (!isTask && batch) batch.verify();
         else if (!isTask) {
-          check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local);
+          check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local, false, caller);
           requireThat(local.waiting()?.batch === id, "Writer no longer owns the original live call");
           if (timeout) requireThat(same(local.request(id),target.queue),"Assigned work changed during timeout replay");
         }

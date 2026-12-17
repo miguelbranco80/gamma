@@ -107,22 +107,44 @@ export function checkedInitial(e,digest) {
     const arm=arms.find(a=>a.state===cell.to);
     if (!arm || !Object.hasOwn(example.views,view)) continue;
     const source=arm.evidence.formula;
-    if (!same(readAnswer(source,example.state),example.views[view])) return;
+    if (!r.examples.every(x=>Object.hasOwn(x.views,view) && same(readAnswer(source,x.state),x.views[view]))) return;
     let formula;
     try { formula=initialFormula(cell,source); }
     catch { continue; } // A partial state equation may not determine this view.
-    const {init:start,atMs:now}=example.input;
-    if (!same(readAnswer(formula,{},{start,now}),example.views[view])) return;
+    for (const x of r.examples) {
+      const {init:start,atMs:now}=x.input;
+      if (!same(readAnswer(formula,{},{start,now}),x.views[view])) return;
+    }
     reads.push({view,formula,text:answerText(formula)});
   }
-  return {cell,reads,example,line:r.claim.line,boundary:r.claim.boundary};
+  return {cell,reads,example,line:r.claim.line,boundary:r.claim.boundary,
+    ...r.claim.assignment && {assignment:r.claim.assignment,queue:queueSummary(cell,r.examples)}};
+}
+
+// Only the option copy is a general rule. Equal states of one pair
+// are a reason to look at the remaining work, even when an outgoing
+// request or the local queue still contains that work.
+function queueSummary(cell,[one,two]) {
+  const second=part=>part.options?.find(o=>o.kind==="copy" && o.from==="start.tail");
+  const copy=second(cell);
+  if (copy) return "Every committed Writer start saves the optional second item in "+
+    copy.field.replace(/^saved(?=\.|$)/,"next")+".";
+  if (same(one.state,two.state)) {
+    const q=cell.requests[0];
+    return "One and two items gave the same Writer state in SQLite. "+
+      (second(q) ? "The request still includes the second item." : "Check how the Writer finds the second caller.");
+  }
+  return "Check how the Writer keeps track of the second caller. The two SQLite starts gave different states.";
 }
 
 export function initialLines(e,digest) {
   const row=checkedInitial(e,digest);
   if (!row) return [];
-  const {cell:c,line,boundary,reads}=row;
-  const lines=["Proved initial state for every start that commits · L"+line+". One SQLite example checked.",
+  const {cell:c,line,boundary,reads,assignment:a}=row;
+  const lines=["Proved initial state for every start that commits · L"+line+"."+
+    (a?" Three SQLite assignments checked.":" One SQLite example checked."),
+    ...a?["  "+a.name+" v"+a.version+" queued "+a.operation+". Reopened one item and two items in both orders.",
+      "  The queue supplies batch, head and tail. Caller replies were scripted.","  "+row.queue]:[],
     "  "+(c.terminal?"Finish in ":"Enter ")+c.to+". "+
     (c.arm?"Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".":"Arm no timer.")+
     (c.requests.length?"":" Queue no request.")];

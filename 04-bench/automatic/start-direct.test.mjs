@@ -222,9 +222,10 @@ test("a task starts under its own ticket with a real Writer bound and no local c
   assert.deepEqual(cell.requests.map(q=>q.queue.operation),["Approvals.check"]);
   assert.deepEqual(reads.map(v=>v.view),["v1","v2"]);
   const writer=path("exp4-payments/writer.gamma");
-  const w=await startRules(gamma,writer,inductionPlan(gamma,writer).digest,undefined,{direct:true});
-  assert.equal(w.status,"open");
-  assert.match(w.error,/assigned queue/);
+  const w=await startRules(gamma,writer,inductionPlan(gamma,writer).digest,undefined,{direct:true,peer:file});
+  assert.equal(w.status,"proved",w.error);
+  assert.deepEqual(w.examples.map(x=>x.assignment.assigned.length),[1,2,2]);
+  assert.equal(w.claim.assignment.caller,r.digest);
 });
 
 test("a guard veto or conditional send cannot prove unconditional creation, and missing fields remain visible",async t=>{

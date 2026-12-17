@@ -12,7 +12,7 @@ import {checkedInitial} from "../../compiler/bin/model/start-read.mjs";
 import {checkedStart,startRules} from "../../compiler/bin/model/start-replay.mjs";
 import {gamma} from "./choice-cases.mjs";
 
-const totals={files:0,branching:0,branchingProved:0,direct:0,proved:0,open:0,linked:0,
+const totals={files:0,branching:0,branchingProved:0,direct:0,proved:0,open:0,linked:0,writers:0,examples:0,
   noRequests:0,requests:0,timers:0,saved:0,requestFields:0,unresolved:0,views:0,reads:0};
 const count=p=>p.values.length+p.options.length+(p.tags?.length??0);
 function audit(dir,proof) {
@@ -68,7 +68,7 @@ for (const file of files) {
       const graph=await crosscheck(gamma,file,out,undefined,undefined,undefined,undefined,undefined,undefined,
         {startRules:e.startRules});
       assert.equal(graph.status,"sampled",graph.error??graph.disagreement?.reason);
-      assert.equal(graph.explored.startPaths.completed,1);
+      assert.equal(graph.explored.startPaths.completed,row.assignment ? 3 : 1);
       assert.ok(checkedInitial({...e,currentExecutions:graph},digest));
       totals.graph++;
     }
@@ -78,6 +78,8 @@ for (const file of files) {
       for (const a of version.arms) if (a.proof) audit(dir,a.proof);
     }
     totals.proved++;
+    totals.writers+=Number(!!row.assignment);
+    totals.examples+=run.examples.length;
     totals.linked+=Number(!!x.caller);
     totals.noRequests+=Number(!sends.length);
     totals.requests+=sends.length;

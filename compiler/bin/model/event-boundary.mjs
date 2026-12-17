@@ -4,7 +4,7 @@
 import {observed} from "./invariant-samples.mjs";
 import {requireThat,same} from "./load.mjs";
 
-export function eventBoundary({machine:m,layout,checks,info}) {
+export function eventBoundary({machine:m,layout,checks,info},assigned=false) {
   const deferred=[...new Set(Object.values(m.source.states).flatMap(s=>s.defer))].sort();
   const rules=layout.rules??[];
   const emits=Object.values(layout.operations).some(s=>s.mode==="emit");
@@ -13,7 +13,8 @@ export function eventBoundary({machine:m,layout,checks,info}) {
   requireThat(!!m.protocol.guarded===!!rules.length && (!rules.length ||
     info.ignoredEnforcements===0 && typeof checks?.incoming==="function" &&
     typeof m.protocol.decision==="function" && typeof m.protocol.exchange==="function" &&
-    rules.every(r=>!r.from && layout.operations[r.operation]) &&
+    rules.every(r=>(!r.from || assigned && m.local?.role==="writer" && r.from===m.local.operation) &&
+      (layout.operations[r.operation] || assigned && m.local?.role==="writer" && r.reply && r.operation===m.local.operation)) &&
     same(checks?.rows.map(r=>[r.name,r.operation,r.line,r.reply]),
       rules.map(r=>[r.name,r.operation,r.line,r.reply]))),"Missing executable guard coverage");
   if (deferred.length || rules.length || emits)

@@ -20,6 +20,7 @@ import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { displayProofLines } from "./display-proof.mjs";
 import { readBlock } from "./reply-blocks.mjs";
+import { checkedInitial } from "./start-read.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -685,6 +686,10 @@ export function brief(r,out) {
   let eventLines = [], readLines = [], savedLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
+  if (!pair && r.status==="analyzed" && e.startRules?.claim?.assignment) {
+    const row=checkedInitial(e,e.currentInduction?.digest);
+    if (row?.queue && short(row.queue)===row.queue) add(row.queue);
+  }
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
   if (!pair) for (const line of influenceLines(e.readInfluence,value,true)) if (short(line)===line) add(line);
   if (pair) comparison(r,e,add,()=>limit-lines.length);

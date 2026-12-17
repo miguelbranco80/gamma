@@ -183,7 +183,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
   const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
   const parts=h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h), calculate=computed(plan,h,check);
-  const scope=eventBoundary(p);
+  const scope=eventBoundary(p,h.from===null && h.event===null && p.machine.local?.role==="writer");
   const cells=parts.map(({to:index,condition})=>{
     const route=h.routes[index];
     const values=scope.boundary ? branchReads(h,route,read,check) : read;

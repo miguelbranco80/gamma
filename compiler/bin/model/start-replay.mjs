@@ -55,10 +55,15 @@ async function committed(fresh,step) {
 }
 
 export async function replayStart(fresh,step,claim) {
+  requireThat(fresh.machine.local?.role!=="writer","A Writer must start from an assigned queue");
+  return validate(step,claim,await committed(fresh,step));
+}
+
+function validate(step,claim,actual) {
   const {input}=step;
   const [cell,other]=claim.cells.filter(c=>fits(c,input));
   checkEarly(input.init && !input.event && cell && !other,"Missing or overlapping start cases");
-  const {state,timers,views,emits,requests,caller}=await committed(fresh,step);
+  const {state,timers,views,emits,requests,caller}=actual;
   checkEarly(step.steps.length===1 && step.steps[0].phase==="Init" && step.entries[0] &&
     !step.observation.transfers.length &&
     cell.entered && cell.to===state.tag && cell.terminal===step.observation.done &&
@@ -119,13 +124,19 @@ export async function startRules(compiler,file,digest,out,{direct=false,peer}={}
     requireThat(p.info.digest===digest,"Changed start build");
     report.status="open";
     const {h,claim,script,expected}=startRule(plan,p);
-    let fresh=await enforcedProgram(compiler,file,p);
-    if (p.machine.local) {
-      const {beforeHandoff}=await import("./scripted-peer.mjs");
-      fresh=await beforeHandoff(compiler,file,fresh,peer);
-      claim.writer=fresh.info.local.writer.compiled;
+    let examples;
+    if (p.machine.local?.role==="writer") {
+      const {assignedStarts}=await import("./start-assigned.mjs");
+      examples=await assignedStarts(compiler,file,digest,peer,report,claim,gaps,validate);
+    } else {
+      let fresh=await enforcedProgram(compiler,file,p);
+      if (p.machine.local) {
+        const {beforeHandoff}=await import("./scripted-peer.mjs");
+        fresh=await beforeHandoff(compiler,file,fresh,peer);
+        claim.writer=fresh.info.local.writer.compiled;
+      }
+      examples=await confirm(plan,h,p,fresh,claim,explored,gaps);
     }
-    const examples=await confirm(plan,h,p,fresh,claim,explored,gaps);
     requireThat(solve(script,limits)===expected.join("\n"),"Incomplete start proof");
     const proof={digest:hash(script),expected};
     if (out) {
@@ -145,7 +156,15 @@ export async function startRules(compiler,file,digest,out,{direct=false,peer}={}
 export function checkedStart(r,digest) {
   if (!digest || r?.digest!==digest || r.status!=="proved" || !r.proof?.digest ||
     r.proof.file!==undefined && r.proof.file!=="start-rule.smt2" ||
-    r.proof.evidence!==stamp(r) || !r.claim?.cells?.length ||
-    r.examples?.length!==r.claim.cells.length || !r.claim.cells.every((c,i)=>c.index===r.examples[i]?.index)) return;
+    r.proof.evidence!==stamp(r) || !r.claim?.cells?.length || !Array.isArray(r.examples)) return;
+  if (r.claim.assignment) {
+    const [a,b,c]=r.examples.map(x=>x.assignment?.assigned);
+    if (!r.claim.direct || !r.claim.assignment.caller || !r.claim.assignment.operation || r.claim.writer ||
+      r.claim.cells.length!==1 || r.examples.length!==3 || !r.examples.every(x=>x.index===0) ||
+      a?.length!==1 || b?.length!==2 || c?.length!==2 || !same(a[0],b[0]) ||
+      same(b[0].subject,b[1].subject) || !same(b.map(x=>x.subject),[c[1].subject,c[0].subject]) ||
+      r.claim.assignment.key && !same(b,[c[1],c[0]])) return;
+  } else if (r.examples.length!==r.claim.cells.length || r.examples.some(x=>x.assignment) ||
+    !r.claim.cells.every((c,i)=>c.index===r.examples[i]?.index)) return;
   return r;
 }

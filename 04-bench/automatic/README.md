@@ -207,7 +207,23 @@ node 04-bench/automatic/start-direct-audit.mjs --graph $(git grep -lE '^(machine
 
 On the 51 programs at `7fc4793` the [audit](start-direct-audit.mjs) found four branching starts and 47 direct ones. All four branch tables and 45 direct rules passed. For the direct cases TLC agreed with all 45 initial examples on the projected graph. We resolved 37 saved assignments and 95 fields of 38 queued requests. Seven creations armed an alarm. The checker derived initial formulas for all 35 available public views in that group.
 
-The proof assumes creation commits. A caller can fail validation, an executable guard can veto a write, and the host chooses which instances to start. Three task examples used an actual Writer binding before handoff. The two Writers themselves need an assigned queue and stay outside this independent creation check. The [controls](start-direct.test.mjs) also change saved values, timers, caller bindings and reads.
+The proof assumes creation commits. A caller can fail validation, an executable guard can veto a write, and the host chooses which instances to start. Three task examples used an actual Writer binding before handoff. The two Writers require a queue assignment, tested separately below. The [controls](start-direct.test.mjs) also change saved values, timers, caller bindings and reads.
+
+### Who supplied the second item?
+
+The [payment Writer](../exp4-payments/writer.gamma) can publish a batch of two items while remembering only the first. The [test](start-assigned.test.mjs) changes one assignment to `tail: None`. The original request still passes its guard. The new report shows that one and two callers produced the same Writer state, even though the request contains both items. The durable queue still has both callers.
+
+The [startup check](../../compiler/bin/model/start-assigned.mjs) runs the generated task until its local call suspends it. The real SQLite queue chooses the batch ID and inputs. Repeat with two distinct callers in both orders. Close the store, reopen the file and compare the waiting subjects, owners, saved state, deadline and first request. A second mutant drops the item from the payment request. Its guard rejects the pair before the Writer can start. Neither example needs a handwritten start record.
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --brief
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover --peer 04-bench/exp4-payments/payout.gamma
+node --test 04-bench/automatic/start-assigned.test.mjs
+```
+
+On the same 51 programs, four branching and all 47 direct starts now have checked rules. The 47 direct starts include 50 saved assignments, 110 fields of 40 requests, seven alarms and 35 initial views. Graph comparison replayed all 51 direct examples, including three for each Writer. Inspect `evidence.startRules.claim.assignment` for the selected task build and `examples[].assignment` for the actual caller histories. With both payout versions present, review selects v2 unless a peer is specified for recovery.
+
+The rule covers every valid start that commits. An exact copy of the optional second item is a statement about the assignment. The examples use scripted replies and short queues. The graph abstracts fields and omits executable guards. Eventual completion still depends on future decisions and the outside world.
 
 ### Who can sign or withdraw?
 

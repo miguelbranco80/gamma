@@ -32,20 +32,14 @@ export async function writeAssignment(found, dbPath, claimed) {
   return saved.trace;
 }
 
-export async function assignments(compiler, file, pair, report, targets, gaps, deadline) {
-  const previous = await load(compiler, file);
-  requireThat(previous.local?.writer.compiled === pair[0].info.digest && same(pair[0].machine.local, pair[1].machine.local),
-    "Writer changed during caller selection");
+export async function writerCallers(compiler, file, digest, gaps, deadline, peer) {
+  const previous = await load(compiler, file, false, peer);
+  requireThat(previous.local?.writer.compiled === digest, "Writer changed during caller selection");
   const p = await ordinary(compiler, previous);
-  for (const entry of pair) entry.replayCaller = p.machine;
-  report.local = p.local;
-  report.scope += " Same generated caller on both copies. A synthetic verifier accepts only an exact echo of the external reply on its original queued subject.";
-  report.bounds = { ...report.bounds, writer: limits };
   for (const gap of previous.gaps) gaps.add(gap);
   const stats = { decisions: 0, guarded: 0, rejected: 0 };
   const { step, children } = writerPlans(p, limits, stats, gaps);
-  const samples = [], waiting = [], todo = [];
-  const seen = new Set(), recorded = new Set();
+  const waiting = [], todo = [];
   for (const init of starts([p], limits)) {
     const path = step(p, [], init);
     if (path) todo.push(path);
@@ -70,6 +64,17 @@ export async function assignments(compiler, file, pair, report, targets, gaps, d
       todo.push(...replies.sort((a, b) => echo(b) - echo(a)));
     }
   }
+  return { p, waiting, step, children, stats, limits };
+}
+
+export async function assignments(compiler, file, pair, report, targets, gaps, deadline) {
+  requireThat(same(pair[0].machine.local, pair[1].machine.local), "Writer changed during caller selection");
+  const { p, waiting, step, children } = await writerCallers(compiler, file, pair[0].info.digest, gaps, deadline);
+  for (const entry of pair) entry.replayCaller = p.machine;
+  report.local = p.local;
+  report.scope += " Same generated caller on both copies. A synthetic verifier accepts only an exact echo of the external reply on its original queued subject.";
+  report.bounds = { ...report.bounds, writer: limits };
+  const samples = [], seen = new Set(), recorded = new Set();
   const [first, other] = waiting;
   requireThat(first, "No old caller reached local assignment");
   for (const second of other ? [undefined, other] : [undefined]) {

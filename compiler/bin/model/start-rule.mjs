@@ -18,8 +18,8 @@ function initial(plan,p) {
     h.routes.length>0 && h.routes.length<=8,"Incomplete start inventory");
   const direct=h.routes.length===1;
   requireThat(!direct || h.routes[0].when==="true","Conditional initial exit");
-  requireThat(m.local?.role!=="writer","A Writer must start from an assigned queue");
-  requireThat(!m.local || direct && m.local.role==="task" && m.source.task,"Unsupported local start");
+  requireThat(!m.local || direct && (m.local.role==="task" && m.source.task ||
+    m.local.role==="writer" && h.routes[0].sends.length===1),"Unsupported local start");
   requireThat(!m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
     "Keyed, bound or cancelled work at start");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
