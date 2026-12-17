@@ -5,7 +5,7 @@ import { mkdtempSync,readFileSync,rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
-import { ArithmeticError,ContractError,SqliteGammaStore } from "../../runtime/src/index.ts";
+import { ArithmeticError,ContractError,RefinementError,SqliteGammaStore } from "../../runtime/src/index.ts";
 import { enforcedProgram } from "../../compiler/bin/model/compare-rules.mjs";
 import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
@@ -115,6 +115,27 @@ test("after a refused proposal try an admitted one and read the committed answer
   assert.match(r.stdout,/Reading view v1 failed .*division by zero/);
   assert.match(r.stdout,/Desk.check::Quote 411/);
   assert.doesNotMatch(r.stdout,/safe on fresh writes/);
+});
+
+test("a failed predicate argument leaves the claim available for the admitted reply",async t=>{
+  const limited=source.replace("external Desk",
+    "type Rate = Int where self == 411\nfn listed(rate: Rate) -> Bool { true }\nexternal Desk")
+    .replace("offered != q","listed(offered)");
+  const {machine:m,views,view,row}=await prepare(t,limited);
+  const store=new SqliteGammaStore({dbPath:":memory:",bootId:"reader",nowMs:()=>0});
+  t.after(()=>store.close());
+  store.createInstance(m,"id",{units:411});
+  const [{attemptId,claimGen}]=store.claimPendingOutbox("id",0,m.protocol.command);
+  const reply=payload=>store.dispatchEvent(m,"id",{kind:"Desk.check::Quote",attemptId,claimGen,payload});
+  assert.throws(()=>reply(410),RefinementError);
+  assert.equal(store.getState("id").state.tag,"Waiting");
+  assert.equal(store.db.prepare("SELECT status FROM outbox").get().status,"Dispatched");
+  assert.ok(reply(411).accepted);
+  assert.throws(()=>views.v1(store.getState("id").state),ArithmeticError);
+  assert.equal(row.status,"open");
+  assert.equal(view.status,"failed");
+  assert.equal(view.firstFailure.trace[1].event.payload,411);
+  if (!view.explored.replays) assert.equal(view.withReplyGuards?.replays,1);
 });
 
 test("independent stores cover the overlapping and separate sets of admissible inputs",async t=>{

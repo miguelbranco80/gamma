@@ -520,3 +520,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 ## 17 December — Checking the examples that got away
 
 450. [You can always revise this estimate. Can anyone approve it?](2026-12-17-different-people-same-repair.md) prove a repair can move between states without ever escaping.
+451. [What if a guard fails while checking its own input?](2026-12-17-failing-inside-the-rule.md) find an accepted execution behind an earlier refusal.

@@ -51,6 +51,30 @@ function readError(view, state) {
   }
 }
 
+// A guard can throw while checking a helper argument or doing arithmetic.
+// Observe the failing predicate itself. The same exception from the
+// handler or a command validator must remain a decision failure.
+// Only the synchronous discovery call sees these wrappers.
+function probeDecision(p, previous, input) {
+  const rules = p.layout.rules ?? [];
+  const tests = rules.map(rule => rule.test);
+  let guardError;
+  try {
+    for (const [i, rule] of rules.entries()) {
+      rule.test = function (...args) {
+        try { return tests[i].apply(this, args); }
+        catch (e) { guardError = e; throw e; }
+      };
+    }
+    return decision({ ...p, views: {} }, previous, input);
+  } catch (e) {
+    if (e instanceof ContractError || (e === guardError && fault(e))) return null;
+    throw e;
+  } finally {
+    for (const [i, rule] of rules.entries()) rule.test = tests[i];
+  }
+}
+
 async function confirm(p, path, view, expected) {
   return scriptedRun(p, async run => {
     const trace = [], issued = [];
@@ -86,12 +110,12 @@ async function exercise(compiler, file, plan, targets, result, gaps, initial) {
       let next;
       stats.decisions++;
       // Evaluate only the requested view, after a successful transition.
-      try { next = decision({ ...p, views: {} }, previous, input); }
+      try { next = probeDecision(p, previous, input); }
       catch (e) {
-        if (e instanceof ContractError) { stats.guarded++; continue; }
         if (fault(e)) { gaps.add("decision failed"); continue; }
         throw e;
       }
+      if (next === null) { stats.guarded++; continue; }
       if (next.frame?.state.tag !== step.to || next.steps.length !== 1 ||
           next.steps[0].ignored || next.steps[0].deferred) continue;
       const prefix = [...path, { input, ...next }];

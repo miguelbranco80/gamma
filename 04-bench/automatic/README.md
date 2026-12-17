@@ -1278,6 +1278,8 @@ A result under `safety.checks[].proof.requiresStartGuards` requires enforcement 
 
 The [finite test](view-guards.test.mjs) tried 50 launches in each of nine programs. Of 309 admitted launches, 57 produced a failing read on the chosen continuation. The check proved four versions safe and reproduced all four kinds of failure. The ninth rejected every launch. Two rules on a single string supplied a separate control where only `"cold"` reproduces the failure.
 
+A guard can also fail while calling a helper. The [meter](view-guards.test.mjs) checks that the spare reading is 1. A spare of zero never starts the machine. A spare of 1 admits a different amount, 3. SQLite commits `Done(3)` and the public read divides by zero. [A reply example](view-admission.test.mjs) accepts only a quote of 411 and still leaves an unreadable ticket. A guard failure can prompt another search. Only an accepted execution that commits and then fails the read counts. If the same helper fails in an earlier `let`, review keeps that failure on the decision.
+
 ### Does the returned value fit its type?
 
 A view can construct a fresh record after the state is safely stored. An `Int` field can be negative even if the view promises a `Nat`. The [generated reader](../../compiler/src/codegen_ts.rs) checks the result including nested fields, aliases and variant payloads. [Snapshot evaluation](../../compiler/src/refine/scalar/induction/snapshots.rs) asks a separate question at this destination. The view can still read valid data from a fresh write even if its result would fail on an arbitrary input state.
