@@ -157,7 +157,7 @@ Read `Tracking + Beam` as a new Beam report arriving in Tracking. An unqualified
 
 The [checker](../../compiler/bin/model/event-rules.mjs) takes a handler with two or more exits. It proposes comparisons between inputs, immutable arguments, saved fields and the current clock. For each rule the solver needs an admissible assignment. A final query rules out a missing case, two cases applying together, a different exit or a wrong [field equation](../../compiler/bin/model/event-values.mjs). This distinguishes two paths into the same state. The compiler supplies the route and type inventory. A calculation outside the supported expressions stays unresolved.
 
-The [replays](../../compiler/bin/model/event-replay.mjs) check the generated decisions, timers and committed outbox in SQLite. They try both values of an output flag. If the last alarm queues one already expired request, inspect `afterPump`. The first checkpoint records the just committed alarm, before the real worker claims the request. The second records the expiry in the same worker pass. These observations do not give a caller an opportunity to intervene between them. An unreachable example can leave a source rule without a replay. An actual disagreement fails review. The [audit](event-rules-audit.mjs) rereads the source exit inventory and reruns the SMT files. Across 47 programs it found 22 branching caller or timer handlers, 15 proved tables, 35 exits and 36 examples. The other seven needed more complex conditions or additional delivery features. The [tests](event-rules.test.mjs) also check 128 camera cases and 48 warehouse counts against separate expectations.
+The [replays](../../compiler/bin/model/event-replay.mjs) check the generated decisions, timers and committed outbox in SQLite. They try both values of an output flag. If the last alarm queues one already expired request, inspect `afterPump`. The first checkpoint records the just committed alarm, before the real worker claims the request. The second records the expiry in the same worker pass. These observations do not give a caller an opportunity to intervene between them. An unreachable example can leave a source rule without a replay. An actual disagreement fails review. The [audit](event-rules-audit.mjs) rereads the source exit inventory and reruns the SMT files. Across 47 programs it found 22 branching caller or timer handlers, 19 proved tables, 50 exits and 51 examples. The scheduler and payout still need evidence about deferral, executable rules and emitted work. The [tests](event-rules.test.mjs) also check 128 camera cases and 48 warehouse counts against separate expectations.
 
 ### Which optional fields did the event save?
 
@@ -750,6 +750,21 @@ The compiler supplies the state flags and direct view literals. The [replay](../
 A field may also combine literal answers with [one direct copy](../../compiler/bin/model/reply-text-value.mjs) of a reply String. For the camera, `Saved "saved " + reply` means that the displayed text includes the exact receipt. Every path from that handler to the terminal state must copy the same input field. The view must read it once, with optional literal text on either side. Two SQLite runs vary just that field. A calculation that happens to return the same example cannot replace the structural check.
 
 A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, local peers and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
+
+### What if the answer depends on a sum?
+
+A second reviewer gives a paper the highest possible score. Can it still be declined? Run these from the root.
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/fresh/conference/app.gamma
+node --test 04-bench/automatic/decision-formula.test.mjs 04-bench/automatic/event-options.test.mjs
+```
+
+In `OneReport`, first exclude an invalid score, a duplicate reviewer or the author. Keep the previous report in these cases. A score below three on either review, a total below seven or two nonexperts means decline. Only then can a total of nine earn an oral slot. The remaining accepted papers receive posters.
+
+If simple comparisons fail, the [proposal](../../compiler/bin/model/decision-formula.mjs) follows the actual branch tests through local values, alternatives and integer calculations. The [checker](../../compiler/bin/model/decision-rule.mjs) reconstructs a typed expression, requires a presence check before an optional read and submits it to the same final coverage and agreement query. The [display](../../compiler/bin/model/decision-formula-text.mjs) omits a test on a later branch only if that branch carries the exact complement.
+
+The same approach covers [grain grades](../grain/main.gamma) and two [subtitle tracks](../auto-holdout/field/subtitle/app.gamma). Replays use exact integers with the runtime range check at each intermediate. An overflowing calculation cannot count as taking the other branch. These rules describe committed decisions. A variable divisor or an oversized formula can still leave a case open.
 
 ### Which fields decide the answer?
 

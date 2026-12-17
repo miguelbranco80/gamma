@@ -1,5 +1,6 @@
 // Each short line stands on its own and includes every reply of the
 // operation in that state. Never clip a label or a late exception.
+import {labeledCases} from "./decision-formula-text.mjs";
 import { checkedTables } from "./reply-table-run.mjs";
 
 function conditionText({left,op,right,literal}) {
@@ -28,8 +29,10 @@ function summarize({state,operation,field,entries},brief) {
   const key=[field.view,...field.to].join(".");
   const groups=new Map();
   for (const {event,cells} of entries) {
-    const outcomes=cells.map(c=>band(c)+answer(c)+
-      (brief ? "" : " ("+c.state+(c.terminal ? ", final" : "")+")")).join(", ");
+    const cases=labeledCases(cells);
+    const split=!brief && cases.some(([,when])=>when);
+    const outcomes=cases.map(([c,when])=>(when ? when+" → " : band(c))+answer(c)+
+      (brief ? "" : " ("+c.state+(c.terminal ? ", final" : "")+")")).join(split ? ".\n    " : ", ");
     if (!groups.has(outcomes)) groups.set(outcomes,[]);
     groups.get(outcomes).push(event.split("::")[1]);
   }

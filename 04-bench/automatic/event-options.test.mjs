@@ -243,3 +243,90 @@ test("a changed SQLite option payload invalidates the event report",async t=>{
   assert.equal(report.status,"disagreement");
   assert.deepEqual(checkedRules(report,digest),[]);
 });
+
+const held=name=>readFileSync(join(import.meta.dirname,"../auto-holdout",name+".gamma"),"utf8");
+
+test("Stock separates a missing quantity from zero at both the stock and time limits",async t=>{
+  const {claim,machine,rows}=await inspect(t,held("measure/app"));
+  const stock=claim("Stock"), seen=new Set();
+  assert.equal(stock.cells.length,5);
+  assert.ok(rows[0].complete);
+  let now=100, n=0;
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"trial",nowMs:()=>now});
+  try {
+    const runner=createRunner(machine,db,{execSend(){assert.fail("unexpected command");}});
+    for (const [pages,copies,duplex] of [[500,1,false],[501,1,false],[1001,2,true],[2000,500,true]]) {
+      const start={pages,copies,duplex,job:"report",press:"main"};
+      const needed=Math.ceil((duplex?Math.ceil(pages/2):pages)*copies/500);
+      for (const at of [90099,90100]) for (const wrong of [{},{job:"other"},{press:"other"}])
+        for (const available of [none,some(needed-1),some(needed)]) {
+          const id="stock-"+(++n);
+          now=100;
+          runner.create(id,start);
+          now=at;
+          const input={job:"report",press:"main",...wrong,available};
+          const c=cell(stock,{start,now,saved:90100,input});
+          seen.add(c.index);
+          const expected=at===90100 ? {tag:"Expired"} : Object.keys(wrong).length || available===none ?
+            {tag:"Waiting",value:90100} : available.value<needed ? {tag:"Short"} : {tag:"Ready",value:needed};
+          runner.dispatch(id,{kind:"Stock",payload:input});
+          assert.equal(c.to,expected.tag);
+          assert.deepEqual(runner.getState(id).state,expected);
+        }
+      for (const available of [undefined,{tag:"Some"}]) {
+        const vars={now:100,saved:90100,start,input:{job:"report",press:"main",available}};
+        assert.ok(stock.cells.every(c=>!matchesCondition(c.condition,vars)));
+      }
+    }
+    assert.equal(seen.size,5);
+  } finally { db.close(); }
+});
+
+test("Offer keeps or replaces a cut, and Take reads its track only if present",async t=>{
+  const {claim,machine,rows}=await inspect(t,held("radio/app"));
+  const offer=claim("Offer"), take=claim("Take"), seen=new Set();
+  assert.ok(rows.every(r=>r.complete));
+  assert.deepEqual(take.cells.find(c=>c.queue).values.find(v=>v.field==="sent.cue.track").value,
+    {key:"saved.#Some.track"});
+  assert.ok(take.cells.every(c=>!matchesCondition(c.condition,{})));
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"trial",nowMs:()=>100});
+  const start={station:"east",slot:"A",window:30,daytime:true,airTime:5000};
+  const old={track:"old",seconds:23,licence:"east",clean:true,canFade:true};
+  let n=0;
+  try {
+    const runner=createRunner(machine,db,{execSend(){assert.fail("unexpected delivery");}});
+    for (const saved of [none,some(old)]) for (const seconds of [21,22,23,24,25,26,32,33])
+      for (const extra of [{},{licence:"*"},{licence:"west"},{clean:false},{canFade:false}]) {
+        const id="radio-"+(++n), cut={...old,track:"new",seconds,...extra};
+        runner.create(id,start);
+        if (saved.tag==="Some") runner.dispatch(id,{kind:"Offer",payload:{cut:old}});
+        const input={cut}, vars={saved,start,input,now:100};
+        const c=cell(offer,vars);
+        seen.add(c.index);
+        const fits=cut.licence!=="west" && cut.clean && seconds>=22 && seconds<=(cut.canFade?32:25);
+        const wins=fits && (saved===none || (seconds>25?2*(seconds-25):25-seconds)<2);
+        const best=wins ? some(cut) : saved;
+        runner.dispatch(id,{kind:"Offer",payload:input});
+        assert.deepEqual(runner.getState(id).state,{tag:"Selecting",value:best});
+        assert.equal(c.options[0].kind,wins?"some":"copy");
+        assert.ok(optionsMatch(c,vars,{saved:best}));
+        const next=cell(take,{saved:best,start,now:100});
+        runner.dispatch(id,{kind:"Take"});
+        const request=db.db.prepare("SELECT * FROM outbox WHERE instance_id=?").get(id);
+        if (best===none) {
+          assert.equal(next.queue,undefined);
+          assert.equal(request,undefined);
+          assert.deepEqual(runner.getState(id).state,{tag:"Selecting",value:none});
+          continue;
+        }
+        const cue={station:"east",slot:"A",track:best.value.track,seconds:Math.min(25,best.value.seconds),
+          fade:best.value.seconds>25};
+        assert.equal(request.kind,next.queue.operation);
+        assert.equal(request.safe_until_ms,5000);
+        assert.equal(request.timeout_ms,3000);
+        assert.deepEqual(JSON.parse(request.payload_json),{cue});
+        assert.deepEqual(runner.getState(id).state,{tag:"Sending",value:cue});
+      }
+    assert.equal(seen.size,4);
+  } finally { db.close(); }
+});

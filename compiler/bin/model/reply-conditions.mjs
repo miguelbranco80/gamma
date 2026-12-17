@@ -1,6 +1,8 @@
 // Recover simple, readable reasons for each destination. These are
 // proposals only. The final table query checks all routes independently.
 import { and, holds, numeric, or, tagSlot } from "./induction-logic.mjs";
+import {decisionFormulas} from "./decision-formula.mjs";
+import {matchesRule,ruleTerm} from "./decision-rule.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { requireThat } from "./load.mjs";
 
@@ -48,10 +50,12 @@ function formula(condition,atom,and,or,no) {
 }
 
 export function conditionTerm(h,condition,strings) {
+  if (condition.rule) return ruleTerm(h,condition.rule,strings);
   return formula(condition,a=>predicate(h,a,strings),and,or,no);
 }
 
 export function matchesCondition(condition,vars) {
+  if (condition.rule) return matchesRule(condition.rule,vars);
   // Evaluate the actual strings, clocks and fields before this decision.
   // Missing fields cannot satisfy a negated test or the default case.
   let complete=true;
@@ -84,11 +88,11 @@ function sort(a,b) {
 // avoids guessing a disjunction for every possible mismatch.
 export function conditionalParts(plan,h,used,check) {
   const fields=used.filter(([k,t])=>direct(k) && ["Bool","String","number","Duration","Instant"].includes(kind(t)));
-  requireThat(fields.length && fields.length<=16,"No small set of deciding fields");
+  if (!fields.length || fields.length>16 || used.some(([k])=>k.includes(".#Some")))
+    return decisionFormulas(plan,h,check);
   const tests=[...vocabulary(plan,fields)];
   const byTarget=Map.groupBy(h.routes,r=>r.to);
-  requireThat(tests.length && tests.length<=192 && tests.length*byTarget.size<=640,
-    "Too many candidate reply conditions");
+  if (!tests.length || tests.length>192 || tests.length*byTarget.size>640) return decisionFormulas(plan,h,check);
   const term=a=>predicate(h,a,plan.strings);
   const groups=[...byTarget].map(([to,rs])=>({to,route:or(rs.map(r=>r.when))}));
   const proposals=check(groups.flatMap(({route})=>[route,...tests.flatMap(t=>
@@ -123,6 +127,6 @@ export function conditionalParts(plan,h,used,check) {
   if (live.length>2 && live.every(simple)) return live.map(entry);
   const other=live.pop();
   if (!live.length) return [{to:other.to}];
-  requireThat(live.every(simple),"Several outcomes need more complex conditions");
+  if (!live.every(simple)) return decisionFormulas(plan,h,check);
   return [...live.map(entry),{to:other.to,condition:{otherwise:live.map(g=>g.tests)}}];
 }

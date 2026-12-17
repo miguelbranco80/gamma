@@ -235,12 +235,16 @@ test("replay uses the real queue and cannot confirm a mistyped prediction",async
   await assert.rejects(replayEvent(fresh,path,claim),/disagrees on sent.shot.frames/);
 });
 
-test("a branch using a calculation stays open without a matching rule",async t=>{
+test("the score split is proved while an unsupported command value stays explicit",async t=>{
   const {report,text}=await fixture(t,read("auto-holdout/fresh/conference/app.gamma"));
   const row=report.rows.find(r=>r.state==="OneReport" && r.event==="Review");
-  assert.equal(row.status,"open");
-  assert.match(row.reason,/more complex/);
-  assert.doesNotMatch(text,/OneReport · Review/);
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.complete,true);
+  assert.deepEqual(row.claim.cells.map(c=>c.to),["OneReport","Declined","Oral","Poster"]);
+  assert.match(text,/OneReport · Review/);
+  assert.match(text,/saved\.score \+ input\.score < 7 or \(not saved\.expert and not input\.expert\)/);
+  assert.match(text,/Else if saved\.score \+ input\.score ≥ 9 → finish in Oral/);
+  assert.match(text,/Otherwise → finish in Poster/);
   const revised=original.replace("frames: 3","frames: first.strength * b.strength");
   const r=await fixture(t,revised);
   assert.match(r.text,/Unresolved values · sent.shot.frames/);

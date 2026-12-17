@@ -1,3 +1,4 @@
+import {labeledCases} from "./decision-formula-text.mjs";
 import {checkedRules} from "./event-replay.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
@@ -49,8 +50,8 @@ export function eventRuleLines(report,digest) {
   for (const {claim:c,examples,targets} of rows) {
     lines.push("  "+c.state+" · "+(c.timer?"alarm ":"")+c.event+" L"+c.line+
       ". SQLite examples for "+examples.length+" of "+targets+" cases.");
-    for (const cell of c.cells) {
-      const when=cell.condition ? cell.condition.all ?
+    for (const [cell,formula] of labeledCases(c.cells)) {
+      const when=formula ? formula[0].toUpperCase()+formula.slice(1) : cell.condition ? cell.condition.all ?
         "If "+cell.condition.all.map(a=>testText(a)).join(" and ") : "Otherwise" : "Always";
       const [first,...more]=describe(cell);
       lines.push("    "+when+" → "+first,...more.map(s=>"      "+s));
