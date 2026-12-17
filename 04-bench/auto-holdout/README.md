@@ -12,6 +12,45 @@ The [frozen corpus](freeze.json) was built and run against `5a59ac6` before eval
 
 [The museum loan desk](museum/README.md) tests approvals, custody, humidity, reminder dates and receipt routing. A host-only edit changes six outcomes with the same fifteen Gamma requests.
 
+## Run all eight historical suites
+
+[history.mjs](history.mjs) reconstructs 191 distinct programs from this directory and the fresh, measure, field, radio, supply, dispatch and pocket experiments. These are familiar cases. Several have directly influenced the compiler. Treat a rerun as a regression check. The later museum experiment is separate.
+
+Use Node 24, Rust, npm, Z3, Java and TLC as in [the tool setup](../../scripts/README.md#tools). From the root after `npm ci` and `npm run build:compiler`, choose a fresh directory. The three review commands can run concurrently in separate terminals using the same directory. Score after all three finish.
+
+```sh
+h=04-bench/auto-holdout/history.mjs
+out=$(mktemp -d)/runs
+node "$h" plan "$out"
+node "$h" single "$out"
+node "$h" pair "$out"
+node "$h" recover "$out"
+node "$h" score "$out" > "$out/score.json"
+node --test 04-bench/auto-holdout/history.test.mjs
+```
+
+For a shorter run, plan once and append the same case prefix such as `dispatch/1b8b2c` to each command after `plan`. Only radio, supply, dispatch and pocket have a separate `recover` run. A subset scores as `complete: false`. CI regenerates the manifest and checks one self-comparison plus incomplete and altered evidence. The full 460 runs are separate.
+
+The manifest pins both source hashes, category, historical verdicts and modes. Cases run in individual directories. Only source files go to Gamma. The scorer rechecks source bytes, arguments, report hashes, exits and the evidence supporting the verdicts, including decision proofs for `preserved` and replayed failures for `failed`. It stops on a new kind of failure. The `brief` field uses the formatter in the scoring checkout. The CLI's full text stays beside the JSON. This does not rerun each author's tests or establish that a previous implementation was right.
+
+### What the rerun found at `dbaf297`
+
+All 460 commands finished in a clean build at that revision. Of 191 single-file reviews, 75 included recovery and 116 used plain `review`. Another 84 recovery reviews covered four suites. The two invalid programs stopped before recovery. All other requested recovery runs reached sampling. Nine of the 185 pairs compared a source to itself.
+
+| Author's label | One file | Alongside the earlier program |
+| --- | --- | --- |
+| 58 originals, controls or refactors | 58 analyzed | 51 preserved, 1 changed, 6 without a pair |
+| 104 faults | 8 failed, 95 analyzed, 1 unverified | 8 failed, 95 changed, 1 incompatible |
+| 26 deliberate changes | 26 analyzed | 24 changed, 2 incompatible |
+| 2 static errors | 2 invalid | 2 invalid |
+| 1 environment case | 1 analyzed | 1 changed |
+
+Four failing programs stopped with no work, three exceeded arithmetic limits and one broke a declared value constraint. The one unverified program was a parallel return. The separate recovery runs repeated three failures and analyzed the other 81. Recovery samples do not establish that every restart is safe.
+
+The biggest practical distinction appears in the middle two rows. All 104 faulty versions drew attention next to an earlier version. So did **all 26 intentional edits**. And a checklist refactor reversed two reads while keeping the required answer. A comparison exposes a change on the boundary being checked. It takes another source of information to decide which behavior to keep.
+
+Of the 121 `changed` pairs, 88 had a difference from executable comparison, three had both that and a targeted request-count replay, and 30 had a difference from source-guided replay. Of the 51 `preserved` pairs, 42 had different source bytes. The proof concerns fresh decisions and executable guards. Both versions could share a bug. `analyzed` alone does not settle any author's requirement.
+
 ## Reproduce
 
 Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.

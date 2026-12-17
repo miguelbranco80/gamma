@@ -1,0 +1,71 @@
+// Exercise the real scorer with one frozen self-pair. Full runs stay
+// separate so every small compiler change needn't pay for 460 reviews.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { digest } from "./subjects.mjs";
+
+test("rebuild all historical inputs and refuse partial or inconsistent scores",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"gamma-history-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const out=join(dir,"runs"), key="root/e999ff";
+  function run(mode,selection=[],reject) {
+    const r=spawnSync(process.execPath,[join(import.meta.dirname,"history.mjs"),mode,out,...selection],
+      {encoding:"utf8",maxBuffer:2<<20,timeout:90000});
+    assert.ifError(r.error);
+    if (!reject) { assert.equal(r.status,0,r.stderr); return r.stdout; }
+    assert.equal(r.status,1,r.stderr);
+    assert.match(r.stderr,reject);
+  }
+  const read=f=>readFileSync(f,"utf8");
+  const load=f=>JSON.parse(read(f));
+  const save=(f,d)=>writeFileSync(f,JSON.stringify(d));
+  const manifest=join(out,"manifest.json");
+  run("plan");
+  const rows=load(manifest);
+  assert.equal(rows.length,191);
+  assert.equal(rows.filter(r=>r.singleRecovery).length,75);
+  assert.equal(rows.filter(r=>r.old.pair && r.sourceSHA256===r.previousSHA256).length,9);
+  assert.equal(rows.find(r=>r.app+"/"+r.id===key).label,"badge/unchanged");
+  run("score",["missing"],/AssertionError/);
+  run("recover",[key],/No eligible reports/);
+  run("single",[key]);
+  run("score",[key],/ENOENT/);
+  run("pair",[key]);
+  run("score",[],/ENOENT/);
+  const score=JSON.parse(run("score",[key]));
+  assert.equal(score.complete,false);
+  assert.deepEqual(score.scope.singleRecovery,{sampled:1});
+  assert.deepEqual(score.scope.selfPairs,{preserved:1});
+  assert.deepEqual(score.totals.total,{single:{analyzed:1},pair:{preserved:1},recover:{}});
+  assert.match(score.rows[0].brief,/^ANALYZED/);
+
+  function rejectAfter(files,modify,reason=/AssertionError/) {
+    const original=files.map(read);
+    try { modify(); run("score",[key],reason); }
+    finally { files.forEach((f,i)=>writeFileSync(f,original[i])); }
+  }
+  const previous=join(out,"pair",key,"previous.gamma");
+  rejectAfter([previous],()=>writeFileSync(previous,read(previous)+"\n"));
+  rejectAfter([manifest],()=>{ rows[0].kind="policy"; save(manifest,rows); });
+  const report=join(out,"single",key,"audit/report.json");
+  rejectAfter([report],()=>writeFileSync(report,read(report)+"\n"));
+  function alter(mode,change,reason) {
+    const path=join(out,mode,key,"audit/report.json"),meta=join(out,mode,key,"run.json");
+    rejectAfter([path,meta],()=>{
+      const data=load(path),run=load(meta);
+      change(data,run);
+      save(path,data);
+      run.sha256=digest(read(path));
+      save(meta,run);
+    },reason);
+  }
+  alter("single",(_,run)=>run.args=run.args.filter(a=>a!=="--recover"));
+  alter("single",data=>delete data.evidence.recovery);
+  alter("pair",data=>delete data.evidence.proof);
+  alter("pair",(data,run)=>{data.status="changed";run.exit=1;},/Missing difference/);
+  alter("single",(data,run)=>{data.status="failed";run.exit=1;},/Need confirmed failure/);
+});

@@ -556,3 +556,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 484. [Can the running machine stop with both loans still open?](2026-12-17-same-stop-different-order.md) replay the reported slots and deadlines in SQLite, accounting for a restart that settles several abandoned claims.
 485. [Who has to write the retry theorem?](2026-12-17-what-lean-counts.md) check a proposed clock bound again from ordinary code, including the broken counter.
 486. [Did the verifier even run?](2026-12-17-which-program-failed.md) repair the disposable recovery host and check for a report before treating exit 1 as a useful failure.
+487. [What changes when the previous file is available?](2026-12-17-replaying-eight-suites.md) rerun 460 reviews, check the paths behind eight failures and separate changes from faults.

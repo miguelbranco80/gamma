@@ -505,6 +505,8 @@ const checks = {
       gate("Pickup and subtitle equivalence", process.execPath, "04-bench/auto-holdout/field/refine.mjs",
         path.join(out, "field"));
     }
+    gate("Historical review inputs and score controls", process.execPath, "--test",
+      "04-bench/auto-holdout/history.test.mjs");
     gate("Locker lookup during a delayed opening", process.execPath, "--test", "04-bench/auto-holdout/field/pickup/keyed.test.mjs");
     gate("Direct and recovered cue comparisons", process.execPath, "--test", "04-bench/auto-holdout/radio/reply-guards.test.mjs");
     gate("Radio cue limits across the input ranges", process.execPath, "04-bench/automatic/request-limit-radio.mjs");
