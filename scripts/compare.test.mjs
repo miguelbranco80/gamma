@@ -256,3 +256,134 @@ machine Cutoff uses API {
     assert.equal(runner.getState("one").state.tag, "Unknown");
   } finally { restart.close(); }
 });
+
+function inventory(t) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-inventory-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const original = join(dir, "main.gamma");
+  writeFileSync(original, `module Inventory
+version 1
+external Stock {
+  send readonly count(units: Nat, timeout: Duration) -> Ready | TimedOut
+}
+states v1 { Waiting(Nat) terminal Done(Nat) }
+machine Inventory(units: Nat) uses Stock {
+  init() => {
+    send Stock.count(units, timeout: 2s)
+    enter Waiting(units)
+  }
+  state Waiting(n) after 5s => Expire {
+    on Expire => enter Done(n)
+    on Stock.count::{Ready | TimedOut} => enter Done(n)
+  }
+}
+view v1 -> Nat { Waiting(n) => n Done(n) => 0 }
+view v2 -> Int { Waiting(n) => n + 1 Done(n) => n }`);
+  const broken = mutate(t, original, "=> n Done", "=> 0 - n Done");
+  return { original, broken };
+}
+
+test("a failed read preserves the completed decision, pending request, timer and other view", async t => {
+  const { original, broken } = inventory(t);
+  const report = compare("changed", original, broken, "--enforced");
+  const { change } = report;
+  assert.equal(change.replayed, true);
+  assert.equal(change.path, "views.v1");
+  assert.deepEqual(change.before, { value: 100 });
+  assert.equal(change.after.failed, "ProtocolError");
+  assert.match(change.after.message, /expected Nat/);
+  assert.deepEqual(report.uncovered.after.views, ["v1"]);
+  assert.equal(report.uncovered.after.sends, undefined);
+  const reverse = compare("changed", broken, original).change;
+  assert.deepEqual([reverse.path, reverse.before, reverse.after], [change.path, change.after, change.before]);
+
+  // Ordinary builds and real SQLite have no comparison hooks.
+  for (const file of [original, broken]) {
+    const { bindings: { inventoryMachine, inventoryViews } } = await compile(gamma, file);
+    const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot", nowMs: () => 0 });
+    try {
+      db.createInstance(inventoryMachine, "one", { units: 100 });
+      const { state } = db.getState("one");
+      if (file === broken) assert.throws(() => inventoryViews.v1(state), { name: "ProtocolError" });
+      else assert.equal(inventoryViews.v1(state), 100);
+      assert.equal(inventoryViews.v2(state), 101);
+      assert.deepEqual(db.getState("one").state, { tag: "Waiting", value: 100 });
+      const [cmd] = db.claimPendingOutbox("one", 0, inventoryMachine.protocol.command);
+      assert.deepEqual([cmd.kind, cmd.payload], ["Stock.count", { units: 100 }]);
+      assert.equal(db.deriveWake("one").dueAtMs, 5000);
+    } finally { db.close(); }
+  }
+});
+
+test("a read failure cannot hide a real command change or fabricate a timer change", t => {
+  const { original, broken } = inventory(t);
+  const send = mutate(t, broken, "send Stock.count(units,", "send Stock.count(units + 1,");
+  const c = compare("changed", original, send).change;
+  assert.deepEqual([c.path, c.operation, c.before, c.after],
+    ["pending[0].payload.units", "Stock.count", 100, 101]);
+  assert.equal(c.publicChange.path, "views.v1");
+  assert.equal(c.publicChange.after.failed, "ProtocolError");
+  const delayed = mutate(t, broken, "after 5s", "after 6s");
+  const timer = compare("changed", broken, delayed).change;
+  assert.deepEqual([timer.path, timer.before, timer.after], ["timers[0].due", 5000, 6000]);
+  assert.equal(timer.publicChange, undefined);
+});
+
+test("equal read failures leave the comparison open unless another observation differs", t => {
+  const { original, broken } = inventory(t);
+  const renamed = mutate(t, broken, /Waiting/g, "Checking");
+  assert.match(compare("unverified", broken, renamed).error, /failed to read view v1/);
+  const sibling = mutate(t, renamed, "n + 1", "n + 2");
+  const second = compare("changed", broken, sibling).change;
+  assert.deepEqual([second.path, second.before, second.after], ["views.v2", 101, 102]);
+  const divide = mutate(t, original, "n + 1", "n / (n - n)");
+  const overflow = mutate(t, original, "n + 1", "n * 9007199254740991");
+  const different = compare("changed", divide, overflow).change;
+  assert.equal(different.path, "views.v2");
+  assert.match(different.before.message, /division by zero/);
+  assert.match(different.after.message, /outside the safe integer range/);
+  const terminal = mutate(t, original, "Done(n) => 0", "Done(n) => 0 - n");
+  const later = compare("changed", original, terminal).change;
+  assert.equal(later.trace.at(-1).event.kind, "Expire");
+  assert.equal(later.path, "views.v1");
+  assert.equal(later.after.failed, "ProtocolError");
+});
+
+test("a published record can contain the exact fields of a failed read", t => {
+  const { original } = inventory(t);
+  const record = mutate(t, original, /view v1 .+/, `type Notice { failed: String, message: String }
+view v1 -> Notice {
+  Waiting(n) => Notice { failed: "ArithmeticError", message: if n >= 0 { "Gamma / division by zero" } else { "" } }
+  Done => Notice { failed: "", message: "" }
+}`);
+  const divide = mutate(t, record, "n >= 0", "n / (n - n) >= 0");
+  const { change } = compare("changed", record, divide);
+  assert.equal(change.path, "views.v1");
+  assert.deepEqual(change.after, { failed: "ArithmeticError", message: "Gamma / division by zero" });
+  assert.deepEqual(change.before, { value: change.after });
+});
+
+test("a failed decision or denied send occurs before any public read", async t => {
+  const { broken } = inventory(t);
+  const rollback = mutate(t, broken, "enter Waiting(units)", "enter Waiting(0 - units)");
+  const { change, uncovered } = compare("changed", broken, rollback, "--enforced");
+  assert.equal(change.path, "decision");
+  assert.equal(change.before, "accepted");
+  assert.equal(change.after.failed, "ProtocolError");
+  assert.equal(change.publicChange, undefined);
+  assert.deepEqual(uncovered.after.views, ["v1", "v2"]);
+  assert.match(compare("unverified", rollback, rollback).error, /Both decisions failed/);
+  const { bindings: { inventoryMachine } } = await compile(gamma, rollback);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot", nowMs: () => 0 });
+  try {
+    assert.throws(() => db.createInstance(inventoryMachine, "one", { units: 100 }), { name: "ProtocolError" });
+    assert.equal(db.getState("one"), null);
+    assert.deepEqual(db.claimPendingOutbox("one", 0, inventoryMachine.protocol.command), []);
+  } finally { db.close(); }
+  const guarded = mutate(t, broken, /$/, "\ncontract { enforce reject on Stock.count(n) => n == 0 }");
+  const admitted = mutate(t, guarded, "n == 0", "n > 0");
+  const { change: gate, guardCoverage } = compare("changed", admitted, guarded, "--enforced");
+  assert.deepEqual([gate.path, gate.before, gate.after.error], ["enforcement", "accepted", "ContractError"]);
+  assert.equal(guardCoverage.before[0].accepted, 1);
+  assert.equal(guardCoverage.after[0].rejected, 1);
+});

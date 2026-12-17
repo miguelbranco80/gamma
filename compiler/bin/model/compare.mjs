@@ -86,22 +86,40 @@ function coverage({ machine, layout, views, checks }) {
   return { missing, seen, cover, observed };
 }
 
+function failure(error) {
+  // Errors in the model itself must stop the search as unverified.
+  if (!(error instanceof ProtocolError || error instanceof RefinementError || error instanceof ArithmeticError)) throw error;
+  return { failed: error.name, message: error.message };
+}
+
 function step(program, frame, input, tracker) {
+  let viewErrors;
   try {
     // A rejected deferred replay rolls back the whole transaction.
     // Count only steps of a successfully completed decision.
-    const staged = program.checks && tracker ? [] : undefined;
-    const result = advance(program, frame, input, staged ? (...args) => staged.push(args) : tracker?.cover);
+    const staged = tracker ? [] : undefined;
+    const result = advance(program, frame, input, staged && ((...args) => staged.push(args)), (name, error) => {
+      (viewErrors ??= {})[name] = failure(error);
+    });
     if (staged) for (const args of staged) tracker.cover(...args);
     tracker?.observed(result.observation);
+    if (viewErrors) result.viewErrors = viewErrors;
     return result;
   } catch (error) {
     const guard = program.checks?.failure(error);
     if (guard) return { guard };
-    // A decision which now fails on a shared input is an observable change.
-    // Model errors themselves always stop the search as unverified.
-    if (!(error instanceof ProtocolError || error instanceof RefinementError || error instanceof ArithmeticError)) throw error;
-    return { observation: { accepted: true, failed: error.name }, error: error.message };
+    return { error: failure(error) };
+  }
+}
+
+function failedRead(a, b) {
+  if (!a.observation.views || !b.observation.views) return;
+  for (const name of Object.keys({ ...a.viewErrors, ...b.viewErrors })) {
+    // Keep success and failure disjoint even if the application itself
+    // publishes a record with fields named failed and message.
+    const read = r => r.viewErrors?.[name] ?? { value: r.observation.views[name] };
+    const before = read(a), after = read(b);
+    if (!sameValue(before, after)) return { path: "views." + name, before, after };
   }
 }
 
@@ -109,12 +127,23 @@ function run(pair, frames, input, trackers) {
   const results = pair.map((p, i) => step(p, frames[i], input, trackers?.[i]));
   const [a, b] = results;
   if (a.guard || b.guard) return decision(a, b);
-  const change = delta(a.observation, b.observation);
+  if (a.error || b.error) {
+    const [before, after] = results.map(r => r.error ?? (r.observation.accepted ? "accepted" : "invalid input"));
+    if (sameValue(before, after)) throw new Error("Both decisions failed. " + before.message);
+    return { change: { path: "decision", before, after } };
+  }
+  const errors = a.viewErrors ?? b.viewErrors;
+  const read = errors && failedRead(a, b);
+  // On a failed read compare committed work separately. A successful
+  // decision can have both a changed command and a changed public read.
+  const change = read
+    ? delta({ ...a.observation, views: null }, { ...b.observation, views: null }) ?? read
+    : delta(a.observation, b.observation);
   if (change) {
     // A machine going terminal is less informative than the two answers
     // its callers actually receive. Retain the original difference too.
     if (!change.path.startsWith("views.") && a.observation.views && b.observation.views) {
-      const view = delta(a.observation.views, b.observation.views, "views");
+      const view = read ?? delta(a.observation.views, b.observation.views, "views");
       if (view) change.publicChange = view;
     }
     const [_, area, index] = /^(pending|emits|transfers)\[(\d+)\]/.exec(change.path) ?? [];
@@ -123,7 +152,10 @@ function run(pair, frames, input, trackers) {
       change.operation = item.operation ?? item.kind;
     }
   }
-  if (!change && (a.error || b.error)) throw new Error("Both decisions failed. " + (a.error || b.error));
+  if (!change && errors) {
+    const [[name, error]] = Object.entries(errors);
+    throw new Error("Both programs failed to read view " + name + ". " + error.message);
+  }
   requireThat(change || a.observation.accepted, "Both programs rejected a generated input");
   return { change, frames: results.map(r => r.frame), done: a.observation.done };
 }

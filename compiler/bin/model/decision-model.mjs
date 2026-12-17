@@ -81,7 +81,7 @@ export function* actions(pair, previous, bounds, truncated) {
 
 // One action includes all immediate FIFO replays in its transaction. The
 // snapshot is immutable to sibling paths in the breadth-first search.
-export function advance(program, previous, input, cover = () => {}) {
+export function advance(program, previous, input, cover = () => {}, onViewError) {
   const { machine, views } = program;
   const { protocol, version } = machine;
   const { atMs: now, init, event } = input;
@@ -146,7 +146,16 @@ export function advance(program, previous, input, cover = () => {}) {
     }
   }
   const done = terminal();
-  const projection = Object.fromEntries(Object.entries(views).map(([name, view]) => [name, view(state)]));
+  // Each public read is independent and follows the completed decision.
+  // A comparison may retain its failure alongside the other observations.
+  const projection = {};
+  for (const [name, view] of Object.entries(views)) {
+    try { projection[name] = view(state); }
+    catch (error) {
+      if (!onViewError) throw error;
+      onViewError(name, error);
+    }
+  }
   const observation = {
     accepted: true, deferred: first.deferred, pending, timers, emits, transfers, done, views: projection,
   };

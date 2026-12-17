@@ -1332,6 +1332,12 @@ The search tries up to 24 sites, 48 paths of at most nine decisions, 16 assignme
 
 The [conference example](brief.test.mjs) reports overflow when the final score is just 1. The previous reviewer replaced an accepted score with 9007199254740991. Although that mark fails eligibility, the handler saves it. The next reviewer triggers the addition. In a single-file `--brief` report, up to four confirmed arithmetic steps can show how the state got there. The test takes only the printed values, replays them on a fresh store and changes just the replacement score. Run `node --test 04-bench/automatic/brief.test.mjs`.
 
+### Did a failed read change the queued work?
+
+A caller can get a broken ticket even when SQLite committed every command and timer correctly. The [paired check](../../compiler/bin/model/compare.mjs) keeps the decision and tries each view separately. It can report a failure at `views.v1` alongside the still-readable `views.v2`. A real command difference keeps its own path and the changed read in `publicChange`. A decision that failed before the commit has no view to compare. Identical failed reads with no other difference leave the search unverified.
+
+Run `node --test scripts/compare.test.mjs` and `node 04-bench/automatic/compare-reads.mjs`. The [matrix](compare-reads.mjs) compares 14 variants in both directions, including each against itself. It uses actual SQLite rows and generated view functions for a single launch at 100 units. All 196 comparisons matched, including 68 different reads, 20 changed requests, 18 different timers, 46 decision differences and 22 guard differences. Four had matching observations. Eighteen could not support a comparison.
+
 ### What if both versions succeed?
 
 Run `node --test 04-bench/automatic/source-pair.test.mjs`. In the [two versions](source-pair.test.mjs) the weighing calculation succeeds. One release returns 1, the other returns 2. Ordinary comparison sampled 60 steps and missed that difference. A [joint model of the two programs](../../compiler/bin/model/source-product.mjs) found the shared start and the two necessary submissions. The same values reached both answers in SQLite. A neighboring value gave 0 in both. In another example an input of 99,817 and a timer at 5 ms left the next timer due at 12 ms versus 14 ms.

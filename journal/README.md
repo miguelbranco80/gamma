@@ -524,3 +524,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 452. [How does adding one break the review?](2026-12-17-the-last-score-was-one.md) reconstruct an arithmetic failure from the short report.
 453. [Ten worker deaths without a single stock posting](2026-12-17-a-real-second-counter.md) exercise a write that requires agreement between two callers.
 454. [Can the second count survive a crash?](2026-12-17-before-the-second-count-commits.md) match a retry to the exact delivery that queued the post.
+455. [Why did the pending work disappear?](2026-12-17-read-failure-after-the-decision.md) distinguish a failed public read from a rollback.
