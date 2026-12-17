@@ -658,3 +658,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 586. [Did the sibling ticket change?](2026-12-17-two-local-tickets.md) observe both caller rows during the Writer transaction and again at commit.
 587. [Can all 454 questions have answers and a number still be wrong?](2026-12-17-all-answers-one-wrong-number.md) finish the original reply audit and run a wrong-entry control.
 588. [Why keep a replay if nothing changed on screen?](2026-12-17-a-change-no-ticket-shows.md) compare repeated fields in the same view and check what a different receipt hides.
+589. [Which attempt did we send?](2026-12-17-two-scores-and-one-request.md) check choices hidden inside a single exit and replay both ways out of the waiting room.

@@ -10,6 +10,7 @@ import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
 import { cutoffError, cutoffValue } from "./date-equation.mjs";
 import { computed, formulaErrors } from "./event-formulas.mjs";
+import { calculation, calculationProof, conditionalRequest } from "./event-calculations.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
 
@@ -21,8 +22,13 @@ const sorted=xs=>[...xs].sort();
 export const guard=(h,c,strings)=>c.condition ? conditionTerm(h,c.condition,strings) : "true";
 
 export function eventJobs(plan) {
-  return plan.handlers.filter(h=>h.routes.length>1 &&
-    (plan.callers.includes(h.event) || plan.timers.some(t=>t.state===h.from && t.event===h.event)));
+  const timer=h=>plan.timers.some(t=>t.state===h.from && t.event===h.event);
+  const forks=plan.handlers.filter(h=>h.routes.length>1 && (plan.callers.includes(h.event) || timer(h)));
+  // Preserve the existing branch budget first. A timer can queue a
+  // different calculation even when it has just one possible exit.
+  const extra=plan.handlers.filter(h=>h.routes.length===1 && h.routes[0].sends.length===1 &&
+    h.routes[0].sends[0].when==="true" && (timer(h) || plan.callers.includes(h.event) && conditionalRequest(plan,h)));
+  return [...forks,...extra];
 }
 
 function inventory(plan,p,h,reply=false) {
@@ -44,6 +50,7 @@ function inventory(plan,p,h,reply=false) {
   requireThat(h.routes.length<=limits.branches,"Unsupported event");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
   requireThat(timers.size===plan.entryTimers.length &&
+    plan.timers.length===timers.size && plan.timers.every(t=>same(t,timers.get(t.state))) &&
     same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(timers.keys())) &&
     plan.entryTimers.every(t=>states[t.state].timer===t.event && Number.isSafeInteger(t.delayMs) && t.delayMs>=0),
     "Different timer inventory");
@@ -96,11 +103,11 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
   h=eventWords(plan,h);
   for (const c of cells) optionTests(h,c.condition);
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
-  const wrong=[no(once(terms)),no(once(paths))];
+  const wrong=[no(once(terms)),no(once(paths))], live=[];
   for (const [i,c] of cells.entries()) {
     const r=h.routes[c.index], s=r?.sends[0];
     requireThat(r && r.to===c.to && r.entered===c.entered && r.line===c.line &&
-      s?.operation===c.queue?.operation && s?.kind===c.queue?.kind,"Changed event exit");
+      s?.operation===c.queue?.operation && s?.kind===c.queue?.kind && s?.line===c.queue?.line,"Changed event exit");
     const state=plan.states.find(x=>x.tag===r.to);
     const alarm=r.entered && plan.entryTimers.find(x=>x.state===r.to);
     requireThat(state && c.terminal===state.terminal && c.arm?.event===(alarm || {}).event &&
@@ -116,6 +123,11 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
       same(sorted([...Object.keys(fields),...hidden]),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
     const differences=[no(r.when),...optionErrors(state,h,r,c)];
+    const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) : [];
+    if (tests.length) {
+      differences.push(no(once(tests)));
+      for (const test of tests) live.push({line:c.line,term:and([terms[i],test])});
+    } else live.push({line:c.line,term:terms[i]});
     if (pick) differences.push(pick.bad);
     for (const {field,type,value} of c.values) {
       const term=actual(r,field);
@@ -131,9 +143,9 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
   }
   const head=plan.smt+"; "+(h.from===null ? "init" : h.from+" on "+h.event)+" L"+h.line+"\n; "+
     Object.entries(h.vars).map(([k,v])=>k+"="+v).join(" ")+"\n(assert "+and([h.domain,h.valid])+")\n";
-  const script=head+terms.map((x,i)=>"; L"+cells[i].line+"\n"+query(x)).join("")+
+  const script=head+live.map(({line,term})=>"; L"+line+"\n"+query(term)).join("")+
     "; Uncovered, overlapping, wrong exit or mismatched assignment?\n"+query(or(wrong));
-  const expected=[...terms.map(()=>"sat"),"unsat"];
+  const expected=[...live.map(()=>"sat"),"unsat"];
   requireThat(solve(script,limits)===expected.join("\n"),"Incomplete or conflicting event rule");
   return {script,expected};
 }
@@ -158,7 +170,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
     return answers.map(x=>x==="sat");
   };
   const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
-  const parts=conditionalParts(plan,distinct,used,check);
+  const parts=h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h), calculate=computed(plan,h,check);
   const scope=eventBoundary(p);
   const cells=parts.map(({to:index,condition})=>{
@@ -168,6 +180,10 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
   });
   for (const cell of cells) {
     const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
+    if (!refine && h.from!==null && !scope.boundary && cell.queue) {
+      const choice=calculation(h,cell,plan.strings,r.when,check);
+      if (choice) cell.calculation=choice;
+    }
     if (cell.unknown.includes("safeUntil")) {
       const value=cutoffValue(r,check);
       if (value) {
@@ -181,6 +197,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
   }
   const final=refine?.(plan,h,cells) ?? cells;
-  const claim={state:h.from,event:h.event,timer,line:h.line,cells:final,...scope};
+  const claim={state:h.from,event:h.event,timer,...(timer && {delayMs:timers.get(h.from).delayMs}),
+    line:h.line,cells:final,...scope};
   return {claim,...proveCases(plan,original,final,omitted)};
 }

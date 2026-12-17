@@ -4,10 +4,12 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
+import {evaluate,matchesRule} from "./decision-rule.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
 import {inspectActivations} from "./event-activation-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
+import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
@@ -34,7 +36,11 @@ function goals(plan,h,claim) {
   for (const [i,c] of claim.cells.entries()) {
     const when=guard(h,c,plan.strings);
     const flags=new Set(c.values.flatMap(({value:v})=>v.flag?[v.flag]:[]));
-    if (!flags.size) list.push({h,goal:when,target:{i}});
+    if (c.calculation) for (const [part,{rule}] of c.calculation.cases.entries()) {
+      const test=calculationTerm(h,rule,plan.strings);
+      list.push({h,goal:and([when,test]),target:{i,part}});
+    }
+    if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i}});
     for (const flag of flags) for (const value of [true,false]) {
       const x=h.vars[flag];
       list.push({h,goal:and([when,value?x:"(not "+x+")"]),target:{i,flag,value}});
@@ -42,6 +48,19 @@ function goals(plan,h,claim) {
   }
   requireThat(list.length<=limits.goals,"Too many alternatives");
   return list;
+}
+
+function trials(plan,h,claim,targets) {
+  if (claim.boundary || !(claim.timer && h.routes.length===1 || claim.cells.some(c=>c.calculation))) return targets;
+  const extra=[];
+  for (const t of targets) {
+    const c=claim.cells[t.target.i];
+    // Give a stay or a re-entry a chance to change an existing deadline.
+    const hint=c.to===h.from && plan.entryTimers.some(x=>x.state===h.from) ? "(> "+h.vars.now+" 0)" :
+      calculationExample(h,c,plan.strings,t.target.part);
+    if (hint && extra.length+targets.length<limits.assignments) extra.push({...t,goal:and([t.goal,hint])});
+  }
+  return [...extra,...targets];
 }
 
 // Compare the selected decision with the rule and keep the state,
@@ -60,6 +79,11 @@ export async function replayEvent(p,path,claim,position=0) {
   checkEarly(matches.length===1 && prior.tag===claim.state &&
     input.event.kind===claim.event,"Event rules missed or overlapped a committed input");
   const [c]=matches, next=step.state;
+  if (c.calculation) {
+    const selected=c.calculation.cases.filter(x=>matchesRule(x.rule,vars));
+    checkEarly(selected.length===1 && evaluate(c.calculation.test,vars)===selected[0].take,
+      "Calculation missed, overlapped or selected a different value");
+  }
   checkEarly(!step.deferred && !step.ignored && end.entries[position]===c.entered &&
     next.tag===c.to && p.machine.terminalTags.has(next.tag)===c.terminal &&
     (!last.emits.length || claim.boundary?.emits) && step.queued.length===Number(!!c.queue),"Event exit differs from the proved rule");
@@ -87,7 +111,9 @@ export async function replayEvent(p,path,claim,position=0) {
 }
 
 async function confirm(plan,p,verified,h,claim,explored,gaps) {
-  const single=h.routes.length===1 || !!claim.group;
+  // Direct refusals have one target. An ordinary one-exit handler can
+  // still select several request values, including a plain Boolean flag.
+  const single=!!claim.group || h.routes.length===1 && !!claim.boundary;
   const targets=single ? [{h,goal:claim.active??h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
   const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
@@ -105,6 +131,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       if (last) {
         const vars=before(frame,input);
         if (!fits(claim.cells[target.i],vars) ||
+            target.part!==undefined && !matchesRule(claim.cells[target.i].calculation.cases[target.part].rule,vars) ||
             target.flag && observed(vars,target.flag)!==target.value) continue;
       }
       explored.decisions++;
@@ -142,7 +169,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
     }
   }
   const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
-  for (const {steps,target} of proposals(plan,targets,search,gaps,bounds)) {
+  for (const {steps,target} of proposals(plan,trials(plan,h,claim,targets),search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
     if (claim.boundary && claim.timer && found.has(target))

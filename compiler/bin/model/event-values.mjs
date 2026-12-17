@@ -23,6 +23,9 @@ export function suggestValues(plan,h) {
     const key=names.get(term);
     if (key && family(h.shape[key])===family(type)) return {key};
     const value=definitions.get(term) ?? term;
+    // An unchanged field of a conditional record can still receive a
+    // fresh name. Follow only exact aliases, retaining the original sort.
+    if (value!==term && /^[tx]\d+$/.test(value)) return read(value,type,depth+1);
     if (value==="true" || value==="false") return type==="Bool" ? {literal:value==="true"} : undefined;
     if (/^(\d+|\(- \d+\))$/.test(value)) {
       const n=Number(value.replace(/^\(- (\d+)\)$/,"-$1"));

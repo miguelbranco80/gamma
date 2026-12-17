@@ -13,6 +13,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
 const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,open:0,conflicts:0};
+const extra={oneSend:0,submitted:0,timers:0,proved:0,cases:0};
 const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
 // Compare the ordered active list and every excluded site with a
 // separate traversal of the exact source exit, including alternatives.
@@ -46,7 +47,12 @@ for (const file of process.argv.slice(2)) {
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
   const jobs=p.coverage.filter(([from,event,,,,routes])=>routes.length>1 &&
     (p.callers.includes(event) || p.timers.some(t=>t.state===from && t.event===event)));
-  totals.candidates+=jobs.length;
+  // Count all one-exit, one-request sites independently of the
+  // calculation recognizer. Record exactly which ones it attempts.
+  const direct=p.coverage.filter(([from,event,,,,routes])=>routes.length===1 &&
+    routes[0][3].length===1 && !routes[0][3][0][3] &&
+    (p.callers.includes(event) || p.timers.some(t=>t.state===from && t.event===event)));
+  extra.oneSend+=direct.length;
   const dir=mkdtempSync(join(tmpdir(),"gamma-rules-"));
   try {
     const digest=hash(p.source);
@@ -88,6 +94,26 @@ for (const file of process.argv.slice(2)) {
       for (const x of matches) if (!x.refusal.conflict.activation) auditConflict(x,p.coverage,dir);
       singles.conflicts++;
     }
+    const submitted=run?.rows??[];
+    const names=([s,e,l])=>JSON.stringify([s,e,l]);
+    const actualKeys=submitted.map(r=>names([r.state,r.event,r.line]));
+    const known=new Set([...jobs,...direct].map(names));
+    assert.equal(new Set(actualKeys).size,actualKeys.length);
+    for (const key of actualKeys) assert.ok(known.has(key),file+" · "+key);
+    for (const row of direct) {
+      const timer=p.timers.find(t=>t.state===row[0] && t.event===row[1]);
+      if (timer) {
+        extra.timers++;
+        if (!run?.truncated) assert.ok(actualKeys.includes(names(row)),file+" · missing timer "+row[1]);
+      }
+      if (actualKeys.includes(names(row))) {
+        jobs.push(row);
+        extra.submitted++;
+      }
+    }
+    for (const row of direct) if (!actualKeys.includes(names(row)))
+      console.log(file,row[0],row[1],"one request outside this check");
+    totals.candidates+=jobs.length;
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
     assert.equal(run.status,"analyzed",file+" "+run.error);
     const rows=checkedRules(JSON.parse(JSON.stringify(run)),digest);
@@ -101,17 +127,26 @@ for (const file of process.argv.slice(2)) {
       }
       const {claim,examples,targets,proof}=row;
       assert.equal(claim.line,line);
+      const timer=p.timers.find(t=>t.state===state && t.event===event);
+      assert.equal(claim.timer,!!timer);
+      assert.equal(claim.delayMs,timer?.delayMs);
+      if (exits.length===1) extra.proved++;
       const path=join(dir,proof.file);
       assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
       assert.deepEqual(execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n"),
-        [...claim.cells.map(()=>"sat"),"unsat"]);
+        [...claim.cells.flatMap(c=>c.calculation?c.calculation.cases.map(()=>"sat"):["sat"]),"unsat"]);
       for (const c of claim.cells) {
         const q=c.queue;
         assert.deepEqual([c.to,c.entered,c.line,q?[[q.operation,q.kind,q.line,false]]:[],
           [],c.arm?[c.arm.event,c.arm.delayMs]:null],exits[c.index]);
         assert.equal(c.terminal,p.states.find(s=>s.tag===c.to).terminal);
+        if (c.calculation) {
+          assert.ok(c.calculation.cases.length);
+          extra.cases+=c.calculation.cases.length;
+        }
         totals.branches++;
         totals.unresolvedFields+=c.unknown.length;
+        for (const field of c.unknown) console.log(file,state,event,"open value",field,"L"+c.line);
       }
       assert.equal(row.complete,examples.length===targets);
       if (row.complete) totals.complete++;
@@ -134,4 +169,5 @@ assert.equal(totals.proved+totals.open,totals.candidates);
 assert.equal(singles.conflicts+singles.open,singles.guarded);
 if (activations) console.log(JSON.stringify({activations}));
 console.log(JSON.stringify({singleExits:singles}));
+console.log(JSON.stringify({extra}));
 console.log(JSON.stringify(totals));
