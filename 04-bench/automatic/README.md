@@ -203,6 +203,45 @@ A second order is a syntactic destination yet the examples cannot
 produce one. A replay can also encounter a rejected request or a restart.
 The mixed trials exclude those prefixes.
 
+### What stays in a mixed inbox?
+
+The [commit proof](../../compiler/bin/model/remote-commit-proof.mjs)
+handles any finite interleaving of moves and notices in the recall shop.
+It covers a receiver that handles each queued kind until an entry.
+After that entry no handler for those kinds can run. The new state can
+ignore one kind and defer another. Terminal entry stops the scan.
+
+- With no entry, the shop finishes in `Ready`. It has consumed the
+  whole queue and created no new request.
+- The first notice that enters `Sending` queues the only new
+  `Crew.dispatch`. Every later move and notice stays buffered in order.
+- Change `Sending` to ignore moves, and the retained suffix contains
+  only the later notices. Which positions survive is part of the proof.
+
+Pick any one position in the original queue and its input kind.
+The induction checks its membership before the scan, across each
+possible step and at each exit. This treats repeated identical notices
+as different positions. The order of surviving positions follows the
+runtime's FIFO rule. The proof also tracks the first entry, the new
+request and alarm ownership. It assumes one successful transaction,
+with no intervening worker. These statements concern the state tag
+and new work. Field values still need separate reasoning.
+
+```sh
+node --test 04-bench/automatic/remote-commit-mixed.test.mjs
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma --out "$out/recall"
+for f in "$out"/recall/current/remote-commit-*.smt2; do z3 "$f"; done
+```
+
+The [controls](remote-commit-mixed.test.mjs) change the solver step to
+lose one item without changing the state or request. An induction
+obligation fails. A store that drops or edits the retained suffix only
+on four-input histories also fails. Independent histories up to 147
+earlier inputs check the actual outgoing arguments and saved tickets.
+The audit of 54 programs now includes six commit proofs and eight
+extended histories.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

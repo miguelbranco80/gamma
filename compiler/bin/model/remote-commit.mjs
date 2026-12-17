@@ -5,7 +5,7 @@ import {join} from "node:path";
 import {ContractError,sameValue as same} from "../../../runtime/src/index.ts";
 import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
 import {hash,requireThat} from "./load.mjs";
-import {canStay,commitGraph,commitProof,exits,issued} from "./remote-commit-proof.mjs";
+import {commitGraph,commitProof,exits,issued} from "./remote-commit-proof.mjs";
 import {compareCallers,replayCallers} from "./remote-fifo-run.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault} from "./source-inputs.mjs";
@@ -16,14 +16,18 @@ import {solve} from "./source-prefix.mjs";
 function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
   const {order,before,inbox,alarms}=batch, [reply,...later]=order;
   const first=later.findIndex(d=>d.entered)+1;
-  const entry=first && exits(g).find(r=>r.to===order[first].next.tag);
-  const end=entry || c, consumed=!g.scan?0:end.terminal?first:before.length;
+  const entry=first && exits(g).find(r=>r.to===order[first].next.tag && r.caller===order[first].input.kind);
+  const end=entry || c, visits=!g.scan?0:end.terminal?first:before.length;
+  const kept=!g.scan?before:entry?before.slice(first).filter(x=>entry.retain.includes(x.kind)):[];
   check((!first || entry) && state.tag===end.to && terminal===end.terminal &&
-    later.length===consumed && same(inbox,before.slice(consumed)) &&
-    later.every((d,i)=>!d.deferred && (i+1===first ? !d.ignored :
-      !d.entered && !d.queued.length && (first && i>=first ?
-        d.ignored && same(d.next,order[first].next) : canStay(g) && !d.ignored && d.next.tag===c.to))),
-    "Different FIFO entry, final state or retained callers");
+    later.length===visits && same(inbox,kept) && later.every((d,i)=>{
+      if (i+1===first) return !d.deferred && !d.ignored;
+      if (d.entered || d.queued.length) return false;
+      if (!first || i<first) return !d.deferred && !d.ignored && d.next.tag===c.to &&
+        g.routes.some(r=>!r.entered && r.caller===d.input.kind);
+      const again=entry.retain.includes(d.input.kind);
+      return d.deferred===again && !!d.ignored===!again && same(d.next,order[first].next);
+    }),"Different FIFO entry, final state or retained callers");
   const start=e.schedule.nextAttemptId;
   const newRows=outbox.filter(q=>q.attemptId>=start);
   const sites=[...issued(c),...entry?entry.requests:[]];
@@ -41,7 +45,7 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
     "Different new alarm status after caller replay");
 }
 
-// A pair can exhibit the first entry without showing the ignoring
+// A pair can exhibit the first entry without showing the remaining
 // suffix. Append that same pair with new IDs and run the whole prefix
 // again. This exercises the sink. No inbox bound enters the proof.
 const sinks=row=>row.buffered.filter(t=>!t.terminal && t.batch.order.slice(1).some(d=>d.entered));
@@ -99,7 +103,8 @@ export function checkCommit(row,digest) {
     const prior=required[i];
     compareCallers(claim,examples[t.example],t,4);
     check(t.example===prior.example && same(t.batch.before,[...prior.batch.before,...prior.batch.before]) &&
-      same(t.state,prior.state) && t.batch.order.at(-1).ignored,"Different extended FIFO example");
+      same(t.state,prior.state) && (t.batch.order.at(-1).ignored || t.batch.order.at(-1).deferred),
+      "Different extended FIFO example");
   }
   for (const t of [...buffered,...extended]) {
     const e=examples[t.example], i=e.target.i;

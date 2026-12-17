@@ -6,8 +6,8 @@ import {checkedRemoteCoverage} from "./remote-rules.mjs";
 function commitLines({claim,commit}) {
   if (!commit) return [];
   if (commit.status!=="proved") return ["      Final FIFO effects open · "+commit.reason];
-  const [event]=claim.fifo.possible;
-  const lines=["      Proved at commit for any number of earlier "+event+" inputs"];
+  const {possible}=claim.fifo;
+  const lines=["      Proved at commit for any number of earlier "+possible.join(" and ")+" inputs"];
   const add=x=>append(lines,x,"          ");
   for (const [i,c] of claim.cells.entries()) {
     const g=commit.graph[i], start=issued(c);
@@ -20,14 +20,19 @@ function commitLines({claim,commit}) {
     if (!start.length) add("no new requests");
     for (const q of start) add(q.operation+" pending");
     for (const r of exits(g)) {
-      const first=canStay(g)?"first "+event+" to enter "+r.to:"first "+event;
+      const first=canStay(g)?"first "+r.caller+" to enter "+r.to:"first "+r.caller;
       lines.push("        "+c.to+" · "+first+" → commit "+r.to);
       if (c.arm) add(c.arm.event+" cancelled");
       if (r.arm) add(r.arm.event+" active");
       for (const q of start) add("reply's "+q.operation+" cancelled");
       if (r.requests.length) add("only that caller queues "+r.requests.map(q=>q.operation).join(", ")+" (pending)");
       else add("no new requests survive");
-      add(r.terminal?"later inputs stay buffered":"later inputs ignored");
+      if (r.retain.length===possible.length) add("later inputs stay buffered");
+      else if (!r.retain.length) add("later inputs ignored");
+      else {
+        add("later "+r.retain.join(", ")+" inputs stay buffered");
+        add("later "+possible.filter(x=>!r.retain.includes(x)).join(", ")+" inputs ignored");
+      }
     }
   }
   return lines;
