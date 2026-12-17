@@ -95,3 +95,40 @@ pub(crate) fn read(p: &Program) -> String {
     }
     format!("[{}]", rows.join(","))
 }
+
+// A literal here is unconditional for this state and public view. A
+// conditional can select a literal, but it is not a constant of the state.
+// Keep record field paths in source names, as for viewCopies.
+pub(crate) fn literals(p: &Program) -> String {
+    fn visit(expr: &Expr, state: &str, view: &str, to: &mut Vec<String>, rows: &mut Vec<String>) {
+        let value = match expr {
+            Expr::RecordLit { fields, .. } => {
+                for (field, body) in fields {
+                    to.push(field.clone());
+                    visit(body, state, view, to, rows);
+                    to.pop();
+                }
+                return;
+            }
+            Expr::BoolLit(b, _) => b.to_string(),
+            Expr::IntLit(n, _) if n.unsigned_abs() <= 9_007_199_254_740_991 => n.to_string(),
+            Expr::StrLit(text, _) => string(text),
+            _ => return,
+        };
+        rows.push(format!(
+            r#"{{"state":{},"view":{},"to":[{}],"value":{value},"line":{}}}"#,
+            string(state),
+            string(view),
+            strings(to),
+            expr.line()
+        ));
+    }
+
+    let mut rows = Vec::new();
+    for view in &p.views {
+        for arm in &view.arms {
+            visit(&arm.value, &arm.tag, &view.name, &mut vec![], &mut rows);
+        }
+    }
+    format!("[{}]", rows.join(","))
+}

@@ -186,7 +186,11 @@ impl Projection {
                     .map(|a| format!("{}:{}", string(&a.tag), a.line)));
                 format!("{}:{rows}", string(&v.name))
             }));
-            format!(r#","viewSlot":{slot},"viewCopies":{},"separateArms":{arms}"#, view_copies::read(p))
+            format!(
+                r#","viewSlot":{slot},"viewCopies":{},"viewConstants":{},"separateArms":{arms}"#,
+                view_copies::read(p),
+                view_copies::literals(p)
+            )
         } else { String::new() };
         let batch = m.batch_capacity.map_or_else(String::new, |n| format!(r#""batchCapacity":{n},"#));
         let data = format!(

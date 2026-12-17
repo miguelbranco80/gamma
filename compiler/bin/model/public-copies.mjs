@@ -11,14 +11,32 @@ function read(value, path) {
   return value;
 }
 
-export function publicCopies({ views, viewCopies: rows }) {
+export function publicCopies({ views, viewCopies: rows, viewConstants: literals }) {
   const name = s => typeof s === "string" && /^[a-zA-Z_]\w*$/.test(s);
   const path = p => Array.isArray(p) && p.every(name);
   const versions = new Set(Object.keys(views).map(p => p.split(".")[0]));
   requireThat(Array.isArray(rows) && rows.every(r => versions.has(r.view) && name(r.state) &&
     (r.variant === null || name(r.variant)) && path(r.from) && path(r.to) &&
     Number.isSafeInteger(r.line) && r.line > 0), "Malformed public copy table");
+  requireThat(Array.isArray(literals) && literals.every(r => versions.has(r.view) && name(r.state) &&
+    path(r.to) && Number.isSafeInteger(r.line) && r.line > 0 &&
+    (typeof r.value === "boolean" || typeof r.value === "string" || Number.isSafeInteger(r.value))),
+    "Malformed public literal table");
   return ({ frame: { state }, observation }, stats) => {
+    if (literals.length) {
+      const checked = stats.viewConstants ??= { comparisons: 0, byRow: Array(literals.length).fill(0) };
+      for (const [i, row] of literals.entries()) {
+        if (row.state !== state.tag) continue;
+        const actual = read(observation.views[row.view], row.to);
+        if (row.value !== actual) return {
+          check: "view-literal", reason: "Public answer differs from the literal in source",
+          state: state.tag, line: row.line, field: ["views", row.view, ...row.to].join("."),
+          expected: row.value, actual: actual === undefined ? { absent: true } : actual,
+        };
+        checked.comparisons++;
+        checked.byRow[i]++;
+      }
+    }
     if (!rows.length) return;
     const checked = stats.viewCopies ??= { comparisons: 0, byRow: Array(rows.length).fill(0) };
     for (const [i, row] of rows.entries()) {

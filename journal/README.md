@@ -578,3 +578,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 506. [Which facts did the shorter review push out?](2026-12-17-first-and-later-lookups.md) restore the loss and recurrence evidence that new summaries displaced.
 507. [Should a name change the proof?](2026-12-17-naming-the-route.md) a local read now preserves the helper call. Handling an ignored choice still changes a progress assumption.
 508. [Can a lost reply hide a wrong save?](2026-12-17-what-the-phone-saved.md) one field promise distinguishes two identical Gamma histories. Recovery supplies the inputs.
+509. [Which numbers did the screen promise?](2026-12-17-numbers-on-the-screen.md) 68 literal answers survived 45,287 comparisons. Changing each separately produced 68 replayed disagreements.

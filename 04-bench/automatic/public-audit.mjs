@@ -13,7 +13,8 @@ const gamma = process.env.GAMMA ?? resolve(import.meta.dirname, "../../compiler/
 const root = resolve(process.argv[2]);
 const json = path => JSON.parse(readFileSync(path));
 const totals = { programs: 0, paths: 0, snapshots: 0, values: 0, projected: 0, open: 0,
-  modeledOnly: 0, tested: 0, rejected: 0, copyRows: 0, sampledRows: 0, copies: 0, substitutions: 0 };
+  modeledOnly: 0, tested: 0, rejected: 0, copyRows: 0, sampledRows: 0, copies: 0, substitutions: 0,
+  literalRows: 0, literalChecks: 0, changedLiterals: 0 };
 for (const { file, archive } of json(join(root, "report.json")).rows) {
   const src = join(root, archive);
   const { publicCoverage: coverage, explored, status } = json(join(src, "executions.json"));
@@ -49,6 +50,23 @@ for (const { file, archive } of json(join(root, "report.json")).rows) {
           totals.rejected++;
         }
       }
+    }
+    const literals = record.projection.viewConstants;
+    totals.literalRows += literals.length;
+    totals.literalChecks += explored.viewConstants?.comparisons ?? 0;
+    for (const [i, row] of literals.entries()) {
+      if (!explored.viewConstants?.byRow[i]) continue;
+      const original = row.value;
+      row.value = typeof original === "boolean" ? !original :
+        typeof original === "string" ? original + "!" : original === 0 ? 1 : 0;
+      writeFileSync(path, JSON.stringify(record));
+      row.value = original;
+      const r = await crosscheck(gamma, join(root, file), temp);
+      assert.equal(r.status, "disagreement", JSON.stringify({ file, row, error: r.error }));
+      assert.equal(r.disagreement.check, "view-literal");
+      assert.equal(r.disagreement.field, ["views", row.view, ...row.to].join("."));
+      assert.ok(r.disagreement.replayed);
+      totals.changedLiterals++;
     }
     const copies = record.projection.viewCopies;
     totals.copyRows += copies.length;

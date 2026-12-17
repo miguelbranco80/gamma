@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile } from "../../compiler/bin/model/load.mjs";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
 import { graph, readArchive } from "./bounds/archive.mjs";
 import { invoke, stripped } from "./bare.mjs";
@@ -517,4 +518,52 @@ test("a replacement or match payload hides the old helper instead of publishing 
     assert.equal(failure.status,1);
     assert.equal(JSON.parse(failure.stdout).diagnostics[0].code,"E0823");
   }
+});
+
+test("the committed view has the exact count even when TLC tracks no number", async t => {
+  const source = `module Posters version 1
+type Notice { has_key: Bool, door_no: Int, text: String }
+type Board { door_label: Notice, extra: Int }
+fn label(n: Int) -> Int { n + 1 }
+states v1 { terminal Posted(Int) }
+machine Posters {
+  init(n: Int) => enter Posted(n)
+}
+view v1 -> Board {
+  Posted(n) => Board {
+    door_label: Notice { has_key: false, door_no: 73, text: "A \\"ticket\\" \\\\ B" },
+    extra: label(n)
+  }
+}
+view v2 -> Int { Posted => 42 }`;
+  const { probe, file, out, input, projection } = setup(t, source);
+  const plan = inductionPlan(gamma, file);
+  assert.deepEqual(projection.viewConstants, plan.viewConstants);
+  const rows = plan.viewConstants;
+  assert.deepEqual(rows.map(r => [r.state, r.view, r.to.join("."), r.value]), [
+    ["Posted", "v1", "door_label.has_key", false],
+    ["Posted", "v1", "door_label.door_no", 73],
+    ["Posted", "v1", "door_label.text", 'A "ticket" \\ B'],
+    ["Posted", "v2", "", 42],
+  ]);
+  assert.deepEqual(projection.viewCopies, []);
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.equal(ok.explored.viewConstants.byRow.length, 4);
+  assert.ok(ok.explored.viewConstants.byRow.every(n => n > 0));
+  for (const [old, changed, i] of [["73", "74", 1], ["42", "41", 3]]) {
+    const miss = await probe(source.replace(old, changed));
+    assert.equal(miss.status, "disagreement", miss.error);
+    assert.equal(miss.disagreement.check, "view-literal");
+    assert.equal(miss.disagreement.field, ["views", rows[i].view, ...rows[i].to].join("."));
+    assert.equal(miss.disagreement.expected, Number(old));
+    assert.equal(miss.disagreement.actual, Number(changed));
+    assert.equal(miss.disagreement.line, rows[i].line);
+  }
+  assert.equal((await probe(source.replace("n + 1", "n + 2"))).status, "sampled");
+  projection.viewConstants[1].value = 1.5;
+  writeFileSync(join(out, "report.json"), JSON.stringify(input.report));
+  const broken = await probe();
+  assert.equal(broken.status, "unverified");
+  assert.match(broken.error, /public literal table/);
 });
