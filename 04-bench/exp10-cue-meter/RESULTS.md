@@ -1,0 +1,76 @@
+# Did the audio review catch a change?
+
+[The owner](README.md) asks for a one-second peak starting at the
+cursor. Pressing `@12000` then `-12` on the test recording should
+read twelve samples. Reversing the two moves should read none.
+A separate agent built the application and fixed its examples,
+edits and answers before the review. The compiler received only
+the exported Gamma files. This is a small agent-written trial.
+No human review time or production service was measured.
+
+At [`7f79334`](https://github.com/miguelbranco80/gamma/commit/7f79334)
+we saved all 47 reports before opening the answer key. The input
+suite's [manifest](SHA256SUMS) had SHA-256
+`976692af9756fc4fec3ab7deac5e0d6031d9bfed99c8ca043e6d04284d8d7473`.
+The [frozen observations](reports-7f79334.json) have SHA-256
+`64c7332ee4a8be22a22395adc2cea7f0a5feacca396cbf6f276a31ec2a5528ce`.
+They record input, report and text hashes and CLI outcomes. The raw
+transcripts stay outside the repository.
+
+| Owner's edit | Paired review against the original |
+| --- | --- |
+| 8 mistakes | 7 changed, 1 incompatible. All 8 replayed. |
+| 3 intentional changes | All 3 changed and replayed. |
+| 4 equivalent rewrites | 2 preserved, 2 unverified. |
+| 1 adapter mistake | Same Gamma source. The separate PCM check caught it. |
+
+The incompatible edit ignores an early jog. The other differences
+include sending the wrong window and deliberately shortening the
+sample. A comparison finds both. The owner decides which to accept.
+All 16 single-file reviews completed, including the eight mistakes.
+All 16 recovery checks sampled executions. Neither result means the
+program measures the intended interval.
+
+Two rewrites of `next_second` defeated the first comparison. One
+reorders two record fields. The other reverses the operands and
+tie case of a minimum. A cursor's fields each fit their type even
+when the frame exceeds the length. Both helpers can then fail.
+The missing argument is either that this call cannot happen or that
+the two versions agree even on failures.
+
+The original review reports four pairs of early gestures and their
+final alarm. It still leaves arbitrary sequences of entries open.
+The [owner examples](oracle.mjs) also catch the adapter returning the
+largest signed value instead of the largest magnitude. A sample of
+−32,768 distinguishes the two. No Gamma transition changed.
+
+## Repeat from the repository root
+
+Use the prerequisites in [the application guide](README.md) plus Z3.
+The fast checks run in `npm run verify`.
+
+```sh
+d=04-bench/exp10-cue-meter
+node "$d/trial.mjs" test
+node "$d/reports.mjs" score "$d/reports-7f79334.json"
+```
+
+To try the current compiler, start from a clean, built checkout. The
+capture takes several minutes. Keep the result folder outside the
+export. Set `GAMMA_ROOT` to another built checkout when needed and
+supply that checkout's revision.
+
+```sh
+d=04-bench/exp10-cue-meter
+out=$(mktemp -d)
+node "$d/trial.mjs" export "$out/inputs"
+node "$d/reports.mjs" collect "$out/reports.json" "$out/inputs" "$out/run" "$(git rev-parse HEAD)"
+node "$d/reports.mjs" compare "$out/reports.json" "$out/inputs" "$out/run"
+```
+
+`compare` reads the original files from that run and regenerates every
+transcript from the saved reports using the same compiler. Compare
+counts across runs. New searches and timings need not reproduce old
+file hashes. The [capture code](../automatic/review-capture.mjs) is
+shared with the [recall experiment](../exp9-field-recalls/README.md).
+The answer key is public now. A repeat is a regression check.

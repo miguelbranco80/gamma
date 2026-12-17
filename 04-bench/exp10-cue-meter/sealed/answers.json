@@ -1,0 +1,132 @@
+{
+  "candidates": {
+    "c06dc7dc467": {
+      "line": 58,
+      "replacement": "  state Editing(cursor) after 500ms => Settled {",
+      "intent": "policy",
+      "witness": "start",
+      "reason": "Offer a half-second pause to finish a gesture.",
+      "sha256": "09b8304b1c91cc195129747d9015ee1458c91fe044cfc2e71f1f3ad32975e13a"
+    },
+    "c0e1e4b9b71": {
+      "line": 18,
+      "replacement": "  let count = if remaining > 8000 { 8000 } else { remaining }",
+      "intent": "equivalent",
+      "witness": null,
+      "reason": "Both expressions give the smaller of the remaining frames and 8000, even on a tie.",
+      "sha256": "4a05ba6213fb10bcf78e1430be78c59e2e830e88a1fbc14fcab49b4f967c260e"
+    },
+    "c134e9c81f5": {
+      "line": 18,
+      "replacement": "  let count = if remaining < 4000 { remaining } else { 4000 }",
+      "intent": "policy",
+      "witness": "start",
+      "reason": "Use a half-second meter for shorter speech fragments.",
+      "sha256": "addf708a9602f81c2ad78cc942aac880c6f156ee8eb6f1e90b96af0ac07e0533"
+    },
+    "c19d905e683": {
+      "line": 64,
+      "replacement": "      let frame = position(event.by, cursor.length)",
+      "intent": "mistake",
+      "witness": "back-from-end",
+      "reason": "A jog is relative to the current cursor.",
+      "sha256": "39891abb779186571abcb48c3ca935ec3472b4b1aafef92fdd66f3021bc80a0f"
+    },
+    "c1bfe23733f": {
+      "line": 50,
+      "replacement": "    ignore Jog",
+      "intent": "mistake",
+      "witness": "back-from-end",
+      "reason": "A queued jog must be applied after the seek, even during the initial read.",
+      "sha256": "e6a53f43247176989f2d5f4b4208138873d380849209e453034fcd885cc84264"
+    },
+    "c580d786fff": {
+      "line": 72,
+      "replacement": "        send Audio.peak(take, window with { first: 0 }, timeout: 5s)",
+      "intent": "mistake",
+      "witness": "one-step",
+      "reason": "The requested samples must begin at the displayed cursor.",
+      "sha256": "b79c829da730bc8c155da58c514f05b138d1a3bc12b5ad35aa172a327d3ef019"
+    },
+    "c7814ff47eb": {
+      "line": 60,
+      "replacement": "      let frame = if event.frame > cursor.length { cursor.frame } else { event.frame }",
+      "intent": "policy",
+      "witness": "overshoot",
+      "reason": "Reject an out-of-bounds seek and keep the prior position.",
+      "sha256": "42c41206a9ed15c1ee9febaf40f8908d72b3fbb75a22c444c4a1b98b8c19f9ff"
+    },
+    "c7c8ecbafda": {
+      "line": 19,
+      "replacement": "  Window { count: count, first: cursor.frame }",
+      "intent": "equivalent",
+      "witness": null,
+      "reason": "These field reads are pure and their names and values are unchanged.",
+      "sha256": "f9319e15a6748c8e1e14c94ed0cd622cdf8dc7fd22379912497e1ebe13d50814"
+    },
+    "c83bcd6505b": {
+      "line": 68,
+      "replacement": "      if cursor.frame + 1 >= cursor.length {",
+      "intent": "mistake",
+      "witness": "one-left",
+      "reason": "A single remaining sample is a valid measurement.",
+      "sha256": "92a6dad09e6400201935ed49090c316b33134987827b4258f0f7cd25a5a2f600"
+    },
+    "c8c27d97eb3": {
+      "line": 64,
+      "replacement": "      let frame = position(event.by + cursor.frame, cursor.length)",
+      "intent": "equivalent",
+      "witness": null,
+      "reason": "Addition commutes and the largest sum is twice the one-day limit, an exact safe integer.",
+      "sha256": "a5e38aedfa78c502f868ca7d6993463412e53506e85ece3a86ea9101044b41e3"
+    },
+    "caee2780338": {
+      "line": 85,
+      "replacement": "    on Audio.peak::TimedOut => enter BadAudio",
+      "intent": "mistake",
+      "witness": "peak-timeout",
+      "reason": "Transport delay cannot diagnose a broken recording.",
+      "sha256": "63f3e72715bcc982e321a4088b8ecef2d8329386ebddfae74c1b88dcf7821fa9"
+    },
+    "cb3672f9c7a": {
+      "line": 65,
+      "replacement": "      stay Editing(cursor with { frame: frame })",
+      "intent": "mistake",
+      "witness": "late-jog",
+      "reason": "Each jog restarts the quiet period, including a jog one millisecond before expiry.",
+      "sha256": "12c56224a25d63e9734fcef0c62e7d325f50835b67ac4bc77cc974c0293029e7"
+    },
+    "cb4ce45bd46": {
+      "line": 13,
+      "replacement": "  if target <= 0 { 0 } else if target >= length { length } else { target }",
+      "intent": "equivalent",
+      "witness": null,
+      "reason": "Both branches at either endpoint already select that endpoint, including an empty file.",
+      "sha256": "8eca63bd7506f239dbb9c3fda6dcd9118e40846bbe92c09ea92632c8ba38716a"
+    },
+    "ccfbe283ece": {
+      "line": 17,
+      "replacement": "  let remaining = cursor.length",
+      "intent": "mistake",
+      "witness": "back-from-end",
+      "reason": "Sizing from total length can read past the final sample.",
+      "sha256": "89aa443dd5e6101cfea85a95df58598d76665935b6e69b3194e43cc93065737d"
+    },
+    "cf6e1de9697": {
+      "line": 60,
+      "replacement": "      let frame = position(cursor.frame + event.frame, cursor.length)",
+      "intent": "mistake",
+      "witness": "new-origin",
+      "reason": "A seek sets an absolute position irrespective of prior movement.",
+      "sha256": "5520905395cff60ccf41f12e844b6c0c459a24797a12837a11daf2c53c5e0946"
+    }
+  },
+  "adapter": {
+    "line": 31,
+    "replacement": "          peak = Math.max(peak, sample);",
+    "intent": "host",
+    "witness": "one-step",
+    "reason": "The largest negative sample has magnitude 32768 even though the positive peak is smaller.",
+    "sha256": "a35201a40ef8e48456b90fe6974e82cd63d2309ca1d28fa864a925baa313d528"
+  }
+}

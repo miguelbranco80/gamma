@@ -1,0 +1,99 @@
+module CueMeter
+version 1
+
+// A day of 8 kHz mono audio. The cursor can sit just past the last sample.
+type Frames = Nat where self <= 691200000
+type Step = Int where self >= -691200000 && self <= 691200000
+type Peak = Nat where self <= 32768
+type Cursor { frame: Frames, length: Frames }
+type Window { first: Frames, count: Frames }
+type Reading { window: Window, peak: Peak }
+
+fn position(target: Int, length: Frames) -> Frames {
+  if target < 0 { 0 } else if target > length { length } else { target }
+}
+
+fn next_second(cursor: Cursor) -> Window {
+  let remaining = cursor.length - cursor.frame
+  let count = if remaining < 8000 { remaining } else { 8000 }
+  Window { first: cursor.frame, count: count }
+}
+
+event {
+  Seek { frame: Frames }
+  Jog { by: Step }
+}
+
+external Audio {
+  send readonly length(take: String, timeout: Duration) -> Known(Frames) | Unreadable | TimedOut
+  send readonly peak(take: String, window: Window, timeout: Duration) -> Measured(Peak) | Unreadable | TimedOut
+}
+
+states v1 {
+  Opening
+  Editing(Cursor)
+  Measuring(Window)
+  terminal Done(Reading)
+  terminal AtEnd
+  terminal BadAudio
+  terminal Offline
+}
+
+machine CueMeter(take: String) uses Audio {
+  init() => {
+    send Audio.length(take, timeout: 5s)
+    enter Opening
+  }
+
+  state Opening {
+    defer Seek
+    defer Jog
+    on Audio.length::Known(length) => {
+      enter Editing(Cursor { frame: 0, length: length })
+    }
+    on Audio.length::Unreadable => enter BadAudio
+    on Audio.length::TimedOut => enter Offline
+  }
+
+  state Editing(cursor) after 300ms => Settled {
+    on Seek(event) => {
+      let frame = position(event.frame, cursor.length)
+      enter Editing(cursor with { frame: frame })
+    }
+    on Jog(event) => {
+      let frame = position(cursor.frame + event.by, cursor.length)
+      enter Editing(cursor with { frame: frame })
+    }
+    on Settled => {
+      if cursor.frame == cursor.length {
+        enter AtEnd
+      } else {
+        let window = next_second(cursor)
+        send Audio.peak(take, window, timeout: 5s)
+        enter Measuring(window)
+      }
+    }
+  }
+
+  state Measuring(window) {
+    ignore Seek
+    ignore Jog
+    on Audio.peak::Measured(level) => {
+      enter Done(Reading { window: window, peak: level })
+    }
+    on Audio.peak::Unreadable => enter BadAudio
+    on Audio.peak::TimedOut => enter Offline
+  }
+}
+
+type Display = Loading | Cue(Frames) | Sampling(Window) | ResultReady(Reading) | EndOfTape | CannotRead | TryAgain
+
+view v1 -> Display {
+  Opening => Loading
+  Editing(cursor) => Cue(cursor.frame)
+  Measuring(window) => Sampling(window)
+  Done(reading) => ResultReady(reading)
+  AtEnd => EndOfTape
+  BadAudio => CannotRead
+  Offline => TryAgain
+}
