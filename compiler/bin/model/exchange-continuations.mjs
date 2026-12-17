@@ -126,11 +126,13 @@ function record(p,row,before,after,q) {
     return left!==undefined && right!==undefined && !same(left,right);
   });
   const conflict=f=>contradictsExchange(p,f.determinedBy,before,after);
-  if (!changed.some(f=>f.status==="open" || conflict(f))) return;
+  const wanted=q.change ? "conditional" : "open";
+  if (!changed.some(f=>f.status===wanted || conflict(f))) return;
   const pairs=row.pairs ??= [];
   const samePrefix=same(before.inputs.slice(0,before.anchor+1),after.inputs.slice(0,after.anchor+1));
-  const index=pairs.push({...match,before,after,samePrefix,changed:changed.map(f=>f.name),from:"continuation",
-    ...(q.direct ? {sameDecision:true} : {queryDigest:q.digest})})-1;
+  const detail=q.change ? {from:"startVariation",change:q.change} :
+    {from:"continuation",...(q.direct ? {sameDecision:true} : {queryDigest:q.digest})};
+  const index=pairs.push({...match,before,after,samePrefix,changed:changed.map(f=>f.name),...detail})-1;
   for (const f of changed) if (f.status!=="disagreement" && (f.status!=="varies" || conflict(f))) {
     Object.assign(f,{status:conflict(f)?"disagreement":"varies",pair:index});
     delete f.reason;
@@ -159,6 +161,70 @@ export async function continueExchanges(plan,p,groups,bounds,gaps) {
     if (!before) continue;
     const after=await run(g,q.sides[1]);
     if (after && record(p,g.row,before,after,q)) { stats.pairs++; break; }
+  }
+  return stats;
+}
+
+// A proof with matching starts or keys leaves a wider question.
+// Change one starting string. It may also appear in a pair of later
+// readings, or in a sibling reply before the selected occurrence.
+// The selected event, timers and all attempt metadata stay untouched.
+function* changeStart(p,row,sample) {
+  const {inputs,anchor}=sample;
+  const values=row.fields.filter(f=>f.status==="conditional").map(f=>exchangeValue(sample,"sent."+f.name));
+  for (const [key,value] of Object.entries(inputs[0].init)) {
+    if (typeof value!=="string" || value.length>2048 || !values.includes(value)) continue;
+    const service=key===p.key, change={key,service};
+    const initial=structuredClone(inputs);
+    const alternate=JSON.stringify(["scope","request-2"]);
+    initial[0].init[key]=service ? (value===alternate ? JSON.stringify(["scope","request-1"]) : alternate) : value+"x";
+    yield {inputs:initial,change};
+    if (service) continue;
+    const paths=[];
+    function visit(x,index,path) {
+      if (paths.length>=24 || path.length>12) return;
+      if (x===value) paths.push({index,path});
+      else if (x && typeof x==="object")
+        for (const [k,v] of Object.entries(x)) if (k!=="tag") visit(v,index,[...path,k]);
+    }
+    for (const [i,{event}] of inputs.entries())
+      if (i && i!==anchor && !event.timerId && !/::(TimedOut|UncertainCrash|Expired)$/.test(event.kind))
+        visit(event.payload,i,[]);
+    for (const group of Map.groupBy(paths,x=>JSON.stringify(x.path)).values()) {
+      const candidate=structuredClone(initial);
+      for (const {index,path} of group) {
+        const parts=["payload",...path], last=parts.pop();
+        const parent=parts.reduce((o,k)=>o[k],candidate[index].event);
+        parent[last]=initial[0].init[key];
+      }
+      yield {inputs:candidate,change};
+    }
+  }
+}
+
+export async function varyStarts(p,groups,bounds,gaps,spent) {
+  const pending=groups.filter(({row,records})=>!records.length && !row.sharedRecords?.length &&
+    (row.example || row.pairs) && row.fields.some(f=>f.status==="conditional"));
+  if (!pending.length) return;
+  const stats={assignments:0,decisions:0,guarded:0,rejected:0,replays:0,pairs:0};
+  const budget={...bounds};
+  for (const k of ["assignments","decisions","replays"]) budget[k]-=spent?.[k]??0;
+  for (const g of pending) {
+    const {row}=g;
+    if (row.pairs?.length>=bounds.pairs+1) { gaps.add("start pairs"); continue; }
+    const sample=row.pairs?.at(-1).before ?? row.example;
+    if (Buffer.byteLength(JSON.stringify(sample.inputs))>32768) { gaps.add("start bytes"); continue; }
+    const confirm=inputs=>replayExchange(p,g,{inputs,anchor:sample.anchor,attempt:sample.write.attemptId,
+      checkAll:true},budget,stats,gaps);
+    for (const q of changeStart(p,row,sample)) {
+      if (stats.assignments>=budget.assignments || stats.replays+2>budget.replays ||
+          stats.decisions>=budget.decisions) { gaps.add("start budget"); return stats; }
+      stats.assignments++;
+      const after=await confirm(q.inputs);
+      if (!after || !same(after.inputs,q.inputs) || !compareExchange(sample,after)) continue;
+      const before=await confirm(structuredClone(sample.inputs));
+      if (before && same(before.inputs,sample.inputs) && record(p,row,before,after,q)) { stats.pairs++; break; }
+    }
   }
   return stats;
 }

@@ -3,7 +3,7 @@
 // needs two fresh guarded SQLite runs. Failed substitutions prove nothing.
 import { ContractError } from "../../../runtime/src/index.ts";
 import { advance } from "./decision-model.mjs";
-import { replayExchange } from "./exchange-replay.mjs";
+import { availableInput, replayExchange } from "./exchange-replay.mjs";
 import { requireThat, same } from "./load.mjs";
 import { fault, valid } from "./source-inputs.mjs";
 
@@ -110,9 +110,7 @@ function sketch(p,row,inputs,anchor,repeat,stats) {
     stats.probes++;
     const prev = frame, from = prev?.state.tag ?? null;
     const e = input.event;
-    if (e && !Object.hasOwn(p.machine.source.states[from]?.on ?? {},e.kind)) return;
-    if (e?.attemptId && !prev.pending.some(c=>c.attemptId===e.attemptId && c.kind===e.kind.split("::")[0])) return;
-    if (e?.timerId && !prev.timers.some(t=>t.name===e.kind && t.due===e.payload.at)) return;
+    if (!availableInput(p,prev,e)) return;
     try { frame = advance(p,prev,input).frame; }
     catch (e) {
       if (e instanceof ContractError || fault(e)) return;

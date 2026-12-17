@@ -1,6 +1,6 @@
-// Two additional implications for open exchange fields. A write may
-// always carry the same literal on a fresh instance. Or it may retain
-// an input or direct write field through an arbitrary number of retries.
+// Additional implications for exchange fields. A write may carry a
+// fixed literal or retain an input, a direct write field or a checked
+// starting value through an arbitrary number of later decisions.
 import {and,or} from "./induction-logic.mjs";
 import {hash,same,wireKey} from "./load.mjs";
 import {exchangeValue} from "./exchange-replay.mjs";
@@ -82,18 +82,42 @@ function retained(plan,g,k,groups,proof) {
   return {claim:{kind:"retained",operation,field:k,state,slot,from,event:source.event,receivedIn:source.from},script};
 }
 
+// A successful handler can check an immutable starting value even
+// when its request did not name it. Include every route issuing this
+// operation or entering a state with any handler. A route to a state
+// with no handlers can contribute only its own sends.
+function* checkedStart(plan,g,k) {
+  const {h:source,row:{operation}}=g;
+  const sites=plan.handlers.flatMap(h=>h.routes.flatMap(r=>writes(r,operation).map(s=>({h,r,s}))));
+  const start=Object.keys(plan.context).find(x=>!x.includes("#") && plan.context[x]===g.shape[k] &&
+    source.vars[x] && sites.length && sites.every(({h,s})=>h.vars[x] && h.vars[x]===s.fields[k]));
+  if (!start) return;
+  const active=new Set(plan.handlers.map(h=>h.from));
+  const possible=or(source.routes.map(r=>and([enabled(source,r),
+    active.has(r.to) ? "true" : or(writes(r,operation).map(s=>s.when))])));
+  const bad=or(sites.map(({h,r,s})=>and([enabled(h,r),s.when,differ(h.vars[start],s.fields[k])])));
+  for (const [input,kind] of Object.entries(source.shape)) {
+    if (kind!==g.shape[k] || !/^input(?:\.\w+)*$/.test(input) || !source.vars[input]) continue;
+    const reject=and([possible,differ(source.vars[start],source.vars[input])]);
+    yield {claim:{kind:"checkedStart",operation,field:k,start,from:{input},event:source.event,receivedIn:source.from},
+      script:test(possible)+test(reject)+test(bad)};
+  }
+}
+
 export function fixedFields(plan,groups,proof,bounds,gaps) {
   const jobs=new Map();
-  for (const g of groups) {
+  for (const status of ["open","conditional"]) for (const g of groups) {
     const {row}=g, sample=row.example??row.pairs?.[0].before;
     if (!sample) continue;
-    for (const field of row.fields.filter(f=>f.status==="open")) {
+    for (const field of row.fields.filter(f=>f.status===status)) {
       const k="sent."+field.name;
-      for (const proposal of [constant(plan,g,k,exchangeValue(sample,k)),retained(plan,g,k,groups,proof)]) {
+      const checks=status==="conditional" ? checkedStart(plan,g,k) :
+        [constant(plan,g,k,exchangeValue(sample,k)),retained(plan,g,k,groups,proof)];
+      for (const proposal of checks) {
         if (!proposal) continue;
         const key=JSON.stringify(proposal.claim);
         if (!jobs.has(key)) {
-          if (jobs.size>=bounds.fields) {gaps.add("fixed field checks");continue;}
+          if (jobs.size>=bounds.fields) {gaps.add("fixed field checks");break;}
           jobs.set(key,{...proposal,rows:[]});
         }
         jobs.get(key).rows.push({row,field});
@@ -122,7 +146,7 @@ export function fixedFields(plan,groups,proof,bounds,gaps) {
     const k=job.claim.field;
     for (const {row,field} of job.rows) {
       if (field.status==="disagreement") continue;
-      const sides=row.example ? [row.example] : row.pairs.flatMap(p=>[p.before,p.after]);
+      const sides=[...(row.example?[row.example]:[]),...(row.pairs??[]).flatMap(p=>[p.before,p.after])];
       const bad=sides.some(s=>{
         const value=exchangeValue(s,k);
         if (value===undefined) return true;

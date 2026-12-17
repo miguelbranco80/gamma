@@ -19,6 +19,16 @@ export function contradictsExchange(p,mode,a,b) {
     (mode==="sameStart" && same(left,right));
 }
 
+// Changing a start or an earlier input can send the machine to a
+// different state or cancel work required by this recorded suffix.
+export function availableInput(p,prev,e) {
+  if (!e) return true;
+  if (!Object.hasOwn(p.machine.source.states[prev?.state.tag]?.on ?? {},e.kind)) return false;
+  if (e.attemptId && !prev.pending.some(c=>c.attemptId===e.attemptId && c.kind===e.kind.split("::")[0])) return false;
+  if (e.timerId && !prev.timers.some(t=>t.name===e.kind && t.due===e.payload.at)) return false;
+  return true;
+}
+
 // Check the generated command, the adapter's actual request and the
 // persistent row. Equal bodies alone could identify the previous try.
 function claimed(run, saved, command, status) {
@@ -90,6 +100,7 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
       }
       if (!Number.isSafeInteger(input.atMs) || input.atMs > bounds.elapsedMs) { gaps.add("elapsedMs"); continue; }
       if (!valid(p,input)) { stats.rejected++; continue; }
+      if (fixed && anchor!==undefined && !availableInput(p,previous,input.event)) { stats.rejected++; continue; }
       stats.decisions++;
       let next;
       try { next = advance(p,previous,input).frame; }
@@ -100,7 +111,7 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
       }
       if (!next || (step && next.state.tag !== step.to) || next.waiting || next.deferred.length) continue;
       let selected = source;
-      if ((fixed || index === anchor) && input.event?.kind === g.row.event && previous.state.tag === g.row.receivedIn) {
+      if (((fixed && anchor===undefined) || index===anchor) && input.event?.kind === g.row.event && previous.state.tag === g.row.receivedIn) {
         const request = previous.pending.find(c => c.attemptId === input.event.attemptId);
         if (request?.kind !== g.row.request) continue;
         if (issue !== undefined && (request.attemptId < trace[issue].first || request.attemptId >= trace[issue].limit)) continue;

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { auditAll } from "../auto-holdout/audit-all.mjs";
 import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
 import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
 import { fixedFields } from "../../compiler/bin/model/exchange-fixed.mjs";
@@ -17,7 +18,7 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { invoke, stripped } from "./bare.mjs";
 import { rerunProof } from "./choice-cases.mjs";
-import { checkContinuation } from "./exchange-store.mjs";
+import { checkContinuation, checkStart, reproduce } from "./exchange-store.mjs";
 
 const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const field = (row,name) => row.fields.find(f => f.name === name);
@@ -205,6 +206,14 @@ test("a wrong-bin count can precede two different totals with an identical start
     assert.deepEqual(s.write.payload,{sheet,bin,units:a.units});
   }
   assert.equal(field(r.rows.find(x=>!x.later),"units").determinedBy,"exchange");
+  const different=checkStart(machine,row);
+  assert.deepEqual(different.changed,["bin"]);
+  assert.equal(field(row,"bin").determinedBy,"sameStart");
+  for (const s of [different.before,different.after]) {
+    assert.equal(s.anchor,1);
+    assert.notEqual(s.answer.payload.bin,s.write.payload.bin);
+    for (const i of s.inputs.slice(2)) assert.equal(i.event.payload.bin,s.write.payload.bin);
+  }
   assert.match(exchangeMessages(r).join("\n"),/Identical inputs through Count/);
   const {r:guarded}=await run(warehouse+
     "\ncontract { enforce active on Inventory.post(book, site, amount) => amount == 0 }");
@@ -346,5 +355,149 @@ test("a direct implication can survive retries only when each next send and save
     const {rows:[all,now]}=await run(edited);
     assert.equal(field(now,"recipe.format").determinedBy,"exchange");
     assert.equal(field(all,"recipe.format").status,"open");
+  }
+});
+
+test("holding a service key fixed and changing it answer different questions",async t=>{
+  const run=fixture(t), task=stripped("compiler/starter/main.gamma");
+  const {r,machine}=await run(task), [row]=r.rows;
+  const pair=checkStart(machine,row);
+  assert.equal(pair.change.service,true);
+  assert.deepEqual(pair.changed,["key"]);
+  assert.equal(field(row,"key").determinedBy,"sameKey");
+  assert.equal(field(row,"key").status,"varies");
+  assert.equal(field(row,"parcel").determinedBy,"exchange");
+  const keys=[pair.before,pair.after].map(s=>s.write.payload.key);
+  assert.deepEqual(keys.map(k=>JSON.parse(k)),[["scope","request-1"],["scope","request-2"]]);
+  assert.deepEqual(pair.before.inputs.slice(1),pair.after.inputs.slice(1));
+  assert.match(exchangeMessages(r).join("\n"),/Different service key operation/);
+
+  const observed=await run(task.replace("await Desk.check(parcel,","await Desk.check(operation,"));
+  assert.equal(field(observed.rows[0],"key").determinedBy,"exchange");
+  const blocked=await run(task+'\ncontract { enforce known on Desk.issue(id, sent) => id == "[\\"scope\\",\\"request-1\\"]" }');
+  assert.ok(blocked.r.explored.startVariations.guarded);
+  assert.equal(field(blocked.rows[0],"key").status,"conditional");
+  assert.equal(field(blocked.rows[0],"key").determinedBy,"sameKey");
+  assert.ok(!blocked.rows[0].pairs);
+});
+
+test("a different keyed handoff has to agree with the adapter and its saved row",async t=>{
+  const {file,r:clean,machine}=await fixture(t)(stripped("compiler/starter/main.gamma"));
+  assert.ok(auditAll(clean,machine).pairs>0);
+  const proto=SqliteGammaStore.prototype, claim=proto.claimPendingOutbox;
+  for (const side of ["stored","adapter"]) {
+    let changed=0;
+    t.mock.method(proto,"claimPendingOutbox",function(...args){
+      const calls=claim.apply(this,args);
+      for (const c of calls) if (c.kind==="Desk.issue" && JSON.parse(c.payload.key)[1]==="request-2") {
+        if (side==="adapter") c.payload.key+="!";
+        else this.db.prepare("UPDATE outbox SET timeout_ms=timeout_ms+1 WHERE attempt_id=?").run(c.attemptId);
+        changed++;
+      }
+      return calls;
+    });
+    const untouched={};
+    assert.throws(()=>auditAll(clean,machine,untouched));
+    assert.deepEqual(untouched,{});
+    assert.ok(changed);
+    changed=0;
+    const r=await exchanges(gamma,file);
+    t.mock.restoreAll();
+    assert.ok(changed);
+    assert.equal(r.status,"unverified",r.error);
+    assert.match(r.error,/Different saved or dispatched/);
+    assert.ok(!r.rows[0].pairs);
+  }
+});
+
+test("a checked reply can determine a starting file even when the request used the other file",async t=>{
+  const run=fixture(t), captions=source("field/subtitle/app");
+  const wrong=captions.replace("send Catalog.locate.french(cut, french","send Catalog.locate.french(cut, english");
+  const french=(r,later=true)=>r.rows.find(x=>x.event==="Catalog.locate.french::Found" && x.later===later);
+  const {r,dir,machine}=await run(wrong), row=french(r);
+  const c=claimOf(r,row,"french");
+  assert.equal(c.kind,"checkedStart");
+  assert.equal(c.start,"start.french");
+  assert.equal(c.from.input,"input.file");
+  const {expected}=r.fixedFields.proof;
+  assert.deepEqual(expected.slice(c.query,c.query+3),["sat","unsat","unsat"]);
+  rerunProof(r.fixedFields,dir,expected);
+  assert.match(exchangeMessages(r).join("\n"),/Feed.attach.french matches Catalog.locate.french::Found.file/);
+  for (const p of row.pairs) for (const s of [p.before,p.after]) {
+    reproduce(machine,row,s);
+    assert.notEqual(s.request.payload.file,s.answer.payload.file);
+    assert.equal(s.write.payload.french,s.answer.payload.file);
+  }
+  // With an unchecked stay, one later English answer is sufficient.
+  // The original French decision still checks the name before sending.
+  const changed=await run(wrong.replace("!matches(fr, cut, french) { enter Held }",
+    "!matches(fr, cut, french) { stay Checking(w with { other: Some(fr.at) }) }"));
+  assert.equal(field(french(changed.r,false),"french").determinedBy,"exchange");
+  assert.equal(field(french(changed.r),"french").status,"varies");
+  assert.ok(!changed.r.fixedFields);
+  const unchecked=await run(wrong.replace(" || !matches(fr, cut, french)",""));
+  for (const later of [false,true]) assert.equal(field(french(unchecked.r,later),"french").status,"varies");
+  assert.deepEqual(captionOutcomes(machine),[24,0,0]);
+  assert.deepEqual(captionOutcomes(changed.machine),[84,48,0]);
+  assert.deepEqual(captionOutcomes(unchecked.machine),[144,48,48]);
+});
+
+// Count actual queued writes and mismatching file names separately
+// for the French reply arriving first and arriving last. All three
+// machines ask both lanes about the English file.
+function captionOutcomes(machine) {
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"captions",nowMs:()=>0});
+  const files=["aa","bb","cc"];
+  let starts=0,writes=0,first=0,last=0;
+  try {
+    for (const english of files) for (const french of files) if (english!==french)
+      for (const en of files) for (const fr of files) for (const cut of ["cut","different"])
+        for (const at of [0,120,121]) for (const frenchFirst of [true,false]) {
+          const id=String(++starts);
+          const claim=()=>db.claimPendingOutbox(id,0,machine.protocol.command);
+          db.createInstance(machine,id,{cut:"cut",english,french});
+          const calls=claim();
+          assert.equal(calls.length,2);
+          const isFrench=c=>c.kind.endsWith(".french");
+          if (isFrench(calls[0])!==frenchFirst) calls.reverse();
+          assert.equal(isFrench(calls[0]),frenchFirst);
+          for (const c of calls) {
+            assert.deepEqual(c.payload,{cut:"cut",file:english});
+            const payload=isFrench(c) ? {cut,file:fr,at} : {cut:"cut",file:en,at:0};
+            db.dispatchEvent(machine,id,{kind:c.kind+"::Found",attemptId:c.attemptId,claimGen:c.claimGen,payload});
+          }
+          for (const write of claim()) {
+            writes++;
+            assert.equal(write.kind,"Feed.attach");
+            assert.equal(write.payload.french,french);
+            if (write.payload.french!==fr) {
+              if (frenchFirst) first++;
+              else last++;
+            }
+          }
+        }
+  } finally { db.close(); }
+  assert.equal(starts,648);
+  return [writes,first,last];
+}
+
+test("the independent audit rejects omitted differences and stale start evidence",async t=>{
+  const {r,machine}=await fixture(t)(stripped("compiler/starter/main.gamma"));
+  const totals=auditAll(r,machine);
+  assert.ok(totals.pairs && totals.differences && totals.serviceChanges);
+  for (const edit of [
+    (row,p)=>p.changed=[],
+    (row,p)=>p.before.answer.kind+="!",
+    (row,p)=>p.change.key="notAGivenKey",
+    (row,p)=>p.before.write.attemptId--,
+    (row,p)=>p.alsoChanged=[],
+    row=>row.receivedIn="NoSuchState",
+    row=>field(row,"key").determinedBy="exchange",
+  ]) {
+    const copy=structuredClone(r), [row]=copy.rows;
+    edit(row,row.pairs.find(p=>p.from==="startVariation"));
+    const untouched={};
+    assert.throws(()=>auditAll(copy,machine,untouched));
+    assert.deepEqual(untouched,{});
   }
 });

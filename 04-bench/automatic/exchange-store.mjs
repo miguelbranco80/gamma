@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { SqliteGammaStore } from "@gamma/runtime";
 
-function reproduce(machine,row,side) {
+export function reproduce(machine,row,side) {
   const {anchor,answer,inputs,request,write,others}=side;
   assert.deepEqual(inputs[anchor].event,answer);
   assert.equal(answer.kind,row.event);
@@ -65,8 +65,8 @@ function reproduce(machine,row,side) {
   } finally { db.close(); }
 }
 
-export function checkContinuation(machine,row) {
-  const added=row.pairs.filter(p=>p.from==="continuation");
+function checkPair(machine,row,from) {
+  const added=row.pairs.filter(p=>p.from===from);
   assert.equal(added.length,1);
   const [pair]=added,{before:a,after:b}=pair;
   const prefix=s=>s.inputs.slice(0,s.anchor+1);
@@ -81,5 +81,21 @@ export function checkContinuation(machine,row) {
     assert.notDeepEqual(get(a,k),get(b,k));
   }
   for (const side of [a,b]) reproduce(machine,row,side);
+  return pair;
+}
+
+export const checkContinuation=(machine,row)=>checkPair(machine,row,"continuation");
+
+export function checkStart(machine,row) {
+  const pair=checkPair(machine,row,"startVariation");
+  const {before:a,after:b,change:{key}}=pair;
+  assert.equal(pair.samePrefix,false);
+  assert.equal(a.anchor,b.anchor);
+  assert.deepEqual(a.answer,b.answer);
+  const metadata=s=>s.inputs.slice(1).map(({atMs,event:{payload,...meta}})=>({atMs,...meta}));
+  assert.deepEqual(metadata(a),metadata(b));
+  const left=a.inputs[0].init, right=b.inputs[0].init;
+  assert.notEqual(left[key],right[key]);
+  assert.deepEqual({...left,[key]:right[key]},right);
   return pair;
 }

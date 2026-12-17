@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { afterInput } from "./after-input.mjs";
 import { earlierWrites } from "./earlier-writes.mjs";
-import { continueExchanges } from "./exchange-continuations.mjs";
+import { continueExchanges, varyStarts } from "./exchange-continuations.mjs";
 import { fixedFields } from "./exchange-fixed.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { insertions } from "./exchange-insertions.mjs";
@@ -243,10 +243,12 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
         if (out) writeFileSync(join(out,fixed.report.proof.file),fixed.script);
       }
       const extra = await continueExchanges(plan,p,groups,bounds,gaps);
-      if (extra) {
-        stats.continuations = extra;
+      const starts = await varyStarts(p,groups,bounds,gaps,extra);
+      if (extra) stats.continuations = extra;
+      if (starts) stats.startVariations = starts;
+      if (extra || starts) {
         result.bounds = {...bounds,initialPairs:bounds.pairs,pairs:bounds.pairs+1};
-        result.limits += " For open fields, a separate search can add one comparison per row with the same decision, assignment and replay limits.";
+        result.limits += " Later inputs and changed starts share a separate search allowance with the same decision, assignment and replay limits. Each can add one comparison per row within the total pair limit.";
       }
     }
     if (variations) result.variations = variations.summary();

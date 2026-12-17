@@ -3313,6 +3313,33 @@ chosen value is right for the recipient.
 node --test 04-bench/automatic/{exchange-terms,exchange-reply-prefixes}.test.mjs
 ```
 
+### Does the answer depend on the starting values?
+
+In the [parcel task](../../compiler/starter/main.gamma), two fresh
+instances can ask about the same parcel and receive the same answer.
+If they started with different service keys, the labels can be issued
+with different keys. Holding that key fixed still guarantees equality.
+In `currentExchanges` look for both `status: "varies"` and
+`determinedBy: "sameKey"` on the same field.
+
+For fields known to agree at the same start or key, the
+[extra comparison](../../compiler/bin/model/exchange-continuations.mjs)
+tries changing one starting string. A matching string in another
+input may need to change too. Both runs still use the same selected
+occurrence and must pass the executable checks. Service key changes
+use two distinct keys in the same scope. See `pairs[].change` on
+comparisons marked `startVariation`. This search shares the previous
+allowance for later inputs and the overall limit of five pairs per
+row. A failed trial keeps the narrower result.
+
+An [additional proof](../../compiler/bin/model/exchange-fixed.mjs)
+can sometimes remove the need to fix the start. In a
+[subtitle edit](exchange-terms.test.mjs), both lookups ask about the
+English file. A French reply must still match the original French
+file for a write to follow. The proof checks routes that can issue
+the write or continue handling events, then checks every send.
+Whether a service would return that reply is a separate question.
+
 ### What can a Writer do with one answer?
 
 Run `compiler/bin/gamma review 04-bench/exp5-publish/indexer.gamma`. For a [local Writer](../../compiler/bin/model/writer-exchanges.mjs), launch a real caller, flush the committed queue and drive the assigned batch. Stop when the adapter sees the next write. The caller is still waiting. The [tests](writer-exchanges.test.mjs) rebuild each history independently and check the dispatch record, the queue and the caller.

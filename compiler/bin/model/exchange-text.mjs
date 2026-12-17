@@ -31,6 +31,9 @@ export function exchangeMessages(report, limit = 3) {
       const absent=c.absent.map(k=>k.replace(/^saved\.?/,"").replace(/\.?\#isSome$/,"") || "saved value");
       lines.push("  Proved on fresh instances · "+name+" always carries "+JSON.stringify(c.value)+
         ". Absent in "+c.state+" · "+absent.join(", ")+".");
+    } else if (c.kind==="checkedStart") {
+      lines.push("  Proved after "+c.event+" in "+c.receivedIn+" · "+name+" matches "+
+        c.event+c.from.input.slice(5)+". Reaching this write requires a match with "+c.start.slice(6)+".");
     } else {
       const source=c.from.input ? c.event+c.from.input.slice(5) : "the write queued by "+c.event;
       lines.push("  Proved after "+c.event+" in "+c.receivedIn+" · "+name+" keeps the value from "+source+
@@ -124,6 +127,11 @@ export function exchangeMessages(report, limit = 3) {
         const scope = p.samePrefix ? "Identical inputs through "+row.event :
           p.sameDecision ? "Matching "+row.event+" in the issuing decision" : "Matching "+row.event+" with other inputs changed";
         lines.push("    SQLite · "+scope+" · changed "+p.changed.join(", ")+"."+start);
+      }
+      if (p.from === "startVariation") {
+        const what=p.change.service ? "service key " : "starting value ";
+        const other=p.alsoChanged.includes("input schedule") ? " Other inputs differed too." : "";
+        lines.push("    SQLite · Different "+what+p.change.key+" · changed "+p.changed.join(", ")+"."+other);
       }
     }
     const pair = row.pairs?.find(p => p.from !== "secondCaller");

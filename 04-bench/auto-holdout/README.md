@@ -229,6 +229,29 @@ The remaining 29 had a result under an extra condition such as equal
 starts. Check the condition before relying on an equality. Neither a
 constant field nor a varying one tells us which value is authorized.
 
+### Which answers still require a fixed start?
+
+[Change one starting value](../automatic/README.md#does-the-answer-depend-on-the-starting-values)
+and allow matching later inputs to change with it. Twenty-seven new
+pairs varied 28 of those 29 fields. These preserve the earlier
+implications under equal starts or service keys. A proof removed the
+condition on the remaining subtitle field. It must agree with the
+reply that permits publication. The request can still name the wrong
+file. See the [three SQLite controls](../../journal/2026-12-17-when-the-start-matters.md).
+
+The complete [audit](later-writes.mjs) now reports **2,107 varying
+and 464 determined fields**. Its [separate SQLite driver](audit-all.mjs)
+reproduced 896 pairs and 23 single examples, or 1,815 fresh instances.
+It checked 5,205 handoffs, 2,490 replies including six timeouts, 1,061
+timer firings, 900 cancelled calls and 5,824 field comparisons. It also
+reran 193 solver files and matched 5,777 expected answers with no
+unknowns. The tests alter the adapter and the store independently.
+
+This accounts for all 2,571 scalar questions the search selected in
+these versions. A new send, composite payload, uncovered handler or
+another relationship between fields can introduce a new question.
+The audit assumes fresh instances, valid inputs and simulated services.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

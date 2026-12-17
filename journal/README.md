@@ -784,3 +784,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 712. [Neither and both miss the difference](2026-12-17-neither-or-both.md) Vary each caller identifier independently and test the whole rule.
 713. [The same count can precede different totals](2026-12-17-same-count-different-totals.md) Keep one handled input fixed, then ask which fields can still change in a later write.
 714. [One field on a permit](2026-12-17-one-field-on-a-permit.md) A changed revision can still say Held while a changed job redirects the driver.
+715. [When the start matters](2026-12-17-when-the-start-matters.md) A conditional equality and a difference across starts can both be true.
