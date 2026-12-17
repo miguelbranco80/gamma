@@ -258,6 +258,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Choosing between two labels](../04-bench/automatic/README.md#what-decides-the-label-on-a-request) can depend on a flag and a size limit. Review can prove the rule for a request field on commit and show SQLite examples that change just one input at a time.
 
+[Keeping the issued value on screen](../04-bench/automatic/README.md#does-the-screen-keep-the-queued-amount) relates one queued field to the pending and final public reads. `evidence.displayCarry` records literal exceptions, caller actions and the Z3 and SQLite checks.
+
 [Public fields after replies](../04-bench/automatic/README.md#which-value-did-the-ticket-screen-show) compare direct reads of terminal data with the reply, starting inputs and prior state. `evidence.displayFields` contains two SQLite examples and a check of every assignment for the reported transition.
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.

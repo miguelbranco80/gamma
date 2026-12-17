@@ -4,6 +4,7 @@ import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
+import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -382,6 +383,7 @@ function notable(e,r,add,remaining) {
     add("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
   }
   if (answer?.rank===2) add(reply(answer));
+  for (const line of carryLines(e.displayCarry,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   // Keep concrete loss and recurrence evidence. A multi-line decision
   // table can use the space left over only when the whole table fits.

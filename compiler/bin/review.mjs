@@ -12,6 +12,7 @@ import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { numericUpdates } from "./model/numeric-updates.mjs";
 import { textChoices } from "./model/text-choice.mjs";
 import { scaleLaws } from "./model/scale-law.mjs";
+import { displayCarry } from "./model/display-carry.mjs";
 import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
@@ -169,6 +170,8 @@ async function inspect(name, file, observeWrite) {
     if (report.files.length===1) {
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;
+      const carry = await displayCarry(compiler,file,facts.digest,out && dir);
+      if (carry) report.evidence.displayCarry = carry;
       const regions = replyRegions(compiler,file,facts.digest,out && dir);
       if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
@@ -380,6 +383,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.displayCarry?.status==="disagreement") {
+    report.error = e.displayCarry.error;
     return "failed";
   }
   if (e.displayFields?.status==="disagreement") {

@@ -606,6 +606,14 @@ Run `node --test 04-bench/automatic/initial.test.mjs 04-bench/automatic/bounds/b
 
 Each bound in the [Lean checks](bounds/README.md) must cover every possible start, including the requests already queued at creation. A model trace with more than one distinct start identifies its predicate when unique (`InitialCase_0` and so on), or the merged snapshot in fingerprint order (`Init_` with its index). Ordinary TLC counterexamples and witnesses still begin with `Init`. The archive checks the full starting state. Open data conditions can admit extra cases, so model reachability alone cannot supply the real inputs.
 
+### Does the screen keep the queued amount?
+
+Run `node --test 04-bench/automatic/display-carry.test.mjs`. The [volunteer board](../litter/README.md#after-the-text) shows the number of teams while a message is pending. If a timeout leads to a zero, callers see a different number even though the original message still names the right count.
+
+The [proof](../../compiler/bin/model/display-carry.mjs) starts at every entry into that wait. One remote request must be issued and its field must equal the saved field displayed to the caller. Ignored inputs leave it alone. Every handled caller path must stay and preserve it. Each matching answer must finish, with the same value or one known literal for that answer. A solver checks for an exception. Two distinct issued values must survive replay on SQLite through every kind of answer, including real file reopens to simulate worker replacement on a write.
+
+Inspect `evidence.displayCarry` and `current/display-carry-0.smt2` in the output of a one-file review. The result concerns successful reads after committed decisions in a fresh instance. Concurrent work, deferral, replacement requests and exits on cancellation are outside this proof. It places no requirement on which value the application ought to show or what the recipient saves.
+
 ### Which value did the ticket screen show?
 
 ```sh
