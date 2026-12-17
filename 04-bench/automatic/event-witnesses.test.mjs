@@ -40,7 +40,10 @@ test("each Mix exit has its own fresh history in the decision view and the execu
   assert.equal(e.currentExecutions.explored.eventPaths.completed,5);
   assert.equal(row.targets,5);
   assert.deepEqual(row.examples.map(x=>x.index).sort(),[0,1,2,3,4]);
-  assert.ok(e.eventRules.explored.saved.paths<=e.eventRules.limits.paths);
+  const {primary,saved}=e.eventRules.explored;
+  assert.ok(primary.paths>0 && primary.paths<=e.eventRules.limits.paths);
+  assert.ok(primary.assignments>=5 && primary.assignments<=e.eventRules.limits.assignments);
+  assert.deepEqual(saved,{paths:0,assignments:0});
 
   const {bindings:{radioMachine}}=await compile(gamma,file);
   for (const {index,prior,inputs,state} of row.examples) {
@@ -74,7 +77,7 @@ test("each Mix exit has its own fresh history in the decision view and the execu
     assert.deepEqual(state,a || b ? {tag:"Played",value:first?a:b} : {tag:"Silence"});
   }
   for (const edit of [r=>r.examples.pop(), r=>r.examples.at(-1).inputs.pop(),
-      r=>r.examples.at(-1).prior.value.fm.value.lag++, r=>delete r.proof]) {
+      r=>r.examples.find(x=>x.index===4).prior.value.fm.value.lag++, r=>delete r.proof]) {
     const copy=structuredClone(e);
     edit(copy.eventRules.rows[0]);
     assert.deepEqual(checkedRules(copy.eventRules,digest),[]);
@@ -96,7 +99,7 @@ test("the actual exit can require exact equality, a rare literal or an unusually
   }
 });
 
-test("five missing joint exits share the bounded retry even when the last requires a tie",async t=>{
+test("five joint exits stay within the search limits even when the last requires a tie",async t=>{
   const source=radioProgram("a.peak_db > b.peak_db").replace("} else { enter Played(b) }",`} else {
               if a.peak_db < b.peak_db { enter Played(b) }
               else {
@@ -122,7 +125,8 @@ test("five missing joint exits share the bounded retry even when the last requir
 test("a later capture that clears its sibling leaves two proved exits without examples",async t=>{
   const source=radioProgram().replace("short_wave: Some(e.sample)","short_wave: Some(e.sample), fm: None")
     .replace("fm: Some(e.sample)","fm: Some(e.sample), short_wave: None");
-  const {row}=await inspect(t,source,"Mix");
+  const {row,result}=await inspect(t,source,"Mix");
+  assert.ok(result.explored.saved.paths>0 && result.explored.saved.paths<=result.limits.paths);
   assert.equal(row.complete,false);
   assert.deepEqual(row.examples.map(x=>x.index).sort(),[0,1,2]);
   assert.equal(row.targets,5);

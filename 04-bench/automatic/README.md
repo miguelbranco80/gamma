@@ -2124,10 +2124,14 @@ node --test 04-bench/automatic/choice-matrix.test.mjs
 
 The radio has two separate inputs. To see each side win `Mix` when
 both are present, both inputs have to arrive before `Mix`. Repeating
-one input just overwrites the same reading. The [second search](../../compiler/bin/model/event-witnesses.mjs)
-works back from a missing example through the fields used by each
-update and condition. It can skip an irrelevant stay and try different
-readings before allowing equal ones. The original search runs first.
+one input just overwrites the same reading. The first search can
+[combine independent updates](../../compiler/bin/model/source-writers.mjs).
+For missing examples the [second search](../../compiler/bin/model/event-witnesses.mjs)
+works back through the fields used by each update and condition. It can
+skip an irrelevant stay. Both searches can try different readings while
+still allowing a tie. Look under `eventRules.explored` for `primary` and
+`saved` path and assignment counts, summed across the searches for each
+rule. Zero in `saved` means the second search spent none of that budget.
 
 This adds up to 24 paths and 20 solver assignments per eligible
 incomplete rule. Both searches share the same 320 decisions and 32

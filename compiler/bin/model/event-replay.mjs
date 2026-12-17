@@ -19,7 +19,7 @@ import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {alarmEvidence,deferredExample,deferredTrial,eventTransaction} from "./event-transaction.mjs";
-import {savedExamples} from "./event-witnesses.mjs";
+import {savedExamples,savedPreference} from "./event-witnesses.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
 import {valueAt} from "./event-values.mjs";
@@ -43,6 +43,7 @@ const fits=(c,vars)=>!c.condition || matchesCondition(c.condition,vars);
 function goals(plan,h,claim,questions) {
   const list=[];
   const prefer=claim.timer?undefined:callerPreference(plan,h,claim);
+  const distinct=claim.timer || claim.boundary?undefined:savedPreference(plan,h);
   for (const [i,c] of claim.cells.entries()) {
     const when=guard(h,c,plan.strings);
     const flags=new Set(c.values.flatMap(({value:v})=>v.flag?[v.flag]:[]));
@@ -58,7 +59,7 @@ function goals(plan,h,claim,questions) {
         const prefer=questions?.get(i)?.term??bandPreference(c,r,values[n])??preference;
         list.push({h,goal:and([when,term]),target:{i,outcome:{field,value:values[n]}},prefer});
       }
-    } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:questions?.get(i)?.term??prefer?.(c)});
+    } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:questions?.get(i)?.term??prefer?.(c)??distinct?.(when)});
     for (const flag of flags) for (const value of [true,false]) {
       const x=h.vars[flag];
       list.push({h,goal:and([when,value?x:"(not "+x+")"]),target:{i,flag,value}});
@@ -228,6 +229,12 @@ async function confirm(plan,p,verified,h,claim,explored,gaps,questions) {
     if (claim.boundary && claim.timer && found.has(target))
       for (const t of targets) if (!found.has(t.target) && !full()) await visit(steps,t.target);
   }
+  // The first pass can already combine several saved-field writers.
+  // Distinguish "no fallback needed" from missing search accounting.
+  const primary=explored.primary??={paths:0,assignments:0};
+  primary.paths+=search.explored.paths??0;
+  primary.assignments+=search.explored.assignments;
+  explored.saved??={paths:0,assignments:0};
   // Keep refusals, local peers and FIFO histories on their own paths.
   if (found.size<targets.length && !full() && !blocked.size && !claim.group &&
       !claim.outside && !claim.taskStop && !claim.boundary?.deferred.length) {

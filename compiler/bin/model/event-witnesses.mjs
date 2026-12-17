@@ -20,6 +20,14 @@ function different(h,keys) {
   if (terms.length) return and([...tags.map(k=>h.vars[k]),or(terms)]);
 }
 
+// A first-pass path can now supply both saved records too. Prefer a
+// visible difference there without requiring one for satisfiability.
+export function savedPreference(plan,h) {
+  if (Object.keys(h.vars).filter(k=>k.startsWith("saved.") && k.endsWith(".#isSome")).length<2) return;
+  const used=dependencies(plan.smt);
+  return goal=>different(h,used(h,[goal]).map(([k])=>k).filter(k=>k.startsWith("saved.")));
+}
+
 export function* savedExamples(plan,missing,bounds,explored,gaps,restrict) {
   const used=dependencies(plan.smt);
   const saved=(h,terms)=>used(h,terms).map(([k])=>k).filter(k=>k==="saved" || k.startsWith("saved."));
