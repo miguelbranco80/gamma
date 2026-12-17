@@ -6,6 +6,7 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkEarly} from "./early-input-run.mjs";
 import {linkedRequest} from "./event-admission.mjs";
+import {refusalExamples} from "./event-multiple-refusal.mjs";
 import {requestPins} from "./event-requests.mjs";
 import {suggestValues,valueAt,valueTerm} from "./event-values.mjs";
 import {eventWords} from "./event-words.mjs";
@@ -115,7 +116,7 @@ function trial(h,launch,parts,sample,strings) {
     JSON.stringify(strings.slice(known))+"\n"+query(and(["source",...terms]));
 }
 
-export function multipleAdmission(plan,p,h,checks,samples,out,number) {
+export async function multipleAdmission(plan,p,h,checks,samples,out,number,fresh,maskFor) {
   const [r]=h.routes;
   requireThat(plan.digest && plan.digest===p.info.digest && !plan.gaps.length &&
     h.routes.length===1 && h.valid && h.domain && r.when && r.sends.length>1 &&
@@ -136,11 +137,11 @@ export function multipleAdmission(plan,p,h,checks,samples,out,number) {
   // Only its field links are premises. Neither its own type checks nor
   // the acceptance of any sibling can hide that request's rejection.
   const failure=or(parts.map((q,i)=>and([r.sends[i].when,q.denied])));
-  const script=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+
-    "; Decision fields · "+JSON.stringify(h.vars)+"\n; Text atoms · "+JSON.stringify(strings)+"\n"+launch.script+
-    (parts.some(q=>q.joined) ? wordTable(strings) : "")+
+  const guards=(parts.some(q=>q.joined) ? wordTable(strings) : "")+
     parts.map((q,i)=>"; "+JSON.stringify(sites[i])+"\n"+q.header+
-      q.repeated(launch.joins).map(x=>"(assert "+x+")\n").join("")).join("")+
+      q.repeated(launch.joins).map(x=>"(assert "+x+")\n").join("")).join("");
+  const script=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+
+    "; Decision fields · "+JSON.stringify(h.vars)+"\n; Text atoms · "+JSON.stringify(strings)+"\n"+launch.script+guards+
     "(define-fun source () Bool "+source+")\n"+
     "; Any active request? Can an active payload or its context fail validation or a guard?\n"+
     query(and(["source",or(r.sends.map(s=>s.when))]))+query(and(["source",failure]));
@@ -148,11 +149,14 @@ export function multipleAdmission(plan,p,h,checks,samples,out,number) {
   const results=solve(script,limits).split("\n");
   requireThat(results.length===expected.length && results.every(a=>a==="sat" || a==="unsat"),
     "Incomplete joint admission check");
-  if (!same(results.slice(0,-2),launch.expected))
-    return {status:"open",reason:"Could not establish the launch values across every incoming route"};
+  const steady=same(results.slice(0,-2),launch.expected);
+  if (!steady || results.at(-1)==="sat") {
+    const reason=steady ? "The projection permits a request to fail validation or a guard" :
+      "Could not establish the launch values across every incoming route";
+    const trials=await refusalExamples({plan,h,strings,guards,parts,sites},p,fresh,maskFor,out,number);
+    return {status:trials.refusals.length?"refused":"open",reason,...trials};
+  }
   if (results.at(-2)!=="sat") return {status:"open",reason:"No active request in the projection"};
-  if (results.at(-1)==="sat")
-    return {status:"open",reason:"The projection permits a request to fail validation or a guard"};
   const examples=[...samples.examples,...(samples.replays??[])];
   requireThat(samples.complete && samples.targets===samples.examples.length &&
     examples.some(e=>e.requests.length>1),"Missing a joint SQLite example");

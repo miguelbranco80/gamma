@@ -121,6 +121,24 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     witness.reclaims.push({ attemptId, kind:held.claim.kind, atMs:now, leaseMs:witness.leaseMs });
     event.claimGen = 2;
   }
+  // Pump one due alarm when the generated decision already refused
+  // the transaction. Return the exact pump error to the caller once.
+  // A later failure or trace error still propagates at finish().
+  async function fireForRefusal(input) {
+    check();
+    requireThat(input.atMs>=now && input.event.timerId===due(input),"Expected the next due alarm");
+    now=input.atMs;
+    let waiting=true,rejected;
+    rounds.push(runner.pump(id).catch(e=>{
+      if (waiting) rejected=e;
+      else if (e!==stop) error??=e;
+    }));
+    await setImmediate();
+    waiting=false;
+    check();
+    if (rejected) throw rejected;
+    throw new Error("The alarm was not refused before the first handoff");
+  }
   async function step(input) {
     const { atMs, event, init, claimAtMs } = input;
     requireThat(atMs >= now && (!init || atMs === startMs), "Unexpected simulated clock");
@@ -193,7 +211,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     // Real binding for prefixes that stop before local handoff. Never
     // manufacture a local answer or attest evidence on behalf of a peer.
     open();
-    return await script({ trace, calls, claims, emits, claim, pumpAt, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
+    return await script({ trace, calls, claims, emits, claim, pumpAt, due, fireForRefusal, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
   } finally {
     try { await finish(); } finally { store?.close(); }
   }

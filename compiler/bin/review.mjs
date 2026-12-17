@@ -8,7 +8,7 @@ import { callerActions } from "./model/caller-action-run.mjs";
 import { messagePairs } from "./model/event-message.mjs";
 import { eventOpening } from "./model/event-opening.mjs";
 import { eventCoverage } from "./model/event-coverage.mjs";
-import { eventMultiple } from "./model/event-multiple.mjs";
+import { checkedJointRefusals,eventMultiple } from "./model/event-multiple.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
@@ -636,6 +636,9 @@ async function review(files, recover, peer) {
   // contradiction for review without treating one refused sample as proof.
   if (!both && checkedRefusals(e.eventRules,e.currentInduction?.digest).some(x=>x.refusal.conflict))
     return "review";
+  // Even with a passing example for each combination, a valid input
+  // can roll back the entire group, including a due alarm.
+  if (!both && checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest).length) return "review";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
   const [from, to] = e.compatibility.versions;

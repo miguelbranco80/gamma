@@ -7,6 +7,18 @@ function atLaunch(value) {
   return value.key==="now" ? {...value,key:"launch time"} : value;
 }
 
+function rollback(lines,refusal,names) {
+  const {inputs,mask,rule}=refusal;
+  lines.push("    SQLite · "+rule.name+" L"+rule.line+" rejected "+rule.operation+" with "+names(mask)+" active.");
+  for (const {atMs,init,event} of inputs) {
+    const data=init??event?.payload;
+    const step="      At "+atMs+" ms · "+(init?"start":event.kind);
+    const full=step+(data===undefined?"":" "+JSON.stringify(data));
+    lines.push(full.length<=126 ? full : step+" · see report.json for values");
+  }
+  lines.push("      The last step rolled back. State, receipts, queues and timers were unchanged.");
+}
+
 export function multipleLines(report,digest) {
   const rows=checkedMultiple(report,digest);
   if (!rows.length) return [];
@@ -45,6 +57,8 @@ export function multipleLines(report,digest) {
         const prefix=present ? "When present, " : "";
         lines.push("      "+prefix+name+" = "+valueText(atLaunch(value),type)+".");
       }
+    } else if (admission?.status==="refused") {
+      for (const trial of admission.refusals) rollback(lines,trial,names);
     } else if (admission) lines.push("    Joint admission remains open. The examples cover only the inputs tried.");
     if (claim.freshExcluded.length) {
       const excluded=claim.freshExcluded.map(names);

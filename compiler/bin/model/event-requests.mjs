@@ -130,7 +130,15 @@ export function jointAdmission(p,plan,h,checks,selection) {
 
 // Observe the direct decision before any FIFO replay could reject a
 // different request. A caller trial is never a reply or a queue update.
-export function jointTrial({machine:m,checks},frame,input,group,matches) {
+export function jointTrial(p,frame,input,group,matches) {
+  return attempt(p,frame,input,group,matches,true);
+}
+
+export function tryRefusal(p,frame,input,group) {
+  return attempt(p,frame,input,group,undefined,false);
+}
+
+function attempt({machine:m,checks},frame,input,group,matches,excluded) {
   let next=frame.next;
   const step=m.step(frame.state,input.event,()=>next++,input.atMs,frame.context);
   const commands=step.outboxCmds;
@@ -144,5 +152,5 @@ export function jointTrial({machine:m,checks},frame,input,group,matches) {
     if (!(e instanceof ContractError)) throw e;
     return {rule:checks.failure(e),commands,decision:step};
   }
-  checkEarly(false,"The generated decision admitted jointly excluded requests");
+  if (excluded) checkEarly(false,"The generated decision admitted jointly excluded requests");
 }

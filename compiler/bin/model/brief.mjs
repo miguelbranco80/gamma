@@ -8,6 +8,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { messagePairLines } from "./event-message.mjs";
+import { checkedJointRefusals } from "./event-multiple.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines, readGroups } from "./caller-action-text.mjs";
@@ -526,6 +527,8 @@ function expressionReplay(f,room) {
 
 export function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
+  if (r.files.length===1) for (const {state,event,refusal} of checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest))
+    add("SQLite · "+state+" + "+event+" rolled back at "+refusal.rule.name+" L"+refusal.rule.line+".");
   if (e.writerCompletion?.status==="blocked" && e.startRules)
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)

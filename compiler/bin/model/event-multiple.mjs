@@ -172,7 +172,8 @@ export async function eventMultiple(compiler,file,digest,out) {
         // of the stronger question about *all* valid decisions.
         if (h.routes[0].sends.some(s=>guarded.has(s.operation))) try {
           checks??=requestChecks(compiler,file,plan);
-          row.admission=multipleAdmission(plan,p,h,checks,samples,out,rows.length);
+          row.admission=await multipleAdmission(plan,p,h,checks,samples,out,rows.length,fresh,
+            (frame,input)=>maskAt(rule.claim.cells[0],before(frame.state,frame.context,input.event,input.atMs)));
         } catch (e) {
           if (e instanceof RequestMismatch) throw e;
           row.admission={status:"open",reason:e.message.slice(0,180)};
@@ -193,6 +194,11 @@ export async function eventMultiple(compiler,file,digest,out) {
     }
   }
   return report;
+}
+
+export function checkedJointRefusals(report,digest) {
+  return checkedMultiple(report,digest).flatMap(({state,event,admission})=>
+    admission?.status==="refused" ? admission.refusals.map(refusal=>({state,event,refusal})) : []);
 }
 
 export function checkedMultiple(report,digest) {

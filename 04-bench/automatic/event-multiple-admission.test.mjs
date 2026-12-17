@@ -1,14 +1,14 @@
 // Independently exercise both trigger channels, zero/partial/joint work,
 // non-inductive launch fields, payload validation and host mutations.
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
 import {ContractError,RefinementError,SqliteGammaStore} from "@gamma/runtime";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {multipleLines} from "../../compiler/bin/model/event-multiple-text.mjs";
-import {checkedMultiple,eventMultiple} from "../../compiler/bin/model/event-multiple.mjs";
+import {checkedJointRefusals,checkedMultiple,eventMultiple} from "../../compiler/bin/model/event-multiple.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 import {fixture,gamma} from "./choice-cases.mjs";
 
@@ -25,6 +25,17 @@ async function inspect(t,source=payout) {
   const rows=checkedMultiple(report,digest), text=multipleLines(report,digest).join("\n");
   for (const row of rows) {
     const {admission,state,event,examples,replays=[]}=row;
+    if (admission?.status==="refused") {
+      assert.ok(admission.refusals.length);
+      for (const {proof,inputs,commands,active,mask} of admission.refusals) {
+        const script=readFileSync(join(dir,proof.file),"utf8");
+        assert.equal(hash(script),proof.digest);
+        assert.deepEqual(solve(script),["sat"]);
+        assert.equal(inputs.at(-1).event.kind,event);
+        assert.equal(active.length,commands.length);
+        assert.equal(mask,active.reduce((a,i)=>a|(1<<i),0));
+      }
+    }
     if (admission?.status!=="proved") continue;
     const {proof,incoming,fields,sites}=admission;
     const script=readFileSync(join(dir,proof.file),"utf8");
@@ -120,14 +131,39 @@ test("payout proves fresh payload and guard admission for both triggers after ei
 
 test("a rare failing guard can leave all the original joint examples intact",async t=>{
   const mutant=payout.replace('job == req + ":compliance"','job == req + ":compliance" && owner != "rare-☕"');
-  const {file,rows,text}=await inspect(t,mutant);
+  const {file,rows,text,digest,report}=await inspect(t,mutant);
   assert.equal(rows.length,2);
   for (const r of rows) {
-    assert.equal(r.admission.status,"open");
+    assert.equal(r.admission.status,"refused",r.admission.reason);
+    assert.deepEqual(r.admission.refusals.map(x=>x.mask).sort(),[2,3]);
+    for (const {inputs,rule,commands,mask} of r.admission.refusals) {
+      assert.equal(rule.name,"compliance_target");
+      assert.equal(inputs[0].init.req,"rare-☕");
+      assert.equal(commands.at(-1).kind,"Checks.cancel_compliance");
+      assert.equal(commands.at(-1).payload.checkId,"rare-☕:compliance");
+      const last=inputs.at(-1);
+      if (r.event==="CheckTimedOut") {
+        assert.equal(last.atMs,30000);
+        assert.equal(last.event.payload.at,30000);
+        assert.ok(last.event.timerId);
+      } else assert.ok(last.event.eventId);
+      if (mask===2) assert.equal(inputs.at(-2).event.kind,"Checks.run_budget::Pass");
+      else assert.equal(commands[0].kind,"Checks.cancel_budget");
+    }
     assert.match(r.admission.reason,/permits a request to fail/);
     assert.equal(r.examples.length+r.replays.length,6);
   }
+  assert.match(text,/compliance_target L\d+ rejected Checks\.cancel_compliance/);
+  assert.match(text,/At 30000 ms · CheckTimedOut/);
+  assert.match(text,/At 0 ms · start .*rare-☕/);
   assert.doesNotMatch(text,/all active requests pass/);
+  assert.equal(checkedJointRefusals(report,digest).length,4);
+  assert.deepEqual(checkedJointRefusals(report,"old"),[]);
+  for (const edit of [x=>x.inputs.pop(),x=>x.rule.name="other",x=>x.commands.pop(),x=>x.mask=0,x=>x.proof.digest="stale"]) {
+    const changed=structuredClone(report);
+    edit(changed.rows[0].admission.refusals[0]);
+    assert.deepEqual(checkedJointRefusals(changed,digest).map(x=>x.event),["Cancel","Cancel"]);
+  }
   cancellations((await enforcedProgram(gamma,file)).machine,"rare-☕",true);
 });
 
@@ -183,8 +219,15 @@ test("induction includes a rarely taken stay even when all four subsets have SQL
     const {rows,file}=await inspect(t,source);
     assert.equal(rows.length,2);
     for (const r of rows) {
-      assert.equal(r.admission.status,changed?"open":"proved",r.admission.reason);
-      if (changed) assert.match(r.admission.reason,/incoming route/);
+      assert.equal(r.admission.status,changed?"refused":"proved",r.admission.reason);
+      if (changed) {
+        assert.match(r.admission.reason,/incoming route/);
+        assert.deepEqual(r.admission.refusals.map(x=>x.mask).sort(),[2,3]);
+        for (const {inputs,rule} of r.admission.refusals) {
+          assert.ok(inputs.some(x=>x.event?.kind==="Change" && x.event.payload==="bad"));
+          assert.equal(rule.name,"mark_ok");
+        }
+      }
       assert.deepEqual(r.examples.map(e=>e.mask).sort(),[0,1,2,3]);
     }
     const {machine}=await enforcedProgram(gamma,file);
@@ -302,4 +345,36 @@ for (const fault of ["omit","skip","database"]) test("reject a host mutation · 
   assert.ok(report.rows.every(r=>r.admission?.status!=="proved"));
   assert.deepEqual(rows,[]);
   assert.equal(text,"");
+});
+
+for (const channel of ["Cancel","CheckTimedOut"]) test("a refusal must leave the whole store alone · "+channel,async t=>{
+  const proto=SqliteGammaStore.prototype, dispatch=proto.dispatchEvent;
+  let hits=0;
+  t.mock.method(proto,"dispatchEvent",function(m,id,event,...rest) {
+    try { return dispatch.call(this,m,id,event,...rest); }
+    catch (e) {
+      if (event.kind===channel && e instanceof ContractError && /compliance_target/.test(e.message))
+        hits+=this.db.prepare("DELETE FROM timers").run().changes;
+      throw e;
+    }
+  });
+  const source=payout.replace('job == req + ":compliance"','job == req + ":compliance" && owner != "rare-☕"');
+  const {report,text}=await inspect(t,source);
+  assert.ok(hits>0);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.match(report.error,/changed durable work/);
+  assert.equal(text,"");
+});
+
+test("one replayed rollback takes priority over the passing examples",t=>{
+  const source=payout.replace('job == req + ":compliance"','job == req + ":compliance" && owner != "rare-☕"');
+  const {file,dir}=fixture(t,source);
+  writeFileSync(join(dir,"approval.gamma"),read("approval"));
+  const job=spawnSync(gamma,["review",file,"--brief"],{encoding:"utf8",timeout:120000});
+  assert.ifError(job.error);
+  assert.equal(job.stderr,"");
+  assert.equal(job.status,1,job.stdout);
+  assert.match(job.stdout,/^REVIEW /);
+  assert.match(job.stdout,/Checking \+ CheckTimedOut rolled back at compliance_target/);
+  assert.match(job.stdout,/Checking \+ Cancel rolled back at compliance_target/);
 });

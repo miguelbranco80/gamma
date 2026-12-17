@@ -509,9 +509,28 @@ z3 /tmp/check-admission/current/event-admission-2.smt2
 
 The [proof](../../compiler/bin/model/event-multiple-admission.mjs) starts at launch and checks all six later routes back to `Checking`. Whenever present, the budget ID equals `start.req + ":budget"` and the compliance ID equals `start.req + ":compliance"`. For each trigger, try to violate any active request's payload validation or guard. Passing the other request is never assumed. Read `evidence.eventMultiple.rows[].admission`. The earlier question in `eventRules.singleExits` only looks for a contradiction that rules out every passing request.
 
-The [controls](event-multiple-admission.test.mjs) exercise the three combinations, then repeat each with an earlier queued input. A guard rejecting just `rare-☕` leaves all twelve positive examples intact while both universal checks stay open. The [validation replay](../../compiler/bin/model/event-transaction.mjs) also rejects a host that checks only the first command and writes the correct rows anyway.
+The [controls](event-multiple-admission.test.mjs) exercise the three combinations, then repeat each with an earlier queued input. A guard rejecting just `rare-☕` leaves all twelve positive examples intact. The [search](../../compiler/bin/model/event-multiple-refusal.mjs) now supplies that ID and reproduces four rollbacks. Try each trigger before any reply and after the budget passes. The compliance check is still outstanding in both cases. The [validation replay](../../compiler/bin/model/event-transaction.mjs) also rejects a host that checks only the first command and writes the correct rows anyway.
 
 Both positive results concern these handlers on a fresh run. Another sender of the same operation can have a different answer. Other evaluation errors, later decisions in the transaction, database failures or upgrades can invalidate a larger claim. The proof stops before delivery.
+
+### Which input made the cancellation roll back?
+
+Start with the unmodified payout and run the tests above. To exercise the [rare refusal](event-multiple-admission.test.mjs) through the CLI, keep the approval module beside the changed program.
+
+```sh
+trial=$(mktemp -d)
+cp 04-bench/exp2-payout/approval.gamma "$trial/"
+sed 's/job == req + ":compliance"/job == req + ":compliance" \&\& owner != "rare-☕"/' \
+  04-bench/exp2-payout/payout.gamma > "$trial/payout.gamma"
+compiler/bin/gamma review "$trial/payout.gamma" --brief --out "$trial/audit"
+z3 "$trial/audit/current/event-rejected-1-1.smt2"
+```
+
+Expect `review` (exit 1) and `sat`. Start the payout with `req = "rare-☕"` and `amount = 1`. After 30 seconds, `compliance_target` rejects the second cancellation. The whole transaction rolls back, leaving the original alarm and both outstanding checks. The same input also prevents an explicit `Cancel`. Whether to reject that customer is a separate decision for the owner.
+
+For a single exit with several guarded requests, the [bounded search](../../compiler/bin/model/event-multiple-refusal.mjs) tries up to sixteen paths, six decisions deep. Each accepted witness requires the same failed validation and calls in order from the generated program and a fresh SQLite replay. The alarm must be the next one due. The stored rows and observations must match the snapshot before the failed step. The saved solver query ties the attempted requests to the decision. The prefix is checked by execution.
+
+An `open` result can survive the search. Regrouping nested joins in the parcel test confuses the proof but reproduces no failure. We keep these cases separate from `refused`. The examples do not establish that the guard always fails, or that a caller already in the deferred queue behaves the same.
 
 ### Can both requests pass together?
 

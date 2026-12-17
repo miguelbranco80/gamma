@@ -26,14 +26,21 @@ export async function confirmRefusal(fresh,{path,input,rule,commands,decision}) 
       catch (e) { trial.error=e; throw e; }
     }}}};
   }
-  checkEarly(fresh.machine.inputs.events.has(input.event.kind) && input.event.eventId,
-    "Missing caller identity for refusal");
+  const alarm=commands && fresh.machine.inputs.timers.has(input.event.kind) && input.event.timerId;
+  checkEarly(alarm || fresh.machine.inputs.events.has(input.event.kind) && input.event.eventId,
+    "Missing caller or timer identity for refusal");
   async function after(run) {
+    // The generated frame numbers active timers, SQLite allocates a
+    // durable generation. Require the scheduled name and due instant.
+    if (alarm) input={...input,event:{...input.event,timerId:run.due(input)}};
     const before=snapshot(run);
     let error;
     const expected=commands && structuredClone([run.state(),input.event,input.atMs,run.store.getContext("sample")]);
     if (commands) { observed=[]; called=[]; }
-    try { await run.step(input); } catch (e) { error=e; }
+    try {
+      if (alarm) await run.fireForRefusal(input);
+      else await run.step(input);
+    } catch (e) { error=e; }
     checkEarly(error instanceof ContractError && same(rule,fresh.checks.failure(error)),
       "SQLite did not reproduce the same refused caller");
     if (commands) checkEarly(observed.length===1 && observed[0].error===error &&
