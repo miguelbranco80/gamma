@@ -15,6 +15,7 @@ import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { displayProofLines } from "./display-proof.mjs";
+import { readBlock } from "./reply-blocks.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -636,7 +637,7 @@ export function brief(r,out) {
   const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
   const callerLines = !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements ?
     callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
-  let eventLines = [];
+  let eventLines = [], readLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
@@ -646,9 +647,12 @@ export function brief(r,out) {
     const digest=e.currentExecutions.program?.digest;
     const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
     const choices=canShow ? callerChoices(e,digest) : [], later=[];
+    const reads=canShow ? readGroups(e.callerActions,digest) : [];
+    readLines=reads.flat();
+    const block=reads.length && !tables.length && !choices.length ? readBlock(e,digest) : [];
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
-    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length ? detail : add);
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add);
     const beforeRestart=lines.length;
     recovery(e,r,add);
     // Asking for restart trials should not discard an entire sequence
@@ -658,8 +662,8 @@ export function brief(r,out) {
     tables.forEach(add);
     // Reserve space for concrete discrepancies and complete reply
     // tables. Present a whole decision group in execution order.
-    const keep=choices.length && lines.filter((s,i)=>i<firstChoice || !later.includes(s));
-    if (keep && keep.length+choices.length<=withRestart) {
+    const keep=lines.filter((s,i)=>i<firstChoice || !later.includes(s));
+    if (choices.length && keep.length+choices.length<=withRestart) {
       limit=withRestart;
       eventLines=choices;
       lines.splice(firstChoice,lines.length-firstChoice,...choices,...keep.slice(firstChoice));
@@ -668,11 +672,28 @@ export function brief(r,out) {
       tables.push(...matches);
       later.forEach(add);
     }
-    if (canShow && !eventLines.length) eventLines=addEventRules(e,digest,lines,limit);
-    if (canShow) for (const group of readGroups(e.callerActions,digest))
-      if (lines.length+group.length<=limit) group.forEach(add);
-    if (canShow) optionLines(e.displayOptions,digest,true).forEach(add);
-    if (canShow) launchIntervalLines(e,true).slice(0,1).forEach(add);
+    const options=canShow ? optionLines(e.displayOptions,digest,true) : [];
+    const start=canShow ? launchIntervalLines(e,true).slice(0,1) : [];
+    if (block.length && new Set([...keep,...callerLines]).size+readLines.length+block.length<=withRestart) {
+      limit=withRestart;
+      // Keep concrete discrepancies, drop no timeout or answer, and
+      // put a full sequence in the order in which a caller encounters it.
+      const fixed=keep.filter(s=>!callerLines.includes(s));
+      const spare=limit-fixed.length-callerLines.length-readLines.length-block.length;
+      const decisions=[];
+      eventLines=addEventRules(e,digest,decisions,spare);
+      const first=spare>=decisions.length+options.length+start.length ? start : [];
+      lines.splice(0,lines.length,...fixed,...first,...readLines,...block,...decisions,...callerLines);
+      tables.push(...block);
+      options.forEach(add);
+      start.forEach(add);
+      later.forEach(add);
+    } else {
+      if (canShow && !eventLines.length) eventLines=addEventRules(e,digest,lines,limit);
+      for (const group of reads) if (lines.length+group.length<=limit) group.forEach(add);
+      options.forEach(add);
+      start.forEach(add);
+    }
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);
@@ -701,7 +722,7 @@ export function brief(r,out) {
       omitted && replies ?
       "Graph samples omit executable guards. Reply tables assume commits and successful reads. Clocks and services are simulated." :
       omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
-      body.some(s=>callerLines.includes(s)) ?
+      body.some(s=>callerLines.includes(s) || readLines.includes(s)) ?
       "Fresh runs. Caller and reply tables assume commits and successful reads. Writes are queued. Simulated clocks and services." :
       replies ?
       "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :

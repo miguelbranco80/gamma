@@ -10,6 +10,7 @@ import { checkEarly, decideEarly, replayEarly } from "./early-input-run.mjs";
 import { checkedRules } from "./event-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, wireKey } from "./load.mjs";
+import { checkedTables } from "./reply-table-run.mjs";
 import { RequestMismatch } from "./replay-commands.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 
@@ -64,7 +65,7 @@ function checkSample(claim,row,path,history) {
 // One prefix per live tag and list of pending operations. Two replies
 // can pass through the same state before a caller acts. Only complete tables
 // with every active cell exercised get the compact presentation.
-async function sample(p,fresh,report,gaps,rules) {
+async function sample(p,fresh,report,gaps,rules,tables) {
   const {claim,explored,samples}=report;
   const seen=new Set(), pending=[[]];
   const goal=claim.rows.filter(r=>r.kind!=="handler").length;
@@ -72,16 +73,33 @@ async function sample(p,fresh,report,gaps,rules) {
   // service response. Try reaching that state with the inputs of a
   // checked rule. They supply no premise for the caller inventory and
   // must pass validation and the full SQLite replay again.
+  function* suggestions() {
+    for (const row of checkedRules(rules,report.digest)) {
+      const hint=row.examples[0];
+      if (!row.claim.boundary && !row.claim.timer && hint)
+        yield {state:row.state,inputs:hint.inputs.slice(0,-1),prior:hint.prior};
+    }
+    if (!claim.rows.some(r=>r.kind==="read")) return;
+    const accepted=new Set(checkedTables(tables,report.digest));
+    for (const row of tables?.rows??[]) if (accepted.has(row.claim)) {
+      for (const {reboots,trace,state} of row.samples) {
+        if (reboots.length || !claim.live.includes(state) || trace[0].atMs!==0) continue;
+        // Restore a fresh event ID for each caller in this new run. The
+        // reply still has to match a live SQLite claim from this prefix.
+        const inputs=trace.map(({atMs,init,event},i)=>init ? {atMs,init} :
+          {atMs,event:claim.callers.includes(event.kind)?{...event,eventId:"action-"+i}:event});
+        yield {state,inputs};
+      }
+    }
+  }
   function* paths() {
     yield* pending;
     const reached=new Set(pending.map(a=>a.at(-1)?.frame.state.tag));
-    for (const row of checkedRules(rules,report.digest)) {
+    for (const {state,inputs,prior} of suggestions()) {
       if (samples.length===goal || explored.decisions>=bounds.decisions) return;
-      if (row.claim.boundary || row.claim.timer || reached.has(row.state)) continue;
-      const hint=row.examples[0];
-      if (!hint || hint.inputs.length>bounds.steps) continue;
+      if (reached.has(state) || inputs.length>=bounds.steps) continue;
       const path=[];
-      for (const input of hint.inputs.slice(0,-1)) {
+      for (const input of inputs) {
         if (explored.decisions>=bounds.decisions || !valid(p,input)) break;
         explored.decisions++;
         let next;
@@ -94,8 +112,9 @@ async function sample(p,fresh,report,gaps,rules) {
         if (!next || next.observation.done) break;
         path.push(next);
       }
-      if (path.length===hint.inputs.length-1 && same(path.at(-1)?.frame.state,hint.prior)) {
-        reached.add(row.state);
+      const last=path.at(-1)?.frame.state;
+      if (path.length===inputs.length && last?.tag===state && (!prior || same(last,prior))) {
+        reached.add(state);
         yield path;
       }
     }
@@ -132,7 +151,7 @@ async function sample(p,fresh,report,gaps,rules) {
   }
 }
 
-export async function callerActions(compiler,file,digest,projection,rules,out) {
+export async function callerActions(compiler,file,digest,projection,rules,out,tables) {
   const report={status:"unverified",digest,bounds,explored:{decisions:0,stores:0},samples:[],
     scope:"For a fresh instance of this version, if a new caller input commits in the named active state. View constants require a successful read.",
     limits:"All handler exits, including infeasible ones. No claim of reachability or successful delivery. Reads are assumed read-only. An ignored input may still consume an ID. Samples use simulated services and clocks."};
@@ -146,7 +165,7 @@ export async function callerActions(compiler,file,digest,projection,rules,out) {
     if (!claim.rows.some(r=>r.kind==="stop" || r.kind==="queue" || r.kind==="read")) return;
     report.claim=claim;
     const fresh=await enforcedProgram(compiler,file,p);
-    await sample(p,fresh,report,gaps,rules);
+    await sample(p,fresh,report,gaps,rules,tables);
     await certifyReads(compiler,file,p,fresh,report,out);
     report.status="proved";
     report.evidence=stamp(report);

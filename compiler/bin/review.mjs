@@ -187,8 +187,6 @@ async function inspect(name, file, observeWrite) {
     if (report.files.length===1) {
       const early = await earlyInputs(compiler,file,facts.digest);
       if (early) report.evidence.earlyInputs = early;
-      const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir);
-      if (actions) report.evidence.callerActions = actions;
       if (rules) report.evidence.eventRules = rules;
       const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
       if (intervals) report.evidence.launchIntervals = intervals;
@@ -200,6 +198,8 @@ async function inspect(name, file, observeWrite) {
       if (carry) report.evidence.displayCarry = carry;
       const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir);
       if (tables) report.evidence.replyTables = tables;
+      const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
+      if (actions) report.evidence.callerActions = actions;
       const regions = replyRegions(compiler,file,facts.digest,out && dir);
       if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);

@@ -877,6 +877,14 @@ Run `node --test 04-bench/automatic/display-options.test.mjs` and `compiler/bin/
 
 This covers direct constructors at the root or in a top-level record, including arms no run reaches. A missing copy never implies `None`. A partial or computed mapping can remain open. A field with no recognized constructor can be absent from the report. The result says nothing about the last saved value, the availability of reads or code that formats a successful answer for a customer.
 
+### Does the exact threshold count?
+
+Run `compiler/bin/gamma review 04-bench/tint/tint.gamma --brief` and `node --test 04-bench/automatic/reply-blocks.test.mjs`. When the larger reading is exactly the tolerance, the original goes to sign-off. Changing `<=` to `<` sends that batch back for tinting.
+
+Read the meter group from the top. `Missing/TimedOut` share a result. Under `For Measured`, `input` is the reply, `saved` the chip in the waiting state and `start` the machine arguments. Each arrow names the state and the text of `v1.stage`. Check the separate field rules for what the program saved or displayed elsewhere.
+
+The [formatter](../../compiler/bin/model/reply-blocks.mjs) uses the complete checked table on a read-only path. It can group several constant answers and one branching reply. When two cases share tests and differ by the exact opposite final test, the remaining case is the failure of those shared tests. The short review must have room for all replies and the issuing read rules together. Concrete discrepancies and restart findings keep their places. This is a selection of evidence about committed decisions. Open checks and further details remain in the full report.
+
 ### What does the screen say after each reply?
 
 In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run
@@ -892,7 +900,7 @@ node 04-bench/automatic/reply-table-audit.mjs $(git grep -lE '^(machine|task) ' 
 
 For one operation, state and public field, the [source check](../../compiler/bin/model/reply-table.mjs) requires a handler for each declared reply. It tries unconditional outcomes, one Boolean, a partition by one integer or a [combination of facts](#which-fields-decide-the-answer). The minimum and maximum on each route propose boundaries. They are discarded as assumptions. On every validated input, exactly one cell and one decision path must apply. They must agree on the destination. Each cell needs a `sat` answer. The last answer must be `unsat` for gaps, overlaps or conflicting exits.
 
-In `--brief` a table fits on one line or goes to the detailed report. A compound reply label such as `Accepted/Refused` gives both replies the same displayed value. In a combined `From start` line, read `site ← date` as the request's site taking the starting date. If the exact calculation and its origin fit, the short report can leave a plain upper bound on the same field at the same sites to the detailed evidence.
+In `--brief` a short table fits on one line. A [wider reply decision](#does-the-exact-threshold-count) can use a complete group. Otherwise check the detailed report. A compound reply label such as `Accepted/Refused` gives both replies the same displayed value. In a combined `From start` line, read `site ← date` as the request's site taking the starting date. If the exact calculation and its origin fit, the short report can leave a plain upper bound on the same field at the same sites to the detailed evidence.
 
 The compiler supplies the state flags and direct view literals. The [replay](../../compiler/bin/model/reply-table-run.mjs) exercises both ends of each interval, each Boolean, each inferred condition and each unconditional case against a second build on SQLite. For a lost write reply it reopens the database to get the actual recovery event. `evidence.replyTables` keeps the inputs, observations and solver files. Try the signed temperature test with a single exception at zero.
 
