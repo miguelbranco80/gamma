@@ -8,6 +8,7 @@ import {CoverageError} from "./decision-coverage.mjs";
 import {remoteRule} from "./event-rules.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
+import {checkCommit,finalCommit} from "./remote-commit.mjs";
 import {remoteBounds,remoteExamples,remoteTargets} from "./remote-examples.mjs";
 import {bufferedExamples,checkBuffered} from "./remote-fifo-run.mjs";
 import {remotePeer,checkRemotePeerExample} from "./remote-peer.mjs";
@@ -99,6 +100,7 @@ function validate(row,digest) {
     requireThat(e.source.readonly===(row.mode==="read"),"Different source operation mode");
   }
   checkBuffered(row);
+  checkCommit(row,digest);
 }
 
 export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
@@ -112,7 +114,7 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
     const rows=jobs.map(j=>j.row);
     const report={status:"analyzed",digest,rows,explored,bounds:remoteBounds,
       scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migrations, imported state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
-      limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies remain open. When a buffered handler can run, the proved reply precedes caller replay. See buffered examples for actual final commits."};
+      limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies remain open. Reply decisions precede caller replay. A separate FIFO induction, where proved, covers the final tag and new work at commit for any finite queue of the stated caller. It assumes ordinary FIFO dispatch and atomic entry cancellation."};
     const search={explored,cache:[],traces:suggestions(hints,digest)};
     let fresh,link;
     for (const [i,{h,row}] of jobs.entries()) {
@@ -159,6 +161,9 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
         if (gaps.size) row.gaps=[...gaps];
       }
     }
+    // Extra suffix trials must never displace a direct reply example.
+    for (const [i,{h,row}] of jobs.entries()) if (proved(row) && row.buffered)
+      row.commit=await finalCommit(plan,p,fresh,h,row,explored,remoteBounds,out,i+1);
     report.totals=totals(rows);
     return {...report,evidence:stamp(report)};
   } catch (e) {

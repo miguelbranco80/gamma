@@ -21,7 +21,14 @@ else {
 }
 
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
-  cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0};
+  cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0,
+  finalCommits:0,extended:0};
+function verify(dir,proof) {
+  const q=readFileSync(join(dir,proof.file),"utf8");
+  assert.equal(hash(q),proof.digest);
+  const answers=execFileSync("z3",["-in","-smt2"],{input:q,encoding:"utf8",timeout:15000});
+  assert.deepEqual(answers.trim().split(/\r?\n/),proof.expected);
+}
 const keys=rows=>rows.map(({state,event,line})=>JSON.stringify([state,event,line])).sort();
 for (const [i,file] of files.entries()) {
   const p=await enforcedProgram(gamma,file), digest=p.info.digest;
@@ -54,11 +61,13 @@ for (const [i,file] of files.entries()) {
     console.log("  open",r.state,r.event,r.reason);
   for (const row of valid) {
     const {proof,claim}=row;
-    const q=readFileSync(join(out,proof.file),"utf8");
-    assert.equal(hash(q),proof.digest);
-    const answers=execFileSync("z3",["-in","-smt2"],{input:q,encoding:"utf8",timeout:15000});
-    assert.deepEqual(answers.trim().split(/\r?\n/),proof.expected);
+    verify(out,proof);
     totals.certificates++;
+    if (row.commit?.status==="proved") {
+      verify(out,row.commit.proof);
+      totals.finalCommits++;
+      totals.extended+=row.commit.extended.length;
+    }
     totals.withoutViews+=Number(!Object.keys(p.views).length);
     totals.cases+=claim.cells.length;
     totals.buffered+=row.buffered?.length??0;

@@ -113,13 +113,20 @@ In [Payout](../exp2-payout/payout.gamma), both checks pass. The second reply ent
 
 ```sh
 compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --decisions
-node --test 04-bench/automatic/remote-fifo*.test.mjs
+node --test 04-bench/automatic/remote-fifo*.test.mjs 04-bench/automatic/remote-commit*.test.mjs
 node 04-bench/automatic/remote-audit.mjs "$(mktemp -d)/audit"
 ```
 
 Read `before caller replay` as the immediate decision checked for every matching reply that commits. Read the indented SQLite lines as examples of the final commit. In the JSON, `claim.fifo.closure` lists possible destinations conservatively. [The replay](../../compiler/bin/model/remote-fifo-run.mjs) keeps the direct example, then inserts two distinct callers in a fresh store. It checks their order, the reply before replay, committed data, inbox, requests and alarms. A missing required example keeps the rule open. The [scheduler](remote-fifo.test.mjs) can finish with one approval still buffered. In [a third application](remote-fifo-controls.test.mjs) a confirmation cancels a quote before a worker can hand it off.
 
-With these four additional rules the [audit](remote-audit.mjs) checked 359 of 359 explicit remote handlers across 53 programs, 102 without a public read. Rechecking the 359 solver files gave the same answers. Across 428 source exits, seven were excluded and the remainder split into 430 cases. The audit ran 434 direct histories plus eight with an earlier pair. Fifteen handlers depend on fresh creation. These figures say nothing about how often a handler runs in production. Other deferred kinds, longer queues and all final values are outside this two-caller experiment.
+With these four additional rules the [audit](remote-audit.mjs) checked 359 of 359 explicit remote handlers across 53 programs, 102 without a public read. Rechecking the 359 solver files gave the same answers. Across 428 source exits, seven were excluded and the remainder split into 430 cases. The audit ran 434 direct histories plus eight with an earlier pair. Fifteen handlers depend on fresh creation. These figures say nothing about how often a handler runs in production. The values of individual fields at commit remain examples.
+
+The [separate proof](../../compiler/bin/model/remote-commit-proof.mjs) in `commit` handles **any finite number** of earlier approvals on those four replies. For each, Z3 checks the initial result, every possible next caller and the stopping condition. It tracks the final state name, which earlier caller first entered a state, new requests that survive and which alarm is active.
+
+- A payout check that stays in `Checking` leaves the inbox alone. Entering `WaitingApproval` starts a scan. If nobody enters `Paying`, the timer stays active. Otherwise the first approval that enters `Paying` queues the only new bank request. The timer is cancelled and later approvals are ignored.
+- In the scheduler, `Done` and `Found` also start the scan. The first approval completes the instance and **leaves the rest buffered**. An empty inbox leaves the approval timer active.
+
+This assumes a successful transaction, ordinary first-in first-out replay and cancellation of earlier work on entry. It says nothing about which signatures the verifier accepts or whether a bank executes a request. [Longer SQLite trials](remote-commit.test.mjs) go up to 67 callers. The audit repeats four extra solver files and runs two four-caller histories. [Changing the program](remote-commit-controls.test.mjs) to issue a request on a stay leaves final effects open. A disagreement with the store on the longer replay fails the check.
 
 ### Was the failing input accepted?
 

@@ -26,16 +26,16 @@ const payload=({eventId,...event})=>event;
 // A checked direct example supplies the previous state, context, source
 // attempt and all decision assignments. Queue IDs are compared in order.
 // Read final statuses from the committed store, including cancelled rows.
-function compare(claim,e,trial) {
+export function compareCallers(claim,e,trial,count) {
   const {inputs,batch,state,timers,outbox}=trial;
   const {before,order,alarms,inbox,attempts}=batch, [decision,...later]=order;
-  const pair=inputs.slice(-3,-1), input=inputs.at(-1);
+  const early=inputs.slice(-count-1,-1), input=inputs.at(-1);
   const cell=claim.cells[e.target.i], queued=requests(e);
   const entered=later.some(d=>d.entered);
   const issued=id=>outbox.find(q=>q.attemptId===id);
-  check(same([...inputs.slice(0,-3),input],e.inputs) && same(issued(input.event.attemptId),e.source) &&
-    pair.length===2 && pair.every(({event},i)=>event.kind===claim.fifo.possible[0] && event.eventId==="early-"+i) &&
-    same(pair.map(x=>payload(x.event)),before) && !same(before[0],before[1]),"Different deferred caller pair or reply");
+  check(same([...inputs.slice(0,-count-1),input],e.inputs) && same(issued(input.event.attemptId),e.source) &&
+    early.length===count && early.every(({event},i)=>event.kind===claim.fifo.possible[0] && event.eventId==="early-"+i) &&
+    same(early.map(x=>payload(x.event)),before) && !same(before[0],before[1]),"Different deferred callers or reply");
   check(decision.phase==="Step" && !decision.ignored && !decision.deferred && same(decision.input,input.event) &&
     decision.entered===cell.entered && same(decision.next,e.state) && same(decision.queued,queued.map(q=>q.attemptId)) &&
     queued.every(q=>same(issued(q.attemptId),{...q,status:entered?"Cancelled":"Pending"})),
@@ -48,7 +48,7 @@ function compare(claim,e,trial) {
   // With one deferred kind, a second deferral leaves the rest of the
   // inbox deferred too. Terminal entry can leave an unvisited suffix.
   const consumed=later.filter(d=>!d.deferred).length;
-  check(later.length<=2 && later.every((d,i)=>d.phase==="Replay" && same(d.input,before[i])) &&
+  check(later.length<=count && later.every((d,i)=>d.phase==="Replay" && same(d.input,before[i])) &&
     (cell.entered && !cell.terminal ? later.length>0 : !later.length) &&
     same(inbox,before.slice(consumed)) && same(state,order.findLast(d=>!d.deferred).next),
     "Different caller order, retained inbox or committed state");
@@ -59,12 +59,12 @@ export function checkBuffered({claim,examples,buffered}) {
   const targets=examples.flatMap((e,i)=>destinations(claim,e).map(tag=>[i,tag]));
   check(claim.fifo.possible.length===1 && buffered?.length===targets.length &&
     same(buffered.map(t=>[t.example,t.state.tag]),targets),"Missing or repeated buffered example");
-  for (const t of buffered) compare(claim,examples[t.example],t);
+  for (const t of buffered) compareCallers(claim,examples[t.example],t,2);
 }
 
 // Observe the guarded exchanges on the runner only. The discovery model
 // also invokes exchange through checks.incoming on its own machine.
-async function replay(fresh,claim,e,example,path) {
+export async function replayCallers(fresh,claim,e,example,path,count) {
   const m=fresh.machine, seen=[];
   check(same(eventBoundary(fresh).boundary,claim.boundary) &&
     same(m.source.states[claim.state].defer,claim.fifo.possible),"Changed buffered reply boundary");
@@ -93,11 +93,11 @@ async function replay(fresh,claim,e,example,path) {
   check(selected.n===0 && same(prior,e.prior) && same(context,e.context) &&
     out.timers.length===Number(!!cell.arm) && (!cell.arm || !out.timers[0].absolute &&
       out.timers[0].name===cell.arm.event && out.timers[0].delayMs===cell.arm.delayMs) &&
-    commits.slice(-3,-1).every(c=>c.decisions.length===1 && c.decisions[0].deferred && same(c.state,prior)),
+    commits.slice(-count-1,-1).every(c=>c.decisions.length===1 && c.decisions[0].deferred && same(c.state,prior)),
     "Changed caller deferral, reply arguments or alarm");
   const {state,timers,views}=commits.at(-1);
   const trial={example,inputs,batch,outbox,state,timers,views,terminal:m.terminalTags.has(state.tag)};
-  compare(claim,e,trial);
+  compareCallers(claim,e,trial,count);
   return trial;
 }
 
@@ -162,7 +162,7 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
         requireThat(explored.stores<bounds.stores,"FIFO store budget reached");
         explored.stores++;
         try {
-          const trial=await replay(fresh,claim,e,example,[...path,first,second,last]);
+          const trial=await replayCallers(fresh,claim,e,example,[...path,first,second,last],2);
           check(trial.state.tag===tag,"Different final FIFO destination");
           found.set(tag,trial);
         } catch (err) {

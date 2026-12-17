@@ -1,6 +1,37 @@
+import {canStay,exits,issued} from "./remote-commit-proof.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
+
+function commitLines({claim,commit}) {
+  if (!commit) return [];
+  if (commit.status!=="proved") return ["      Final FIFO effects open · "+commit.reason];
+  const [event]=claim.fifo.possible;
+  const lines=["      Proved at commit for any number of earlier "+event+" inputs"];
+  const add=x=>append(lines,x,"          ");
+  for (const [i,c] of claim.cells.entries()) {
+    const g=commit.graph[i], start=issued(c);
+    const when=!g.scan?"no replay":canStay(g)?"no caller enters a state":"empty inbox";
+    lines.push("        "+c.to+" · "+when+" → commit "+c.to);
+    if (!g.scan) add("all inputs stay buffered");
+    else if (canStay(g)) add("all inputs consumed");
+    if (c.arm) add(c.arm.event+" active");
+    if (!c.entered) add("prior timers unchanged");
+    if (!start.length) add("no new requests");
+    for (const q of start) add(q.operation+" pending");
+    for (const r of exits(g)) {
+      const first=canStay(g)?"first "+event+" to enter "+r.to:"first "+event;
+      lines.push("        "+c.to+" · "+first+" → commit "+r.to);
+      if (c.arm) add(c.arm.event+" cancelled");
+      if (r.arm) add(r.arm.event+" active");
+      for (const q of start) add("reply's "+q.operation+" cancelled");
+      if (r.requests.length) add("only that caller queues "+r.requests.map(q=>q.operation).join(", ")+" (pending)");
+      else add("no new requests survive");
+      add(r.terminal?"later inputs stay buffered":"later inputs ignored");
+    }
+  }
+  return lines;
+}
 
 // A queued caller can run between the decision and the return from
 // dispatch. Separate checked step semantics from particular final commits.
@@ -8,6 +39,7 @@ export function remoteBranches(label,row) {
   const {claim:c,buffered}=row;
   if (!c.fifo?.decision) return branches(label,c);
   const lines=branches(label+" (before caller replay)",c);
+  lines.push(...commitLines(row));
   lines.push("      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
   for (const {batch,state,outbox,timers} of buffered) {
     const [decision]=batch.order;
