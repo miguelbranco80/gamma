@@ -9,6 +9,7 @@ import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
+import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
@@ -900,6 +901,7 @@ export function printReview(r, out) {
       for (const line of calculations) console.log("    "+line);
     }
     for (const line of eventRuleLines(e.eventRules,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of multipleLines(e.eventMultiple,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);
     for (const line of repeatLines(e.repeatEntry,false)) console.log("  "+line);
   }

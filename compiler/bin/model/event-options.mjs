@@ -81,14 +81,24 @@ const source=(h,x)=>Object.keys(h.vars).find(k=>h.vars[k]===x);
 
 // A fixed enum is stronger than a set of independent Boolean flags.
 // Require all projections, exactly one true, and no symbolic tag.
-export function fixedTags(state,r,h) {
+export function activeTags(state,r) {
   const slots=Object.keys(state.slots).filter(k=>k.includes(".#is_"));
   const tags=[];
   for (const [field,keys] of Map.groupBy(slots,k=>k.split(".#is_")[0])) {
     const selected=keys.filter(k=>r.updates[k]==="true");
     requireThat(selected.length===1 && keys.every(k=>["true","false"].includes(r.updates[k])),
       "Missing or ambiguous enum result");
-    const tag=selected[0].split(".#is_")[1],target=field+".#as_"+tag;
+    tags.push({field,tag:selected[0].split(".#is_")[1]});
+  }
+  return tags;
+}
+
+// Single requests record a whole copied payload here. The ordered
+// multi-request check proves its individual leaves with other fields.
+export function fixedTags(state,r,h) {
+  const tags=[];
+  for (const {field,tag} of activeTags(state,r)) {
+    const target=field+".#as_"+tag;
     const leaves=below(state.slots,target);
     if (!leaves.length) { tags.push({field,tag}); continue; }
     // Only the active arm has a value. A retained payload must be a
@@ -122,8 +132,9 @@ export function suggestOptions(state,h,r,unknown) {
 
 // Absence needs an explicit tag. A copied None may have completely
 // unrelated internal payload terms. Never compare those inactive terms.
-export function optionErrors(state,h,r,c) {
-  requireThat(same(c.tags??[],fixedTags(state,r,h)),"Changed enum result");
+export function optionErrors(state,h,r,c,{separatePayloads=false}={}) {
+  const tags=separatePayloads ? activeTags(state,r) : fixedTags(state,r,h);
+  requireThat(same(c.tags??[],tags),"Changed enum result");
   const slots=schema(state,r), bad=[];
   for (const {field,tag,from,leaves} of c.tags??[]) {
     const key=field+".#is_"+tag;

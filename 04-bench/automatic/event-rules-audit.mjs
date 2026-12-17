@@ -7,6 +7,7 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkedRefusals} from "../../compiler/bin/model/event-refusal.mjs";
+import {eventMultiple,checkedMultiple} from "../../compiler/bin/model/event-multiple.mjs";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
@@ -99,20 +100,23 @@ for (const file of process.argv.slice(2)) {
       for (const x of matches) if (!x.refusal.conflict.activation) auditConflict(x,p.coverage,dir);
       singles.conflicts++;
     }
-    const submitted=[...(run?.rows??[]),...(run?.direct??[])];
+    const multi=await eventMultiple(bin,file,digest,dir);
+    if (multi) assert.equal(multi.status,"analyzed",file+" "+multi.error);
+    const submitted=[...(run?.rows??[]),...(run?.direct??[]),...(multi?.rows??[])];
     const names=([s,e,l])=>JSON.stringify([s,e,l]);
     const actualKeys=submitted.map(r=>names([r.state,r.event,r.line]));
     const known=new Set(jobs.map(names));
     assert.equal(new Set(actualKeys).size,actualKeys.length);
     for (const key of actualKeys) assert.ok(known.has(key),file+" · "+key);
     for (const row of jobs) if (!actualKeys.includes(names(row)) && row[5].length===1 &&
-        row[5][0][3].length<=1 && !run?.truncated && !run?.directTruncated)
+        !multi?.truncated && !run?.truncated && !run?.directTruncated)
       assert.fail(file+" · missing handler "+names(row));
     extra.submitted+=submitted.filter(r=>jobs.some(j=>j[5].length===1 && j[0]===r.state && j[1]===r.event)).length;
     totals.candidates+=jobs.length;
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
     if (run) assert.equal(run.status,"analyzed",file+" "+run.error);
     const rows=run ? checkedRules(JSON.parse(JSON.stringify(run)),digest,{direct:true}) : [];
+    if (multi) rows.push(...checkedMultiple(JSON.parse(JSON.stringify(multi)),digest));
     for (const [state,event,line,,,exits] of jobs) {
       const find=r=>r.state===state && r.event===event;
       const row=rows.find(find);
@@ -129,11 +133,26 @@ for (const file of process.argv.slice(2)) {
       if (exits.length===1) extra.proved++;
       const path=join(dir,proof.file);
       assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
-      assert.deepEqual(execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n"),
+      const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
+      assert.deepEqual(answers,proof.expected);
+      if (claim.activations) {
+        assert.equal(answers[0],"sat");
+        assert.equal(answers.at(-1),"unsat");
+        const sites=exits[0][3];
+        assert.equal(claim.activations.length,2**sites.length);
+        for (const [mask,v] of claim.activations.entries()) {
+          assert.equal(v.mask,mask);
+          assert.deepEqual(v.sites,sites.flatMap((_,i)=>mask&(1<<i)?[i]:[]));
+        }
+        const required=claim.activations.filter(x=>x.typed && !claim.freshExcluded.includes(x.mask));
+        assert.deepEqual(examples.map(e=>e.mask).sort((a,b)=>a-b),required.map(x=>x.mask));
+        for (const e of [...examples,...(row.replays??[])])
+          assert.deepEqual(e.requests.map(q=>q.kind),claim.activations[e.mask].sites.map(i=>sites[i][0]));
+      } else assert.deepEqual(answers,
         [...claim.cells.flatMap(c=>c.calculation?c.calculation.cases.map(()=>"sat"):["sat"]),"unsat"]);
       for (const c of claim.cells) {
-        const q=c.queue;
-        assert.deepEqual([c.to,c.entered,c.line,q?[[q.operation,q.kind,q.line,false]]:[],
+        const sites=c.requests ?? (c.queue?[c.queue]:[]);
+        assert.deepEqual([c.to,c.entered,c.line,sites.map(q=>[q.operation,q.kind,q.line,!!q.when]),
           [],c.arm?[c.arm.event,c.arm.delayMs]:null],exits[c.index]);
         assert.equal(c.terminal,p.states.find(s=>s.tag===c.to).terminal);
         if (c.calculation) {

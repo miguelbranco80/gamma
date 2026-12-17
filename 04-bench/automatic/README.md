@@ -287,6 +287,21 @@ Run `node --test 04-bench/automatic/event-refusal.test.mjs 04-bench/automatic/ev
 
 [Independent schedules](event-clocks.test.mjs) include 150 pairs of early approvals with both orders of the two checks. Of these, 118 committed and 32 rolled back on deadline overflow. Another 25 child retries cover both sides of the cutoff and a timer overflow. With a payout retry alarm days late, a second adapter call starts one millisecond before cutoff, and none starts at cutoff or one millisecond after. These 178 runs exercise a single owner and simulated clocks.
 
+### Which cancellations are queued together?
+
+```sh
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma
+node --test 04-bench/automatic/event-multiple.test.mjs
+```
+
+In `Checking` a payout may have a budget check, a compliance check or both outstanding. On `Cancel` and on `CheckTimedOut` it cancels just the outstanding ones. When both are present, the budget request comes first in the queue. Both handlers enter `Draining`. Only the alarm saves the rejection reason `"checks_timed_out"`.
+
+Read `evidence.eventMultiple` for a single exit with several request sites. The [proof](../../compiler/bin/model/event-multiple-proof.mjs) checks the ordered active sites, payloads, timing and saved fields. A separate induction considers every incoming route including stays. The type admits two absent checks, but a fresh run from launch cannot be in `Checking` with both absent. Migration and restoration can break this premise.
+
+The [replay](../../compiler/bin/model/event-multiple.mjs) requires a joint SQLite commit for each combination left in the check. A separate fixture exercises all four subsets, including zero. Two guards accepted in isolation can still rule out the pair. Overflow in the second cutoff leaves the first request and the input receipt uncommitted. An altered second timeout invalidates the account.
+
+[Dispatch](../auto-holdout/dispatch/dispatch.gamma) adds a third decision with two sites. Together they bring the 50-source audit to 112 of 115, 167 direct examples and 14 FIFO trials. These checks establish queue order on committed decisions. They make no promise about the order of delivery.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.
