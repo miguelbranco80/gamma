@@ -22,7 +22,7 @@ import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
-import { shortDispatchWindows } from "./issue-text.mjs";
+import { elapsedLines, shortDispatchWindows } from "./issue-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
@@ -307,6 +307,7 @@ function notable(e,r,add,remaining) {
   }
   for (const line of ticketLookupLines(e.ticketLookups)) add(line);
   for (const line of shortDispatchWindows(e.currentCutoffs)) add(line);
+  for (const line of elapsedLines(e.currentCutoffs,e.currentInduction,true)) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);

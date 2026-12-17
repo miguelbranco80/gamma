@@ -1,3 +1,9 @@
+function span(ms) {
+  const [scale,unit] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]]
+    .find(([scale])=>ms%scale===0);
+  return ms/scale+unit;
+}
+
 const subject = r => r.operation + (r.event ? " on " + r.event + " in " + r.state : " on init");
 const label = k => k === "safe_until" ? "its cutoff" : k === "saved" ? "the saved instant" : k;
 const exact = f => f.status === "proved" && f.possible.length === 1 ? f.possible[0] : undefined;
@@ -11,13 +17,40 @@ export function shortDispatchWindows(report) {
         row.offsetMs<=0 || row.example?.safeUntilMs-row.example?.atMs!==row.offsetMs) continue;
     const events = new Set(row.firstSites.map(s=>s.event ?? "init"));
     const origin = events.size===1 ? " ("+[...events][0]+")" : "";
-    const [scale,unit] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]]
-      .find(([scale])=>row.offsetMs%scale===0);
-    const line = row.operation+" · All sends share a cutoff per fresh start, "+row.offsetMs/scale+unit+
+    const line = row.operation+" · All sends share a cutoff per fresh start, "+span(row.offsetMs)+
       " after the first queueing decision";
     if (line.length<126) return [line+(line.length+origin.length<126 ? origin : "")+"."];
   }
   return [];
+}
+
+export function elapsedLines(report,facts,brief=false) {
+  const result = report?.elapsed, windows = report?.windows;
+  if (report?.status!=="analyzed" || !result?.digest || result.digest!==report.program?.digest ||
+      result.digest!==windows?.digest || !result.queueProof || result.queueProof!==report.proof?.digest) return [];
+  const lines = [];
+  for (const r of result.rows) {
+    const {operation,upperBound,spacingMs,offsetMs} = r;
+    const window = windows.rows.find(w=>w.operation===operation);
+    if (r.status!=="proved" || window?.status!=="proved" || r.windowProof!==window.proof?.digest ||
+        window.offsetMs!==offsetMs || window.proof?.expected?.join(" ")!=="sat unsat" ||
+        ![upperBound,spacingMs,offsetMs].every(n=>Number.isSafeInteger(n) && n>0) ||
+        BigInt(upperBound)!==1n+BigInt(offsetMs-Number(!r.inclusive))/BigInt(spacingMs)) continue;
+    // An existing unconditional bound may already say more.
+    if (facts?.status==="proved" && facts.digest===result.digest &&
+        !facts.requests.some(q=>q.operation.startsWith(operation+".")) &&
+        facts.requests.some(q=>q.operation===operation && Number.isSafeInteger(q.upperBound) && q.upperBound<=upperBound))
+      continue;
+    const line = operation+" · At most "+upperBound.toLocaleString("en-US")+" queued per fresh run, ≥"+span(spacingMs)+
+      " apart, if clocks never go back and timers never fire early.";
+    if (brief) {
+      if (line.length<=126) return [line];
+      continue;
+    }
+    lines.push(line,"  Every retry must queue "+(r.inclusive?"at or before":"before")+" the cutoff, "+span(offsetMs)+
+      " from the first queue. Counts include writes later cancelled or expired.");
+  }
+  return lines;
 }
 
 function phrase(f,zone,example) {

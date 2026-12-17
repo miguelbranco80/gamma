@@ -98,6 +98,11 @@ function requireExample(id,r,text) {
     assert.deepEqual(row.sample.values,reset?[1,1,1,1,1]:[1,2,3,4,5]);
     assert.equal(row.sample.writes.length,reset?6:5);
     assert.match(text,reset?/6 sends in 75s.*attempts < 5/:/At most 5 queued per fresh run/);
+    const bound=e.currentCutoffs.elapsed.rows.find(x=>x.operation===w.operation);
+    assert.deepEqual([bound.offsetMs,bound.spacingMs,bound.inclusive,bound.upperBound],
+      [w.offsetMs,5000,false,days*17280]);
+    if (reset) assert.match(text,/At most 103,680 queued.*5s apart.*clocks never go back.*timers never fire early/);
+    else assert.doesNotMatch(text,/At most (103,680|138,240) queued/);
     if (id==="amount") {
       const cases=e.currentExchanges.rows.filter(r=>r.operation===w.operation && r.request==="Checks.run_compliance");
       assert.ok(cases.flatMap(r=>[r.example,...(r.pairs??[]).flatMap(p=>[p.before,p.after])])

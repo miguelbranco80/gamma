@@ -12,7 +12,7 @@ A timer that keeps moving, a rejected publication that looks successful and a ba
 | Which answer counts? | Each committed `Restart` replaces the live read. Three older replies arrived on time and had no effect. | TLC finds a loop despite replies being possible. |
 | Can the program leave `Idle`? | Every committed `Begin` enters `Busy`. If `Elapsed` commits next it enters `Done`. | `always (in Idle)` fails on the first call. |
 | What does refusal mean? | On the changed decision, `accepted=false` leads to `Published` and `true` to `Conflict`. | The publication policy fails. A rule requiring only eventual completion still passes its bounded check. |
-| Is the retry counter effective? | The handler checks for a value below five. SQLite saw 1 at each of five checks, then a sixth send. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
+| Is the retry counter effective? | SQLite saw 1 at five checks, then a sixth send. The [clock and timer](README.md#does-the-deadline-limit-retries-if-the-counter-breaks) give a conditional ceiling of 103,680 queued payments. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
 | What amount was checked? | Compliance checks 1 and the bank receives 100 in one run. [Every pair](README.md#did-the-two-services-see-the-same-amount) of these amounts in a fresh run differs exactly when `start.amount != 1`. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
 | Which deadline does Gamma give the adapter? | Every queued payout carries the same cutoff, eight days after the first queueing decision in the edit. | Requiring six days reports `E0822`. The bank's retention is a separate input. |
 

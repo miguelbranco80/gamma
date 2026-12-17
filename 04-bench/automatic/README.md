@@ -125,6 +125,16 @@ In [payout](../exp2-payout/payout.gamma), replace `p.attempts + 1` with `1` and 
 
 Run `node --test 04-bench/automatic/retry-counts.test.mjs`. Look in `evidence.afterRead.retryCounts` and rerun `z3 DIR/current/retry-count-0.smt2` with the saved directory. A completed check returns `sat unsat sat`. The search tries at most six candidate questions per program.
 
+### Does the deadline limit retries if the counter breaks?
+
+Yes, conditionally. In the edited payout above, a fresh instance can queue at most **103,680** payments if its decision clock never goes backwards (including on restart) and persisted timers cannot fire early. Every new payment must wait at least five seconds. The last one must queue strictly before the six-day cutoff. In milliseconds the bound including the first request is `1 + floor((518400000 - 1) / 5000)`. The original counter proves a much smaller limit of five without these timing assumptions.
+
+[The calculation](../../compiler/bin/model/elapsed-counts.mjs) uses the [same cutoff](#when-does-the-dispatch-window-start) across all queue sites. Z3 must also exclude late queueing in every later handler. A check just before dispatch would still allow a queue full of expired requests. For an inclusive cutoff the last millisecond counts too.
+
+Find the shortest delay on **any** path from a write to the next. Each issue must enter a state and queue at most one such write. A stay can spend time without restarting a clock. Only a unique relative timer that cannot be deferred earns time, checked against a SQLite firing. Lookups and worker crashes can be immediate. A bypass can reduce the delay to zero.
+
+Inspect `evidence.currentCutoffs.elapsed`. Run `node --test 04-bench/automatic/elapsed-counts.test.mjs`. A file-backed shelf reservation reached three queues at 0, 5 and 10 ms. Allowing the exact cutoff gave a fourth at 15 ms which expired before the adapter ran. Rolling the clock back or shortening the stored delay also broke the strict limit. This bounds queued commands, including cancelled ones. It gives no bound on recipient actions.
+
 ### Did the retry reach the adapter?
 
 A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.
