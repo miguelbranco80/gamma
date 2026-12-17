@@ -541,6 +541,8 @@ const checks = {
     if (gate("Seven original examples in SQLite", process.execPath, "04-bench/automatic/original-controls.mjs", seven))
       gate("Short answers from source alone", process.execPath, "04-bench/automatic/original-review.mjs", "single", seven);
 
+    gate("Wildlife camera against independent field observations", process.execPath, "04-bench/wildlife/run.mjs", "test");
+
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");

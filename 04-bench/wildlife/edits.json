@@ -1,0 +1,22 @@
+{
+  "r05bce8ef": ["crossing.gamma","direction: \"unknown\", frames: 1","direction: \"unknown\", frames: 3"],
+  "r0e26f036": ["crossing.gamma","let local = b.station == station && b.strength >= 60","let local = b.strength >= 60"],
+  "r145e0b1c": ["crossing.gamma","ignore Stop","on Stop => { enter Stopped }"],
+  "r27119719": ["crossing.gamma","if local && b.west != first.west && now < first.pair_by","if local && now < first.pair_by"],
+  "r279c6511": ["crossing.gamma","burst, timeout: 3s, safe_until: first.shoot_by","burst, timeout: 3s, safe_until: now + 6s"],
+  "r28308b21": ["crossing.gamma","single, timeout: 3s, safe_until: first.shoot_by","single, timeout: 3s, safe_until: first.pair_by"],
+  "r285ef2c1": ["crossing.gamma","if b.station == station && b.strength >= 60","if b.strength >= 60"],
+  "r39456885": ["crossing.gamma","if first.west { \"east\" } else { \"west\" }","if first.west { \"west\" } else { \"east\" }"],
+  "r430a33af": ["crossing.gamma","first.strength >= 90 && now < first.shoot_by","now < first.shoot_by && first.strength >= 90"],
+  "r5ac1216e": ["host.mjs","episode: shot.episode","episode: shot.station"],
+  "r5e5fe342": ["crossing.gamma","let local = b.station == station && b.strength >= 60","let local = b.station == station && b.strength > 60"],
+  "r628ef1dd": ["crossing.gamma","if first.west { \"east\" } else { \"west\" }","if !first.west { \"west\" } else { \"east\" }"],
+  "r69a748a0": ["crossing.gamma","after 4s => Gap","after 5s => Gap"],
+  "r703d4431": ["crossing.gamma","first.strength >= 90","first.strength > 90"],
+  "r725e9989": ["crossing.gamma","if local && b.west != first.west && now < first.pair_by","if now < first.pair_by && local && !(first.west == b.west)"],
+  "r9273ba63": ["crossing.gamma","now < first.pair_by","now <= first.pair_by"],
+  "rb4420a6e": ["crossing.gamma","if b.station == station && b.strength >= 60","if b.station == station && b.strength > 59"],
+  "rc496a1a7": ["crossing.gamma","frames: 3","frames: 1 + 2"],
+  "rf794ab49": ["crossing.gamma","=> { enter Inspect }","=> { enter Missed }"],
+  "rfcc4f8fb": ["crossing.gamma","stay Tracking(first)","enter Tracking(first)"]
+}

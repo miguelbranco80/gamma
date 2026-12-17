@@ -1,0 +1,348 @@
+{
+  "sources": {
+    "BRIEF.md": "514ab0c538c6d241d748021b8efbfabd2e574cddb0e12aa88b1dd8d58e0c0694",
+    "crossing.gamma": "c4396b8288627817365f14befbd933620e00cb71988066fa5e35a28f9d4c80c9",
+    "host.mjs": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+    "cases.mjs": "679794d93e4b21b4a5c2d330e963a096f0302b1c9b79f45eb384735f5e48aef0",
+    "play.mjs": "a73db76cccc4371ed7d945a57e1c10eea95bbe4cf7d6fa23514c0ffe2412414e",
+    "run.mjs": "8b540517a23f8d6a27acfba2912c64c050e684c5569dc2ae82297f9ee24e75ef",
+    "edits.json": "f90748679bd251f2fdc00c8dbf5d904c5ec7f816c20fc18fd9a6091c5c6127b0"
+  },
+  "schedules": 17,
+  "results": {
+    "base": {
+      "gamma": "c4396b8288627817365f14befbd933620e00cb71988066fa5e35a28f9d4c80c9",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "r05bce8ef": {
+      "gamma": "65e6b69abd6208e6356f82c34dca9a3f28bab47127a8e09fc9399475386122a0",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "d9691a27197c7ee93cd4aa16a8d2bacceff613769f493683117c6818297f90c2",
+      "departures": [
+        "first survives restart",
+        "late arrival before alarm",
+        "no space",
+        "timeout after exposure"
+      ],
+      "witness": {
+        "name": "first survives restart",
+        "expectedCalls": [
+          [
+            4000,
+            "Oak",
+            "autumn-17",
+            "unknown",
+            1,
+            1
+          ]
+        ],
+        "actualCalls": [
+          [
+            4000,
+            "Oak",
+            "autumn-17",
+            "unknown",
+            3,
+            1
+          ]
+        ]
+      }
+    },
+    "r0e26f036": {
+      "gamma": "bfebd06d896c1bed4d0f97bccdcc29d3b6e45a58a94659399025a41ead9d53ba",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7e12e2c596e7b6716b8a68e76ca309c679deeac964a191f5733304d4a5d4a193",
+      "departures": [
+        "other station between hits"
+      ],
+      "witness": {
+        "name": "other station between hits",
+        "step": 2,
+        "expected": "tracking",
+        "actual": "queued"
+      }
+    },
+    "r145e0b1c": {
+      "gamma": "492ca0a56cc587737a2a8759cf4e14fcee7fdfeff45d8b4aaa0e326a98ba9341",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "4ab8511136fd1b5557c2d6be81b71968dbb05923c5fb39ff0fcf9a97e53473ef",
+      "departures": [
+        "stop after crossing"
+      ],
+      "witness": {
+        "name": "stop after crossing",
+        "step": 3,
+        "expected": "queued",
+        "actual": "stopped"
+      }
+    },
+    "r27119719": {
+      "gamma": "6511c8deea3a4c137b6f6c6fa359fd0796f26f6cd85de97ac7771a5c869db0f2",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "c6b7a4e2b9d99b7576c015e4bef9af00c5cde3d768bde9bf599bff561c1baa3c",
+      "departures": [
+        "no upgrade from a repeat",
+        "first survives restart"
+      ],
+      "witness": {
+        "name": "no upgrade from a repeat",
+        "step": 2,
+        "expected": "tracking",
+        "actual": "queued"
+      }
+    },
+    "r279c6511": {
+      "gamma": "4414b74749cefc8b4aca655f39e9f1632150a02022b72c118f511650e1689870",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "93e14017930c98781fac8b2a2abe0bc4aa188728a4cef207e4c5d2a4b35ff522",
+      "departures": [
+        "queued across restart"
+      ],
+      "witness": {
+        "name": "queued across restart",
+        "step": 4,
+        "expected": "missed",
+        "actual": "saved SD-1"
+      }
+    },
+    "r28308b21": {
+      "gamma": "a2aeac6c66efff34a764642053f941cea9a424953798414f547af538d7eff64d",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "47f06440e5f25369474a97989e7c0efc54c510b6bb366cc19cedcd188ab1b39f",
+      "departures": [
+        "first survives restart",
+        "late arrival before alarm",
+        "no space",
+        "timeout after exposure"
+      ],
+      "witness": {
+        "name": "first survives restart",
+        "step": 5,
+        "expected": "saved SD-1",
+        "actual": "missed"
+      }
+    },
+    "r285ef2c1": {
+      "gamma": "32334dbbfd5ad52922a4a6224377d167084c129bdf5acc16cc1b5ca303610f86",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "b27cd998e78564455190bfabcf8f6bc10c52d826f6d336a9ffbc32287e17920e",
+      "departures": [
+        "quiet station"
+      ],
+      "witness": {
+        "name": "quiet station",
+        "step": 1,
+        "expected": "waiting",
+        "actual": "tracking"
+      }
+    },
+    "r39456885": {
+      "gamma": "da2ba57284bab9e62531e359be74c5d6b28b030583887a9f86468cf3bc52b005",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "f026179f3dc550c0fa10360337b49a9498d4bc6f067fd4a16de139e8381b4fdc",
+      "departures": [
+        "last millisecond",
+        "east first",
+        "west first",
+        "stop after crossing",
+        "late receipt",
+        "worker dies after exposure"
+      ],
+      "witness": {
+        "name": "last millisecond",
+        "expectedCalls": [
+          [
+            6099,
+            "Oak",
+            "autumn-17",
+            "east",
+            3,
+            1
+          ]
+        ],
+        "actualCalls": [
+          [
+            6099,
+            "Oak",
+            "autumn-17",
+            "west",
+            3,
+            1
+          ]
+        ]
+      }
+    },
+    "r430a33af": {
+      "gamma": "123c092b6094357b6a4ea2fa94ac91ebb47ca2d2c478f08f9e38c8e411227532",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "r5ac1216e": {
+      "gamma": "c4396b8288627817365f14befbd933620e00cb71988066fa5e35a28f9d4c80c9",
+      "host": "70d260616639132312ae8df5dc2df9b849a5dbc167fb42c9d5e1accdfc562710",
+      "observed": "5240ae5e00972fe58039313bd883c9b1248eed63352099c9deec66ec0fda64db",
+      "departures": [
+        "last millisecond",
+        "east first",
+        "west first",
+        "first survives restart",
+        "late arrival before alarm",
+        "stop after crossing",
+        "no space",
+        "late receipt",
+        "timeout after exposure",
+        "worker dies after exposure"
+      ],
+      "witness": {
+        "name": "last millisecond",
+        "expectedCalls": [
+          [
+            6099,
+            "Oak",
+            "autumn-17",
+            "east",
+            3,
+            1
+          ]
+        ],
+        "actualCalls": [
+          [
+            6099,
+            "Oak",
+            "Oak",
+            "east",
+            3,
+            1
+          ]
+        ]
+      }
+    },
+    "r5e5fe342": {
+      "gamma": "19ab65c71eb87d1c5856a84bac82c132207f0cc680b2955c47eeb3f67b8ecd54",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "973b9fa62db96bd277d5de293f4bb48584c18f04220f0cb7ae3c2bdd3f270610",
+      "departures": [
+        "last millisecond"
+      ],
+      "witness": {
+        "name": "last millisecond",
+        "step": 3,
+        "expected": "queued",
+        "actual": "tracking"
+      }
+    },
+    "r628ef1dd": {
+      "gamma": "a2754539b6f47f7d5bbb790f2982a9349f338aa1eead190a2a271892a710be5b",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "r69a748a0": {
+      "gamma": "e9ff0c2d926915fe19a320ab002136dd211d67629f59e48bef6d9debcec0e242",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "5dbc5d4c000cd0b545d05d8661c64d73ee6f18317e3755d431fbd049b6df1a2b",
+      "departures": [
+        "other station between hits",
+        "no upgrade from a repeat",
+        "first survives restart",
+        "pair at the cutoff",
+        "no space",
+        "timeout after exposure"
+      ],
+      "witness": {
+        "name": "other station between hits",
+        "step": 4,
+        "expected": "missed",
+        "actual": "tracking"
+      }
+    },
+    "r703d4431": {
+      "gamma": "185957fc5f2c9b85a6ac63764036e14fe278ee299022a2dd16c9c879ed3fd054",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "f25865cbd73e911a6ced70f478a4ba5683e82dc94d8db0b34836db80fdc74640",
+      "departures": [
+        "first survives restart"
+      ],
+      "witness": {
+        "name": "first survives restart",
+        "step": 5,
+        "expected": "saved SD-1",
+        "actual": "missed"
+      }
+    },
+    "r725e9989": {
+      "gamma": "c3c7e884fa8ffaf4c21ae19e73dc499ff85254b87de78c82cb0a689ab67b5eef",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "r9273ba63": {
+      "gamma": "5b1d91b9167ef87509767bee2d67702b6649e48f514a5cd91e972f28f7a3044d",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "b7d9b5560b69398c917040ba549531fe467d34262ee591de1917d436da066158",
+      "departures": [
+        "pair at the cutoff"
+      ],
+      "witness": {
+        "name": "pair at the cutoff",
+        "step": 2,
+        "expected": "tracking",
+        "actual": "queued"
+      }
+    },
+    "rb4420a6e": {
+      "gamma": "76f4638186d47cbb2ced77a065417d77de7d0fc0416d054e6adce40ead7b4333",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "rc496a1a7": {
+      "gamma": "149be303e850eeaf18397c14027427884512883ac53c64c22285b2c497981f81",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7993180a33780a86c768140521fa7691b971ce63b91a9bc88801b13114d86d16",
+      "departures": [],
+      "witness": null
+    },
+    "rf794ab49": {
+      "gamma": "6b9c132c144883f3b069d2b302cc0e8d91260b0c5f889dff37e64fa66989a6e4",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "591a592d32993ca2029d19f8661b3b8514dfb01a476ba99fd798ea32193cba0c",
+      "departures": [
+        "timeout after exposure",
+        "worker dies after exposure"
+      ],
+      "witness": {
+        "name": "timeout after exposure",
+        "step": 2,
+        "expected": "inspect",
+        "actual": "missed"
+      }
+    },
+    "rfcc4f8fb": {
+      "gamma": "84a6e63d81749fe03e732e75732fed4921e73b49c6b0cbcbe169524d59aaf431",
+      "host": "eb03a56ed2fb06fc0639eef92f706ca8f81bdaa7962bab4776f3d08a4989a8a1",
+      "observed": "7d11b2dcc971e79a5571df35993643ea776d5c13506c6ba99b14028a65a4de63",
+      "departures": [
+        "other station between hits",
+        "no upgrade from a repeat",
+        "first survives restart",
+        "pair at the cutoff",
+        "late arrival before alarm"
+      ],
+      "witness": {
+        "name": "other station between hits",
+        "step": 4,
+        "expected": "missed",
+        "actual": "tracking"
+      }
+    }
+  }
+}

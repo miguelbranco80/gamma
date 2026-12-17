@@ -1,0 +1,87 @@
+module Crossing
+version 1
+
+event {
+  Beam { station: String, west: Bool, strength: Nat }
+  Stop
+}
+
+type Reading {
+  west: Bool, strength: Nat, pair_by: Instant, shoot_by: Instant
+}
+
+type Shot {
+  station: String, episode: String, direction: String, frames: Nat
+}
+
+external Camera {
+  send take(shot: Shot, timeout: Duration, safe_until: Instant)
+    -> Saved(String) | Full | Expired | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Waiting
+  Tracking(Reading)
+  Queued
+  terminal Stopped
+  terminal Missed
+  terminal Full
+  terminal Inspect
+  terminal Saved(String)
+}
+
+machine Crossing(station: String, episode: String) uses Camera {
+  init() => { enter Waiting }
+
+  state Waiting {
+    on Stop => { enter Stopped }
+    on Beam(b) => {
+      if b.station == station && b.strength >= 60 {
+        enter Tracking(Reading {
+          west: b.west, strength: b.strength,
+          pair_by: now + 4s, shoot_by: now + 6s
+        })
+      } else { stay Waiting }
+    }
+  }
+
+  state Tracking(first) after 4s => Gap {
+    on Stop => { enter Stopped }
+    on Beam(b) => {
+      let local = b.station == station && b.strength >= 60
+      if local && b.west != first.west && now < first.pair_by {
+        let heading = if first.west { "east" } else { "west" }
+        let burst = Shot { station: station, episode: episode, direction: heading, frames: 3 }
+        send Camera.take(burst, timeout: 3s, safe_until: first.shoot_by)
+        enter Queued
+      } else { stay Tracking(first) }
+    }
+    on Gap => {
+      if first.strength >= 90 && now < first.shoot_by {
+        let single = Shot { station: station, episode: episode, direction: "unknown", frames: 1 }
+        send Camera.take(single, timeout: 3s, safe_until: first.shoot_by)
+        enter Queued
+      } else { enter Missed }
+    }
+  }
+
+  state Queued {
+    ignore Stop
+    ignore Beam
+    on Camera.take::Saved(receipt) => { enter Saved(receipt) }
+    on Camera.take::Full => { enter Full }
+    on Camera.take::Expired => { enter Missed }
+    on Camera.take::{TimedOut | UncertainCrash} => { enter Inspect }
+  }
+}
+
+view v1 -> String {
+  Waiting => "waiting"
+  Tracking => "tracking"
+  Queued => "queued"
+  Stopped => "stopped"
+  Missed => "missed"
+  Full => "full"
+  Inspect => "inspect"
+  Saved(receipt) => "saved " + receipt
+}

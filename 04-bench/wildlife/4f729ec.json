@@ -1,0 +1,239 @@
+{
+  "frozen": "7c066b4bf314d7df9732b851adbd97374017537447e49b6dc7477fe380d0245d",
+  "reports": [
+    {
+      "ids": [
+        "r05bce8ef",
+        "r0e26f036",
+        "r27119719",
+        "r279c6511",
+        "r285ef2c1",
+        "r39456885",
+        "r430a33af",
+        "r5ac1216e",
+        "r5e5fe342",
+        "r628ef1dd",
+        "r703d4431",
+        "r725e9989",
+        "r9273ba63",
+        "rb4420a6e",
+        "rc496a1a7",
+        "rf794ab49"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Beam · Camera.take cutoff 6s, saved.pair_by 4s.",
+        "  Fresh SQLite run, one owner across restarts · Camera.take ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+        "  A wait in Waiting can need caller input. Handlers include Beam, Stop.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Full evidence in audit/report.json"
+      ],
+      "sha256": "2124f4b7718f59f266e14f7c4384e910f48b39273684f1b5d6c6eec2100142c8"
+    },
+    {
+      "ids": [
+        "r145e0b1c"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  After handoff · Stop ended in v1 \"stopped\" with either zero or one Camera.take record.",
+        "  Beam · Camera.take cutoff 6s, saved.pair_by 4s.",
+        "  Fresh SQLite run, one owner across restarts · Camera.take ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+        "  A wait in Waiting can need caller input. Handlers include Beam, Stop.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Full evidence in audit/report.json"
+      ],
+      "sha256": "8a18d25c1607989d7793d1ef653049a62cbd56133fcc62f4832356f8180871a1"
+    },
+    {
+      "ids": [
+        "r28308b21"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"missed\" to \"stopped\".",
+        "  Beam · Camera.take cutoff 6s, saved.pair_by 4s.",
+        "  Fresh SQLite run, one owner across restarts · Camera.take ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+        "  A wait in Waiting can need caller input. Handlers include Beam, Stop.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Full evidence in audit/report.json"
+      ],
+      "sha256": "62ee4d5858767f4711363ff81ac622a061c634b0db0c512d8ce05543231a83ef"
+    },
+    {
+      "ids": [
+        "r69a748a0"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  5s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Beam · Camera.take cutoff 6s, saved.pair_by 4s.",
+        "  Fresh SQLite run, one owner across restarts · Camera.take ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+        "  A wait in Waiting can need caller input. Handlers include Beam, Stop.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Full evidence in audit/report.json"
+      ],
+      "sha256": "6e3448c93c4ab460529ca1d8b18aca56a6287be6e1bd7ce223791d6b75ac9640"
+    },
+    {
+      "ids": [
+        "rfcc4f8fb"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Repeating Beam moved Gap from 4s to 8s.",
+        "  4s · Reversing Gap / Beam · v1 changed from \"queued\" to \"tracking\".",
+        "  Beam · Camera.take cutoff 6s, saved.pair_by 4s.",
+        "  Fresh SQLite run, one owner across restarts · Camera.take ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+        "  A wait in Waiting can need caller input. Handlers include Beam, Stop.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Full evidence in audit/report.json"
+      ],
+      "sha256": "bbff530ffd93272258d18e591b2c1f3cd17be67620d192b0903566883a7150ca"
+    }
+  ],
+  "pairs": {
+    "r05bce8ef": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r0e26f036": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r145e0b1c": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r27119719": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r279c6511": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r28308b21": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r285ef2c1": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r39456885": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r430a33af": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r5ac1216e": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r5e5fe342": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r628ef1dd": {
+      "status": "unverified",
+      "exit": 2
+    },
+    "r69a748a0": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r703d4431": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r725e9989": {
+      "status": "unverified",
+      "exit": 2
+    },
+    "r9273ba63": {
+      "status": "changed",
+      "exit": 1
+    },
+    "rb4420a6e": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "rc496a1a7": {
+      "status": "unverified",
+      "exit": 2
+    },
+    "rf794ab49": {
+      "status": "changed",
+      "exit": 1
+    },
+    "rfcc4f8fb": {
+      "status": "changed",
+      "exit": 1
+    }
+  },
+  "readers": [
+    {
+      "r05bce8ef": "unknown",
+      "r0e26f036": "unknown",
+      "r145e0b1c": "violates",
+      "r27119719": "unknown",
+      "r279c6511": "unknown",
+      "r28308b21": "unknown",
+      "r285ef2c1": "unknown",
+      "r39456885": "unknown",
+      "r430a33af": "unknown",
+      "r5ac1216e": "unknown",
+      "r5e5fe342": "unknown",
+      "r628ef1dd": "unknown",
+      "r69a748a0": "unknown",
+      "r703d4431": "unknown",
+      "r725e9989": "unknown",
+      "r9273ba63": "unknown",
+      "rb4420a6e": "unknown",
+      "rc496a1a7": "unknown",
+      "rf794ab49": "unknown",
+      "rfcc4f8fb": "violates"
+    },
+    {
+      "r05bce8ef": "unknown",
+      "r0e26f036": "unknown",
+      "r145e0b1c": "violates",
+      "r27119719": "unknown",
+      "r279c6511": "unknown",
+      "r28308b21": "unknown",
+      "r285ef2c1": "unknown",
+      "r39456885": "unknown",
+      "r430a33af": "unknown",
+      "r5ac1216e": "unknown",
+      "r5e5fe342": "unknown",
+      "r628ef1dd": "unknown",
+      "r69a748a0": "unknown",
+      "r703d4431": "unknown",
+      "r725e9989": "unknown",
+      "r9273ba63": "unknown",
+      "rb4420a6e": "unknown",
+      "rc496a1a7": "unknown",
+      "rf794ab49": "unknown",
+      "rfcc4f8fb": "violates"
+    }
+  ]
+}

@@ -598,3 +598,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 526. [Can a new attempt duplicate a live one?](2026-12-17-two-owners-one-phone.md) two recovery owners can turn a slow success into a second message.
 527. [When can cancellation still prevent a write?](2026-12-17-cancel-while-choosing.md) the full caller table separates a clean stop, one new command, a handled input and an ignored one.
 528. [Which changes can a customer see?](2026-12-17-what-the-screen-cannot-read.md) fresh views can agree even though the stored terminal data and the release verdict differ.
+529. [Which crossings deserve a photograph?](2026-12-17-the-camera-at-the-other-end.md) a fresh camera application exposed twelve missed changes in single-file reading while comparison found every changed Gamma behavior in the trial.

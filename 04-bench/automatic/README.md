@@ -21,6 +21,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [The volunteer coordinator](../litter/README.md#first-reading-at-0aa5f9a) tested the checks after [the second grain reading](../grain/README.md#second-reading-at-0aa5f9a). Both new readers flagged three of ten changes against the organiser's brief. Comparing with the original exposed all ten. A phone service that saved one extra team had identical Gamma source. After improving the checks, [both fresh readers](../litter/README.md#second-reading-at-8e06e09) found all ten on the same problem. Neither could certify a match.
 
+[The wildlife camera](../wildlife/README.md#first-reading-at-4f729ec) gave two fresh readers just two of fourteen Gamma departures. Comparing with the original exposed all fourteen. The host saved the wrong episode in a separate control with identical Gamma input.
+
 ## Reading a review
 
 Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.

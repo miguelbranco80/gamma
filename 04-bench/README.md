@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[The wildlife camera](wildlife/README.md) exercises two deadlines, sensor order and a crash after saving a photograph. Two readers compare 20 short reports to the survey brief.
+
 [The museum](auto-holdout/museum/README.md) combines a custody handoff, an environmental limit, a reminder and a lab report. The trial compares single-file review, paired review and actual SQLite observations.
 
 [Pocket Copy](auto-holdout/pocket/README.md) resizes a photo, saves it and lets the owner check again when the library is late. Test 15 edits against the first compiler and reader assessments.
