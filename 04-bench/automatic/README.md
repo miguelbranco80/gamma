@@ -767,6 +767,33 @@ The search tries a comparison between two strings, a Boolean flag and a single i
 
 Only the new request's operation or the terminal tag is covered. A rejected step, request contents, delivery and the public display require separate evidence. The [tests](reply-regions.test.mjs) change thresholds, skip a comparison and interfere with the proposed table. See `evidence.replyRegions` for the tables, proof files, search limits and open checks. A short review includes a table only when all its rows fit.
 
+### Which part of the reply changed the decision?
+
+```sh
+node --test 04-bench/automatic/reply-contrasts.test.mjs
+```
+
+Consider the [transfer](../exp12-transfer/README.md). One edit checks
+only the job on a permit. Keep a successful call, payload, earlier
+history and clock. Change one value in the response. Another job
+leads to “Call dispatch”. Another van still gives “Held”.
+
+[Choosing values](../../compiler/bin/model/reply-contrasts.mjs)
+starts with a shared record type, an explicit comparison with a
+text field, or a single additional string alongside a comparison.
+In that last case, vary a starting value and require a corresponding
+change in the actual request first. A field name alone cannot establish
+that correspondence. The search tries at most 24 handlers, eight
+seeds per suggestion and 16 fields within 96 fresh stores.
+
+[Replaying the changes](../../compiler/bin/model/reply-contrasts-run.mjs)
+can include a timeout or one following alarm. For a record, a retained
+exit needs a control where changing a peer field changes the decision.
+Same exit means the same checked branch, destination tag and kinds
+of queued work. Saved values may differ. Read `evidence.replyContrasts`
+for the two records. A different revision can quite legitimately be
+accepted. No requirement about revisions follows from the experiment.
+
 ### Can a recovered receipt change the answer?
 
 Run `node --test 04-bench/automatic/receipt-paths.test.mjs` after building the compiler, with Node 24, Z3 and TLC. For a complete example, [prepare the locker programs](../auto-holdout/field/README.md#reproduce) and run `compiler/bin/gamma review "$out/pickup/p14.gamma"` from the root.

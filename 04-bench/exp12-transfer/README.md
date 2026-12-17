@@ -150,6 +150,16 @@ replay. A closed inspection leaves both scans stored in a terminal
 job. Both answers match uninterrupted executions with those answers.
 An old worker's reply after the retry starts changes neither result.
 
+## Can a different van get a permit?
+
+[Change one field](../automatic/README.md#which-part-of-the-reply-changed-the-decision)
+on either answer in `m04`, the job-only edit. On the direct reply
+and on the lookup, each of dock, van, quantity and revision can change
+without changing “Held”. Changing the job gives “Call dispatch”.
+The [test](../automatic/reply-contrasts.test.mjs) checks all ten
+changes and both starting examples. The original has no such mixed
+comparison. That absence alone cannot prove it checks every value.
+
 ## What fits in two racks?
 
 Later work uses the known edits to improve the review. Keep those

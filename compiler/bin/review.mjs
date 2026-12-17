@@ -1,5 +1,6 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
+import { replyContrasts } from "./model/reply-contrasts.mjs";
 import { quantities } from "./model/quantity.mjs";
 import { intervalMultiples } from "./model/interval-contrast-multiples.mjs";
 import { singleContrasts } from "./model/single-contrasts.mjs";
@@ -253,6 +254,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (tables) report.evidence.replyTables = tables;
       const remote = await remoteRules(compiler,file,facts.digest,out && dir,report.evidence,peer);
       if (remote) report.evidence.remoteRules = remote;
+      const contrast=await replyContrasts(compiler,file,facts.digest,remote);
+      if (contrast) report.evidence.replyContrasts=contrast;
       const amounts=await quantities(compiler,file,facts.digest,report.evidence,out && dir);
       if (amounts) report.evidence.quantities=amounts;
       const followups = await followupAdmission(compiler,file,facts.digest,out && dir,remote,peer);
@@ -557,7 +560,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.quantities,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
+    e.launchIntervals,e.replyContrasts,e.quantities,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
     ...singleContrasts.map(({key})=>e[key+"Contrast"])]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

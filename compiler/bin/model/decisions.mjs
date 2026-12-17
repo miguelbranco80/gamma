@@ -3,6 +3,7 @@ import {deferralRows} from "./caller-deferrals.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
 import {checkedChoices} from "./choice-law.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
+import {replyContrastLines} from "./reply-contrasts-text.mjs";
 import {matchRuleLines} from "./match-contrast.mjs";
 import {quantityLines} from "./quantity-text.mjs";
 import {contrastSections} from "./single-contrasts.mjs";
@@ -136,7 +137,8 @@ export function decisionLines(report) {
   const dispatch=shortDispatch(report);
   return [...notes,
     "On fresh commits · input is the event or reply. saved before, next after. Stays keep unlisted fields.",
-    ...body,...quantityLines(e,d),...matchRuleLines(e.matchContrast,d),...recordAgreementLines(e,d),
+    ...body,...quantityLines(e,d),...matchRuleLines(e.matchContrast,d),
+    ...replyContrastLines(e.replyContrasts,d,e.remoteRules),...recordAgreementLines(e,d),
     ...contrastSections(e,d).flatMap(({examples})=>examples.map(s=>"SQLite · "+s)),
     ...caveats,...workExclusionLines(e,true),shortWorkerCalls(report),dispatch,
     "Assumes successful reads. Some paths may be unreachable. Queued work may never arrive.",

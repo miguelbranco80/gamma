@@ -178,6 +178,15 @@ exercise both. A Pocket Copy edit suggests limits on width and height
 but the rule does not follow. The other programs offered no candidates.
 The exercise uses known edits. A proved rule can describe a mistake.
 
+The [same audit](offers.mjs) now changes one field of a reply.
+It found 19 [groups of examples](../automatic/README.md#which-part-of-the-reply-changed-the-decision)
+in 62 fresh SQLite runs. Seven programs had a record field that could
+change without redirecting the decision and another field that did
+redirect it. Five reservation programs each had two examples of a
+scalar comparison. Only one of those five reversed the intended test.
+All counts come from running the read check again on the 181 analyzed
+programs. They measure which comparisons ran.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after
