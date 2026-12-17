@@ -5,9 +5,11 @@ import { and, or } from "./induction-logic.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
+import {eventBoundary} from "./event-boundary.mjs";
+import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
-import { checkOptions, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
+import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
 
 const limits={bytes:2<<20,branches:8,values:48};
 const no=x=>"(not "+x+")";
@@ -26,9 +28,8 @@ function inventory(plan,p,h) {
   requireThat(plan.digest && p.info.digest===plan.digest && !plan.gaps.length &&
     plan.handlers.filter(k=>k.from===h.from && k.event===h.event).length===1 &&
     from?.on[h.event]===h.line && h.domain && h.valid,"Incomplete handler inventory");
-  requireThat(!m.local && !m.keyedReplies?.size && !m.protocol.guarded && !p.layout.rules?.length &&
-    !h.ambient.bind && !h.ambient.cancel && Object.values(states).every(s=>!s.defer.length),
-    "Local, keyed, guarded, bound, cancelled or deferred work");
+  requireThat(!m.local && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
+    "Local, keyed, bound or cancelled work");
   const timer=m.inputs.timers.has(h.event);
   requireThat(timer!==m.inputs.events.has(h.event) && (timer ? from.timer===h.event : plan.callers.includes(h.event)) &&
     h.routes.length<=limits.branches,"Unsupported event");
@@ -65,13 +66,13 @@ function describe(plan,h,r,read,timers,omitted) {
     suggest("timeout","Duration",s.timeout);
     if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
   }
-  const options=suggestOptions(dest,h,r,unknown);
-  requireThat(values.length+unknown.length+options.length<=limits.values,"Oversized event result");
+  const options=suggestOptions(dest,h,r,unknown),tags=fixedTags(dest,r);
+  requireThat(values.length+unknown.length+options.length+tags.length<=limits.values,"Oversized event result");
   const alarm=r.entered ? timers.get(r.to) : undefined;
   return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,
     ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}}),
     ...(s && {queue:{operation:s.operation,kind:s.kind,line:s.line}}),values,unknown,
-    ...(options.length && {options})};
+    ...(options.length && {options}),...(tags.length && {tags})};
 }
 
 function actual(r,k) {
@@ -83,6 +84,7 @@ function actual(r,k) {
 // Check the proposed public rules without trusting proposal order,
 // simplification, sample values or optimizer results.
 export function proveCases(plan,h,cells,omitted=new Map()) {
+  h=eventWords(plan,h);
   for (const c of cells) optionTests(h,c.condition);
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
   const wrong=[no(once(terms)),no(once(paths))];
@@ -125,6 +127,8 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
 
 export function eventRule(plan,p,h) {
   const {timer,timers,omitted}=inventory(plan,p,h);
+  const original=h;
+  h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
   const check=terms=>{
     if (!terms.length) return [];
@@ -135,8 +139,12 @@ export function eventRule(plan,p,h) {
   const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
   const parts=conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h);
-  const cells=parts.map(({to:index,condition})=>({index,...condition && {condition},
-    ...describe(plan,h,h.routes[index],read,timers,omitted)}));
+  const scope=eventBoundary(p);
+  const cells=parts.map(({to:index,condition})=>{
+    const route=h.routes[index];
+    const values=scope.boundary ? branchReads(h,route,read,check) : read;
+    return {index,...condition && {condition},...describe(plan,h,route,values,timers,omitted)};
+  });
   for (const cell of cells) {
     const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
     if (!pick || !pick.fields.every(k=>cell.unknown.includes(k))) continue;
@@ -144,6 +152,6 @@ export function eventRule(plan,p,h) {
     cell.selection=pick.claim;
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
   }
-  const claim={state:h.from,event:h.event,timer,line:h.line,cells};
-  return {claim,...proveCases(plan,h,cells,omitted)};
+  const claim={state:h.from,event:h.event,timer,line:h.line,cells,...scope};
+  return {claim,...proveCases(plan,original,cells,omitted)};
 }

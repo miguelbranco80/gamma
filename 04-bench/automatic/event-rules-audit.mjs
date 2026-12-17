@@ -10,7 +10,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
-const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,complete:0};
+const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
@@ -44,9 +44,19 @@ for (const file of process.argv.slice(2)) {
           [],c.arm?[c.arm.event,c.arm.delayMs]:null],exits[c.index]);
         assert.equal(c.terminal,p.states.find(s=>s.tag===c.to).terminal);
         totals.branches++;
+        totals.unresolvedFields+=c.unknown.length;
       }
       assert.equal(row.complete,examples.length===targets);
       if (row.complete) totals.complete++;
+      if (claim.cells.every(c=>!c.unknown.length)) totals.resolved++;
+      for (const replay of row.replays ?? []) {
+        const selected=replay.batch.order[replay.decision];
+        assert.equal(selected.input.kind,event);
+        assert.equal(selected.next.tag,claim.cells.find(c=>c.index===replay.index).to);
+        assert.equal(replay.batch.before.length,2);
+        assert.equal(replay.index,examples[replay.example].index);
+        totals.fifo++;
+      }
       totals.proved++;
       totals.examples+=examples.length;
       console.log(file,state,event,examples.length+"/"+targets);

@@ -1,7 +1,7 @@
 // Turn a proposed formula back into typed terms using only this handler's
 // variables. A number is never an ordinal for a String outside this pass.
 import {observed} from "./invariant-samples.mjs";
-import {requireThat} from "./load.mjs";
+import {requireThat,same} from "./load.mjs";
 
 const integer=n=>n<0 ? "(- "+(-n)+")" : String(n);
 const arithmetic=["+","-","*","/"];
@@ -36,6 +36,11 @@ export function ruleTerm(h,rule,strings) {
     if (Number.isSafeInteger(expr)) return ["number",integer(expr)];
     valid(Array.isArray(expr));
     const [op,...args]=expr;
+    if (op==="word") {
+      const [key]=args;
+      valid(/^x\d+$/.test(key) && same(h.words?.get(key),expr));
+      return ["string",key];
+    }
     if (op==="field") {
       const [key,type]=args;
       valid(args.length===2 && typeof key==="string" && fieldType(h,key)===type && /^x\d+$/.test(h.vars[key]));
@@ -102,6 +107,7 @@ export function matchesRule(rule,vars) {
       if (typeof value!==b) throw missing;
       return b==="number" ? integer(value) : value;
     }
+    if (op==="word") return b.map(run).join("");
     if (op==="and") return expr.slice(1).every(run);
     if (op==="or") return expr.slice(1).some(run);
     if (op==="not") return !run(a);

@@ -229,11 +229,13 @@ fn main() {
                 }
             }
         }
-        "__induction-plan" | "__exchange-plan" | "__observation-plan" | "__receipt-plan" => {
+        "__induction-plan" | "__exchange-plan" | "__observation-plan" | "__receipt-plan"
+        | "__event-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
             let plan = match cmd {
                 "__observation-plan" => refine::observation_plan,
                 "__receipt-plan" => refine::receipt_plan,
+                "__event-plan" => refine::event_plan,
                 _ => refine::induction_plan,
             };
             match plan(&module, label) {

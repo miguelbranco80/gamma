@@ -8,7 +8,7 @@ import {requireThat,same,wireKey} from "./load.mjs";
 const marker=k=>k+".#isSome";
 const payload=k=>k+".#Some";
 const primitive=t=>["Nat","Int","String","Bool","Duration","Instant"].includes(t);
-const label=k=>k.split(".").map(wireKey).join(".");
+const label=k=>k.split(".").map(part=>part.startsWith("#")?part:wireKey(part)).join(".");
 const sorted=xs=>xs.sort(([a],[b])=>a<b?-1:a>b?1:0);
 const below=(shape,base)=>sorted(Object.entries(shape).filter(([k])=>k===base || k.startsWith(base+"."))
   .map(([k,t])=>[k.slice(base.length),t]));
@@ -27,6 +27,10 @@ function layoutCheck(layout,row,roots,whole=false) {
       const entries=Object.entries(t[1]);
       if (!entries.length && k.includes(".")) empty.push(k);
       for (const [name,v] of entries) visit(v,k+"."+name,depth+1);
+    } else if (t?.[0]==="variants" && !k.includes("#") && k.startsWith("saved.")) {
+      const tags=Object.entries(t[1]);
+      requireThat(tags.length && tags.every(([,v])=>v===null),"Only payload-free event results");
+      for (const [tag] of tags) fields.push([k+".#is_"+tag,"Bool"]);
     } else if (t?.[0]==="Option" && !k.includes("#")) {
       fields.push([marker(k),"Bool"]);
       visit(t[1],payload(k),depth+1);
@@ -71,6 +75,20 @@ const term=(r,k)=>k.startsWith("sent.") ? r.sends[0]?.fields[k] : r.updates[k];
 const schema=(state,r)=>({...state.slots,...r.sends[0]?.slots});
 const source=(h,x)=>Object.keys(h.vars).find(k=>h.vars[k]===x);
 
+// A fixed enum is stronger than a set of independent Boolean flags.
+// Require all projections, exactly one true, and no symbolic tag.
+export function fixedTags(state,r) {
+  const slots=Object.keys(state.slots).filter(k=>k.includes(".#is_"));
+  const tags=[];
+  for (const [field,keys] of Map.groupBy(slots,k=>k.split(".#is_")[0])) {
+    const selected=keys.filter(k=>r.updates[k]==="true");
+    requireThat(selected.length===1 && keys.every(k=>["true","false"].includes(r.updates[k])),
+      "Missing or ambiguous enum result");
+    tags.push({field,tag:selected[0].split(".#is_")[1]});
+  }
+  return tags;
+}
+
 export function suggestOptions(state,h,r,unknown) {
   const slots=schema(state,r), facts=[];
   for (const field of optionRoots(slots)) {
@@ -91,6 +109,7 @@ export function suggestOptions(state,h,r,unknown) {
 // Absence needs an explicit tag. A copied None may have completely
 // unrelated internal payload terms. Never compare those inactive terms.
 export function optionErrors(state,h,r,c) {
+  requireThat(same(c.tags??[],fixedTags(state,r)),"Changed enum result");
   const slots=schema(state,r), bad=[];
   const fields=optionRoots(slots);
   const options=c.options ?? [];
@@ -148,6 +167,7 @@ function complete(value,leaves) {
 }
 
 export function optionsMatch(c,vars,output) {
+  if (c.tags?.some(({field,tag})=>!same(observed(output,field),{tag}))) return false;
   const pick=c.selection;
   if (pick && (pick.inputs?.length!==2 || pick.outputs?.length!==2)) return false;
   if (pick && !pick.inputs.some(k=>{

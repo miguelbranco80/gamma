@@ -15,6 +15,7 @@ function show(x,negated=false,inside="") {
     if (a.endsWith(".#isSome")) return a.slice(0,-8)+(negated ? " is absent" : " is present");
     return not+a.replace(".#Some",".value");
   }
+  if (op==="word") return b.map(term).join(" + ");
   if (op==="not") return show(a,!negated,inside);
   if (op==="and" || op==="or") {
     const name=negated ? (op==="and" ? "or" : "and") : op;

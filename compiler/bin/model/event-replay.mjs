@@ -5,20 +5,23 @@ import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
+import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
+import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
+import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
 import {valueAt} from "./event-values.mjs";
 import {optionsMatch} from "./event-options.mjs";
 import {and} from "./induction-logic.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {observed} from "./invariant-samples.mjs";
-import {hash,requireThat} from "./load.mjs";
+import {hash,requireThat,same} from "./load.mjs";
 import {matchesCondition} from "./reply-conditions.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault,inputsFor,valid} from "./source-inputs.mjs";
 import {prefixLimits,proposals} from "./source-prefix.mjs";
 
 const limits={...prefixLimits,steps:8,paths:24,perGoal:4,assignments:20,decisions:320,stores:32,rows:8};
-const stamp=(digest,r)=>hash(JSON.stringify([digest,r.claim,r.proof?.digest,r.proof?.expected,r.examples,r.complete,r.targets]));
+const stamp=(digest,r)=>hash(JSON.stringify([digest,r.state,r.event,r.line,r.claim,r.proof?.digest,r.proof?.expected,r.examples,r.complete,r.targets,r.replays]));
 const before=(f,input)=>({input:input.event.payload,now:input.atMs,start:f.context,saved:f.state.value});
 const fits=(c,vars)=>!c.condition || matchesCondition(c.condition,vars);
 
@@ -37,45 +40,58 @@ function goals(plan,h,claim) {
   return list;
 }
 
-// Unlike a solver model, these are the values the generated code
-// consumed, the new stored state and the exact recorded command.
-export async function replayEvent(p,path,claim) {
-  const end=path.at(-1), prior=path.at(-2).frame;
-  const vars=before(prior,end.input);
+// Compare the selected decision with the rule and keep the state,
+// views and active timers at transaction end separately.
+export async function replayEvent(p,path,claim,position=0) {
+  checkEarly(same(eventBoundary(p).boundary,claim.boundary),"Changed decision boundary");
+  const end=path.at(-1), previous=path.at(-2).frame;
+  const {commits,requests,selected,batch}=claim.boundary ?
+    await eventTransaction(p,path,position) : await replayEarly(p,path,undefined,{observeExpiry:true});
+  const last=commits.at(-1), step=last.decisions[position];
+  checkEarly(selected || last.decisions.length===1 && position===0,"Unexpected replay");
+  const prior=selected?.prior??previous.state, context=selected?.context??previous.context;
+  const input=selected ? {event:selected.input,atMs:selected.atMs} : end.input;
+  const vars=before({state:prior,context},input);
   const matches=claim.cells.filter(c=>fits(c,vars));
-  checkEarly(matches.length===1 && prior.state.tag===claim.state &&
-    end.input.event.kind===claim.event,"Event rules missed or overlapped a committed input");
-  const [c]=matches;
-  const {commits,requests}=await replayEarly(p,path,undefined,{observeExpiry:true});
-  const last=commits.at(-1), [step]=last.decisions;
-  checkEarly(last.decisions.length===1 && !step.deferred && !step.ignored && end.entries[0]===c.entered &&
-    last.state.tag===c.to && end.observation.done===c.terminal &&
-    !last.emits.length && step.queued.length===Number(!!c.queue),"Event exit differs from the proved rule");
-  if (c.arm) checkEarly(last.timers.length===1 && last.timers[0].name===c.arm.event &&
-    last.timers[0].due===end.input.atMs+c.arm.delayMs,"Different alarm after entry");
+  checkEarly(matches.length===1 && prior.tag===claim.state &&
+    input.event.kind===claim.event,"Event rules missed or overlapped a committed input");
+  const [c]=matches, next=step.state;
+  checkEarly(!step.deferred && !step.ignored && end.entries[position]===c.entered &&
+    next.tag===c.to && p.machine.terminalTags.has(next.tag)===c.terminal &&
+    (!last.emits.length || claim.boundary?.emits) && step.queued.length===Number(!!c.queue),"Event exit differs from the proved rule");
+  if (selected) {
+    const timers=selected.out.timers;
+    checkEarly(selected.out.entered===c.entered && timers.length===Number(!!c.arm) &&
+      (!c.arm || !timers[0].absolute && timers[0].name===c.arm.event && timers[0].delayMs===c.arm.delayMs),
+      "Different entry or alarm in decision");
+  } else if (c.arm) checkEarly(last.timers.length===1 && last.timers[0].name===c.arm.event &&
+    last.timers[0].due===input.atMs+c.arm.delayMs,"Different alarm after entry");
   else if (c.entered) checkEarly(!last.timers.length,"Unexpected alarm after entry");
   const request=requests.find(r=>r.attemptId===step.queued[0]);
   if (c.queue) checkEarly(request?.kind===c.queue.operation && request.readonly===(c.queue.kind==="read"),
     "Different operation on this exit");
-  checkEarly(optionsMatch(c,vars,{saved:last.state.value,sent:request?.payload}),
+  checkEarly(optionsMatch(c,vars,{saved:next.value,sent:request?.payload}),
     "Event rule disagrees on optional result");
   for (const {field,value} of c.values) {
     const actual=field==="timeout" ? request.timeoutMs : field==="safeUntil" ? request.safeUntilMs :
-      observed({saved:last.state.value,sent:request?.payload},field);
+      observed({saved:next.value,sent:request?.payload},field);
     checkEarly(actual!==undefined && actual===valueAt(value,vars),"Event rule disagrees on "+field);
   }
-  return {index:c.index,inputs:commits.map(x=>x.input),prior:prior.state,context:prior.context,
+  return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
     state:last.state,timers:last.timers,views:last.views,...request && {request},
-    ...last.afterPump && {afterPump:last.afterPump}};
+    ...selected && {decision:selected.n,batch},...last.afterPump && {afterPump:last.afterPump}};
 }
 
 async function confirm(plan,p,fresh,h,claim,explored,gaps) {
-  const targets=goals(plan,h,claim), found=new Map(), search={explored:{assignments:0}};
+  const targets=goals(plan,eventWords(plan,h),claim), found=new Map(), search={explored:{assignments:0}};
+  const paths=[];
   const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores;
   async function visit(steps,target,path=[],frame) {
     const step=steps[path.length], last=path.length===steps.length-1;
     if ((frame?.state.tag??null)!==step.from) return;
-    for (const input of inputsFor(p,step,frame,gaps)) {
+    const seeds=eventSamples(plan,step,frame,inputsFor(p,step,frame,gaps));
+    const delayed=last && claim.boundary && claim.timer && {start:frame.context,saved:frame.state.value};
+    for (const input of alarmSamples(seeds,h,delayed,limits.elapsedMs)) {
       if (found.has(target) || full()) return;
       if (input.event && p.machine.inputs.events.has(input.event.kind))
         input.event.eventId="rule-"+path.length;
@@ -103,26 +119,46 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
       try {
         const run=await replayEvent(fresh,more,claim);
         found.set(target,{target,...run});
+        paths.push(more);
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;
         gaps.add(e.message.slice(0,100));
       }
     }
   }
-  for (const {steps,target} of proposals(plan,targets,search,gaps,limits)) {
+  const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
+  for (const {steps,target} of proposals(plan,targets,search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
+    if (claim.boundary && claim.timer && found.has(target))
+      for (const t of targets) if (!found.has(t.target) && !full()) await visit(steps,t.target);
   }
-  return {examples:[...found.values()],complete:found.size===targets.length,targets:targets.length};
+  const examples=[...found.values()], complete=found.size===targets.length, replays=[];
+  if (claim.boundary) {
+    requireThat(complete,"Missing committed examples under runtime guards or deferred work");
+    if (claim.boundary.deferred.length) for (const [i,path] of paths.entries()) {
+      const trial=deferredTrial(p,claim,path,paths,()=>{
+        requireThat(!full(),"FIFO example budget exhausted");
+        explored.decisions++;
+      });
+      if (!trial) continue;
+      requireThat(explored.stores<limits.stores,"FIFO store budget exhausted");
+      explored.stores++;
+      const run=await replayEvent(fresh,trial.path,claim,trial.position);
+      requireThat(run.index===examples[i].index,"Deferred input reached a different branch");
+      replays.push({example:i,...run});
+    }
+  }
+  return {examples,complete,targets:targets.length,...replays.length && {replays}};
 }
 
 export async function eventRules(compiler,file,digest,out) {
   const rows=[],explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
-    scope:"Individual committed caller and timer decisions in the stated version. Values refer to the input, stored state and clock just before the decision.",
-    assumptions:"Trust the checked projection, Z3 and runtime. Dispatch needs a live timer. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
+    scope:"Each caller or timer decision in a committed transaction. Values use the input, state and clock at that decision. Later FIFO replays may change the state and retire its requests or timers before commit.",
+    assumptions:"Trust the checked projection, Z3 and runtime. Alarms require a live timer. Runtime guards can block the transaction. Emissions are compared on examples only. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
   try {
-    const plan=inductionPlan(compiler,file,digest), jobs=eventJobs(plan);
+    const plan=inductionPlan(compiler,file,digest,{events:true}), jobs=eventJobs(plan);
     if (!jobs.length) return;
     let p,fresh;
     for (const h of jobs) {
@@ -159,5 +195,6 @@ export async function eventRules(compiler,file,digest,out) {
 
 export function checkedRules(r,digest) {
   if (!digest || r?.digest!==digest || r.status!=="analyzed") return [];
-  return r.rows.filter(x=>x.status==="proved" && x.proof?.digest && x.proof.evidence===stamp(digest,x));
+  return r.rows.filter(x=>x.status==="proved" && x.proof?.digest && x.proof.evidence===stamp(digest,x) &&
+    (!x.claim.boundary || x.complete && x.examples.length===x.targets && x.examples.every(e=>e.batch)));
 }

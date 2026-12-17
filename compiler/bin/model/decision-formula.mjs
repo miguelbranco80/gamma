@@ -60,6 +60,7 @@ export function decisionFormulas(plan,h,check) {
     requireThat(--fuel>0 && depth<64,"Decision formula too large");
     if (facts.has(x)) return facts.get(x);
     if (defs.has(x)) return read(body(x),facts,depth+1);
+    if (h.words?.has(x)) return h.words.get(x);
     if (names.has(x)) {
       const key=names.get(x);
       return ["field",key,fieldType(h,key)];
@@ -80,8 +81,8 @@ export function decisionFormulas(plan,h,check) {
     const parts=args.map(at);
     if (op==="-" && parts.length===1 && typeof parts[0]==="number") return -parts[0];
     if ((op==="=" || op==="distinct") && parts.length===2) {
-      for (const i of [0,1]) if (parts[i]?.[0]==="field" && parts[i][2]==="string" &&
-        typeof parts[1-i]==="number") parts[1-i]=literal(parts[1-i]);
+      for (const i of [0,1]) if ((parts[i]?.[0]==="word" ||
+        parts[i]?.[0]==="field" && parts[i][2]==="string") && typeof parts[1-i]==="number") parts[1-i]=literal(parts[1-i]);
     }
     return [op,...parts];
   }

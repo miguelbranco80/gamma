@@ -7,7 +7,7 @@ import {same} from "./load.mjs";
 
 const fits=s=>s.length<=126 && s.trim().replace(/\s+/g," ")===s;
 const unchanged=({field,value})=>field===value.key && !value.delta && !value.flag;
-const simple=cell=>!cell.unknown.length && !cell.options?.length && !cell.selection;
+const simple=cell=>!cell.unknown.length && !cell.options?.length && !cell.tags?.length && !cell.selection;
 const next=cell=>cell.entered ? cell.to : "stay";
 
 function details(pos,event) {
@@ -41,7 +41,9 @@ function details(pos,event) {
 function group(row) {
   const {state,event,cells,timer}=row.claim;
   const [a,b]=cells;
-  if (!row.complete || cells.length!==2 || !simple(a) || !simple(b) ||
+  // A branch can be followed by a replay before commit. These short
+  // labels have no room for a second state or a guard refusal.
+  if (row.claim.boundary || !row.complete || cells.length!==2 || !simple(a) || !simple(b) ||
       !a.condition?.all?.length || !same(b.condition?.otherwise,[a.condition.all]) ||
       !a.entered || (!a.queue && !a.arm) || b.queue || b.arm ||
       (b.entered ? b.values.length!==0 : b.to!==state || !b.values.every(unchanged))) return;

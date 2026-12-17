@@ -159,6 +159,7 @@ enum Projection {
     Witnesses,
     Views,
     Receipts,
+    Events,
 }
 
 struct Plan<'a> {
@@ -334,8 +335,21 @@ impl Plan<'_> {
                 self.fields(dest, &mut result, env, updates);
             }
             _ => {
+                // An event rule describes values if this decision committed.
+                // Retain the source append atom for a direct binding, field
+                // or argument here only. Other analyses still see it as
+                // unknown. No inference about totality or earlier steps.
+                let append = matches!(self.projection, Projection::Events)
+                    && self.text.is_none()
+                    && matches!(expr, Expr::BinOp { op, .. } if op == "+");
+                if append {
+                    self.text = Some(text::Text::default());
+                }
                 if let Some(v) = self.scalar(env, expr) {
                     result.insert(dest.to_string(), v);
+                }
+                if append {
+                    self.text = None;
                 }
             }
         }
@@ -609,6 +623,10 @@ pub(crate) fn witness_plan(
 
 pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {
     build(module, label, &BTreeMap::new(), Projection::Views)
+}
+
+pub(crate) fn event_plan(module: &Module, label: &str) -> Check<String> {
+    build(module, label, &BTreeMap::new(), Projection::Events)
 }
 
 pub(crate) fn receipt_plan(module: &Module, label: &str) -> Check<String> {

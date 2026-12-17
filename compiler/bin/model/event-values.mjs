@@ -3,7 +3,7 @@
 // independently and checks all exits. An unknown assignment stays unknown.
 import { numeric } from "./induction-logic.mjs";
 import { observed } from "./invariant-samples.mjs";
-import { requireThat } from "./load.mjs";
+import { requireThat, same } from "./load.mjs";
 
 const family=t=>numeric(t) ? "number" : t;
 const direct=/^(?:now|(?:input|saved|start)(?:\.[a-zA-Z_]\w*)*)$/;
@@ -18,6 +18,7 @@ export function suggestValues(plan,h) {
   const names=new Map(Object.entries(h.vars).filter(([k])=>direct.test(k)).map(([k,x])=>[x,k]));
   function read(term,type,depth=0) {
     if (!term || depth>5 || !["String","Bool","number","Instant","Duration"].includes(family(type))) return;
+    if (type==="String" && h.words?.has(term)) return {word:h.words.get(term)};
     const key=names.get(term);
     if (key && family(h.shape[key])===family(type)) return {key};
     const value=definitions.get(term) ?? term;
@@ -54,6 +55,12 @@ export function suggestValues(plan,h) {
 // Translate the candidate back into its logical meaning, including the
 // original sort of text atoms. The script never evaluates field names.
 export function valueTerm(x,t,h,strings) {
+  if (x.word) {
+    const [op,id]=x.word;
+    requireThat(Object.keys(x).length===1 && t==="String" && op==="word" && /^x\d+$/.test(id) &&
+      same(h.words?.get(id),x.word),"Unregistered appended value");
+    return id;
+  }
   if (x.flag) {
     requireThat(h.shape[x.flag]==="Bool" && h.vars[x.flag],"Undeclared flag");
     return "(ite "+h.vars[x.flag]+" "+valueTerm(x.yes,t,h,strings)+" "+valueTerm(x.no,t,h,strings)+")";
@@ -79,6 +86,10 @@ export function valueTerm(x,t,h,strings) {
 }
 
 export function valueAt(x,vars) {
+  if (x.word) {
+    const parts=x.word[2].map(v=>typeof v==="string"?v:observed(vars,v[1]));
+    return parts.every(v=>typeof v==="string") ? parts.join("") : undefined;
+  }
   if (x.flag) {
     const b=observed(vars,x.flag);
     return typeof b==="boolean" ? valueAt(b?x.yes:x.no,vars) : undefined;

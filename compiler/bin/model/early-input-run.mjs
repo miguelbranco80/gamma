@@ -79,6 +79,7 @@ function checkpoint(p,run,step,witness,ledger,expired=0) {
     const expected=settled.has(id) ? "Settled" : !live.has(id) ? "Cancelled" : sent.has(id) ? "Dispatched" : "Pending";
     checkEarly(status===expected,"Different SQLite status for request #"+id);
   }
+  ledger.onCommit?.(db);
   const decisions=steps.map((s,i)=>({...s,state:states[i],queued:step.queued[i].map(c=>c.attemptId)}));
   return {input,decisions,state:run.state(),views,inbox,timers,emits:observation.emits,
     attempts:rows.map(({attemptId,status})=>({attemptId,status}))};
@@ -110,10 +111,10 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false}={}) {
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit}={}) {
   const witness={states:[]};
   return scriptedRun(p,async run=>{
-    const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0};
+    const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit};
     for (const [i,step] of path.entries()) {
       // Hand off the same read or write at the same instant in both runs,
       // before either of the final two inputs can commit.

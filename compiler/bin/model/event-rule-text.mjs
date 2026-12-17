@@ -7,6 +7,7 @@ export function duration(ms) {
   return ms && ms%1000===0 ? ms/1000+"s" : ms+"ms";
 }
 export function valueText(v,type) {
+  if (v.word) return v.word[2].map(x=>typeof x==="string"?label(x):x[1]).join(" + ");
   if (v.flag) {
     const branch=x=>x.flag ? "("+valueText(x,type)+")" : valueText(x,type);
     return branch(v.yes)+" if "+v.flag+", else "+branch(v.no);
@@ -33,13 +34,24 @@ function describe(c) {
   const effects=[state+". "+work];
   if (c.arm) effects.push("Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".");
   const shown=c.values.map(assignment);
+  for (const {field,tag} of c.tags ?? []) shown.push(field.replace(/^saved/,"next")+" = "+tag);
   if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+
     c.selection.inputs.join(" or "));
   for (const {field,kind,from} of c.options ?? []) {
     const target=field.replace(/^saved(?=\.|$)/,"next");
     shown.push(target+" = "+(kind==="none" ? "None" : kind==="copy" ? from : "Some("+from+")"));
   }
-  if (shown.length) effects.push(shown.join(" · ")+".");
+  // Keep an assignment intact, including spaces inside a literal.
+  // Put the outgoing fields on their own line after the state.
+  let row="";
+  for (const x of shown) {
+    if (row && (row.length+x.length>108 || row.startsWith("next") && x.startsWith("sent."))) {
+      effects.push(row+".");
+      row="";
+    }
+    row+=(row ? " · " : "")+x;
+  }
+  if (row) effects.push(row+".");
   if (c.unknown.length) effects.push("Unresolved values · "+c.unknown.join(", ")+".");
   return effects;
 }
@@ -49,14 +61,27 @@ export function eventRuleLines(report,digest) {
   if (!rows.length) return [];
   const lines=["Proved for committed decisions · input is this event, saved is the state before it, next is the state after it.",
     "  A queued request can expire or be cancelled before the adapter starts. Some branches may be unreachable."];
-  for (const {claim:c,examples,targets} of rows) {
+  if (rows.some(r=>r.claim.boundary?.deferred.length))
+    lines.push("  Later FIFO replays in the same transaction can change next and retire its requests or timers before commit.");
+  if (rows.some(r=>r.claim.boundary?.guarded))
+    lines.push("  Executable guards can reject the whole transaction.");
+  if (rows.some(r=>r.claim.boundary?.emits))
+    lines.push("  Host emissions are checked on examples only.");
+  for (const {claim:c,examples,targets,replays} of rows) {
     lines.push("  "+c.state+" · "+(c.timer?"alarm ":"")+c.event+" L"+c.line+
-      ". SQLite examples for "+examples.length+" of "+targets+" cases.");
+      ". SQLite examples for "+examples.length+" of "+targets+" cases."+(replays ? " Plus "+replays.length+" FIFO trials." : ""));
     for (const [cell,formula] of labeledCases(c.cells)) {
       const when=formula ? formula[0].toUpperCase()+formula.slice(1) : cell.condition ? cell.condition.all ?
         "If "+cell.condition.all.map(a=>testText(a)).join(" and ") : "Otherwise" : "Always";
       const [first,...more]=describe(cell);
-      lines.push("    "+when+" → "+first,...more.map(s=>"      "+s));
+      const separator=when.split("\n").at(-1).length+first.length>112 ? "\n      → " : " → ";
+      lines.push("    "+when+separator+first,...more.map(s=>"      "+s));
+    }
+    const changed=replays?.find(e=>e.batch.order[e.decision].next.tag!==e.state.tag);
+    if (changed) {
+      const {batch,decision,state}=changed;
+      const steps=batch.order.slice(decision).filter(d=>!d.deferred).map(d=>d.input.kind+" → "+d.next.tag);
+      lines.push("    SQLite example · "+steps.join(", then ")+". Committed state · "+state.tag+".");
     }
   }
   return lines;
