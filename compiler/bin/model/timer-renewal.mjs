@@ -35,6 +35,10 @@ function inventory(plan, result, out) {
     const loops = handlers.flatMap(h => h.routes.filter(r => r.to === state).map(r => ({h,r})));
     const entries = loops.filter(e => e.r.entered);
     const row = { ...timer, status:"fixed", callers:[...new Set(entries.map(e => e.h.event))], tests:[] };
+    // A fixed alarm can also mean an ignored event or an unreachable
+    // re-entry. Name a handler only when all its routes really stay.
+    const stays = handlers.filter(h=>h.routes.length && h.routes.every(r=>r.to===state && r.entered===false));
+    if (stays.length) row.keptBy = stays.map(h=>({event:h.event,line:h.line,routes:h.routes.length}));
     result.timers.push(row);
     if (!entries.length) continue;
     row.status = "open";
@@ -110,6 +114,9 @@ export async function timerRenewal(compiler,file,digest,out) {
 export function printRenewals(result, log = console.log) {
   if (!result) return;
   if (result.status !== "analyzed") { log("  Timer renewal check " + result.status + ".",result.error ?? ""); return; }
+  for (const t of result.timers.filter(t=>t.keptBy?.length).slice(0,3))
+    log("  "+t.state+" · handling "+t.keptBy.map(x=>x.event).join(" or ")+
+      " leaves the due time of an active "+t.event+" unchanged.");
   const rows = result.timers.filter(t => t.status !== "fixed");
   for (const t of rows.slice(0,3)) {
     const s = t.sample;

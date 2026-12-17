@@ -39,7 +39,8 @@ const strip = src => {
 };
 const timer = literal("timers.test.mjs", "source");
 const request = literal("attempts.test.mjs", "restart");
-const idle = literal("progress.test.mjs", "window") + "\n";
+// progress.test supplies the formula separately from the machine text.
+const idle = literal("progress.test.mjs", "window") + "\ncontract { liveness test: always (in Idle) }";
 const publish = source("exp5-publish/publish.gamma");
 const payout = source("exp2-payout/payout.gamma");
 // stay-idle is a hypothetical comparison. The original fixture starts in Idle and leaves it.
@@ -62,6 +63,18 @@ for (const [name, code] of Object.entries({ ...programs, guarded: programs.amoun
     const approval = source("exp2-payout/approval.gamma");
     writeFileSync(join(path, "approval.gamma"), name === "guarded" ? approval : strip(approval));
   }
+}
+
+// Keep declared versions out of the inputs to the bare review. The
+// optional owner run uses the original declarations with the same edit.
+for (const [name, code] of Object.entries(programs)) {
+  const dir = join(out,"declared",name);
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(join(dir,"main.gamma"),code);
+  if (["publish","refused"].includes(name))
+    writeFileSync(join(dir,"protocol.gamma"),source("exp5-publish/protocol.gamma"));
+  if (["payout","amount","cutoff","reset"].includes(name))
+    writeFileSync(join(dir,"approval.gamma"),source("exp2-payout/approval.gamma"));
 }
 
 const day = 86_400_000;

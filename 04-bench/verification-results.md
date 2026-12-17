@@ -41,6 +41,8 @@ compiler/bin/gamma verify "$trial/payout.gamma" --policy "$app/payout.policy" \
 
 The first command on the copy still reports `BOUNDED`. The second reports `UNVERIFIED` with the expected and actual argument at the send. In [JSON](../compiler/README.md#checking-each-construction), inspect `runtimeChecks` and `sendAgreements`. An unverified comparison can also mean the checker lacks enough information.
 
+**17 December follow-up.** The [same seven cases](automatic/answers.md) now have independent SQLite runs, single-file explanations, comparisons and separate owner checks. The table below records the earlier experiment.
+
 ## What changed automatically?
 
 We ran 28 local checks using the same [TLC release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) for both compilers. Each row below keeps the Gamma input fixed. The first two result columns also use the same policy. For the application rows we took that policy from `a71e7f7`. The last column uses today's policy or additional checks. Every row is a deliberately broken case.

@@ -2,6 +2,24 @@
 
 A timer that keeps moving, a rejected publication that looks successful and a bank that records a second debit require different evidence. We went back to the [seven examples from 15 December](../verification-results.md#what-changed-automatically) and ran the code with the owner rules removed. These are local tests of Gamma's generated programs.
 
+## What can I learn from one file?
+
+**All twelve programs were analyzed. None of the seven edits was rejected from bare source alone.** Each edited program contains a coherent choice. The [short report](original-review.mjs) must describe its consequences. Compare with a second version and all seven changes are visible. To require one answer in CI the owner must choose which behavior is acceptable.
+
+| Question | Evidence from the implementation alone | With the original requirement |
+| --- | --- | --- |
+| Does `Reset` keep the deadline? | `stay` preserves it. With re-entry, one reset every 15 ms can keep postponing a 30 ms timer. | TLC shows a loop that violates eventual completion. |
+| Which answer counts? | Each committed `Restart` replaces the live read. Three older replies arrived on time and had no effect. | TLC finds a loop despite replies being possible. |
+| Can the program leave `Idle`? | Every committed `Begin` enters `Busy`. If `Elapsed` commits next it enters `Done`. | `always (in Idle)` fails on the first call. |
+| What does refusal mean? | On the changed decision, `accepted=false` leads to `Published` and `true` to `Conflict`. | The publication policy fails. A rule requiring only eventual completion still passes its bounded check. |
+| Is the retry counter effective? | The handler checks for a value below five. SQLite saw 1 at each of five checks, then a sixth send. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
+| What amount was checked? | One SQLite history shows compliance checking 1 before the bank receives 100 for the same request. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
+| Which deadline does Gamma give the adapter? | Every queued payout carries the same cutoff, eight days after the first queueing decision in the edit. | Requiring six days reports `E0822`. The bank's retention is a separate input. |
+
+The first five owner checks returned counterexamples. The last two stopped with specific diagnostics. The general payout policy alone passed its bounded check on both of those versions. The reader still needs the intended compliance rule and the retention agreement. No theorem or hand-written TLA+ was needed to obtain the middle column.
+
+The comparison for `Idle` is a constructed version that stays put. The other rows compare a small edit with a reference program. These are regression tests selected after inspecting the old reports. They cannot measure how often an unfamiliar program will yield a useful answer.
+
 ## Check the behavior first
 
 The [independent script](original-controls.mjs) uses the ordinary compiler, generated TypeScript, SQLite, a simulated clock and separate adapters. It has no dependency on the review code. It asserts 25 results across the seven examples and their controls. The test restores the owner guard for two final launches.
@@ -35,3 +53,16 @@ cat "$work/seven/observed.json"
 ```
 
 The destination must be new. It contains the generated fixtures, SQLite files and observations. Only the two guarded launches restore user declarations. No live bank, remote repository or customer data is involved.
+
+In the same shell, use [the review script](original-review.mjs) after installing TLC and Z3. Each command writes to a different new subdirectory.
+
+```sh
+npm run tools:tlc
+node 04-bench/automatic/original-review.mjs single "$work/seven"
+node 04-bench/automatic/original-review.mjs pair "$work/seven"
+node 04-bench/automatic/original-review.mjs recover "$work/seven"
+node 04-bench/automatic/original-review.mjs owner "$work/seven"
+cat "$work/seven/single/reset/brief.txt"
+```
+
+`single` checks the visible short answers and the evidence behind them. `pair` checks that each comparison reports a change. `recover` adds restart samples and supplies the generated local worker for publication. `owner` checks the declared rules in a separate copy of each program. The last command intentionally requires counterexamples and diagnostics as well as bounded controls. CI runs the independent schedules and the twelve single-file checks.

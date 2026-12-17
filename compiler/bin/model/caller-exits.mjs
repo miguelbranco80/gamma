@@ -461,8 +461,9 @@ export function callerWaitLines(work) {
   }
   if (row.closed.relation) return [...relationLines(row),...(row.exit?[another(row)]:[])];
   const fixed = conditions(row);
-  const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";
-  const lines = ["Idle in "+row.tag+detail+". No series of calls can leave this state, queue a request or set a timer."];
+  const title = fixed && fixed.length+row.tag.length<=38 ? "Idle in "+row.tag+" with "+fixed :
+    "SQLite reached "+row.tag+" with no work pending";
+  const lines = [title+". No series of calls can leave this state, queue a request or set a timer."];
   if (row.closed.wider) lines.push(classText(row));
   if (row.exit) lines.push(another(row));
   return lines;

@@ -96,10 +96,13 @@ test("a clock-independent reset repeats with increasing time even across restart
 test("staying, unreachable reentry and an unrelated changed build", async t => {
   const kept = await check(t,simple.replace("Reset => enter","Reset => stay"));
   assert.equal(kept.first.status,"fixed");
-  assert.deepEqual(kept.lines,[]);
+  assert.deepEqual(kept.first.keptBy,[{event:"Reset",line:8,routes:1}]);
+  assert.deepEqual(kept.lines,["  Waiting · handling Reset leaves the due time of an active Elapsed unchanged."]);
   assert.deepEqual((await run(kept.machine,kept.dir,[[0],[15,"Reset"],[30]])).map(s => s[3]),[30,30,undefined]);
   const dead = await check(t,simple.replace("Reset => enter Waiting","Reset => if false { enter Waiting } else { stay Waiting }"));
   assert.equal(dead.first.status,"fixed");
+  assert.equal(dead.first.keptBy,undefined);
+  assert.deepEqual(dead.lines,[]);
   assert.equal(dead.r.proof.expected[dead.first.entry],"unsat");
   assert.equal((await timerRenewal(gamma,kept.file,dead.r.digest)).status,"unverified");
 });

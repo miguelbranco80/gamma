@@ -135,7 +135,12 @@ function timerChange(e,add) {
     const via = s.event?.kind ?? first(s.steps.map(x=>x.event),2);
     const cause = s.moves?.length>1 ? "Repeating "+via : via;
     add(cause+" moved "+t.event+" from "+when(s.start.dueAtMs)+" to "+when(moved.dueAtMs)+".");
-    if (t.repeat?.second) {
+    if (t.status==="renewable" && t.repeat?.periodMs && s.noCaller) {
+      add("Repeat this "+via+" alone every "+when(t.repeat.periodMs)+" and "+t.event+
+        " can keep moving while commits, clocks and IDs permit.");
+      if (s.atOriginal.state!==s.noCaller.state)
+        add("At "+when(s.start.dueAtMs)+" · "+s.atOriginal.state+" with these calls, "+s.noCaller.state+" without them.");
+    } else if (t.repeat?.second) {
       add("If these replies repeat in time, "+t.event+" can keep moving. A second round postponed it to "+when(t.repeat.second.replacement.dueAtMs)+".");
     } else if (s.cancelled?.length) {
       const c = s.cancelled[0];
@@ -229,8 +234,8 @@ function unused(e,add) {
   const r = e.current.requestSources?.replyData?.unusedFields?.[0];
   if (!r) return;
   const rules = e.currentExecutions.separateReplyRules?.some(x=>x.target===r.reply);
-  const read = r.read.length ? "read "+first(r.read)+" and " : "";
-  add(r.reply+" · decisions and views "+read+"skip "+first(r.unused,4)+"."+(rules?" Separate reply rules apply.":""));
+  const read = r.read.length ? "read ["+first(r.read)+"] and " : "";
+  add(r.reply+" · decisions and views "+read+"skip ["+first(r.unused,4)+"]."+(rules?" Separate reply rules apply.":""));
 }
 
 function highlightedOrder(e) {
@@ -243,6 +248,17 @@ function ordering(e,add,remaining) {
   if (!order) return;
   const names = order.before.map(x=>x.event.kind);
   const head = when(order.atMs)+" · ";
+  if (order.kind==="timer-caller" && order.change.path==="result" && order.outcomes?.length===2 &&
+      order.outcomes[0].done!==order.outcomes[1].done) {
+    const choices = [order.before,order.after].map((steps,i)=>{
+      const lastStep = steps.flatMap(s=>s.committed??[]).at(-1);
+      if (!lastStep) return;
+      const ending = order.outcomes[i].done ? "finished in " : "still in ";
+      return steps[0].event.kind+" first → "+ending+lastStep.state;
+    });
+    const msg = head+choices.join(". ")+".";
+    if (choices.every(Boolean) && short(msg)===msg) return add(msg);
+  }
   const what = difference(order.change);
   const who = names.join(" / ");
   if (head.length+who.length+what.length>112) {
@@ -330,6 +346,13 @@ function notable(e,r,add,remaining) {
   if (restarts.length<=remaining() && restarts.every(s=>short(s)===s)) restarts.forEach(add);
   ordering(e,add,remaining);
   cutoff(e,add);
+  const fixed = e.currentRenewals?.status==="analyzed" &&
+    e.currentRenewals.timers.find(t=>t.status==="fixed" && t.keptBy?.length);
+  if (fixed && remaining()>0) {
+    const msg = "In "+fixed.state+", "+fixed.keptBy[0].event+
+      " leaves an active "+fixed.event+" due at the same time ("+when(fixed.delayMs)+" after entry).";
+    if (short(msg)===msg) add(msg);
+  }
   const cycle = e.recurrence;
   if (cycle?.timed && cycle.status==="replayed") {
     const word = cycle.trace.slice(cycle.start+1,cycle.start+cycle.period+1).map(t=>t.event);

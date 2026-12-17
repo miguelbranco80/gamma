@@ -527,7 +527,9 @@ const checks = {
     gate("Order and equality in total guards", process.execPath, "04-bench/automatic/refine-guard-matrix.mjs");
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
-    gate("Seven original examples in SQLite", process.execPath, "04-bench/automatic/original-controls.mjs", path.join(out, "seven"));
+    const seven = path.join(out, "seven");
+    if (gate("Seven original examples in SQLite", process.execPath, "04-bench/automatic/original-controls.mjs", seven))
+      gate("Short answers from source alone", process.execPath, "04-bench/automatic/original-review.mjs", "single", seven);
 
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",

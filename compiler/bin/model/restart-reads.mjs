@@ -25,10 +25,12 @@ function effect(before,after) {
 function rule(plan,{state,event,operations}) {
   const eligible = plan?.handlers.filter(h=>h.from===state && h.event===event.kind);
   if (eligible?.length!==1) return;
-  const { line,routes } = eligible[0];
+  const { line,routes,ambient } = eligible[0];
+  if (ambient?.cancel===null && routes.length && routes.every(r=>r.to===state && r.entered===false && !r.sends.length))
+    return {line,routes:routes.length,change:"kept",scope:"Each successful handling of this caller stays in the state, cancels no attempts and issues no requests."};
   if (!routes.length || !routes.every(r=>r.to===state && r.entered &&
       same(r.sends.map(s=>s.operation),operations) && r.sends.every(s=>s.kind==="read" && s.when==="true"))) return;
-  return {line,routes:routes.length,scope:"On any successful execution this caller re-enters the same state, retires the previous requests and queues these fresh reads in order."};
+  return {line,routes:routes.length,change:"replaced",scope:"On any successful execution this caller re-enters the same state, retires the previous requests and queues these fresh reads in order."};
 }
 
 function ordinary(layout,c) {
@@ -153,7 +155,7 @@ export function restartReads(p) {
           continue;
         }
         const law = rule(plan,sample);
-        if (law && sample.change!=="replaced") throw new RequestMismatch("Source predicts replacement but SQLite kept live reads");
+        if (law && sample.change!==law.change) throw new RequestMismatch("SQLite disagrees with the fate of live reads in the source");
         rows.push({...sample,law});
       } catch (e) {
         if (e instanceof RequestMismatch) return {status:"disagreement",
@@ -178,7 +180,8 @@ export function restartLines(runs,brief=false) {
     const names = operations.join(", "), ids = rounds.flatMap(t=>t.late), n = ids.length;
     const which = event.kind+" in "+state;
     const lines = [];
-    if (law) lines.push("Every committed "+which+" retires live requests and queues "+names+" again.");
+    if (law?.change==="kept") lines.push("Every committed "+which+" leaves live requests in place.");
+    else if (law) lines.push("Every committed "+which+" retires live requests and queues "+names+" again.");
     const who = "SQLite · "+rounds.length+" × "+which;
     const then = current ? " The "+(change==="kept"?"original":"latest")+" "+current.event.kind.split("::")[1]+
       " reached "+current.state+"." : "";

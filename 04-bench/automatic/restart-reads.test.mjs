@@ -85,7 +85,8 @@ test("the same operation and state can replace a live attempt or keep it",async 
   assert.match(a.text,/Every committed Refresh in Listening .*Tower.wind/);
   assert.match(a.text,/3 on-time replies to retired requests had no effect. The latest Clear reached Landed/);
   const b = reviewed(t,source.replace("Refresh => "+poll,"Refresh => stay Listening"));
-  assert.equal(b.rows[0].law,undefined);
+  assert.equal(b.rows[0].law.change,"kept");
+  assert.match(b.text,/Every committed Refresh in Listening leaves live requests in place/);
   assert.deepEqual(b.rows[0].calls.map(c=>c.attemptId),[1]);
   assert.match(b.text,/kept Tower.wind in flight. The original Clear reached Landed/);
   assert.doesNotMatch(b.text,/retires|latest/);
