@@ -678,3 +678,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 606. [Which recording did the speaker approve?](2026-12-17-gallery-consent.md) replay 506 gallery observations, including two adapter changes that leave the Gamma file alone.
 607. [Did the solver miss the wrong duration?](2026-12-17-what-the-short-report-omitted.md) two readers found six gallery departures in a short report. Two others found all fourteen in the complete evidence from the same build.
 608. [Can a cancelled shipment already be on its way?](2026-12-17-carrier-released.md) check four moments during a single worker pump and find a release recorded before its local cancellation.
+609. [Where did the other two answers go?](2026-12-17-an-impossible-tint.md) retain reply equations when one alternative has a separate proof of impossibility.

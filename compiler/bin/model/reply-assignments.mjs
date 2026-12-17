@@ -92,7 +92,10 @@ export async function replyAssignments(compiler,file,digest,projection,tables,ou
       rows.push(row);
       const gaps=new Set();
       try {
-        const {claim,script,expected}=remoteRule(plan,p,h,textChoice);
+        const {claim,script,expected,excluded}=remoteRule(plan,p,h,textChoice);
+        // Each infeasible route adds its own unsat query. Preserve the
+        // original index and line inside the sealed reply evidence.
+        if (excluded) claim.excluded=excluded;
         const copies=claim.cells.map(c=>outputs(plan,p,c));
         requireThat(copies.some(xs=>xs.length),"No public scalar assignment");
         fresh??=await enforcedProgram(compiler,file,p);
@@ -128,7 +131,8 @@ export function checkedAssignments(report,digest) {
   const valid=r=>r.proof?.digest && r.proof.evidence===stamp(digest,r) &&
     r.claim.state===r.state && r.claim.event===r.event && r.claim.cells.length===r.copies.length &&
     r.claim.cells.every((c,i)=>r.examples.some(e=>!e.change && e.case===i && e.state.tag===c.to)) &&
-    same(r.proof.expected,[...r.claim.cells.map(()=>"sat"),"unsat"]);
+    same(r.proof.expected,[...r.claim.cells.map(()=>"sat"),
+      ...(r.claim.excluded??[]).map(()=>"unsat"),"unsat"]);
   const operation=r=>JSON.stringify([r.state,r.event.split("::")[0]]);
   const stale=new Set(rows.filter(r=>!valid(r)).map(operation));
   return rows.filter(r=>!stale.has(operation(r)));

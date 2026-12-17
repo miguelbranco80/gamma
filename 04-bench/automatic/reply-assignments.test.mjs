@@ -32,7 +32,10 @@ async function inspect(t,text) {
   for (const row of rows) {
     const script=readFileSync(join(dir,row.proof.file),"utf8");
     assert.equal(hash(script),row.proof.digest);
-    assert.deepEqual(solved(script),[...row.claim.cells.map(()=>"sat"),"unsat"]);
+    const answers=solved(script);
+    assert.deepEqual(answers,[...row.claim.cells.map(()=>"sat"),
+      ...(row.claim.excluded??[]).map(()=>"unsat"),"unsat"]);
+    assert.deepEqual(row.proof.expected,answers);
   }
   return {file,dir,plan,digest,report,tables,rows,run,lines:assignmentSummary(report,digest)};
 }
@@ -245,6 +248,21 @@ test("unsupported or impossible routes do not borrow a witness from another cell
   const noVisits=await inspect(t,tint.replace("if sample.worst <= tolerance","if sample.worst < 0"));
   assert.doesNotMatch(noVisits.lines.join("\n"),/SignOff/);
   assert.match(noVisits.lines.join("\n"),/Retint · v1.worst/);
+  const measured=r=>r.rows.find(x=>x.event.endsWith("::Measured"));
+  const row=measured(noVisits.report);
+  assert.deepEqual(row.proof.expected,["sat","sat","unsat","unsat"]);
+  assert.deepEqual(row.claim.excluded.map(c=>c.index),[0]);
+  assert.deepEqual(row.claim.cells.map(c=>[c.index,c.to]),[[1,"Retint"],[2,"Retry"]]);
+  assert.deepEqual(await measure(t,noVisits.file,{daylight:0,shop:0}),["Retint","Retint","pine",0]);
+  for (const edit of [
+    x=>x.proof.expected.splice(1,1),
+    x=>x.claim.excluded[0].index=1,
+    x=>x.claim.excluded[0].line++,
+  ]) {
+    const bad=structuredClone(noVisits.report);
+    edit(measured(bad));
+    assert.deepEqual(assignmentSummary(bad,noVisits.digest),[]);
+  }
   const missing=await inspect(t,timing.replace("time: a }","time: 1 }"));
   const right=missing.report.rows.find(r=>r.event.includes(".right::"));
   assert.equal(right.status,"open");
