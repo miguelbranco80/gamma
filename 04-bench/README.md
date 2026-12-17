@@ -14,7 +14,7 @@
 
 [Print workshop](exp14-split/README.md) splits a class between two tables with limited chairs and a shared supply of printing kits. The independent check tries all 10,829 inputs on each of eight versions.
 
-[Radio mix desk](exp13-radio/README.md) fits three revised recordings into a broadcast slot. An independent oracle ranks every legal pair of fades. It also checks which revisions the producer actually published. [The first reading](exp13-radio/reading.md) found identical decision tables for all 16 edits.
+[Radio mix desk](exp13-radio/README.md) fits three revised recordings into a broadcast slot. An independent oracle ranks every legal pair of fades. It also checks which revisions the producer actually published. [The first reading](exp13-radio/reading.md) found identical decision tables for all 16 edits. In the [repeat on those known questions](exp13-radio/reading.md#repeating-the-known-questions-at-afc257f3), both new readers of each format got all sixteen right.
 
 [City bikes](exp12-transfer/README.md) asks when a van can load two bikes. [Ten readers](exp12-transfer/README.md#first-reading-at-7e6d9f4) tried 16 edits. Compare the original and a candidate, then see how much the candidate alone tells you.
 

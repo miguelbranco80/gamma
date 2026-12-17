@@ -54,6 +54,36 @@ a successful publication can subtract the first fade twice. A review
 of the accepted inputs and the stability of the published result misses
 this error.
 
+## Repeating the known questions at `afc257f3`
+
+We used the same program, edits, instructions and locked inputs after
+working on the [decision summary](../../journal/2026-12-18-the-missing-sheet-starts-at-zero.md). Ten new
+agent readers had no access to the labels or original answers. The
+compiler authors already knew the exercise. Here are the [new
+judgments](readers-afc257f3.json). Each pair agreed on all sixteen.
+
+| Material per reader | Total lines | Distinct texts | Correct per reader | Unknown | Wrong |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Source | 1,415 | 16 | 16 | 0 | 0 |
+| Brief | 211 | 13 | 16 | 0 | 0 |
+| Decisions | 789 | 15 | 16 | 0 | 0 |
+| Full review | 1,909 | 16 | 16 | 0 | 0 |
+| Comparison | 81 | 11 | 16 | 0 | 0 |
+
+The short report for `m01` gives a concrete discrepancy. With a target
+of 11 seconds and fades of 10 and 0, the remaining drift should be 1.
+The program returned −9. For `m09` the report says which revision can
+be stale. The comparison now replays a publication that previously left
+the desk open. It replayed differences for all twelve departures and
+proved preservation for the four rewrites. All seventeen individual
+runs were analyzed, and all seventeen recovery runs supplied samples.
+
+A longer brief proved worth reading here. On the separately sealed
+[choir counter](../exp15-counter/reading.md), both readers of the same
+compiler's brief could judge only four edits. In both trials each
+comparison reader got all sixteen right with an earlier version they
+had been told to trust.
+
 ## Repeat the measurement
 
 From the repository root use Node 24 and the [review dependencies](../../scripts/README.md#tools).
@@ -72,6 +102,9 @@ node "$d/reading.mjs" collect "$tmp/run"
 node "$d/reading.mjs" prepare "$tmp/run"
 node "$d/reading.mjs" compare "$tmp/run" "$d/readers-cc3fc0df.json"
 ```
+
+For the second reading substitute `afc257f3` for `cc3fc0df` throughout
+and start in a fresh temporary directory.
 
 The [driver](reading.mjs) reconstructs the author's manifest. The
 eight original files including the application README are part of

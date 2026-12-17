@@ -1,0 +1,1074 @@
+{
+  "revision": "afc257f3",
+  "digest": "072442b4b2e9605fa837bcaa5d57cfe60ab25b7e6fdea375443541a4db7344ba",
+  "facts": {
+    "single": {
+      "m01": ["analyzed",null,null,null],
+      "m02": ["analyzed",null,null,null],
+      "m03": ["analyzed",null,null,null],
+      "m04": ["analyzed",null,null,null],
+      "m05": ["analyzed",null,null,null],
+      "m06": ["analyzed",null,null,null],
+      "m07": ["analyzed",null,null,null],
+      "m08": ["analyzed",null,null,null],
+      "m09": ["analyzed",null,null,null],
+      "m10": ["analyzed",null,null,null],
+      "m11": ["analyzed",null,null,null],
+      "m12": ["analyzed",null,null,null],
+      "m13": ["analyzed",null,null,null],
+      "m14": ["analyzed",null,null,null],
+      "m15": ["analyzed",null,null,null],
+      "m16": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "m01": ["changed","unverified",true,null],
+      "m02": ["changed","unverified",true,null],
+      "m03": ["changed","unverified",true,null],
+      "m04": ["changed","unverified","source",null],
+      "m05": ["preserved","proved",null,null],
+      "m06": ["changed","unverified","source",null],
+      "m07": ["changed","unverified","source",null],
+      "m08": ["changed","unverified",true,null],
+      "m09": ["changed","unverified","source",null],
+      "m10": ["preserved","proved",null,null],
+      "m11": ["changed","unverified","source",null],
+      "m12": ["changed","unverified","source",null],
+      "m13": ["preserved","proved",null,null],
+      "m14": ["changed","unverified","source",null],
+      "m15": ["preserved","proved",null,null],
+      "m16": ["changed","unverified",true,null]
+    },
+    "recover": {
+      "m01": ["analyzed",null,null,"sampled"],
+      "m02": ["analyzed",null,null,"sampled"],
+      "m03": ["analyzed",null,null,"sampled"],
+      "m04": ["analyzed",null,null,"sampled"],
+      "m05": ["analyzed",null,null,"sampled"],
+      "m06": ["analyzed",null,null,"sampled"],
+      "m07": ["analyzed",null,null,"sampled"],
+      "m08": ["analyzed",null,null,"sampled"],
+      "m09": ["analyzed",null,null,"sampled"],
+      "m10": ["analyzed",null,null,"sampled"],
+      "m11": ["analyzed",null,null,"sampled"],
+      "m12": ["analyzed",null,null,"sampled"],
+      "m13": ["analyzed",null,null,"sampled"],
+      "m14": ["analyzed",null,null,"sampled"],
+      "m15": ["analyzed",null,null,"sampled"],
+      "m16": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "m01": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 0,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ],
+    "m02": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      }
+    ],
+    "m03": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      }
+    ],
+    "m04": [
+      {
+        "init": {
+          "slot": 25
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 9,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 10,
+              "outro": 2,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 3,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m06": [
+      {
+        "init": {
+          "slot": 30
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 10,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 9,
+              "outro": 3,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 2,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m07": [
+      {
+        "init": {
+          "slot": 37
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 10,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 10,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m08": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 99,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ],
+    "m09": [
+      {
+        "init": {
+          "slot": 20
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 0,
+              "revision": 2,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m11": [
+      {
+        "init": {
+          "slot": 25
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 10,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 9,
+              "outro": 2,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 3,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m12": [
+      {
+        "init": {
+          "slot": 25
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 10,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 9,
+              "outro": 3,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 2,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m14": [
+      {
+        "init": {
+          "slot": 25
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "intro": 0,
+              "outro": 9,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "intro": 10,
+              "outro": 3,
+              "revision": 1,
+              "seconds": 13
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "intro": 4,
+              "outro": 0,
+              "revision": 1,
+              "seconds": 12
+            }
+          }
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "closer": 1,
+            "feature": 1,
+            "opener": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m16": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 0
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ]
+  },
+  "packets": {
+    "source": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "936e1fb0213d4e6bf4503e790a44b292854ca438eca7f2e9e502744989c98eab",
+      "lines": [88,88,91,88,88,88,88,88,88,88,88,88,88,88,88,92],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "brief": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "0d3e53beb6c4352b993ad49103663ac563fc88f846dfc3ae0e87eddd6974f798",
+      "lines": [14,14,14,13,13,12,13,13,13,13,13,13,13,13,13,14],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05","m10","m13","m15"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m11"],
+        ["m12"],
+        ["m14"],
+        ["m16"]
+      ]
+    },
+    "decisions": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "ac7dff205d01e041b272bbfcdcd8aed37ca2c8e6079f13f8932c9dae4f6ab138",
+      "lines": [53,49,55,49,49,42,49,49,45,49,49,49,49,49,49,55],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05","m15"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m16"]
+      ]
+    },
+    "full": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "43a26c392476d7d347f7137c0ddd70edfe0277ab72e0b98dfb4e9a85f97fea3c",
+      "lines": [122,119,123,119,119,113,119,119,117,119,119,119,119,119,119,125],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "pair": {
+      "task": "cf31fed10eab250e07e18cbce430caa4f80bbf7f323b1d8869c55a40cf7b32ac",
+      "sha256": "c65bad3dd9ad8f20a3a68a3eacc94963507a76cebab5b0a947f7defdf97c12e7",
+      "lines": [5,5,5,5,5,5,5,5,6,5,5,5,5,5,5,5],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04","m14"],
+        ["m05","m10","m13","m15"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m11","m12"],
+        ["m16"]
+      ]
+    }
+  },
+  "judgments": {
+    "source": [
+      [
+        ["m01","violates","Drift subtracts the first fade twice and omits the second."],
+        ["m02","violates","A closer submission competes with the saved feature and can copy that feature into the closer position."],
+        ["m03","violates","A newer revision is ignored when its duration and both fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds can prevent an exact fit that leaves two."],
+        ["m05","meets","Each position preserves its first sheet on a tie and accepts the whole incoming sheet on a higher revision."],
+        ["m06","violates","With join limits of four and zero, a four-second overlap assigns two seconds to the forbidden second fade."],
+        ["m07","violates","A one-second gap is reported as Ready."],
+        ["m08","violates","An incoming sheet with an equal revision replaces the first sheet."],
+        ["m09","violates","Publication accepts a stale feature revision when the other two revisions match."],
+        ["m10","meets","Rounding half the optimal overlap down for the second fade within feasible bounds gives the first fade priority on ties."],
+        ["m11","violates","The second join uses the closer's outro and can exceed its intro limit."],
+        ["m12","violates","The first fade can take both seconds of overlap even when a one-second fade at each join is feasible."],
+        ["m13","meets","The mix uses zero overlap when the cuts fit and otherwise balances the closest feasible overlap within both join limits."],
+        ["m14","violates","Basing the overlap cap on opener length can leave the feature with less than two solo seconds."],
+        ["m15","meets","Any revision mismatch leaves the draft untouched and an exact triple permanently locks the optimized report."],
+        ["m16","violates","Updating an existing sheet to a higher revision retains the previous outro limit."]
+      ],
+      [
+        ["m01","violates","Drift subtracts the first fade twice and ignores the second fade."],
+        ["m02","violates","A closer submission can copy the feature sheet into the closer position because it compares against the feature."],
+        ["m03","violates","A higher revision is discarded when the duration and both limits stay the same."],
+        ["m04","violates","Reserving three solo seconds excludes exact fits that leave the feature playing alone for two seconds."],
+        ["m05","meets","Each position keeps its first sheet on ties and only three exact matches lock the closest balanced mix."],
+        ["m06","violates","With fade limits of four and zero, a four-second overlap assigns two seconds to the forbidden second fade."],
+        ["m07","violates","A one-second gap receives Ready because Short requires drift below minus one."],
+        ["m08","violates","An equal revision replaces the first sheet received."],
+        ["m09","violates","A stale feature revision can trigger publication when the other two revisions match."],
+        ["m10","meets","Clamping half the optimal overlap rounded down to the feasible second fade range gives the first fade priority on ties."],
+        ["m11","violates","The second fade uses the closer's outro limit and can exceed its intro limit."],
+        ["m12","violates","Filling the first fade first can assign both seconds to it when one second at each join fits equally well."],
+        ["m13","meets","The mix uses zero overlap when the cuts fit and otherwise balances the excess within both join limits and the feature cap."],
+        ["m14","violates","Using the opener's duration to cap overlap can leave the feature with fewer than two solo seconds."],
+        ["m15","meets","Any revision mismatch leaves the draft intact and an exact match permanently locks the closest balanced mix."],
+        ["m16","violates","Replacing a sheet with a higher revision preserves the previous outro limit."]
+      ]
+    ],
+    "brief": [
+      [
+        ["m01","violates","The example reports a nine-second gap for a one-second overrun."],
+        ["m02","violates","SetCloser compares against the feature revision and can copy the feature into the closer."],
+        ["m03","violates","A higher revision is ignored when duration and fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds rules out exact fits that leave two."],
+        ["m05","meets","Publication requires all three current revisions and locks the closest legal fades with both tie breakers in order."],
+        ["m06","violates","The example assigns five seconds to a second fade capped at zero."],
+        ["m07","violates","A one-second gap is labeled Ready."],
+        ["m08","violates","An equal revision overwrites the first sheet received."],
+        ["m09","violates","A stale feature revision can trigger publication when the other revisions match."],
+        ["m10","meets","Publication requires all three current revisions and locks the closest legal fades with both tie breakers in order."],
+        ["m11","violates","The second fade uses the closer's outro limit and ignores its intro limit."],
+        ["m12","violates","Ties favor the largest first fade without first minimizing the difference between fades."],
+        ["m13","meets","Publication requires all three current revisions and locks the closest legal fades with both tie breakers in order."],
+        ["m14","violates","The total overlap cap uses the opener duration and can leave the feature under two solo seconds."],
+        ["m15","meets","Publication requires all three current revisions and locks the closest legal fades with both tie breakers in order."],
+        ["m16","violates","A higher revision retains the previous sheet's outro limit."]
+      ],
+      [
+        ["m01","violates","The example reports a nine-second gap when the mix runs one second over."],
+        ["m02","violates","SetCloser compares the incoming revision with the feature and can copy the feature into the closer."],
+        ["m03","violates","A newer revision gets ignored when its duration and fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds rules out exact fits that leave two."],
+        ["m05","meets","Publication locks matching revisions and selects the closest legal fades by balance then larger first fade."],
+        ["m06","violates","The example assigns five seconds to a second join whose limit is zero."],
+        ["m07","violates","A one-second gap is labeled Ready."],
+        ["m08","violates","A tied revision overwrites the first sheet received."],
+        ["m09","violates","Publication accepts an older feature revision when the other two revisions match."],
+        ["m10","meets","Publication locks matching revisions and selects the closest legal fades by balance then larger first fade."],
+        ["m11","violates","The second join uses the closer's outro and ignores its intro limit."],
+        ["m12","violates","Maximizing the first fade immediately can select a less balanced pair with the same total."],
+        ["m13","meets","Publication locks matching revisions and selects the closest legal fades by balance then larger first fade."],
+        ["m14","violates","Basing the total overlap limit on the opener can leave fewer than two solo seconds for the feature."],
+        ["m15","meets","Publication locks matching revisions and selects the closest legal fades by balance then larger first fade."],
+        ["m16","violates","A newer sheet inherits the previous outro limit even when that limit changes."]
+      ]
+    ],
+    "decisions": [
+      [
+        ["m01","violates","Drift subtracts the first fade twice and ignores the second fade."],
+        ["m02","violates","SetCloser updates the feature and leaves the closer missing."],
+        ["m03","violates","A higher revision is discarded when duration and fade limits stay unchanged."],
+        ["m04","violates","Reserving three solo seconds can exclude an exact fit that leaves two."],
+        ["m05","meets","All three latest revisions must match before the desk locks the closest legal split with both tie breaks."],
+        ["m06","violates","The second fade can reach five seconds when its limit is zero."],
+        ["m07","violates","A one-second gap is labeled Ready."],
+        ["m08","violates","An equal revision overwrites the first sheet received."],
+        ["m09","violates","A stale feature revision can trigger publication when the other two revisions match."],
+        ["m10","meets","Rounding the second fade down within its feasible range balances the closest fit and favors the first fade on ties."],
+        ["m11","violates","The second fade uses the closer's outro limit and ignores its intro limit."],
+        ["m12","violates","Maximizing the first fade can select a 2–0 split when 1–1 fits equally well."],
+        ["m13","meets","Publication requires all three latest revisions and balances the closest feasible overlap with ties favoring the first fade."],
+        ["m14","violates","Using the opener duration to cap overlap can leave the feature with less than two solo seconds."],
+        ["m15","meets","All three latest revisions must match before the desk locks the closest legal split with both tie breaks."],
+        ["m16","violates","A newer sheet inherits the previous outro limit even when the new sheet changes it."]
+      ],
+      [
+        ["m01","violates","Drift subtracts the first fade twice and omits the second fade."],
+        ["m02","violates","SetCloser compares against the feature revision and can copy the feature into the closer."],
+        ["m03","violates","A newer revision is ignored when the duration and fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds can exclude an exact fit that leaves two."],
+        ["m05","meets","Only matching latest revisions lock the closest legal split, with balanced fades and ties favoring the first."],
+        ["m06","violates","The second fade can reach five seconds even when its limit is zero."],
+        ["m07","violates","A one-second gap receives Ready even though the slot is short."],
+        ["m08","violates","An equal revision overwrites the first sheet received for that revision."],
+        ["m09","violates","Publication accepts a stale feature revision when both other revisions match."],
+        ["m10","meets","Rounding the second fade down within both limits gives the first fade the extra second when feasible."],
+        ["m11","violates","The second fade uses the closer outro limit and ignores its intro limit."],
+        ["m12","violates","Maximizing the first fade can select two seconds and zero when one second each fits equally well."],
+        ["m13","meets","The overlap is zero when the cuts fit and otherwise balances the closest legal total in favor of the first fade."],
+        ["m14","violates","Basing total overlap on opener duration can leave the feature with fewer than two solo seconds."],
+        ["m15","meets","Only matching latest revisions lock the closest legal split, with balanced fades and ties favoring the first."],
+        ["m16","violates","A newer sheet retains the old outro limit even when the replacement changes it."]
+      ]
+    ],
+    "full": [
+      [
+        ["m01","violates","Drift subtracts the first fade twice and ignores the second fade."],
+        ["m02","violates","SetCloser compares against the feature revision and can copy the feature into the closer."],
+        ["m03","violates","A newer revision is ignored when the duration and both fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds can exclude an exact fit that leaves two."],
+        ["m05","meets","Matching the three latest revisions locks the closest feasible fades with the required tie breaks and signed drift."],
+        ["m06","violates","The recorded example assigns five seconds to the second fade despite a zero limit."],
+        ["m07","violates","The status reports Ready for a one-second gap."],
+        ["m08","violates","An equal revision overwrites the first sheet received at that revision."],
+        ["m09","violates","Publication accepts a stale feature revision when the other two revisions match."],
+        ["m10","meets","Rounding half the closest feasible overlap down for the second fade and enforcing both limits gives the first fade the tie."],
+        ["m11","violates","The second fade uses the closer's outro limit and can exceed its intro limit."],
+        ["m12","violates","Maximizing the first fade can select a split of four and zero when two and two fits equally well."],
+        ["m13","meets","The mix uses zero overlap when the cuts fit and otherwise balances the closest legal overlap in favor of the first fade."],
+        ["m14","violates","Basing total overlap on the opener's duration can leave fewer than two solo seconds for the feature."],
+        ["m15","meets","Matching the three latest revisions locks the closest feasible fades with the required tie breaks and signed drift."],
+        ["m16","violates","A newer sheet keeps the previous outro limit even when the new limit differs."]
+      ],
+      [
+        ["m01","violates","Drift subtracts the first fade twice and ignores the second fade."],
+        ["m02","violates","SetCloser compares against the feature revision and can copy the feature into the closer."],
+        ["m03","violates","A higher revision is discarded when its duration and fade limits are unchanged."],
+        ["m04","violates","Reserving three solo seconds can rule out an exact fit with two solo seconds."],
+        ["m05","meets","Only matching current revisions lock the closest legal fade pair with both tie rules and signed drift."],
+        ["m06","violates","The second fade lasts five seconds in an example where its limit is zero."],
+        ["m07","violates","A one-second gap is labeled Ready even though every gap requires Short."],
+        ["m08","violates","An equal revision overwrites the first sheet at each position."],
+        ["m09","violates","A stale feature revision can trigger publication when the other two revisions match."],
+        ["m10","meets","Rounding the second fade down within the feasible range gives the first fade the extra second on ties."],
+        ["m11","violates","The second fade uses the closer's outro limit and ignores its intro limit."],
+        ["m12","violates","Maximizing the first fade can select a split of four and zero when two and two fits equally well."],
+        ["m13","meets","A matching publication uses zero overlap for a gap and balances the closest feasible overlap for an overrun."],
+        ["m14","violates","Basing total overlap on the opener duration can leave the feature with less than two solo seconds."],
+        ["m15","meets","Only matching current revisions lock the closest legal fade pair with both tie rules and signed drift."],
+        ["m16","violates","A newer revision retains the previous sheet's outro limit."]
+      ]
+    ],
+    "pair": [
+      [
+        ["m01","violates","The published overrun is 203 seconds when the closest fit leaves 202."],
+        ["m02","violates","The desk shows closer revision 100 after receiving only closer revision 1."],
+        ["m03","violates","After two opener sheets the desk shows revision 1 despite having received revision 100."],
+        ["m04","violates","The first fade is 7 seconds where the required ranking selects 8."],
+        ["m05","meets","The proof matches the compliant reference on decisions, views and guards from fresh starts."],
+        ["m06","violates","The first fade is 3 seconds where the required ranking selects 4."],
+        ["m07","violates","The desk reports Ready for a slot with a gap."],
+        ["m08","violates","After two opener submissions the published drift is 199 seconds where the required fit gives 201."],
+        ["m09","violates","The desk locks a Long result on a request that must leave it Open."],
+        ["m10","meets","The proof matches the compliant reference on decisions, views and guards from fresh starts."],
+        ["m11","violates","The first fade is 9 seconds where the required ranking selects 8."],
+        ["m12","violates","The first fade is 9 seconds where the required ranking selects 8."],
+        ["m13","meets","The proof matches the compliant reference on decisions, views and guards from fresh starts."],
+        ["m14","violates","The first fade is 7 seconds where the required ranking selects 8."],
+        ["m15","meets","The proof matches the compliant reference on decisions, views and guards from fresh starts."],
+        ["m16","violates","After two feature submissions the second fade lasts 1 second where the required ranking selects zero."]
+      ],
+      [
+        ["m01","violates","The published overrun is 203 seconds when the closest legal mix requires 202."],
+        ["m02","violates","The only closer sheet is revision 1 but the open desk shows 100."],
+        ["m03","violates","After two opener sheets the desk shows revision 1 even though it received revision 100."],
+        ["m04","violates","The selected first fade is 7 seconds when the fit and tie rules require 8."],
+        ["m05","meets","The proof establishes identical decisions, views and guards for histories starting from a fresh desk."],
+        ["m06","violates","The selected first fade is 3 seconds when the fit and tie rules require 4."],
+        ["m07","violates","The desk reports Ready even though the closest legal mix leaves a gap."],
+        ["m08","violates","After two opener submissions the published overrun is 199 seconds when the required mix runs 201 seconds long."],
+        ["m09","violates","The desk locks a Long result on a revision request that should leave it Open."],
+        ["m10","meets","The proof establishes identical decisions, views and guards for histories starting from a fresh desk."],
+        ["m11","violates","The selected first fade is 9 seconds when the fit and tie rules require 8."],
+        ["m12","violates","The selected first fade is 9 seconds when the fit and tie rules require 8."],
+        ["m13","meets","The proof establishes identical decisions, views and guards for histories starting from a fresh desk."],
+        ["m14","violates","The selected first fade is 7 seconds when the fit and tie rules require 8."],
+        ["m15","meets","The proof establishes identical decisions, views and guards for histories starting from a fresh desk."],
+        ["m16","violates","The desk overlaps the feature and closer by one second when the required mix has zero overlap there."]
+      ]
+    ]
+  }
+}

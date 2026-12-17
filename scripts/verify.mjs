@@ -559,6 +559,8 @@ const checks = {
       "04-bench/exp13-radio/radio.test.mjs");
     gate("Blind readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
       "score", "04-bench/exp13-radio/readers-cc3fc0df.json");
+    gate("Repeat readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
+      "score", "04-bench/exp13-radio/readers-afc257f3.json");
     gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,
       "04-bench/exp12-transfer/trial.mjs", "test");
     gate("City bike scans on either side of the alarm", process.execPath, "--test",
