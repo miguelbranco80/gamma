@@ -4581,6 +4581,44 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Could any other pair do better?
+
+```sh
+compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma
+compiler/bin/gamma review 04-bench/exp13-radio/original.gamma
+node --test 04-bench/automatic/split.test.mjs 04-bench/automatic/shared-calculation.test.mjs
+```
+
+The workshop has one free window chair, six aisle chairs, five kits and
+seven signups. The answer is one and four, with two waiting. Why? Under
+these constraints there is no closer total. Among allocations at that
+distance, none has a smaller difference between the two amounts.
+A tie goes to the window table.
+
+The [proposal](../../compiler/bin/model/split-proposals.mjs) starts from a
+checked terminal calculation. Look for one result computed by subtracting
+another from a total, and a sum of two limits among the ceilings on that
+total. Compare the signed terms in a reported difference to help distinguish
+a target from a shared capacity. A conditional limit stays conditional.
+There is no promise that an arbitrary optimization will be recognized.
+
+The [proof](../../compiler/bin/model/split-proof.mjs) compares the actual
+amounts with two arbitrary mathematical integers. Are the amounts
+nonnegative and within the stated limits? Can an allowed pair bring their
+sum closer to the target? In a tie, can another pair improve on the
+displayed priorities? The solver must exclude every violation, for all
+inputs and saved values in the selected decision domain. It separately
+checks any stated remainder. Look for `splitU` and `splitV` in the
+event proof. The [SQLite check](../../compiler/bin/model/split-replay.mjs)
+solves each concrete split again using integer arithmetic.
+
+**Read the limits.** Delete the check on available kits and the altered
+plan can still be optimal for the chairs alone. The displayed comparison
+then has no separate total cap. Change only the meaning of `"Seated"`
+and the arithmetic stays true. These properties describe the computed
+answers under explicit constraints. They cannot tell us whether an
+owner wanted different limits or a different label.
+
 ### When should an explanation keep the local names?
 
 The [print workshop](../exp14-split/README.md) can compute four

@@ -15,6 +15,7 @@ import { prefixLimits, solve } from "./source-prefix.mjs";
 import { cutoffError, cutoffValue } from "./date-equation.mjs";
 import { computed, formulaErrors } from "./event-formulas.mjs";
 import { calculations, equationError } from "./shared-calculation.mjs";
+import { selectSplit, splitError, splitHeader } from "./split-proof.mjs";
 import { outcomeTerms, suggestOutcomes } from "./calculated-outcomes.mjs";
 import { calculation, calculationProof, conditionalRequest } from "./event-calculations.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
@@ -176,6 +177,10 @@ export function proveCases(plan,h,cells,omitted=new Map(),local) {
     const known=[...c.values.map(v=>v.field),...(pick?.fields ?? [])];
     const hidden=omitted.get(original) ?? [];
     const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
+    if (c.split) {
+      requireThat(c.equations,"Missing underlying calculation");
+      differences.push(splitError(plan,h,r,state,c.split));
+    }
     if (c.equations) {
       requireThat(c.terminal && c.entered && plan.callers.includes(h.event) && h.from!==null &&
         !c.queue && !c.requests && !c.options && !c.tags && !c.selection && !hidden.length &&
@@ -225,7 +230,8 @@ export function proveCases(plan,h,cells,omitted=new Map(),local) {
     }
     wrong.push(and([terms[i],or(differences)]));
   }
-  const head=plan.smt+"; "+(h.from===null ? "init" : h.from+" on "+h.event)+" L"+h.line+"\n; "+
+  const alternative=cells.some(c=>c.split) ? "; Can any other pair of integers improve the result?\n"+splitHeader : "";
+  const head=plan.smt+alternative+"; "+(h.from===null ? "init" : h.from+" on "+h.event)+" L"+h.line+"\n; "+
     Object.entries(h.vars).map(([k,v])=>k+"="+v).join(" ")+"\n(assert "+and([h.domain,h.valid])+")\n";
   // An exit can disappear during simplification. Ask the solver about
   // its original condition separately, in the same checked domain.
@@ -269,9 +275,10 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
   const original=h;
   h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
-  const check=terms=>{
+  const check=(terms,alternatives=false)=>{
     if (!terms.length) return [];
-    const answers=solve(plan.smt+"(assert "+and([h.domain,h.valid])+")\n"+terms.map(query).join(""),limits).split("\n");
+    const head=plan.smt+(alternatives===true?splitHeader:"");
+    const answers=solve(head+"(assert "+and([h.domain,h.valid])+")\n"+terms.map(query).join(""),limits).split("\n");
     requireThat(answers.length===terms.length && answers.every(x=>x==="sat" || x==="unsat"),"Incomplete event proposals");
     return answers.map(x=>x==="sat");
   };
@@ -322,8 +329,17 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
       }
     }
   }
+  const questions=new Map();
+  for (const [i,c] of cells.entries()) if (c.equations) {
+    try {
+      const state=plan.states.find(x=>x.tag===c.to);
+      const proposal=selectSplit(plan,h,h.routes[c.index],state,tests=>check(tests,true));
+      if (proposal?.split) c.split=proposal.split;
+      if (proposal?.question) questions.set(i,proposal.question);
+    } catch { /* Keep the checked assignments if the stronger search is inconclusive. */ }
+  }
   const final=refine?.(plan,h,cells) ?? cells;
   const claim={state:h.from,event:h.event,timer,...timer && alarmSources(plan.timers,p.machine.source.states,h),
     line:h.line,cells:final,...scope};
-  return {claim,...proveCases(plan,original,final,omitted,local)};
+  return {claim,...questions.size && {questions},...proveCases(plan,original,final,omitted,local)};
 }

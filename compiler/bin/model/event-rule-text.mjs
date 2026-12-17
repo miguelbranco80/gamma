@@ -3,6 +3,7 @@ import {checkedRefusals} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 import {recordText} from "./event-record-choice.mjs";
 import {equationText} from "./shared-calculation.mjs";
+import {splitLines} from "./split-text.mjs";
 import {outcomeLines} from "./calculated-outcomes.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
@@ -176,6 +177,8 @@ export function eventRuleLines(report,digest) {
       const [first,...more]=describe(cell);
       const separator=when.split("\n").at(-1).length+first.length>112 ? "\n      → " : " → ";
       lines.push("    "+when+separator+first,...more.map(s=>"      "+s));
+      if (cell.split) lines.push("      Proved over all integer pairs within these limits.",
+        ...splitLines(cell.split).map(x=>"        "+x));
       lines.push(...outcomeLines(cell,examples));
     }
     if (c.taskStop) {

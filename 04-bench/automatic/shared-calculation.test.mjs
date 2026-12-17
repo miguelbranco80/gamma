@@ -35,7 +35,13 @@ test("all radio edits have a checked calculation and a real publication",async t
     assert.equal(coverage.status,"complete",id);
     rerunProof(row,dir,["sat","sat","sat","sat","unsat"]);
     assert.deepEqual(new Set(cell.outcomes.values),new Set(["Short","Long","Ready"]));
-    const {equations}=cell;
+    const {equations,split}=cell;
+    if (id==="m06") assert.equal(split,undefined);
+    else {
+      assert.equal(split.order,id==="m12"?"first":"balanced-first",id);
+      assert.deepEqual(split.remainder,id==="m01"?undefined:{field:"saved.drift",sign:1});
+      assert.ok(split.capacity);
+    }
     assert.equal(equations.lets.length,8,id);
     assert.equal(equations.outputs.length,4,id);
     const text=equationText(equations).join("\n");
@@ -190,6 +196,17 @@ test("share long proven outputs when the shorter equations still explain both la
     assert.equal(coverage.status,"complete");
     assert.deepEqual(new Set(row.examples.map(e=>e.state.value.status)),new Set(["Seated","Waitlist"]));
     assert.equal(cell.equations.lets.length,7);
+    const id=edit?.[0];
+    if (id==="drop-overflow") assert.equal(cell.split,undefined);
+    else {
+      const {order,remainder,target,capacity}=cell.split;
+      assert.deepEqual(target,["field","input.signups","number"]);
+      assert.equal(order,id==="aisle-first"?"balanced-second":"balanced-first");
+      assert.deepEqual(remainder,id==="miscount"?undefined:{field:"saved.waiting",sign:1});
+      if (id==="ignore-kits") assert.equal(capacity,undefined);
+      else if (id==="spare-kit") assert.equal(capacity[0],"ite");
+      else assert.deepEqual(capacity,["field","start.kits","number"]);
+    }
     assert.equal(cell.equations.outputs.length,4);
     assert.equal(cell.values.length,0);
     rerunProof(row,dir,["sat","sat","unsat"]);

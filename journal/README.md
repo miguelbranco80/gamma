@@ -809,3 +809,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 737. [The spare kit](2026-12-17-the-spare-kit.md) The frozen seating plan transferred. A plausible second description gave the wrong explanation for an edit.
 738. [Any earlier request](2026-12-17-any-earlier-request.md) All eleven comparisons left aside for repeated writes now have proofs without assuming uniqueness.
 739. [Keep the local names](2026-12-17-keep-the-local-names.md) The same reservation of a chair should not require rereading the capacity three times.
+740. [Can you beat these two numbers?](2026-12-17-beat-these-two-numbers.md) A proof for every competing integer pair, plus an independent concrete calculation, explains two quite different programs.

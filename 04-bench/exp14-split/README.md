@@ -52,3 +52,18 @@ assigned to the window. The [checks](../automatic/shared-calculation.test.mjs)
 rerun the calculation proofs for the eight versions. Each has two
 actual outcomes in SQLite. For the original, keeping seven intermediate
 numbers cuts the decision row from 828 to 506 characters before wrapping.
+
+## Could the class seat more people?
+
+Run `compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma`.
+The [automatic comparison](../automatic/README.md#could-any-other-pair-do-better)
+checks every other pair of table sizes. No candidate can seat more people,
+produce a more even split at the same attendance, or give the window table
+more people at the same attendance and difference.
+
+The [first prototype](../../journal/2026-12-17-the-spare-kit.md) had
+trouble with one edit. A studio that reserves a kit still has zero usable
+kits when there are none. Keeping this conditional in the proposed
+capacity, then separately proving `waiting = signups − window − aisle`,
+recovers the intended description. Removing the kit check entirely
+leaves a different theorem about the two chair counts.

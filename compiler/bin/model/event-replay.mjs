@@ -12,6 +12,7 @@ import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {recordPreference} from "./event-record-choice.mjs";
 import {calculationMatches} from "./shared-calculation.mjs";
+import {splitMatches} from "./split-replay.mjs";
 import {observedOutcome,outcomeTerms,outcomePreference} from "./calculated-outcomes.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
@@ -120,6 +121,7 @@ export async function replayEvent(p,path,claim,position=0) {
     c.unknown.includes("safeUntil")),"Different cutoff on this exit");
   checkEarly(optionsMatch(c,vars,{saved:next.value,sent:request?.payload}),
     "Event rule disagrees on optional result");
+  if (c.split) checkEarly(splitMatches(c.split,vars,next.value),"Stored amounts differ from the optimal split");
   if (c.equations) checkEarly(calculationMatches(c.equations,vars,next.value),
     "Event rule disagrees on calculated result");
   for (const {field,value} of c.values) {
