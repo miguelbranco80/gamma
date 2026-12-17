@@ -83,3 +83,9 @@ All six matching edits now prove equivalent in both directions for fresh decisio
 The public paired review reported all fourteen departures as `changed` in the forward direction. Going backwards, it found thirteen `changed` and one `incompatible`. Undoing `175b372a830b` replaces a handler for `Moved` with an ignore during filing. The old checker already rejected that upgrade with `E0415`. Keeping the observed change in the pending request is still useful.
 
 A proof of the two fresh decisions says nothing about the truth of an external ticket. An unverified comparison by itself also supplies no evidence of a difference. The paired review can discover one through execution.
+
+## Did these values travel together?
+
+Run the [whole-record check](../automatic/README.md#did-anyone-cast-that-vote) on the baseline. Whenever that filing decision commits, one saved tally has both the witness and the quantity. The checker also reaches a real filing for each of the two possible sources. Nineteen edits keep this property, including thirteen that break a different part of the brief.
+
+In `c185598fd797` the saved votes in one replay are `("input-2", 0)` and `("input-0", 2)`. The pending request carries `("input-2", 2)`. This is enough to ask about the witness without a prior version, field mapping or handwritten rule. Only the brief tells us why that combination is wrong. A separate test still needs to inspect what the register wrote.

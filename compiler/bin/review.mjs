@@ -30,6 +30,7 @@ import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
 import { startRules } from "./model/start-replay.mjs";
 import { writerCompletion } from "./model/writer-completion.mjs";
+import { recordMatches } from "./model/event-records.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { readInfluence } from "./model/read-influence.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
@@ -207,6 +208,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (multiple) report.evidence.eventMultiple = multiple;
       const handlers = await eventCoverage(compiler,file,facts.digest,report.evidence);
       if (handlers) report.evidence.eventCoverage = handlers;
+      const tuples=await recordMatches(compiler,file,facts.digest,report.evidence,out && dir);
+      if (tuples) report.evidence.recordMatches=tuples;
       const reads = await readSafety(compiler,file,facts.digest,out && dir);
       if (reads) report.evidence.readSafety = reads;
       const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
@@ -471,7 +474,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion]) {
+    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";

@@ -22,6 +22,7 @@ import { displayProofLines } from "./display-proof.mjs";
 import { readBlock } from "./reply-blocks.mjs";
 import { checkedInitial } from "./start-read.mjs";
 import { writerCompletionLines } from "./writer-completion.mjs";
+import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -518,6 +519,8 @@ function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (e.writerCompletion?.status==="blocked" && e.startRules)
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
+  if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
+    for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
   if (e.recovery && e.recovery.status!=="sampled") {
     const h=e.recovery;
     add("Recovery "+h.status+" · "+(h.message ?? h.error ?? "See recovery details."));

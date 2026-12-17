@@ -515,6 +515,22 @@ node --test 04-bench/automatic/event-{options,string}.test.mjs
 
 The independent [assay test](event-string.test.mjs) makes the same choice for two laboratory instruments. It also changes the helper, the persisted record and the outgoing request. A valid equation can faithfully describe a wrong choice. Compare the named counter with the quantity they actually reported.
 
+### Did anyone cast that vote?
+
+A queued request can contain a real badge and a real quantity even though nobody with that badge counted that quantity. For the [depot](../depot/README.md#did-these-values-travel-together), inspect `evidence.recordMatches` or try the [independent inventory experiment](event-records.test.mjs).
+
+```sh
+npm run build:compiler
+node --test 04-bench/automatic/event-records.test.mjs
+compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma --out /tmp/gamma-votes
+```
+
+The [query](../../compiler/bin/model/event-records-proof.mjs) takes two to four sibling records of the same named type, including optional ones. For every member it finds the unique distinct outgoing field that always equals that member of some present record on this exit. It tries every field of the right type, without matching names. Then it asks a stronger question. Can the request differ from **every whole record**? A positive guarantee needs a universal match and at least two uniquely matching choices [replayed in SQLite](../../compiler/bin/model/event-records.mjs). A mixture needs an actual history, prior state and pending request. A theoretical mixture alone stays open. The saved `current/event-record-1.smt2` includes both checks.
+
+The inventory test runs 540 histories across two implementations. Two irrelevant columns imitate real ones on every queued sample. The solver still rules them out. Both implementations queue 144 requests. Only the changed one mixes records, 36 times. Changing the saved record or the outbox behind the checker withdraws the result.
+
+This check covers selected direct caller decisions with one unconditionally queued command, up to eight scalar members and sixteen outgoing fields. Ambiguous assignments, other layouts and a fixed single source can yield no finding. Equality establishes agreement of values. It cannot identify which object was used when values coincide, tell whether mixing is allowed or establish what a recipient did.
+
 ### Can the printed condition change the decision?
 
 A review may repeat every earlier test in every row. That makes it hard to see what the third counter must do. For a wide table, [the printer](../../compiler/bin/model/guard-labels.mjs) can use the failure of earlier rows to simplify later ones. Read `else if` from the top. An earlier test must have returned false before the next row applies. A missing payload or failed sum does not count as a false answer.

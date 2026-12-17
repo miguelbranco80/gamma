@@ -17,6 +17,7 @@ import { openingLines } from "./event-opening-text.mjs";
 import { eventCoverageLines } from "./event-coverage.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
+import { recordLines } from "./event-records.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -914,6 +915,7 @@ export function printReview(r, out) {
       for (const line of calculations) console.log("    "+line);
     }
     for (const line of eventCoverageLines(e,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of recordLines(e.recordMatches,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of eventRuleLines(e.eventRules,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of multipleLines(e.eventMultiple,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);
