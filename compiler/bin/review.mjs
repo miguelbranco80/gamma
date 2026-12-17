@@ -463,7 +463,8 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,e.eventOpening]) {
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
+    e.eventOpening,e.readSafety]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";

@@ -2214,6 +2214,19 @@ On the 50 sources at `7c2652e`, 35 have public views. All 37 view versions passe
 
 Assume fresh validated data from this build, the same Node string limit, enough resources, a working store and a valid ticket and owner. Trust the generated expressions, validators and solver. This covers evaluating and validating the generated response. A host can still render the wrong thing, a database can be unavailable and a readable value can be wrong. A proof that stays open does not by itself establish a failure. The [tests](read-safety.test.mjs) include both a real failed read and a second view that stays readable.
 
+### Which values are on the screen?
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/payout.gamma
+node --test 04-bench/automatic/read-safety.test.mjs
+```
+
+The public receipt and the ledger entry are strings. In the detailed review `Paid` shows `receipt = Some(saved.value.posting)` and `entry = Some(saved.value.entry)`. Here `saved` names the state being read. A decision rule above it can have a different starting state.
+
+After [checking the entire read](#can-the-entire-public-response-be-read), preserve the [expression for the result](../../compiler/bin/model/read-formula.mjs). This includes nested constructor cases, constants, copies, arithmetic, text and helper results. Compare it with a fresh generated dispatcher on up to eight validated inputs per state. The [full review](../../compiler/bin/model/read-answers.mjs) shows the mapping only if every state has a checked read and a matching example. An actual discrepancy fails review. `evidence.readSafety.versions[].arms[].evidence` retains the formula, count, example and digest. An expanded result over 512 units of structure or 32,768 characters of names and literals can lose its formula while retaining a read proof.
+
+The [audit above](#can-the-entire-public-response-be-read) checked 209 expressions in 37 views with 936 generated examples. The examples may be unreachable. The result still trusts expression lowering. Separate SQLite runs check a stored 53 displayed as 53, 1 or 17 after division by three. All three are valid natural numbers. Choosing which is owed to a customer requires independent evidence.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

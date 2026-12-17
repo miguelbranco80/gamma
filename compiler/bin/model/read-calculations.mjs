@@ -25,7 +25,7 @@ export function joined(state,a,b) {
 
 export function calculations(state) {
   const h={shape:{},slots:{},vars:{}},strings=[],names=new Map();
-  const declarations=[],failures=[];
+  const declarations=[],failures=[],paths=new Map();
   let count=0,bytes=0;
   function input(path,type) {
     const id=JSON.stringify([path,type]),sort=kind(type);
@@ -33,6 +33,7 @@ export function calculations(state) {
     if (!names.has(id)) {
       const n=names.size, key="saved.f"+n, x="x"+n;
       names.set(id,key);
+      paths.set(key,path);
       h.vars[key]=x;
       h.shape[key]=type==="AttemptId"?"Nat":type;
       declarations.push("; "+x+" = "+path+" ("+type+")",
@@ -71,5 +72,5 @@ export function calculations(state) {
       "(assert "+or(failures)+")","(check-sat)",""].join("\n");
     return {obligations,script};
   }
-  return {input,term,check,finish};
+  return {input,term,check,finish,paths};
 }

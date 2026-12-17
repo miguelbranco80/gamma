@@ -11,6 +11,8 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 import {countReplies} from "../../compiler/bin/model/reply-coverage.mjs";
 import {readResults,readResultLines} from "../../compiler/bin/model/read-results.mjs";
 import {checkedReads,readDispatch,readSafety} from "../../compiler/bin/model/read-safety.mjs";
+import {answerLines,answerText,checkedAnswers} from "../../compiler/bin/model/read-answers.mjs";
+import {probeRead,readAnswer,ReadMismatch,readFormula} from "../../compiler/bin/model/read-formula.mjs";
 import {readArm} from "../../compiler/bin/model/read-structure.mjs";
 import {scriptedRun} from "../../compiler/bin/model/scripted-run.mjs";
 import {versions} from "../auto-holdout/museum/variants.mjs";
@@ -117,6 +119,42 @@ test("the active branch, discarded calculations and final validator are independ
   }
 });
 
+test("report the actual answer, including a legal constant substituted for a copy",async t=>{
+  for (const [expression,answer] of [["n",53],["1",1],["n / 3",17]]) {
+    const {plan,report,fresh}=await analyze(t,scale.replace("units: n }","units: "+expression+" }"));
+    const [v]=checkedAnswers(report,plan.digest);
+    const {formula,probes}=v.arms.find(a=>a.state==="Done").evidence;
+    assert(probes.count>1);
+    await committed(fresh,{},seen(53),state=>{
+      const wanted={phase:"available",units:answer};
+      assert.deepEqual(readAnswer(formula,state),wanted);
+      assert.deepEqual(fresh.views.v1(state),wanted);
+    });
+    const viewText=answerLines(report,plan.digest).join("\n");
+    const term=expression==="n"?"saved":expression==="1"?"1":"trunc(saved / 3)";
+    assert(viewText.includes('Done → { phase = "available", units = '+term+' }'),viewText);
+  }
+});
+
+test("a changed host answer, damaged account or oversized expansion cannot back a value",async t=>{
+  const {plan,report,fresh}=await analyze(t,scale);
+  const v=report.versions[0],arm=v.arms.find(a=>a.state==="Done");
+  const {formula}=arm.evidence;
+  for (const v1 of [()=>({phase:"available",units:42}),()=>{throw Error("lost read");}]) {
+    const changed={...fresh,views:{...fresh.views,v1}};
+    assert.throws(()=>probeRead(changed,"v1","Done",formula),ReadMismatch);
+  }
+  for (const edit of [x=>x.formula.record.pop(),x=>x.probes.count++,x=>x.probes.example.actual.units++]) {
+    const stale=structuredClone(report);
+    edit(stale.versions[0].arms.find(a=>a.state==="Done").evidence);
+    assert.deepEqual(answerLines(stale,plan.digest),[]);
+  }
+  assert.deepEqual(checkedAnswers(report,"wrong build"),[]);
+  let v0={literal:""};
+  for (let i=0;i<30;i++) v0={join:[v0,v0]};
+  assert.equal(readFormula(v0,new Map()),undefined);
+});
+
 test("a changed dispatcher, dropped arm, stale evidence or wrong owner cannot supply a read",async t=>{
   const {plan,report,p,fresh}=await analyze(t,scale);
   const [v]=plan.viewReads.views;
@@ -166,6 +204,9 @@ test("every intermediate text join must fit using distinct serialized leaves",as
   await committed(fresh,{},seen(value),(state,run)=>{
     const text=fresh.views.v1(state);
     assert.equal(text,"Mr "+value.first+" "+value.last);
+    const {formula}=rows[0].arms.find(a=>a.state==="Done").evidence;
+    assert.equal(readAnswer(formula,state),text);
+    assert.equal(answerText(formula),'"Mr " + saved.first + " " + saved.last');
     const raw=run.store.db.prepare("SELECT state_json FROM envelopes WHERE id='sample'").get();
     assert(text.length<=raw.state_json.length);
   });
@@ -182,6 +223,13 @@ test("exhaustive stored variants and every optional payload are checked",async t
   const {plan,rows,p}=await analyze(t,undefined,join(import.meta.dirname,"../exp4-payments/payout.gamma"));
   assert.equal(rows.length,2);
   const current=rows.find(v=>v.view==="v2").arms.find(a=>a.state==="Returned");
+  const payment={tag:"Returned",value:{tag:"Paid",value:{operation:"id",posting:"bank",entry:"ledger"}}};
+  const some=value=>({tag:"Some",value});
+  p.machine.protocol.state(p.machine.version,payment);
+  const result=readAnswer(current.evidence.formula,payment);
+  assert.deepEqual(result,{status:"Paid",receipt:some("bank"),entry:some("ledger")});
+  assert.deepEqual(p.views.v2(payment),result);
+  assert.match(answerText(current.evidence.formula),/entry = Some\(saved.value.entry\)/);
   assert.deepEqual(current.evidence.matches[0].tags.toSorted(),["Cancelled","Declined","Paid"]);
   const view=plan.viewReads.views.find(v=>v.view==="v2"),arm=view.arms.find(a=>a.state==="Returned");
   for (const edit of [
@@ -229,5 +277,8 @@ test("one file explains which reply fields have a proof for the whole read",t=>{
   assert.deepEqual(result.replies,{questions:12,answers:12,covered:12,reads:4,coveredReads:4});
   assert.equal(result.open.length,0);
   assert.equal(result.states,5);
+  assert.equal(checkedAnswers(e.readSafety,e.currentInduction.digest).length,1);
+  assert.match(text,/Posted → \{ status = "Posted", attempt = saved.attempt, millis = saved.millis \}/);
+  assert.match(text,/validated examples, possibly unreachable/);
   assert.match(text,/12 of 12 answered reply fields have a proof for the entire read/);
 });

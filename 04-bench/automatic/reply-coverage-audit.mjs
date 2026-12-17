@@ -11,6 +11,8 @@ import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {replyAssignments} from "../../compiler/bin/model/reply-assignments.mjs";
 import {countReplies,coverageLines} from "../../compiler/bin/model/reply-coverage.mjs";
+import {checkedAnswers} from "../../compiler/bin/model/read-answers.mjs";
+import {probeRead} from "../../compiler/bin/model/read-formula.mjs";
 import {checkedReads,readSafety} from "../../compiler/bin/model/read-safety.mjs";
 import {readResults} from "../../compiler/bin/model/read-results.mjs";
 import {replyTables} from "../../compiler/bin/model/reply-table-run.mjs";
@@ -19,7 +21,7 @@ const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const args=process.argv.slice(2);
 assert(args.length && new Set(args).size===args.length,"supply different Gamma sources");
 const sum={programs:args.length};
-const whole={programs:0,views:0,proved:0,arms:0,closed:0,scripts:0,checks:0,answered:0,covered:0,reads:0,coveredReads:0};
+const whole={programs:0,views:0,proved:0,values:0,formulas:0,examples:0,arms:0,closed:0,scripts:0,checks:0,answered:0,covered:0,reads:0,coveredReads:0};
 for (const file of args) {
   const plan=inductionPlan(gamma,file);
   const p=await enforcedProgram(gamma,file);
@@ -54,6 +56,14 @@ for (const file of args) {
     assert.deepEqual([...results.views,...results.open.map(x=>x.view)].sort(),declared.sort());
     assert.equal(results.states,n);
     whole.proved+=valid.length;
+    for (const v of checkedAnswers(reads,plan.digest)) {
+      whole.values++;
+      for (const {state,evidence:{formula,probes}} of v.arms) {
+        whole.formulas++;
+        whole.examples+=probes.count;
+        assert.deepEqual(probeRead(p,v.view,state,formula),probes);
+      }
+    }
     for (const v of valid) for (const arm of v.arms) {
       whole.closed++;
       whole.checks+=arm.evidence.checks;

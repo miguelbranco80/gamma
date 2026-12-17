@@ -3,6 +3,7 @@ import { launchIntervalLines } from "./launch-intervals.mjs";
 import { taskReadLines } from "./reply-task-reads.mjs";
 import { helperSummary } from "./reply-helpers.mjs";
 import { localHighlights,localReadLines } from "./reply-local-reads.mjs";
+import { answerLines } from "./read-answers.mjs";
 import { readResultLines } from "./read-results.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
@@ -830,6 +831,7 @@ export function printReview(r, out) {
     for (const line of tableLines(e.replyTables,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of coverageLines(e.replyCoverage,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of readResultLines(e.readSafety,e.replyCoverage,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of answerLines(e.readSafety,e.currentInduction?.digest)) console.log("  "+line);
     const callerReads=taskReadLines(e.replyTaskReads,e.currentInduction?.digest);
     if (callerReads.length) {
       console.log("  At the remote reply commit, before Writer delivery. input is the reply payload, saved the prior state.");

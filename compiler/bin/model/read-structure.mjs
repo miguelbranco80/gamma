@@ -3,6 +3,7 @@
 // result needs the whole shape, even when a caller asks for one member.
 import {defineValues} from "../../../runtime/src/index.ts";
 import {requireThat,same,wireKey} from "./load.mjs";
+import {readFormula} from "./read-formula.mjs";
 import {calculations,joined,kind} from "./read-calculations.mjs";
 
 const exact=(keys,obj)=>same(keys.toSorted(),Object.keys(obj).sort());
@@ -130,7 +131,7 @@ export function readArm(layout,version,functions,{result},{state,binding,body}) 
         if (k) local.set(k,saved(tags[tag],v.path+".value"));
         return read(x,local,active);
       });
-      return {cases};
+      return {cases,tags:b.map(([tag])=>tag),match:v.path};
     }
     if (op==="call") {
       const matches=functions.filter(f=>f.name===a),[f]=matches;
@@ -162,14 +163,17 @@ export function readArm(layout,version,functions,{result},{state,binding,body}) 
       requireThat(right,"Mixed text operand");
       const value=joined(state,left,right);
       evidence.joins.push(value);
-      return {word:value};
+      return {word:value,join:args};
     }
     return math.check([op,...args.map(scalar)],active);
   }
   finite(input);
   finite(result);
   const env=binding ? new Map([[binding,saved(input,"saved")]]) : new Map();
-  validate(read(body,env,[]),result,[]);
+  const output=read(body,env,[]);
+  validate(output,result,[]);
+  const formula=readFormula(output,math.paths);
+  if (formula) evidence.formula=formula;
   const {script,obligations}=math.finish();
   return {script,evidence:{...evidence,...obligations}};
 }

@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
+import {probeRead,ReadMismatch} from "./read-formula.mjs";
 import {readArm} from "./read-structure.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -39,7 +40,7 @@ export function readDispatch({view,result,arms},states,program,fresh) {
   return hash(text);
 }
 
-function oneArm(p,functions,row,arm,out,id) {
+function oneArm(p,fresh,functions,row,arm,out,id) {
   const {state,line}=arm;
   try {
     const {script,evidence}=readArm(p.layout,p.machine.version,functions,row,arm);
@@ -54,8 +55,16 @@ function oneArm(p,functions,row,arm,out,id) {
         writeFileSync(join(out,proof.file),script,{flag:"wx"});
       }
     }
+    if (evidence.formula) {
+      try { evidence.probes=probeRead(fresh,row.view,state,evidence.formula); }
+      catch (e) {
+        if (e instanceof ReadMismatch) throw e;
+        evidence.probes={count:0,reason:e.message.slice(0,180)};
+      }
+    }
     return {state,line,status:"proved",evidence,...(script && {proof})};
   } catch (e) {
+    if (e instanceof ReadMismatch) throw e;
     return {state,line,status:"open",reason:e.message.slice(0,180)};
   }
 }
@@ -83,15 +92,21 @@ export async function readSafety(compiler,file,digest,out) {
       report.versions.push(row);
       try {
         row.dispatch=readDispatch(v,states,p,fresh);
-        row.arms=v.arms.map((a,j)=>oneArm(p,functions,v,a,out,i+"-"+j));
+        row.arms=v.arms.map((a,j)=>oneArm(p,fresh,functions,v,a,out,i+"-"+j));
         if (!row.arms.every(a=>a.status==="proved")) continue;
         row.status="proved";
         row.proof=stamp(digest,states,row);
-      } catch (e) { row.reason=e.message.slice(0,180); }
+      } catch (e) {
+        if (e instanceof ReadMismatch) throw e;
+        row.reason=e.message.slice(0,180);
+      }
     }
     report.status="analyzed";
     report.evidence=seal(report);
-  } catch (e) { report.error=e.message.slice(0,180); }
+  } catch (e) {
+    if (e instanceof ReadMismatch) report.status="disagreement";
+    report.error=e.message.slice(0,180);
+  }
   return report;
 }
 
