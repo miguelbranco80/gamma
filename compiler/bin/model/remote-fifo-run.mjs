@@ -4,7 +4,7 @@
 import {ContractError,sameValue as same} from "../../../runtime/src/index.ts";
 import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
-import {eventTransaction} from "./event-transaction.mjs";
+import {callerTransaction,checkRecovery} from "./remote-restart.mjs";
 import {eventSamples} from "./event-words.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {requireThat} from "./load.mjs";
@@ -41,6 +41,7 @@ export function compareCallers(claim,e,trial,count) {
   const {before,order,alarms,inbox,attempts}=batch, [decision,...later]=order;
   const early=inputs.slice(-count-1,-1), input=inputs.at(-1);
   const cell=claim.cells[e.target.i], queued=requests(e);
+  checkRecovery(e,trial);
   const entered=later.some(d=>d.entered);
   const issued=id=>outbox.find(q=>q.attemptId===id);
   check(same([...inputs.slice(0,-count-1),input],e.inputs) && same(issued(input.event.attemptId),e.source) &&
@@ -48,7 +49,8 @@ export function compareCallers(claim,e,trial,count) {
     same(early.map(x=>payload(x.event)),before) && (claim.fifo.mixed || !same(before[0],before[1])),"Different deferred callers or reply");
   check(decision.phase==="Step" && !decision.ignored && !decision.deferred && same(decision.input,input.event) &&
     decision.entered===cell.entered && same(decision.next,e.state) && same(decision.queued,queued.map(q=>q.attemptId)) &&
-    queued.every(q=>same(issued(q.attemptId),{...q,status:entered?"Cancelled":"Pending"})),
+    queued.every(q=>q.claimGen===Number(!!trial.recovery) &&
+      same(issued(q.attemptId),{...q,claimGen:0,status:entered?"Cancelled":"Pending"})),
     "Different decision or request before caller replay");
   check(same(attempts,outbox.map(({attemptId,status})=>({attemptId,status}))) &&
     order.every(d=>d.atMs===input.atMs && d.queued.every(id=>issued(id))) &&
@@ -101,7 +103,8 @@ export async function replayCallers(fresh,claim,e,example,path,count) {
         !db.prepare("SELECT 1 FROM "+table+" WHERE instance_id<>'sample' LIMIT 1").get()),
       "Different FIFO state, context or owner in SQLite");
   }
-  const {selected,batch,commits,requests:outbox,calls}=await eventTransaction({...fresh,machine},path,0,{validation:true,inspectCommit});
+  const {selected,batch,commits,requests:outbox,calls,recovery}=
+    await callerTransaction({...fresh,machine},path,{validation:true,inspectCommit},e,count);
   const {prior,context,out}=selected, cell=claim.cells[e.target.i];
   const inputs=commits.map(c=>c.input), replies=inputs.filter(x=>x.event?.attemptId);
   const expected=replies.map(({event})=>{
@@ -118,7 +121,7 @@ export async function replayCallers(fresh,claim,e,example,path,count) {
     commits.slice(-count-1,-1).every(c=>c.decisions.length===1 && c.decisions[0].deferred && same(c.state,prior)),
     "Changed caller deferral, reply arguments or alarm");
   const {state,timers,views}=commits.at(-1);
-  const trial={example,inputs,batch,outbox,state,timers,views,terminal:m.terminalTags.has(state.tag)};
+  const trial={example,inputs,batch,outbox,state,timers,views,...recovery && {recovery},terminal:m.terminalTags.has(state.tag)};
   compareCallers(claim,e,trial,count);
   return trial;
 }
@@ -177,8 +180,10 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
     }
   }
   for (const [example,e] of examples.entries()) {
-    requireThat(e.inputs.length+2<=bounds.steps && e.inputs.every(i=>i.claimAtMs===undefined && !i.event?.timerId &&
-      !/::(Expired|UncertainCrash)$/.test(i.event?.kind)),"Complex handoff during a FIFO trial");
+    requireThat(e.inputs.length+2<=bounds.steps && !e.abandoned &&
+      e.inputs.every((i,j)=>i.claimAtMs===undefined && !i.event?.timerId &&
+        !i.event?.kind.endsWith("::Expired") && (j===e.inputs.length-1 || !i.event?.kind.endsWith("::UncertainCrash"))),
+      "Complex handoff during a FIFO trial");
     const path=[];
     for (const input of e.inputs.slice(0,-1)) {
       const next=decide(path.at(-1)?.frame,input);

@@ -125,7 +125,7 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map(),restartFile}={}) {
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map(),restartFile,recovery}={}) {
   const witness={states:[],...restartFile && {dbPath:restartFile,reboots:[]}};
   return scriptedRun(p,async run=>{
     const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit,fired};
@@ -133,6 +133,9 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
       // Hand off the same read or write at the same instant in both runs,
       // before either of the final two inputs can commit.
       // A single ordinary path has no paired trigger.
+      // In a buffered restart, the original worker has already handed
+      // off the write when the first caller arrives.
+      if (i===recovery?.start) await handoff(run,path[i-1].frame,path.at(-1).input,ledger.sent);
       if (trigger && i===path.length-2) await handoff(run,path[i-1].frame,trigger,ledger.sent);
       else if (i && (!trigger || i<path.length-2)) await handoff(run,path[i-1].frame,step.input,ledger.sent);
       const alarm=step.input.event?.timerId;
@@ -160,9 +163,11 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
         requireThat(c.safeUntilMs==null || step.input.atMs<c.safeUntilMs,"Expiry in the worker round");
         ledger.sent.set(c.attemptId,step.input.atMs);
       }
+      if (restart && recovery) witness.beforeClaim=()=>recovery.inspect(run);
       let delivered;
       try { delivered=await commitStep(run,step); }
       catch (e) { throw new RequestMismatch(e.message); }
+      finally { if (restart) delete witness.beforeClaim; }
       const actual=alarm ? {...step,input:{...step.input,...delivered}} : step;
       if (alarm) fired.set(step.input.event,delivered.event.timerId);
       commits.push(checkpoint(p,run,actual,witness,ledger));

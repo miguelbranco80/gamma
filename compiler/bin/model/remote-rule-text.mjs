@@ -14,7 +14,12 @@ function commitLines({claim,commit,fifoExclusions}) {
     const when=!g.scan?"no replay":canStay(g)?"no caller enters a state":"empty inbox";
     lines.push("        "+c.to+" · "+when+" → commit "+c.to);
     if (!g.scan) add("all inputs stay buffered");
-    else if (canStay(g)) add("all inputs consumed");
+    else if (g.passive) {
+      for (const caller of possible) {
+        const action=g.passive.find(x=>x.caller===caller)?.action;
+        add(caller+(action==="defer"?" inputs stay buffered":action==="ignore"?" inputs ignored":" inputs handled"));
+      }
+    } else if (canStay(g)) add("all inputs consumed");
     if (c.arm) add(c.arm.event+" active");
     if (!c.entered) add("prior timers unchanged");
     if (!start.length) add("no new requests");
@@ -52,6 +57,8 @@ export function remoteBranches(label,row) {
   }
   lines.push(...commitLines(row));
   const mixed=!!c.fifo.mixed;
+  if (buffered.some(t=>t.recovery))
+    lines.push("      Recovered a dispatched write after restart. Request statuses are at commit, before the next handoff.");
   lines.push(mixed?"      SQLite examples with earlier callers in arrival order":
     "      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
   for (const {batch,state,outbox,timers} of buffered) {

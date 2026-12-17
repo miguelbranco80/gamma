@@ -18,11 +18,16 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
   const first=later.findIndex(d=>d.entered)+1;
   const entry=first && exits(g).find(r=>r.to===order[first].next.tag && r.caller===order[first].input.kind);
   const end=entry || c, visits=!g.scan?0:end.terminal?first:before.length;
-  const kept=!g.scan?before:entry?before.slice(first).filter(x=>entry.retain.includes(x.kind)):[];
+  const passive=kind=>g.passive?.find(x=>x.caller===kind)?.action;
+  const kept=!g.scan?before:entry?before.slice(first).filter(x=>entry.retain.includes(x.kind)):
+    before.filter(x=>passive(x.kind)==="defer");
   check((!first || entry) && state.tag===end.to && terminal===end.terminal &&
     later.length===visits && same(inbox,kept) && later.every((d,i)=>{
       if (i+1===first) return !d.deferred && !d.ignored;
       if (d.entered || d.queued.length) return false;
+      const action=passive(d.input.kind);
+      if (action) return d.deferred===(action==="defer") && !!d.ignored===(action==="ignore") &&
+        same(d.next,order[i].next);
       if (!first || i<first) return !d.deferred && !d.ignored && d.next.tag===c.to &&
         g.routes.some(r=>!r.entered && r.caller===d.input.kind);
       const again=entry.retain.includes(d.input.kind);

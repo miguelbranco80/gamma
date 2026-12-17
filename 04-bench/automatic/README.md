@@ -285,6 +285,37 @@ earlier inputs check the actual outgoing arguments and saved tickets.
 The audit of 54 programs now includes six commit proofs and eight
 extended histories.
 
+### Which work survived a restart?
+
+In [edit 8db1](../exp9-field-recalls/README.md) a lookup handles a
+move but holds on to every notice. The [position proof](remote-commit-passive.test.mjs)
+shows that this works on a queue of any finite length. A move is
+consumed, a notice stays buffered, and neither starts work. The claim
+is about the queue and requests. A move can still change the saved yard.
+
+A worker can die after sending an order and before the answer.
+The [restart check](../../compiler/bin/model/remote-restart.mjs)
+reopens a file-backed SQLite database. It checks the caller replay
+and newly pending lookup at commit, then lets the new worker claim
+the lookup. `trial.outbox` is the image before that claim.
+`trial.recovery.after` records what followed. Work cancelled by an
+earlier caller must never reach the second worker. This schedule
+covers a single abandoned write. Several ambiguous requests require
+other schedules.
+
+```sh
+node --test 04-bench/automatic/remote-{restart,commit-passive}.test.mjs
+out=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$out/src"
+node 04-bench/automatic/remote-audit.mjs "$out/audit" --files "$out"/src/*.gamma
+```
+
+All 23 recall programs together had 138 checked reply handlers,
+302 earlier caller pairs including four recoveries, 48 final commit
+proofs and 122 longer histories. Six missing destinations were
+[excluded by proof](#why-did-no-second-order-appear). The counts reuse
+many similar programs. They measure coverage of these edits.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

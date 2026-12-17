@@ -9,11 +9,14 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 import {checkedRemoteCoverage,checkedRemoteRules,remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
 import {gamma} from "./choice-cases.mjs";
 
-const [path,mode]=process.argv.slice(2);
-assert(path && (!mode || mode==="--saved"),"Pass NEW_DIR or the decision audit directory and --saved");
+const [path,argument,...list]=process.argv.slice(2);
+const mode=argument==="--saved";
+assert(path && (!argument || mode || argument==="--files" && list.length),
+  "Pass NEW_DIR, NEW_DIR --files FILE... or the decision audit directory and --saved");
 const dir=resolve(path);
-const files=globSync(["04-bench/**/*.gamma","compiler/starter/**/*.gamma"]).sort()
+const files=argument==="--files"?list:globSync(["04-bench/**/*.gamma","compiler/starter/**/*.gamma"]).sort()
   .filter(file=>/^(machine|task) /m.test(readFileSync(file,"utf8")));
+assert.equal(new Set(files).size,files.length);
 if (mode) assert.deepEqual(JSON.parse(readFileSync(join(dir,"files.json"))),files);
 else {
   mkdirSync(dir);
@@ -22,7 +25,7 @@ else {
 
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
   cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0,
-  finalCommits:0,extended:0};
+  finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0};
 function verify(dir,proof) {
   const q=readFileSync(join(dir,proof.file),"utf8");
   assert.equal(hash(q),proof.digest);
@@ -71,6 +74,8 @@ for (const [i,file] of files.entries()) {
     totals.withoutViews+=Number(!Object.keys(p.views).length);
     totals.cases+=claim.cells.length;
     totals.buffered+=row.buffered?.length??0;
+    totals.bufferedRestarts+=row.buffered?.filter(x=>x.recovery).length??0;
+    totals.unreachable+=row.fifoExclusions?.goals.length??0;
     totals.fresh+=Number(!!claim.fresh);
     for (const c of claim.cells) for (const r of c.requests??(c.queue?[c.queue]:[])) {
       if (r.kind==="read") totals.reads++;

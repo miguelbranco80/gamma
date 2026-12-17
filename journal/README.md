@@ -737,3 +737,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 665. [Can I leave the recount without choosing its outcome?](2026-12-17-two-ways-out.md) check both possible exits under one call, distinguish a notification from its delivery and identify a closed lending cycle.
 666. [Which twelve samples did we measure?](2026-12-17-twelve-samples.md) freeze 47 cue meter reviews before seeing the answers. Eleven behavior changes replayed and two equivalent edits remained open.
 667. [Why can the crew take only one order?](2026-12-17-no-second-dispatch.md) distinguish a missing replay example from an unreachable destination using all earlier decisions and every queued prefix.
+668. [Which caller survived the restart?](2026-12-17-before-the-next-claim.md) inspect the lookup at commit and after claim. Recover the final reply history in the recall suite.

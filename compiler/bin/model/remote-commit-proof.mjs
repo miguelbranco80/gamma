@@ -1,6 +1,7 @@
 // Include every caller exit, even when a guard may be impossible.
-// The receiver handles each queued kind until a first entry. Its new
-// state may ignore or defer the remaining inputs, but cannot handle one.
+// With no possible entry, a receiver can leave some kinds buffered.
+// Otherwise it handles each kind until a first entry, then can only
+// ignore or defer the remaining inputs. Neither case needs a second pass.
 import {and,or} from "./induction-logic.mjs";
 import {requireThat,same} from "./load.mjs";
 import {remoteBoundary} from "./remote-fifo.mjs";
@@ -8,7 +9,7 @@ import {query} from "./reply-result.mjs";
 
 export const issued=c=>c.requests??(c.queue?[c.queue]:[]);
 export const exits=g=>g.routes.filter(r=>r.entered);
-export const canStay=g=>g.routes.some(r=>!r.entered);
+export const canStay=g=>!!g.passive?.length || g.routes.some(r=>!r.entered);
 
 export function commitGraph(plan,p,h,claim) {
   const m=p.machine, states=m.source.states, {possible}=claim.fifo;
@@ -16,10 +17,16 @@ export function commitGraph(plan,p,h,claim) {
     same(remoteBoundary(plan,p,h),claim.fifo),"Incomplete replay inventory");
   return claim.cells.map(c=>{
     if (!c.entered || c.terminal) return {scan:false,routes:[]};
-    const seen=new Set([c.to]), routes=[];
+    const seen=new Set([c.to]), routes=[], passive=[];
     for (const caller of possible) {
       const source=plan.handlers.find(k=>k.from===c.to && k.event===caller);
-      requireThat(source && source.line===states[c.to].on[caller] && !source.ambient.cancel &&
+      if (!source) {
+        requireThat(!Object.hasOwn(states[c.to].on,caller),"Missing replay handler in "+c.to);
+        const action=states[c.to].defer.includes(caller)?"defer":"ignore";
+        passive.push({caller,action});
+        continue;
+      }
+      requireThat(source.line===states[c.to].on[caller] && !source.ambient.cancel &&
         !source.ambient.bind,"Unsupported caller dispatch in "+c.to);
       for (const r of source.routes) {
         const {to,entered,line}=r, terminal=m.terminalTags.has(to);
@@ -43,7 +50,8 @@ export function commitGraph(plan,p,h,claim) {
     }
     const closure=claim.fifo.closure.find(x=>x.from===c.to)?.states;
     requireThat(closure && same([...seen].sort(),[...closure].sort()),"Unaccounted replay destination");
-    return {scan:true,routes};
+    requireThat(!passive.length || !routes.some(r=>r.entered),"Passive caller before another entry");
+    return {scan:true,routes,...passive.length && {passive}};
   });
 }
 
@@ -65,7 +73,8 @@ function induction(c,g,kinds,ask) {
     requireThat(i>=0,"Unlisted FIFO input");
     return "(= kind "+i+")";
   };
-  const keep=(s,j)=>j?and(["(> mark first)",or(s.retain.map(index))]):"false";
+  const retainedKinds=(g.passive??[]).filter(x=>x.action==="defer").map(x=>index(x.caller));
+  const keep=(s,j)=>j?and(["(> mark first)",or(s.retain.map(index))]):or(retainedKinds);
   const holds=condition=>"(= held (ite "+condition+" 1 0))";
   const sameAt=places.map((s,j)=>{
     const q=issued(s).length;
@@ -100,6 +109,10 @@ function induction(c,g,kinds,ask) {
     const k=places.findIndex(s=>s.to===r.to);
     text+="; Replay L"+r.line+" · "+JSON.stringify(r)+"\n"+
       step(0,k,r.caller,r.entered,r.requests.length,r.arm,false);
+  }
+  for (const {caller,action} of g.passive??[]) {
+    text+="; "+c.to+" · "+action+" "+caller+"\n"+
+      step(0,0,caller,false,0,undefined,action==="defer");
   }
   for (const [j,s] of places.entries()) if (j && !s.terminal) for (const caller of kinds) {
     const defer=s.retain.includes(caller);
