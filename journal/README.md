@@ -531,3 +531,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 459. [Who has the work after check-in?](2026-12-17-who-has-the-work-after-check-in.md) group a saved value by the starting fields it matches in different states.
 460. [Which answer was expected?](2026-12-17-which-answer-was-expected.md) name the uninterrupted execution and make recovery partners selectable from review.
 461. [Replay the reads before selection](2026-12-17-replay-the-reads-before-selection.md) reach two more bookings inside the same recovery limits and reproduce a duplicate one millisecond before expiry.
+462. [How long does one solver call get?](2026-12-17-budget-the-endpoint-search.md) keep the total deadline and distinguish an unfinished search from an incorrect bound.

@@ -7,7 +7,7 @@ import { and, numeric, or } from "./induction-logic.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
 
-const limits = {fields:2,solverCalls:36,searchMs:3000,callMs:500,bisections:8};
+const limits = {fields:2,solverCalls:36,searchMs:3000,callMs:1500,bisections:8};
 const literal = n=>n<0 ? "(- "+(-n)+")" : String(n);
 const ask = (op,value)=>"(push 1)\n(assert ("+op+" score "+literal(value)+"))\n(check-sat)\n(pop 1)\n";
 const farther = (dir,n)=>ask(dir<0 ? "<" : ">",n);
@@ -91,7 +91,12 @@ export async function requestRanges({jobs,head,bounds,out,tryGoal,contradiction,
     const remaining = Math.floor(stop-performance.now());
     requireThat(remaining>0 && explored.solverCalls<limits.solverCalls,"Endpoint search budget");
     explored.solverCalls++;
-    return solve(script,bounds,Math.min(remaining,limits.callMs));
+    const timeout = Math.min(remaining,limits.callMs);
+    try { return solve(script,bounds,timeout); }
+    catch (e) {
+      if (e.code!=="ETIMEDOUT") throw e;
+      throw Error("Endpoint solver call "+explored.solverCalls+" timed out at "+timeout+" ms");
+    }
   }
   let transcript = head;
   for (const {job,operation,field,terms} of all.slice(0,limits.fields)) {

@@ -102,6 +102,7 @@ async function check(options) {
       payload:{n:r.n},readonly:false,timeoutMs:2000,safeUntilMs:null})));
   }
   const range = requests.ranges.rows[0];
+  assert.equal(range.status,"proved",JSON.stringify({options,reason:range.reason,explored:requests.ranges.explored}));
   assert.deepEqual([range.lower?.value,range.upper?.value],[Math.min(...numbers),Math.max(...numbers)]);
   if (different) tally.different++;
   else { tally.proved++; if (history) tally.differentHistory++; }

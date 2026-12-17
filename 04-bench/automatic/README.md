@@ -221,7 +221,7 @@ For a named pair of ordinary replies, the [range check](../../compiler/bin/model
 
 Run `node --test 04-bench/automatic/order-requests.test.mjs`. In `evidence.orders.orderCheck.requests.ranges` each proved endpoint has a SQLite example. Rerun `z3 NEW_DIRECTORY/current/reply-request-bounds.smt2` after a review with `--out`. Each group of four results must be `sat unsat sat unsat`. These check the minimum, a smaller value, the maximum and a larger value. The script contains the final checks, independent of optimization. A proposed endpoint can be wrong. For a squared comparison the optimizer proposed ±111 locally. The search found values beyond both and bisected to ±120. An endpoint that cannot be replayed leaves the question open.
 
-This pass tries two fields per program with a three-second search deadline, up to 36 solver calls of at most 500 ms each and at most eight bisections per endpoint. It uses the same launch and queue restrictions as the preceding proof. A bound says nothing about a real recipient or the reachability of every value in between.
+This pass tries two fields per program with a three-second search deadline, up to 36 solver calls of at most 1,500 ms each and at most eight bisections per endpoint. It uses the same launch and queue restrictions as the preceding proof. A bound says nothing about a real recipient or the reachability of every value in between.
 
 ### What do the two answers compute?
 
