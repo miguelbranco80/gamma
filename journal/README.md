@@ -562,3 +562,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 490. [What if the program retries after expiry?](2026-12-17-deadline-at-the-door.md) separate a bound on attempts eligible for dispatch from a bound on the entire queue.
 491. [Did we assume late queues away?](2026-12-17-mark-the-handoffs.md) keep every late attempt in the theorem and count only those that can pass the dispatch deadline.
 492. [Which original handle closed on the reply?](2026-12-17-answer-and-close.md) tracing equal objects through retries distinguishes an answer from a matching close.
+493. [Which guarantee disappears on retry?](2026-12-17-reply-after-a-retry.md) compare all ordinary completions with every ending allowed by the same queue rules.

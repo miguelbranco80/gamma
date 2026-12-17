@@ -1,3 +1,4 @@
+import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -113,6 +114,14 @@ function printWriteBatch(batch) {
       for (const line of requiredAnswers(c)) console.log("   ",line);
       console.log("    This tracks values through retries, including equal inputs. Completion and recipient effects remain open.");
     } else if (g) console.log("    Argument sources remain open.",g.reason);
+    const h = c.handles;
+    if (h?.status==="proved") {
+      console.log("  Followed",h.slots.length,h.resource,"objects from construction through",h.edges,"reply choices.");
+      for (const line of handleLines(c)) console.log("   ",line);
+      if (h.example) console.log("    Model queue positions ·",
+        h.example.path.map(s=>s.reply+" at "+(s.slot+1)).join(" → "),"→",h.example.terminal);
+      console.log("    A request from a handle uses one of its fields. The field or value can change. These paths can be hypothetical.");
+    } else if (h) console.log("    Original handles remain open.",h.reason);
   } else if (c) console.log("  No general queue claim.",c.reason);
   const a = batch.attempts;
   if (a?.status==="checked") {

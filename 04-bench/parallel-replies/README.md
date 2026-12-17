@@ -106,6 +106,26 @@ written separately. Four always answer a particular handle but can close
 it on another handle's reply. The [SQLite test](origins.test.mjs) also
 runs 210 paths with explicit identity labels, plus a path with 257 retries.
 
+### Does that still hold on retry?
+
+Try changing `stay First(s)` to `stay First { a: s.b, b: s.a }` in the
+[loan example](../auto-holdout/subjects.mjs). If every reply is `Filed`,
+the original B must close on a reply to a request made with its code.
+Allow `TimedOut` first and a reply for A can close B.
+
+[Review](../../compiler/bin/model/handle-answers.mjs) compares the
+terminal histories reachable with ordinary replies alone to those
+reachable with every reply kind. `withoutFailures.matched` and `lost`
+list the original handles with that guarantee and those that lose it.
+In 48 of the 128 variants at least one handle loses the guarantee.
+
+Read `example.path` in the JSON or the queue positions in the full text.
+The first position in the text means the oldest live request at that step.
+After each reply the positions can change. The path explains a lost
+guarantee if there is one, then any required answer without a matching
+close, then any mismatch. The shortest such path in the graph can
+include a hypothetical timeout or recovery.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

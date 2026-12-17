@@ -2,6 +2,7 @@
 // A queue position carries the object that supplied the request argument.
 // It need not be the one consumed by the handler for that position.
 import { compile, requireThat, same } from "./load.mjs";
+import { handleAnswers } from "./handle-answers.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { Unsupported } from "./recover-local.mjs";
 
@@ -132,7 +133,7 @@ export async function batchHandles(compiler,file,control,batch,build) {
     const graph = explore(control,find,moves.allocations);
     audit(build,batch,find);
     return {status:"proved",resource:moves.resource,sites:moves.sites,reply:moves.reply,digest:build.digest,...graph,
-      transfers:moves.rows,checkedDecisions:1+batch.edges,bounds,
+      ...handleAnswers(control,graph,moves.reply),transfers:moves.rows,checkedDecisions:1+batch.edges,bounds,
       scope:"All successful fresh decisions under the queue rules. slots[i] names the initial saved position of allocation i. Each history pairs a request field source with the source-level close executed on its reply.",
       limits:"Every ending has an answer for each required allocation. In every ending each matched handle closed on a reply to a request built from a field of that handle. This need not be the same field, value or attempt across retries. Without an ending both lists are empty. The private build observes closes erased by ordinary builds. Paths can be hypothetical. No guarantee of completion, remote identity or effects."};
   } catch (e) {

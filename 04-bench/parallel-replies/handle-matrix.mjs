@@ -13,7 +13,7 @@ const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const source = subjects.find(s=>s.id==="returns/parallel").source.replace("code: second","code: first");
 const names = ids=>ids.map(i=>"AB"[i]).join("");
 const outcomes = new Map();
-let nodes=0, edges=0, decisions=0;
+let nodes=0, edges=0, decisions=0, losses=0;
 
 async function check(file,mask) {
   const [first,second,reverse,retry,swap,close,fresh] = Array.from({length:7},(_,i)=>(mask>>i)&1);
@@ -63,6 +63,19 @@ async function check(file,mask) {
   const matched = [0,1].filter(i=>[...ending].every(h=>h.slice(0,2)==="AB"[i].repeat(2) || h.slice(2)==="AB"[i].repeat(2)));
   assert.deepEqual(g.required,required);
   assert.deepEqual(g.matched,matched);
+  // Without a failure, enumerate which of the two initial writes got
+  // the first reply. The handler ignores its identity.
+  const firsts = names([first,second]), saved = reverse ? "BA" : "AB";
+  const direct = [0,1].filter(i=>[...firsts].every(x=>
+    (x===saved[close] && x==="AB"[i]) || (saved[fresh]===saved[1-close] && saved[fresh]==="AB"[i])));
+  assert.deepEqual(g.withoutFailures.matched,direct);
+  assert.deepEqual(g.lost,direct.filter(i=>!matched.includes(i)));
+  losses+=Number(!!g.lost.length);
+  if (g.example) {
+    const e = g.example.path[g.example.atStep];
+    assert.notEqual(e.closed,e.source);
+    if (g.lost.length) assert.ok(g.lost.includes(e.closed));
+  } else assert.deepEqual(matched,[0,1]);
   const key = names(required)+"/"+names(matched);
   outcomes.set(key,(outcomes.get(key)??0)+1);
   decisions+=g.checkedDecisions;
@@ -74,5 +87,6 @@ try {
   const result = {variants:128,nodes,edges,decisions,outcomes:Object.fromEntries(outcomes)};
   assert.deepEqual(result,{variants:128,nodes:1536,edges:4248,decisions:1280,
     outcomes:{"A/A":16,"/":88,"B/B":16,"B/":2,"A/":2,"AB/AB":4}});
-  console.log(result);
+  assert.equal(losses,48);
+  console.log({...result,losses});
 } finally { rmSync(dir,{recursive:true,force:true}); }

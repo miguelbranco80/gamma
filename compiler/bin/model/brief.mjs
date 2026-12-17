@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -559,10 +560,15 @@ function issues(r,e,add,remaining) {
       e.current?.diagnostics?.some(d=>d.code==="E0804") && e.ownership?.status==="sampled") {
     const lines = fieldLines(e.ownership.fieldSource);
     if (!batch?.pair && lines.length>1) lines.push("A cancelled write may already have taken effect.");
-    if (lines.length<=remaining() && lines.every(line=>short(line)===line)) lines.forEach(add);
+    // When the pair already shows this close, leave room for a conclusion
+    // across all retries. Preserve linked traces that add a later close.
+    const repeated = batch?.pair && lines.length===1 && handleLines(batch.control).length;
+    if (!repeated && lines.length<=remaining() && lines.every(line=>short(line)===line)) lines.forEach(add);
   }
   const control = batch?.control;
   if (r.files.length===1 && control?.status==="proved") {
+    const [fact] = handleLines(control);
+    if (fact && remaining()>0 && short(fact)===fact) add(fact);
     for (const line of requiredAnswers(control)) if (remaining()>0 && short(line)===line) add(line);
     if (remaining()>0) add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
       " are pending after any committed reply.");

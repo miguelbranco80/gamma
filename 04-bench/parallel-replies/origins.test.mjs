@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { SqliteGammaStore } from "@gamma/runtime";
 import { batchControl } from "../../compiler/bin/model/batch-control.mjs";
+import { handleLines } from "../../compiler/bin/model/handle-answers.mjs";
 import { batchHandles } from "../../compiler/bin/model/batch-handles.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { compile } from "../../compiler/bin/model/load.mjs";
@@ -212,6 +213,9 @@ test("a required answer can belong to a different loan than the actual terminal 
   replay(await build(t,marked(wrong)),"AB",equal,true,path);
   const stopped = await analyze(t,returns.replace("send Desk.return_item(s.b.code, timeout: 3s)",""));
   assert.deepEqual([stopped.g.endings,stopped.g.required,stopped.g.matched],[[],[],[]]);
+  assert.deepEqual(handleLines(stopped.control),[]);
+  assert.equal(stopped.g.example,undefined);
+  assert.deepEqual(stopped.g.withoutFailures,{endings:0,matched:[]});
 });
 
 test("swaps, repeated reads, pure moves and unsupported rebuilds",async t=>{
@@ -309,4 +313,28 @@ test("a long sequence of swaps and later retries still closes the two original o
   append(0,"Filed");
   replay(await build(t,marked(shared(swap))),"AB",equal,true,path);
   assert.deepEqual(g.nodes[at].history.map(h=>h.closed),[1,0]);
+});
+
+test("an interruption can remove an agreement that holds on every clean completion",async t=>{
+  const normal = await analyze(t,shared(returns));
+  assert.match(handleLines(normal.control)[0],/Even with retries.*Clear.*original First.b.*its code/);
+  const {g,control} = await analyze(t,shared(swap));
+  assert.deepEqual(g.withoutFailures,{endings:2,matched:[1]});
+  assert.deepEqual(g.lost,[1]);
+  const {path,atStep,terminal} = g.example;
+  assert.equal(terminal,"Clear");
+  assert.deepEqual(path.map(e=>e.reply),["TimedOut","Filed","Filed"]);
+  assert.equal(path[atStep].source,0);
+  assert.equal(path[atStep].closed,1);
+  assert.match(handleLines(control)[0],/Queue model.*Clear.*First.b.*TimedOut/);
+  const {paths} = explore(swap,true);
+  const found = paths.find(p=>p.length===path.length && p.every((s,i)=>
+    s.slot===path[i].slot && s.reply===path[i].reply && s.body==="AB"[path[i].source] &&
+    (!s.success || s.target==="AB"[path[i].closed])));
+  assert.ok(found);
+  replay(await build(t,marked(shared(swap))),"AB",equal,true,found);
+  const single = await analyze(t,shared(returns).replace("y.code","x.code"));
+  assert.deepEqual(single.g.matched,[0,1]);
+  assert.equal(single.g.example,undefined);
+  assert.deepEqual(single.g.lost,[]);
 });
