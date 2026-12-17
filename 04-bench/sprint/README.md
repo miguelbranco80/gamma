@@ -44,3 +44,33 @@ The [ledger](results.json) keeps the name and error type of every failed example
 | Host opens a new database each boot | 5 of 27 |
 
 Every source built. Every predicted departure had its named witness. Both host mistakes use the unchanged program. Agreement here covers the specified examples with a single owner, fresh starts and no upgrades. The scoreboard runs locally.
+
+## First reading at 435acb8
+
+We froze [the reports and votes](435acb8.json) before looking at the author's key. Gamma received just the anonymous source in a new directory for each invocation. In pair mode it also received the original source. Two independent AI readers each saw the brief and the twenty single-file reports in filename order. They could compare the reports with one another. They saw neither the sources nor the test results.
+
+| Evidence | 14 edits that broke an example | 6 matching edits |
+| --- | --- | --- |
+| One file | 14 analyzed | 6 analyzed |
+| Each reader | 6 violations, 8 unknown | 6 unknown |
+| With recovery | 14 analyzed | 6 analyzed |
+| With the original | 13 changed, 1 incompatible | 6 preserved |
+
+Both readers flagged the alarm skipping its penalty, the alarm restarting on an unrelated report, an excluded upper limit, a lost acknowledgment called a refusal, a wrong heat on an accepted receipt and a receipt for attempt two accepted despite sending attempt one. Neither inferred that a whole program met all requirements.
+
+**Eight departures and five matching edits printed the same report**, down to the last byte. This held even with recovery. Hidden differences included both tie rules, the penalty, using a raw reading, the exact cutoff, requiring both identifiers to be wrong before ignoring a report, a fixed attempt and hiding the sending stage. There were eight distinct reports in each one-file mode.
+
+The pair check found the exact cutoff difference by delivering a second result at 90 seconds. For a cheaper penalty, an alarm alone sufficed. One displayed example changed from 2,600 to 2,100 ms. The six preserved results concern fresh starts in the [comparison's scope](../../compiler/README.md#checking-equivalent-decisions). The incompatible result flags an input declaration change. Neither classification says what the club wanted. Fourteen distinct pair reports included no identical report for a departure and a matching edit.
+
+With Python 3 and Node 24, check the seals and rescore from the repository root. Only the first command is needed for the archive. For new reviews, build the compiler above and install the [review prerequisites](../../compiler/README.md).
+
+```sh
+python3 -B 04-bench/sprint/review.py
+dir=$(mktemp -d)
+for mode in brief pair recover; do
+  python3 -B 04-bench/sprint/review.py "$mode" "$dir/$mode"
+done
+python3 -B 04-bench/sprint/review.py "$dir/brief" "$dir/pair" "$dir/recover"
+```
+
+For another reading give new readers only `$dir/brief/packet`. Ask for `violates` on concrete evidence of a departure, `meets` only if all requirements are established, and `unknown` otherwise. Freeze votes and reasons before opening the key. A repeat here measures improvements on known cases. Neither reading measures human review time.

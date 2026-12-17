@@ -10,7 +10,7 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
-[The robot sprint desk](sprint/README.md) scores two runs before a deadline. Replay 621 cases including a crash between the board commit and its reply.
+[The robot sprint desk](sprint/README.md) scores two runs before a deadline. Replay 621 cases including a crash between the board commit and its reply. Compare [one file with two](sprint/README.md#first-reading-at-435acb8).
 
 [The tint bench](tint/README.md) checks the colour of one paint chip under two lights. Run 378 SQLite histories and two host controls with `node 04-bench/tint/run.mjs .` after building the compiler. [The first reading](tint/reading.md) compared 20 anonymous reports with the shop's expectations. In the [repeat](tint/reading.md#second-reading-at-390fced) both new agents flagged all 13 departures, up from seven each. Use the [shared reading scripts](reading.py) to check the frozen evidence.
 

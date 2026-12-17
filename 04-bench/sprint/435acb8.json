@@ -1,0 +1,629 @@
+{
+  "inputs": "f8c4542be3da0a824be11aa71b6895791a7d60b7fe35994300ffa58a295449a4",
+  "brief": "65918301120e03014a1ad319d8b7628d3af641837d0c8d42bbf3f0f02ba22131",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f028b64d5f48d92f60c8baa30ecd83665014e3b643d8a8948bfbdce97f6d6b91",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  90s · Reversing Finish / Second · requests[0].payload.score.millis changed from 100 to 2600.",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c23403152e1fed22c60d4a3242b770735ef3766d3808e2e460539b61361d8248",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Refused (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Rejected\",\"attempt\":0,\"…",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16",
+          "2a9d2bba19e5",
+          "56939f042a69",
+          "59f2cb4ad94e",
+          "6f2c298338df",
+          "8080a8839421",
+          "94a470ec7164",
+          "9e4553229e8c",
+          "9f9eb5eee7f2",
+          "e53212da4417",
+          "eb632b072854",
+          "f237f22715f9",
+          "ff78910f1421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b0de62bc149bf16b5f413414561074ceabe47ac21b87d0c46d05cf1c7a3f0bec",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "a49f5a02942d170304107fff144c4e87a17a4dfdef0aa77d32cfe442035d51c6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Repeating Second moved Finish from 90s to 180s.",
+          "  90s · Reversing Finish / Second · v1.status changed from \"Sending\" to \"Waiting\".",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1bb3599d5a410a31b6949a3cfcc3b175d79a0848793dda1a22712e6bf9415789",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Board.post.score.millis ≥ start.first.elapsed · ≥ start.first.misses + 1.",
+          "  Board.post::Saved → Posted (line 60) · sent score.attempt 1, got attempt 2.",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "8dd56d62bc9815bdc7915de9efd31ec18a7563677e8b3352c47a5cb7f40dc245",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 599999.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "96b28acb446a8805e87a44c897c6965d75ee1043b8c8f5abf1247272c236af10",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Board.post::Saved → Posted (line 60) · sent score.heat \"input-1\", got heat \"input-0\".",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved · decisions and views read [bib, attempt, millis] and skip [heat].",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "c3f504bd161a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1499eacde802279a7b4638df78db56b420dde6305ea1507df0f4f07d1eadcb2f",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 61) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "39609e02858842e56ebb0ffc312878262ff8a0315dcf60bb4bf7da3644a8b4e9",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.millis changed from 2600 to 100.",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "760aae2609e87a7be97c946664ea99cbecbacac9f01aaf40a247ab83ee8ec5f8",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Check desk\" to \"Rejected\".",
+          "  Replay · start → Finish → Board.post::UncertainCrash at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16",
+          "6f2c298338df",
+          "94a470ec7164",
+          "c3f504bd161a",
+          "f237f22715f9",
+          "ff78910f1421"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2a9d2bba19e5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "3d9a9e366708fc1bcb036aac5acc3261905af59ee5ebc3596b8dee2a5f949dee",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 1 to 2.",
+          "  Replay · start → Second at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bbf05c1b2d6578ab9a9c709cfd60843770428e581bc0be9204cd53d84f499445",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  timers[0].due changed from 90s to 179999ms.",
+          "  Replay · start → Second at 89999ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "56939f042a69",
+          "9e4553229e8c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "6793c668ba24444e4423fc0c11e959e1dd6c2748b380812061f63ea4cab3c6c0",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 1 to 2.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "59f2cb4ad94e"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "7cb41e5b98debd916a62804e5c65252184715153baea4ad85228d3a6e219a98f",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.attempt changed from 2 to 1.",
+          "  Replay · start → Second → Board.post::Saved at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "df4bff2c2d8de7921cf06e2ac345cf31aa52bc83579873659b84e845ca8d26e2",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 2 to 1.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "bf56b90ea5eb28a9ae81686b8d6d849abacdf50912a1f42fa49ee7c62aee0570",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0410 line 33 machine identity, task key or input shape changed",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8080a8839421"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "de430e72cb77307796d4993b748fdd56326280376077f8bfa29e70231d09bf92",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.millis changed from 2600 to 2100.",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f9eb5eee7f2"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "1bbd14c426992abcf59949266663cc7eaf341f9524105741cc54a3351cc7014e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Sending\" to \"Waiting\".",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "f862204beb1a20764eee058266b0140eae6891d72c327c0126c9f1b53b387686",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Check desk\" to \"Posted\".",
+          "  Replay · start → Finish → Board.post::Saved at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "e53212da4417"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "4105c4ea4a805d790df65d05392e07cb8449edfeb22e86e57a345ebcb7c93a0f",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  requests[0].payload.score.attempt changed from 2 to 1.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "eb632b072854"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "384b420bb717cd48bc42e01bb8976735465961edefe22d6d3524fe6755ebdafa",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Waiting\" to \"Sending\".",
+          "  Replay · start → Second at 0ms",
+          "  Board.post pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Board.post\"….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d05f3f72ac955f20d6976e05bdbffc2c31d2f85e42d67f057e5b3c64b23d43c8",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  90s · Reversing Finish / Second · requests[0].payload.score.millis changed from 100 to 2600.",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ccc091c51db349bd15889b2021ea689448cda46152a43cce3fd0f49646c311de",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Refused (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Rejected\",\"attempt\":0,\"…",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16",
+          "2a9d2bba19e5",
+          "56939f042a69",
+          "59f2cb4ad94e",
+          "6f2c298338df",
+          "8080a8839421",
+          "94a470ec7164",
+          "9e4553229e8c",
+          "9f9eb5eee7f2",
+          "e53212da4417",
+          "eb632b072854",
+          "f237f22715f9",
+          "ff78910f1421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "013f4cdf8a0b8b4d08cc8d955dae253159ec8b48579c3b30feb4ef080c91149d",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1cff2af8e9cf6d0f7014530fedb272231b607fdf3ad946dfd5ec253a3d21b95c",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Repeating Second moved Finish from 90s to 180s.",
+          "  90s · Reversing Finish / Second · v1.status changed from \"Sending\" to \"Waiting\".",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "75d5a2fadefb90fe0f5ed9b3a0fe5a3c05bd67d93d27663e30fe877262891f1e",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Board.post.score.millis ≥ start.first.elapsed · ≥ start.first.misses + 1.",
+          "  Board.post::Saved → Posted (line 60) · sent score.attempt 1, got attempt 2.",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "991dd0ece70a943b2734b1fa1e42f6b4fa599613085f694b22ae9834ae4e8b1a",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 60) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 599999.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "0aba7e87fe5292b57cc341e7221e7024f0d53e70ef107314b492a08cd2f5eec3",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Board.post::Saved → Posted (line 60) · sent score.heat \"input-1\", got heat \"input-0\".",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved · decisions and views read [bib, attempt, millis] and skip [heat].",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "c3f504bd161a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "4432b255ad769f83148816ad6719d6a20e3076a2bd45308381ddc51080d37534",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Simulated · Board.post::Saved (0 records) and Board.post::UncertainCrash (1 record) → v1 {\"status\":\"Check desk\",\"attempt\":0….",
+          "  Board.post::Saved → Posted (line 61) requires matching score.attempt, score.bib, score.heat and 1 more.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Launch validation · first.elapsed accepts exactly the integers 1 through 600000.",
+          "  Fresh SQLite run, one owner across restarts · Board.post ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+          "  Fresh runs · Board.post · score.heat ← start.heat, score.bib ← start.bib.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "04f77f95c53b": "violates",
+      "2127c7057b54": "violates",
+      "269469bbbf16": "unknown",
+      "2a9d2bba19e5": "unknown",
+      "404c187c461c": "violates",
+      "56939f042a69": "unknown",
+      "59f2cb4ad94e": "unknown",
+      "6096ab7fda49": "violates",
+      "6f2c298338df": "unknown",
+      "7b458296b03b": "violates",
+      "8080a8839421": "unknown",
+      "94a470ec7164": "unknown",
+      "9e4553229e8c": "unknown",
+      "9f9eb5eee7f2": "unknown",
+      "b99f577a410a": "violates",
+      "c3f504bd161a": "unknown",
+      "e53212da4417": "unknown",
+      "eb632b072854": "unknown",
+      "f237f22715f9": "unknown",
+      "ff78910f1421": "unknown"
+    },
+    {
+      "04f77f95c53b": "violates",
+      "2127c7057b54": "violates",
+      "269469bbbf16": "unknown",
+      "2a9d2bba19e5": "unknown",
+      "404c187c461c": "violates",
+      "56939f042a69": "unknown",
+      "59f2cb4ad94e": "unknown",
+      "6096ab7fda49": "violates",
+      "6f2c298338df": "unknown",
+      "7b458296b03b": "violates",
+      "8080a8839421": "unknown",
+      "94a470ec7164": "unknown",
+      "9e4553229e8c": "unknown",
+      "9f9eb5eee7f2": "unknown",
+      "b99f577a410a": "violates",
+      "c3f504bd161a": "unknown",
+      "e53212da4417": "unknown",
+      "eb632b072854": "unknown",
+      "f237f22715f9": "unknown",
+      "ff78910f1421": "unknown"
+    }
+  ],
+  "sealed": {
+    "brief": "b40c0a1c812de1971263e6cd30167011aab1b0c98df148fb0fc0945f8b55c174",
+    "pair": "64b24d4eff43b1b2737e1d64feea83aeacf9ecf78101010d1d8225ded0d8a08c",
+    "recover": "2bbfbd66b3007bbcb8b04356618b882e0caccfda65569ff4deedb92c5c9423d1",
+    "votes": "70e2e2184c959becf77eb251a79001d28f2b3f0bca96109517ae333f4b6fabec"
+  }
+}
