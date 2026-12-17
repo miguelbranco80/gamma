@@ -23,7 +23,7 @@ import {RequestMismatch} from "./replay-commands.mjs";
 import {fault,inputsFor,valid} from "./source-inputs.mjs";
 import {prefixLimits,proposals} from "./source-prefix.mjs";
 
-const limits={...prefixLimits,steps:8,perGoal:8,paths:32,assignments:24,decisions:320,stores:32,rows:8};
+const limits={...prefixLimits,lateTimers:true,steps:8,perGoal:8,paths:32,assignments:24,decisions:320,stores:32,rows:8};
 const stamp=(digest,r)=>hash(JSON.stringify([digest,r.state,r.event,r.line,r.claim,r.proof.digest,
   r.proof.expected,r.proof.file,r.complete,r.targets,r.examples,r.replays,r.admission]));
 const before=(prior,context,input,now)=>({saved:prior.value,start:context,input:input.payload,now});

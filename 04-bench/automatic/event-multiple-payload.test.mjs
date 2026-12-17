@@ -3,7 +3,7 @@ import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
-import {RefinementError,SqliteGammaStore} from "@gamma/runtime";
+import {createRunner,RefinementError,SqliteGammaStore} from "@gamma/runtime";
 import {checkedJointRefusals,checkedMultiple,eventMultiple} from "../../compiler/bin/model/event-multiple.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {guardCoverage} from "../../compiler/bin/model/guard-evidence.mjs";
@@ -281,3 +281,57 @@ for (const fault of ["replace error","allocation","skip admission","skip validat
     assert.deepEqual(checkedJointRefusals(report,report.digest),[]);
     assert.deepEqual(checkedMultiple(report,report.digest),[]);
   });
+
+const delayed=`module Printer version 1
+type Allowed = Instant where self != 7531
+external Recorder {
+  send readonly mark(label: Allowed, timeout: Duration) -> Done | TimedOut
+}
+states v1 { Ready Busy terminal Finished }
+machine Printer uses Recorder {
+  init() => enter Ready
+  state Ready after 3s => Tick {
+    on Tick => {
+      send Recorder.mark(now, timeout: 1s)
+      send Recorder.mark(now, timeout: 1s)
+      enter Busy
+    }
+  }
+  state Busy {
+    on Recorder.mark::{Done | TimedOut} => enter Finished
+  }
+}`;
+
+test("a timer due at 3000 can fail only at 7531, or only pass then",async t=>{
+  const event={kind:"Tick",timerId:1,payload:{at:3000}};
+  const {row,refusals,m}=await inspect(t,delayed);
+  assert.deepEqual(row.examples[0].inputs.at(-1),{atMs:3000,event});
+  assert.deepEqual(refusals.map(r=>r.inputs.at(-1)),[{atMs:7531,event}]);
+  const exact=await inspect(t,delayed.replace("!= 7531","== 7531"));
+  assert.deepEqual(exact.row.examples[0].inputs.at(-1),{atMs:7531,event});
+  assert.deepEqual(exact.refusals[0].inputs.at(-1),{atMs:3000,event});
+  const early=await inspect(t,delayed.replace("7531","2999"));
+  assert.equal(early.row.admission.status,"open");
+  assert.deepEqual(early.refusals,[]);
+  const late=await inspect(t,delayed.replace("7531","3000"));
+  assert.deepEqual(late.row.examples[0].inputs.at(-1),{atMs:3001,event});
+  for (const at of [7530,7531,7532]) {
+    let now=0;
+    const calls=[],db=new SqliteGammaStore({dbPath:":memory:",bootId:"actual",nowMs:()=>now});
+    try {
+      const run=createRunner(m,db,{async execSend(q){calls.push(q.payload.label);return {tag:"Done"};},execEmit:assert.fail});
+      run.create("item",{});
+      now=at;
+      if (at===7531) {
+        await assert.rejects(run.pump("item"),e=>e instanceof RefinementError && e.value===7531);
+        assert.equal(db.findDueTimers("item",now)[0].dueAtMs,3000);
+        assert.equal(db.getState("item").state.tag,"Ready");
+        assert.deepEqual(calls,[]);
+      } else {
+        await run.pump("item");
+        assert.deepEqual(calls,[at,at]);
+        assert.equal(db.getState("item").state.tag,"Finished");
+      }
+    } finally { db.close(); }
+  }
+});

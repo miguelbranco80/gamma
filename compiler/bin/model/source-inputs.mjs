@@ -62,8 +62,15 @@ export function inputsFor(p, step, previous, gaps) {
       .map(init => ({ init: { ...init, ...key }, atMs: fields.now ?? 0 }));
   }
   if (inputs.timers.has(kind)) {
-    return previous.timers.flatMap(({ name, due }, i) => name === kind ?
-      [{ atMs: Math.max(due, previous.now), event: { kind, timerId: i + 1, payload: { at: due } } }] : []);
+    return previous.timers.flatMap(({name,due},i)=>{
+      if (name!==kind) return [];
+      const earliest=Math.max(due,previous.now);
+      const at=step.lateTimers ? Math.max(earliest,fields.now) : earliest;
+      // Avoid a needlessly large solver timestamp when one extra
+      // millisecond already exercises the same success or refusal.
+      const times=at-earliest>1 ? [earliest+1,at] : [at];
+      return times.map(atMs=>({atMs,event:{kind,timerId:i+1,payload:{at:due}}}));
+    });
   }
   const payload = (event, value) => value === undefined ? event : { ...event, payload: value };
   if (inputs.events.has(kind)) {

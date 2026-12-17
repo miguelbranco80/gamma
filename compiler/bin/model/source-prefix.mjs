@@ -81,7 +81,13 @@ export function query(path, plan, bounds) {
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
       if (timer) {
         const at = rename(path[entered].h.vars.now, entered);
-        clauses.push(equal(now, "(+ " + at + " " + timer.delayMs + ")"));
+        const due = "(+ " + at + " " + timer.delayMs + ")";
+        // A worker may be late. Keep the actual due date in the event.
+        // Prefer an on-time sample when that can still reach the target.
+        if (bounds.lateTimers) {
+          clauses.push("(<= " + due + " " + now + ")");
+          immediate.push(equal(now,due));
+        } else clauses.push(equal(now,due));
       } else immediate.push(equal(now,previous));
     }
     for (const [k, x] of Object.entries(h.vars)) {
@@ -165,7 +171,7 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, r
     const steps = q.path.map(({ h, r }, j) => {
       const fields = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith(j + ":"))
         .map(([k,v]) => [k.slice(k.indexOf(":") + 1),v]));
-      return { from: h.from, event: h.event, to: r?.to, fields };
+      return { from: h.from, event: h.event, to: r?.to, fields, ...bounds.lateTimers && {lateTimers:true} };
     });
     explored.assignments++;
     yield { steps, target: q.path.at(-1).target, digest: hash(script) };

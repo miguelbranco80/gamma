@@ -16,7 +16,7 @@ import {query} from "./reply-result.mjs";
 import {fault,inputsFor,valid} from "./source-inputs.mjs";
 import {prefixLimits,proposals,solve} from "./source-prefix.mjs";
 
-const limits={...prefixLimits,perGoal:8,paths:16,steps:6,assignments:12,decisions:128,examples:4};
+const limits={...prefixLimits,lateTimers:true,perGoal:8,paths:16,steps:6,assignments:12,decisions:128,examples:4};
 const inactive=t=>"(not "+t+")";
 
 // Re-check returned commands in protocol order. Two occurrences of the

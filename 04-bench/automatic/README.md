@@ -598,6 +598,12 @@ The direct and buffered examples concern the same value. Changing the caller typ
 
 Run `node 04-bench/automatic/request-audit.mjs`. The [inventory](request-audit.mjs) checks each generated remote operation, including unguarded operations, against the [compiler's list](../../compiler/src/compat/guards.rs). On 53 programs 105 remote operations were in scope, 24 of them in the narrower guard inventory. Among these programs three caller or alarm handlers issue groups on a single exit. Their payloads pass together in [Dispatch](../auto-holdout/dispatch/dispatch.gamma) and both [Payout](../exp2-payout/payout.gamma) cancellations. All three archived checks repeated. This count excludes request groups in startup and reply handlers.
 
+### What if the worker wakes late?
+
+The same [Printer tests](event-multiple-payload.test.mjs) arm a timer for 3,000 ms. Its handler sends the current time to two request sites. An argument rejects exactly 7,531 ms. A worker arriving on time succeeds. A worker arriving 4,531 ms late fails without consuming the timer. Invert the predicate and that same late arrival becomes the only success.
+
+The [prefix search](../../compiler/bin/model/source-prefix.mjs) for grouped sends prefers an on-time worker. It can now suggest any later integer millisecond inside the 30-day search window. The [replay](../../compiler/bin/model/source-inputs.mjs) keeps the original due time in the event. For a rejection at 2,999 ms the formula considering an isolated decision sees a possible failure. The worker cannot fire before 3,000 ms from this start. A failed search leaves the claim open.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.
