@@ -30,6 +30,10 @@ test("the first lookup keeps the transfer ID even when a later poll asks for the
   assert.equal(result.status,0,result.stderr);
   const report = JSON.parse(readFileSync(join(dir,"review/report.json")));
   const {evidence:e} = report;
+  // The earlier read has a valid table too. It cannot split or displace
+  // the two different equalities that describe the lookup and the poll.
+  assert(e.replyRegions.rows.some(r=>r.status==="proved" && r.claim.event==="Pool.stock::Counted"));
+
   assert.match(brief(report),/At loss, if queued, Pool\.receipt\.transfer equals Pool\.move\.load\.transfer\.\n  Later after loss, if queued, Pool\.receipt\.transfer equals Pool\.move\.load\.origin\./);
   assert.deepEqual(links(e.afterLoss,true),[{from:"load.transfer",via:"stable-expression",term:["arg","transfer"]}]);
   assert.deepEqual(links(e.afterLoss,false),[{from:"load.origin",via:"induction"}]);

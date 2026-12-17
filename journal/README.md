@@ -575,3 +575,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 503. [What did we save before showing the ticket?](2026-12-17-screen-after-a-reply.md) trace a terminal field back through the assignment that produced it.
 504. [Why did ten reports persuade readers while only one failed?](2026-12-17-read-the-same-yard-again.md) a second blind reading and a separate rerun of the eight historical suites.
 505. [How far did the grain checks transfer?](2026-12-17-volunteer-coordinator.md) a new application exposed seven missed Gamma changes and one host-only change.
+506. [Which facts did the shorter review push out?](2026-12-17-first-and-later-lookups.md) restore the loss and recurrence evidence that new summaries displaced.

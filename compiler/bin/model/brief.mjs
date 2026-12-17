@@ -290,7 +290,6 @@ function fieldLines(source) {
 
 function notable(e,r,add,remaining) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
-  for (const line of replyRegionLines(e.replyRegions,e.currentExecutions.program?.digest,remaining())) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);
@@ -345,7 +344,6 @@ function notable(e,r,add,remaining) {
   for (const line of shortEqualArguments(e.currentInduction)) if (short(line)===line) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of repeatLines(e.repeatEntry)) add(line);
-  for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);
   for (const line of afterReadShort(e.afterRead)) add(line);
   for (const line of scaleShort(e.scaling)) add(line);
@@ -383,6 +381,10 @@ function notable(e,r,add,remaining) {
     add("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
   }
   if (answer?.rank===2) add(reply(answer));
+  for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
+  // Keep concrete loss and recurrence evidence. A multi-line decision
+  // table can use the space left over only when the whole table fits.
+  for (const line of replyRegionLines(e.replyRegions,e.currentExecutions.program?.digest,remaining())) add(line);
 }
 
 function recovery(e,r,add) {
@@ -624,7 +626,8 @@ export function brief(r,out) {
     body.push(omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");
   }
-  body.push((lines.length>limit ? (lines.length-limit)+" more highlights. " : "")+
+  const rest = lines.length-body.length;
+  body.push((rest===1 ? "1 more highlight. " : rest>1 ? rest+" more highlights. " : "")+
     (out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions."));
   return [heading,...body.map(line=>"  "+line)].join("\n");
 }
