@@ -6,7 +6,7 @@ use super::{fresh, Env, Kind, Query, Subject, Value};
 use crate::{
     ast::*,
     codegen_ts::{emit_expr, to_camel},
-    decision::{Exit, Module},
+    decision::{Decision, Exit, Module, Step},
     refine::{emitted, ensure, normalize::Common, Check},
 };
 use std::collections::BTreeSet;
@@ -97,7 +97,64 @@ fn private(name: &str) -> String {
     format!("gammaProofSlotCall{name}")
 }
 
-// Pair only handlers whose outer conditional or its prelude changed.
+// Select candidates throughout the pure decision tree. An unchanged
+// outer test can still guard a changed local, branch or saved value.
+// This filter supplies no proof. Skipped bodies remain in the comparison
+// of complete generated programs, and the solver rejects effects.
+fn changed(a: &Decision, b: &Decision) -> bool {
+    use Exit::{Branch, Commit};
+    use Step::Let;
+    use TransitionPayload::Expr;
+    if a.steps.len() != b.steps.len() {
+        return true;
+    }
+    for pair in a.steps.iter().zip(&b.steps) {
+        if let (
+            Let { name, value, .. },
+            Let {
+                name: other,
+                value: next,
+                ..
+            },
+        ) = pair
+        {
+            if name != other || !same(value, next) {
+                return true;
+            }
+        }
+    }
+    match (&a.exit, &b.exit) {
+        (
+            Branch { cond, yes, no },
+            Branch {
+                cond: test,
+                yes: taken,
+                no: skipped,
+            },
+        ) => !same(cond, test) || changed(yes, taken) || changed(no, skipped),
+        (Branch { .. }, _) | (_, Branch { .. }) => true,
+        (
+            Commit {
+                target,
+                payload,
+                entered,
+                ..
+            },
+            Commit {
+                target: next,
+                payload: data,
+                entered: entry,
+                ..
+            },
+        ) => {
+            target.tag != next.tag
+                || entered != entry
+                || matches!((payload, data), (Expr(x), Expr(y)) if !same(x, y))
+        }
+        _ => false,
+    }
+}
+
 // Query the original, checked expressions, never the substituted copy.
 // Rechecking the whole program keeps helpers, protocol and all unrelated
 // handlers identical, including executable guards when reattached.
@@ -126,11 +183,10 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
             if x.event_key != y.event_key || x.binding != y.binding {
                 continue;
             }
-            match (&old.body.exit, &new.body.exit) {
-                (Exit::Branch { cond: u, .. }, Exit::Branch { cond: v, .. })
-                    if same(u, v) && old.body.steps.len() == new.body.steps.len() => continue,
-                (Exit::Branch { .. }, _) | (_, Exit::Branch { .. }) => {}
-                _ => continue,
+            let branching = matches!(old.body.exit, Exit::Branch { .. })
+                || matches!(new.body.exit, Exit::Branch { .. });
+            if !branching || !changed(&old.body, &new.body) {
+                continue;
             }
             if queries.len() >= 8 {
                 return None;

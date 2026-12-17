@@ -25,7 +25,7 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [The radio station](../aircheck/README.md#first-reading-at-830de3c) tested the reviewer that exposed every Gamma departure on the second camera reading. Here both readers found four of eleven. Six mistakes shared the very same report with five matching edits. Comparing releases exposed all eleven. [Two new readers](../aircheck/README.md#second-reading-at-2aff719) flagged eleven each after tuning. At that revision adding recovery still hid the same six mistakes.
 
-At `2aff719` [the tint bench](../tint/reading.md) exposed six mistakes that produced exactly the same review as six matching edits. Both new readers found seven of thirteen. The full evidence already included the exact threshold and release conditions. A comparison marked eleven changes and two incompatibilities.
+At `2aff719` [the tint bench](../tint/reading.md) exposed six mistakes that produced exactly the same review as six matching edits. Both new readers found seven of thirteen. The full evidence already included the exact threshold and release conditions. A comparison marked eleven changes and two incompatibilities. [Checking the inner decision](../tint/reading.md#two-unchanged-results) now proves six of seven matches, up from four.
 
 ## Reading a review
 

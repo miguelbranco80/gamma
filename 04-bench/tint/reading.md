@@ -49,3 +49,14 @@ python3 -B 04-bench/tint/review.py "$dir/brief" "$dir/pair" "$dir/recover"
 ```
 
 For a repeat, show each new reader only `$dir/brief/packet`. Ask them to mark each filename as `violates` when they can identify a concrete departure, `meets` when every requirement is established and `unknown` otherwise. Ask for the evidence. Keep the answers separate from the original votes. A repeat here measures changes on a known example.
+
+## Two unchanged results
+
+Consider two edits to `Measured` on a batch that passed calibration and both identifier checks.
+
+* Compare the larger reading with `>` and send high values for retint first. The other branch still includes equality.
+* Save the chip code supplied by the meter. Every route to that assignment already checked equality with the saved chip.
+
+Both comparisons used to stop at `UNVERIFIED` because [handler selection](../../compiler/src/refine/scalar/reactions.rs) skipped the deeper edit under an unchanged first condition. Rechecking the [whole decision](../../compiler/src/refine/scalar/induction/expressions/replacement/commits.rs) now proves both. Across twenty comparisons six edits give `PRESERVED`. The eleven changes, two incompatibilities and one review remain. `ecb98eb4d292` really does change whether the machine reenters `SignOff`. It happens to leave all the shop's observations unchanged.
+
+Run `node --test 04-bench/automatic/refine-nested.test.mjs` from the root. The [shipping example](../automatic/refine-nested.test.mjs) checks the same reasoning on a parcel's dimensions and seal. On an actual mismatch it matters whether we save the old seal or the one on the answer. Other controls change a threshold, lose an optional zero, break a computation, emit a message or change a guard.
