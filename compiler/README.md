@@ -270,6 +270,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Public fields after replies](../04-bench/automatic/README.md#which-value-did-the-ticket-screen-show) compare direct reads of terminal data with the reply, starting inputs and prior state. `evidence.displayFields` contains two SQLite examples and a check of every assignment for the reported transition.
 
+[Whole public reads](../04-bench/automatic/README.md#can-the-entire-public-response-be-read) check every arm of a view on fresh validated data, including argument, intermediate and result checks. `evidence.readSafety` records the proof or the missing step for each arm. A field equation alone can survive a broken calculation in a different field.
+
 [Integer ranges at creation](../04-bench/automatic/README.md#which-integers-can-i-give-the-program) give exact admitted sets for selected required fields under `evidence.launchIntervals`. With `--out` rerun the `current/launch-intervals-*.smt2` files individually. A successful argument check can still lead to a failed start.
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.

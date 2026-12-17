@@ -11,12 +11,15 @@ import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {replyAssignments} from "../../compiler/bin/model/reply-assignments.mjs";
 import {countReplies,coverageLines} from "../../compiler/bin/model/reply-coverage.mjs";
+import {checkedReads,readSafety} from "../../compiler/bin/model/read-safety.mjs";
+import {readResults} from "../../compiler/bin/model/read-results.mjs";
 import {replyTables} from "../../compiler/bin/model/reply-table-run.mjs";
 
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const args=process.argv.slice(2);
 assert(args.length && new Set(args).size===args.length,"supply different Gamma sources");
 const sum={programs:args.length};
+const whole={programs:0,views:0,proved:0,arms:0,closed:0,scripts:0,checks:0,answered:0,covered:0,reads:0,coveredReads:0};
 for (const file of args) {
   const plan=inductionPlan(gamma,file);
   const p=await enforcedProgram(gamma,file);
@@ -38,6 +41,35 @@ for (const file of args) {
   for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
   const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
   const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
+  const declared=Object.keys(p.views);
+  if (declared.length) {
+    whole.programs++;
+    const n=Object.keys(p.layout.states[p.machine.version]).length;
+    whole.views+=declared.length;
+    whole.arms+=n*declared.length;
+    const reads=JSON.parse(JSON.stringify(await readSafety(gamma,file,plan.digest)));
+    const valid=checkedReads(reads,plan.digest);
+    const results=readResults(reads,r,plan.digest);
+    assert.ok(results,file+" · "+reads.error);
+    assert.deepEqual([...results.views,...results.open.map(x=>x.view)].sort(),declared.sort());
+    assert.equal(results.states,n);
+    whole.proved+=valid.length;
+    for (const v of valid) for (const arm of v.arms) {
+      whole.closed++;
+      whole.checks+=arm.evidence.checks;
+      if (arm.proof) whole.scripts++;
+    }
+    for (const o of results.open) console.log("   open read",file,o.view,o.reason);
+    if (results.replies) {
+      const q=results.replies;
+      assert.equal(q.questions,r.totals.rows);
+      assert.equal(q.answers,r.totals.rows-r.totals.open);
+      whole.answered+=q.answers;
+      whole.covered+=q.covered;
+      whole.reads+=q.reads;
+      whole.coveredReads+=q.coveredReads;
+    }
+  }
   const {rows,table,assignment,constant,partition,variant,fresh,task,helper,local,open}=r.totals;
   assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+helper+local+open);
   assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
@@ -47,4 +79,5 @@ for (const file of args) {
     console.log("   ",state,event,field,reason);
   for (const [key,n] of Object.entries(r.totals)) sum[key]=(sum[key]??0)+n;
 }
+console.log(JSON.stringify({whole}));
 console.log(JSON.stringify(sum));

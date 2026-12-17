@@ -194,10 +194,14 @@ export async function replyCoverage(compiler,file,digest,e) {
   }
 }
 
+export function checkedCoverage(report,digest) {
+  if (digest && report?.digest===digest && report.status==="counted" && report.evidence===stamp(report)) return report;
+}
+
 export function coverageLines(report,digest) {
   if (!digest || report?.digest!==digest) return [];
   if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
-  if (report.evidence!==stamp(report)) return [];
+  if (!checkedCoverage(report,digest)) return [];
   const {table,assignment,constant,partition,variant,fresh,task,helper,local,open,rows}=report.totals;
   if (!rows) return [];
   const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+

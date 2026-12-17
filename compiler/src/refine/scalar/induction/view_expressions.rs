@@ -7,6 +7,11 @@ use crate::{
 };
 
 fn term(e: &Expr) -> Option<String> {
+    project(e, false)
+}
+
+pub(super) fn project(e: &Expr, full: bool) -> Option<String> {
+    let term = |e: &Expr| project(e, full);
     Some(match e {
         Expr::IntLit(n, _) if n.unsigned_abs() <= 9_007_199_254_740_991 => n.to_string(),
         Expr::BoolLit(b, _) => b.to_string(),
@@ -63,6 +68,7 @@ fn term(e: &Expr) -> Option<String> {
             };
             format!(r#"["{op}",{},{}]"#, term(lhs)?, term(rhs)?)
         }
+        _ if full => super::view_reads::additional(e)?,
         _ => return None,
     })
 }

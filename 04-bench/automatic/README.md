@@ -2168,6 +2168,22 @@ In `currentExecutions.viewAmbiguity.guarded` look for the linked fields, `versio
 
 Run `node --test 04-bench/automatic/admitted-replies.test.mjs`. The [controls](admitted-replies.test.mjs) try two independent predicates across 16 programs. Of 128 calls through the public API, 104 completed and 24 were refused. The proof separated exactly the one program that excluded the overlap on both alternatives.
 
+### Can the entire public response be read?
+
+A museum loan enters `Referred` with a peak humidity of 61. Its card displays the phase, custodian and excess over 60. The original returns 1. Reverse the subtraction and the stored loan and phase are unchanged, but a negative excess fails validation. Even a reader interested only in the phase gets no card.
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/museum/loan.gamma
+node --test 04-bench/automatic/read-safety.test.mjs
+node 04-bench/automatic/reply-coverage-audit.mjs $(git grep -lE '^(machine|task) ' 7c2652e -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^7c2652e://')
+```
+
+`evidence.readSafety` starts with the [whole generated view](../../compiler/bin/model/read-safety.mjs), including the dispatcher and return validator. Check every declared state, even ones the current search never reaches. The [structural check](../../compiler/bin/model/read-structure.mjs) follows stored types, helpers and every constructor. Arguments, eager intermediates and results each have obligations. For arithmetic, [ask Z3](../../compiler/bin/model/read-calculations.mjs) whether an active operation can fail. Disjoint string leaves can use the fact that the original SQLite envelope already fit in a single JSON string. A repeated leaf needs another bound. Unsupported forms stay open.
+
+On the 50 sources at `7c2652e`, 35 have public views. All 37 view versions passed across 209 state arms with 638 validation checks and seven arithmetic scripts. [Joining by build and view](../../compiler/bin/model/read-results.mjs) covers the whole read for all 466 answered fields, representing 265 distinct state, reply and view combinations. The sprint contributes 12 fields and four combinations beyond the [original audit](#can-two-checks-answer-the-same-question). Local delivery is distinct from a remote commit.
+
+Assume fresh validated data from this build, the same Node string limit, enough resources, a working store and a valid ticket and owner. Trust the generated expressions, validators and solver. This covers evaluating and validating the generated response. A host can still render the wrong thing, a database can be unavailable and a readable value can be wrong. A proof that stays open does not by itself establish a failure. The [tests](read-safety.test.mjs) include both a real failed read and a second view that stays readable.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

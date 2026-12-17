@@ -40,6 +40,7 @@ import { timerBoundaries } from "./model/timer-boundaries.mjs";
 import { replyTaskReads } from "./model/reply-task-reads.mjs";
 import { replyHelpers } from "./model/reply-helpers.mjs";
 import { replyLocalReads } from "./model/reply-local-reads.mjs";
+import { readSafety } from "./model/read-safety.mjs";
 import { replyCoverage } from "./model/reply-coverage.mjs";
 import { replyVariants } from "./model/reply-variants.mjs";
 import { replyAssignments } from "./model/reply-assignments.mjs";
@@ -200,6 +201,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (messages) report.evidence.messagePairs = messages;
       const multiple = await eventMultiple(compiler,file,facts.digest,out && dir);
       if (multiple) report.evidence.eventMultiple = multiple;
+      const reads = await readSafety(compiler,file,facts.digest,out && dir);
+      if (reads) report.evidence.readSafety = reads;
       const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
       if (intervals) report.evidence.launchIntervals = intervals;
       const options = displayOptions(compiler,file,facts.digest,result.projection);

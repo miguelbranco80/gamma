@@ -16,6 +16,7 @@ mod text;
 mod variants;
 mod validators;
 mod view_expressions;
+mod view_reads;
 mod words;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
@@ -739,7 +740,7 @@ fn build(
             r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         if matches!(projection, Projection::Views) {
-            view_expressions::read(p)
+            view_expressions::read(p) + &view_reads::read(p)
         } else {
             String::new()
         },
