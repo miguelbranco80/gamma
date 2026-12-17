@@ -1,0 +1,1042 @@
+{
+  "inputs": "f8c4542be3da0a824be11aa71b6895791a7d60b7fe35994300ffa58a295449a4",
+  "brief": "65918301120e03014a1ad319d8b7628d3af641837d0c8d42bbf3f0f02ba22131",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b33a100d951588683815a1536ecc7cce51223d2701d3d85552e2d2b86bfb7148",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, start.first.elapsed).",
+          "  Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ff2f3e4d43446d2b78fbe1ebf1bf1d959b5c547ef402d5239d3364a4c6a54be6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused, UncertainCrash → \"Rejected\". TimedOut → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f489d0bb3b558e83fd2c01cae63b34000b5dbe1387f809ccf63fd28d49267528",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = (2500 × start.first.misses) + start.first.elapsed. B = (2500 × input.run.misses) + input.run.elapsed.",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2a9d2bba19e5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ae646e8ccf80129397e569e3eb2f6224c0e65fcb4f150ec64a22efc0b90fa648",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now ≤ saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1d36dcc0f68ea7ca9ef40d24140e0af02473b5bd104a27b383a0a2c7e5f0d543",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else reenter with saved, rearm Finish in 90s.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "56939f042a69"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "7598dc479c6432eb9d754ac212f5419e0a0475d5c08068efdf115bb55378f722",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses ≤ start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "59f2cb4ad94e"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f31047e2602f9842df4ef5df918d8abdb2bf627bfcf181f739562ebe4abeff35",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows attempt = 1, stored millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ef88f9fd7d547c557f34540621ce425df7aa112c786c11bec51e011507c3b553",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match save (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  On match queue (1, A). Finish alarm 90s → Sending. Save (1, A). Queue (1, A).",
+          "  Stored and Board.post.score fields · bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Board.post::Saved → Posted (line 60) · sent score.attempt 1, got attempt 2.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6f2c298338df",
+          "94a470ec7164",
+          "c3f504bd161a",
+          "ff78910f1421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "6e84b4b0f2b0d012e1f10a87cd0d42cfef0b3fbd4f930c5e105509af206dee5f",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "6fb9e7445103cf390ec258a09d610f73a1c9238ccf9c239faa38ce1691907d7b",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..599999, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8080a8839421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "eb50b5bda64f61f77daa6524fe1ef76b547a609143a66f8dc02a5746c7c0d7a0",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2000). B = input.run.elapsed + (input.run.misses × 2000).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9e4553229e8c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b957927c1855d7f316829352f7c1bc4a5b848816cb6dea6f8a9a6e632b87f591",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A=start.first.elapsed + (start.first.misses × 2500). B=input.run.elapsed + (input.run.misses × 2500). C=input.run.elapsed.",
+          "  On match take (2, B) if now < saved and (C < A or (C = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f9eb5eee7f2"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "af68a7f000d08751f70b5b7156c3c4d252c767bf69df347e9c77ee96a830dead",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Waiting\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "971f5b5d54bbbc9554eb124e1c207e8b8248889e0e43239bd11b6c0719e95cc5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, millis match the stored values. Otherwise \"Check desk\". Skips heat.",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Board.post::Saved → Posted (line 60) · sent score.heat \"input-1\", got heat \"input-0\".",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "e53212da4417"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "80b90b6c0b6c1ca98716742327e91c4ad528761f185b35887e8ebbd2edd78c94",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and B < A, else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "eb632b072854"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "efcdd4b47951c32bdad200f16fe2d39b644fe21b4fd06e134c5dad4e831af01f",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib or input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f237f22715f9"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "baed953a549fc3491852f2b4e9cd83978408ac559165c6d348139d2c222cb5f5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and B ≤ A and (B ≠ A or input.run.misses < start.first.misses), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "39609e02858842e56ebb0ffc312878262ff8a0315dcf60bb4bf7da3644a8b4e9",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.millis changed from 2600 to 100.",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "760aae2609e87a7be97c946664ea99cbecbacac9f01aaf40a247ab83ee8ec5f8",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Check desk\" to \"Rejected\".",
+          "  Replay · start → Finish → Board.post::UncertainCrash at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16",
+          "6f2c298338df",
+          "94a470ec7164",
+          "c3f504bd161a",
+          "f237f22715f9",
+          "ff78910f1421"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2a9d2bba19e5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "3d9a9e366708fc1bcb036aac5acc3261905af59ee5ebc3596b8dee2a5f949dee",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 1 to 2.",
+          "  Replay · start → Second at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bbf05c1b2d6578ab9a9c709cfd60843770428e581bc0be9204cd53d84f499445",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  timers[0].due changed from 90s to 179999ms.",
+          "  Replay · start → Second at 89999ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "56939f042a69",
+          "9e4553229e8c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "6793c668ba24444e4423fc0c11e959e1dd6c2748b380812061f63ea4cab3c6c0",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 1 to 2.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "59f2cb4ad94e"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "7cb41e5b98debd916a62804e5c65252184715153baea4ad85228d3a6e219a98f",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.attempt changed from 2 to 1.",
+          "  Replay · start → Second → Board.post::Saved at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "df4bff2c2d8de7921cf06e2ac345cf31aa52bc83579873659b84e845ca8d26e2",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.attempt changed from 2 to 1.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "bf56b90ea5eb28a9ae81686b8d6d849abacdf50912a1f42fa49ee7c62aee0570",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0410 line 33 machine identity, task key or input shape changed",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8080a8839421"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "de430e72cb77307796d4993b748fdd56326280376077f8bfa29e70231d09bf92",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Board.post pending[0].payload.score.millis changed from 2600 to 2100.",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f9eb5eee7f2"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "1bbd14c426992abcf59949266663cc7eaf341f9524105741cc54a3351cc7014e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Sending\" to \"Waiting\".",
+          "  Replay · start → Finish at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "f862204beb1a20764eee058266b0140eae6891d72c327c0126c9f1b53b387686",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Check desk\" to \"Posted\".",
+          "  Replay · start → Finish → Board.post::Saved at 90s",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "e53212da4417"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "4105c4ea4a805d790df65d05392e07cb8449edfeb22e86e57a345ebcb7c93a0f",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  requests[0].payload.score.attempt changed from 2 to 1.",
+          "  Replay · start → Second at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "eb632b072854"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "384b420bb717cd48bc42e01bb8976735465961edefe22d6d3524fe6755ebdafa",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.status changed from \"Waiting\" to \"Sending\".",
+          "  Replay · start → Second at 0ms",
+          "  Board.post pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Board.post\"….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "04f77f95c53b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "a08d04a9b4d3ccc6e0b80fe334e6c2ed5bc34894eca76c460e5393002ae99320",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, start.first.elapsed).",
+          "  Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2127c7057b54"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "703b38371a383b621935feb7f24ca61c3b3224a7bffa0b90378f7d77c88af530",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused, UncertainCrash → \"Rejected\". TimedOut → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "269469bbbf16"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b346a46a549da83ba5ba7ab3881e2bd0f7f78e96d165e15f5883798f35207188",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = (2500 × start.first.misses) + start.first.elapsed. B = (2500 × input.run.misses) + input.run.elapsed.",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "2a9d2bba19e5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ce04e2f40289a5c772f7c61037b9d4d47d5ca40c6cbe3a07e1421c417afe03ba",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now ≤ saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "404c187c461c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c03b583362667a91f79563306ce9f6f6f4ce60010f14f95644935a338e83f1ce",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else reenter with saved, rearm Finish in 90s.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "56939f042a69"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d132d2e514dfa21f36d02c2c08a8f12c906cb5ccf67543ba0fe4d638c30bddd6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses ≤ start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "59f2cb4ad94e"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "fe0833a95e671c8cff223d37f62c05749ff0f7369272e9079368d507576ff4a9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows attempt = 1, stored millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6096ab7fda49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ea63bbf7dce6a12d7f9f842a77516b748213c297862c0ddd042624caa411029e",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match save (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  On match queue (1, A). Finish alarm 90s → Sending. Save (1, A). Queue (1, A).",
+          "  Stored and Board.post.score fields · bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Board.post::Saved → Posted (line 60) · sent score.attempt 1, got attempt 2.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6f2c298338df",
+          "94a470ec7164",
+          "c3f504bd161a",
+          "ff78910f1421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "e64b9c8c5c89066b3dfd93865c62352ad344e8e80fecb417e24af2df657041b5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "7b458296b03b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d4632a64badbe1a8dcb77c5ed16868a7cba0720812112bebad6d4002d885f374",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..599999, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8080a8839421"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "debac48eedbe262253a4a8bcb9d431a7346b0c4fc5c0729e90337f9e72ac7a64",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2000). B = input.run.elapsed + (input.run.misses × 2000).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9e4553229e8c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f66c06bee6c8d7eac8689887f24c4f5fdbc3f3a8271180bf3d32d03701a8394a",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A=start.first.elapsed + (start.first.misses × 2500). B=input.run.elapsed + (input.run.misses × 2500). C=input.run.elapsed.",
+          "  On match take (2, B) if now < saved and (C < A or (C = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f9eb5eee7f2"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "fa1d220604e1214f8d1df41312e1328652656da50469a4642764105a7f05f5c7",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Waiting\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b99f577a410a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f16d46c1100b8e177b6a90f943b843146be31568e98093afc1b2c569fb7a2825",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, millis match the stored values. Otherwise \"Check desk\". Skips heat.",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Board.post::Saved → Posted (line 60) · sent score.heat \"input-1\", got heat \"input-0\".",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "e53212da4417"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "9f1ad03173f9eb73ec19a40a1b9e7a61d5977ba55c2666352c61134315fa9789",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and B < A, else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "eb632b072854"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "7284d966fe32276edfb37d1014f478f63b369a9f36c6690517a7445fc0b892ce",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib or input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and (B < A or (B = A and input.run.misses < start.first.misses)), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f237f22715f9"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b4ef843b9d4b68a270faf9139ce8dd2aca3b4fa8b3246015da95f3ebb2f24ff5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Open Waiting. start.first and input.run accept elapsed 1..600000, misses 0..20. saved = start time + 90s.",
+          "  Waiting + Second · input.bib = start.bib and input.heat = start.heat → Sending. Else stay with saved and keep the timer.",
+          "  A = start.first.elapsed + (start.first.misses × 2500). B = input.run.elapsed + (input.run.misses × 2500).",
+          "  On match take (2, B) if now < saved and B ≤ A and (B ≠ A or input.run.misses < start.first.misses), else (1, A).",
+          "  Finish alarm 90s → Sending (1, A). Both save and queue Board.post.score bib, heat from start + (attempt, millis). Timeout 5s.",
+          "  Waiting shows \"Waiting\". Sending shows \"Sending\" and ignores Second. Board.post ≤ 1 adapter call across restarts.",
+          "  Saved → \"Posted\" if attempt, bib, heat, millis match the stored values. Otherwise \"Check desk\".",
+          "  Refused → \"Rejected\". TimedOut, UncertainCrash → \"Check desk\". \"Posted\" shows stored attempt, millis. Else both 0.",
+          "  Restart tests · 7 process kills, 7 duplicate or stale deliveries ignored.",
+          "  Delivering Board.post twice gave 2 records, 1 with exact deduplication.",
+          "  Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "04f77f95c53b": "violates",
+      "2127c7057b54": "violates",
+      "269469bbbf16": "unknown",
+      "2a9d2bba19e5": "violates",
+      "404c187c461c": "violates",
+      "56939f042a69": "violates",
+      "59f2cb4ad94e": "violates",
+      "6096ab7fda49": "violates",
+      "6f2c298338df": "unknown",
+      "7b458296b03b": "violates",
+      "8080a8839421": "violates",
+      "94a470ec7164": "unknown",
+      "9e4553229e8c": "violates",
+      "9f9eb5eee7f2": "violates",
+      "b99f577a410a": "violates",
+      "c3f504bd161a": "unknown",
+      "e53212da4417": "violates",
+      "eb632b072854": "violates",
+      "f237f22715f9": "unknown",
+      "ff78910f1421": "unknown"
+    },
+    {
+      "04f77f95c53b": "violates",
+      "2127c7057b54": "violates",
+      "269469bbbf16": "unknown",
+      "2a9d2bba19e5": "violates",
+      "404c187c461c": "violates",
+      "56939f042a69": "violates",
+      "59f2cb4ad94e": "violates",
+      "6096ab7fda49": "violates",
+      "6f2c298338df": "unknown",
+      "7b458296b03b": "violates",
+      "8080a8839421": "violates",
+      "94a470ec7164": "unknown",
+      "9e4553229e8c": "violates",
+      "9f9eb5eee7f2": "violates",
+      "b99f577a410a": "violates",
+      "c3f504bd161a": "unknown",
+      "e53212da4417": "violates",
+      "eb632b072854": "violates",
+      "f237f22715f9": "unknown",
+      "ff78910f1421": "unknown"
+    }
+  ],
+  "sealed": {
+    "brief": "198e47fdc2be2ab06faaf60ea183234d282453b7189a5288d71b2ae49d3adddf",
+    "pair": "64b24d4eff43b1b2737e1d64feea83aeacf9ecf78101010d1d8225ded0d8a08c",
+    "recover": "e496afa0fbe545da98c97890242daf65d31df68f27df9c455b0a9608c67813ee",
+    "votes": "4b06aa6a7d05122cecc0dddc366844cf4a76e9afcdafd1d6830626a79c749b41"
+  }
+}

@@ -27,6 +27,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 At `2aff719` [the tint bench](../tint/reading.md) exposed six mistakes that produced exactly the same review as six matching edits. Both new readers found seven of thirteen. The full evidence already included the exact threshold and release conditions. A comparison marked eleven changes and two incompatibilities. [Checking the inner decision](../tint/reading.md#two-unchanged-results) now proves six of seven matches, up from four.
 
+[The robot desk](../sprint/README.md#second-reading-at-1877d99) went from six to fourteen of fourteen known departures per reader with no false alarms. Both readers still asked what happens when the worker loses ownership of a score before it reaches the board.
+
 ## Reading a review
 
 Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.

@@ -62,10 +62,28 @@ Both readers flagged the alarm skipping its penalty, the alarm restarting on an 
 
 The pair check found the exact cutoff difference by delivering a second result at 90 seconds. For a cheaper penalty, an alarm alone sufficed. One displayed example changed from 2,600 to 2,100 ms. The six preserved results concern fresh starts in the [comparison's scope](../../compiler/README.md#checking-equivalent-decisions). The incompatible result flags an input declaration change. Neither classification says what the club wanted. Fourteen distinct pair reports included no identical report for a departure and a matching edit.
 
-With Python 3 and Node 24, check the seals and rescore from the repository root. Only the first command is needed for the archive. For new reviews, build the compiler above and install the [review prerequisites](../../compiler/README.md).
+## Second reading at 1877d99
+
+The [same programs with fresh readers](1877d99.json) now expose the winning calculation, both deadlines, the board request, the reply comparisons and the displayed result. See [how the statements are checked](../automatic/README.md#from-the-first-input-to-the-posted-number). Each AI reader saw the original brief and 20 anonymous short reports with no original implementation, key or paired results.
+
+| Short reports | Each reader found | False alarms | Matching edits left undecided | Reports shared by both classes |
+| --- | ---: | ---: | ---: | ---: |
+| First reading | 6 of 14 | 0 | 6 | 1 |
+| Second reading | 14 of 14 | 0 | 6 | 0 |
+
+One reader gave a clean 2,000 ms run followed by a clean 1,000 ms run. The faulty program saved the second and asked the board to post the first. An echo of the actual request can then disagree with what the desk considers correct.
+
+All 20 verdicts remained `analyzed`. There were 17 distinct short reports, both with and without recovery. Paired classifications were unchanged. Both readers asked what happens to a score in the queue after a crash and whether the original timer and finished results survive reopening. A call limit alone cannot answer those questions.
+
+We designed these changes with the race examples visible and permitted extra lines for distinct records and concrete discrepancies. This measures recovery of known distinctions on one task. It gives no human timing data or estimate for unfamiliar applications.
+
+## Repeat a reading
+
+With Python 3 and Node 24, check the seals and rescore from the repository root. The first two commands check the two archives. For new reviews, build the compiler above and install the [review prerequisites](../../compiler/README.md).
 
 ```sh
 python3 -B 04-bench/sprint/review.py
+python3 -B 04-bench/sprint/review.py 04-bench/sprint/1877d99.json
 dir=$(mktemp -d)
 for mode in brief pair recover; do
   python3 -B 04-bench/sprint/review.py "$mode" "$dir/$mode"
