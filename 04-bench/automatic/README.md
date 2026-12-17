@@ -831,6 +831,16 @@ the key it requests. The test excludes peer, guarded, fresh-only
 and replay-dependent decisions. It does not establish which reply
 the service returns, or that the lookup ever finishes.
 
+### Which request does an accepted receipt match?
+
+Run `node --test 04-bench/automatic/receipt-origin-proof.test.mjs`.
+A terminal label from a [receipt condition](#what-makes-a-receipt-count)
+suggests a question. The [proof](../../compiler/bin/model/receipt-origin-proof.mjs)
+checks every entry to the result and remembers the write as it queued.
+A caller that can produce the same result prevents an exclusive claim
+about the two receipt handlers. Even a single omitted handler can
+change the answer.
+
 ### Can a recovered receipt change the answer?
 
 Run `node --test 04-bench/automatic/receipt-paths.test.mjs` after building the compiler, with Node 24, Z3 and TLC. For a complete example, [prepare the locker programs](../auto-holdout/field/README.md#reproduce) and run `compiler/bin/gamma review "$out/pickup/p14.gamma"` from the root.

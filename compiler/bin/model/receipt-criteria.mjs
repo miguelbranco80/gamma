@@ -23,13 +23,14 @@ function conjunction(c) {
 // Sometimes every route enters the same state. Name a literal field
 // only when every other cell proves a different literal for that field.
 function outcome(c,others) {
-  if (others.every(x=>x.to!==c.to)) return c.to;
+  if (others.every(x=>x.to!==c.to)) return {text:c.to,selector:{to:c.to}};
   if (others.some(x=>x.to!==c.to)) return;
   for (const {field,value} of c.values) if (/^saved(?:\.\w+)*$/.test(field) &&
     scalar(value.literal) && others.every(x=>{
       const v=x.values.find(a=>a.field===field)?.value;
       return scalar(v?.literal) && v.literal!==value.literal;
-    })) return field.replace(/^saved/,"next")+" = "+JSON.stringify(value.literal);
+    })) return {text:field.replace(/^saved/,"next")+" = "+JSON.stringify(value.literal),
+      selector:{to:c.to,field,literal:value.literal}};
 }
 
 // Restrict the compact form to direct comparisons. Keep every extra
@@ -73,10 +74,21 @@ function criterion(rule) {
   const found=[];
   for (const c of cells) {
     const terms=conjunction(c.condition), result=outcome(c,cells.filter(x=>x!==c));
-    const summary=terms && result && describe(rule,c,terms,result);
-    if (summary) found.push(summary);
+    const summary=terms && result && describe(rule,c,terms,result.text);
+    if (summary) found.push({rule,summary,index:cells.indexOf(c),selector:result.selector});
   }
-  if (found.length===1) return {rule,summary:found[0]};
+  if (found.length===1) return found[0];
+}
+
+function applicable(remote,digest) {
+  return checkedRemoteRules(remote,digest).filter(({claim:c})=>
+    !c.fresh && !c.fifo?.decision && !c.peer && !c.boundary?.guarded);
+}
+
+// These are proposals for a separate proof over every incoming route.
+// A handler-specific criterion cannot exclude a second way to finish.
+export function receiptTargets(remote,digest) {
+  return applicable(remote,digest).map(criterion).filter(Boolean);
 }
 
 // Composition needs all saved operands to survive every intermediate
@@ -110,8 +122,7 @@ function connect(rules,write,read,saved) {
 }
 
 export function receiptCriteria(remote,digest) {
-  const rules=checkedRemoteRules(remote,digest).filter(({claim:c})=>
-    !c.fresh && !c.fifo?.decision && !c.peer && !c.boundary?.guarded);
+  const rules=applicable(remote,digest);
   const rows=rules.map(criterion).filter(Boolean), shown=new Set(), results=[];
   const label=r=>remote.rows.some(x=>x!==r && x.event===r.event)?r.state+" + "+r.event:r.event;
   for (const {rule,summary} of rows.toSorted((a,b)=>Number(b.rule.mode==="write")-Number(a.rule.mode==="write"))) {
