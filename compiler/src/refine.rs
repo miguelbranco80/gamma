@@ -2,6 +2,7 @@
 //! Never infer a global relation from examples. Compare complete generated
 //! programs after a closed set of transformations, each with a checked
 //! precondition. Scalar replacements additionally need total equality proofs.
+mod carried;
 mod frames;
 mod migration;
 mod normalize;
@@ -148,6 +149,11 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
         None
     } else {
         normalize::common(a, b).or_else(|| {
+            if left.standalone && right.standalone && aliases.is_empty() {
+                if let Some(pair) = carried::common(a, b) {
+                    return Some(pair);
+                }
+            }
             let (pair, obligations) = scalar::reactions::common(a, b)
                 .or_else(|| normalize::order::common(a, b))
                 .or_else(|| scalar::reactions::commits(a, b))?;

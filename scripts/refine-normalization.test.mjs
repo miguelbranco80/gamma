@@ -1,5 +1,6 @@
 // Independent checks of the proof-only rewrites against unmodified generated code.
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -219,4 +220,194 @@ test("a new helper still needed after comparison is a proof limit, both original
   const proof = inspect("unverified", program(t, base), program(t, changed));
   assert.match(proof.error, /unmatched helper/);
   assert.doesNotMatch(proof.error, /E0101/);
+});
+
+const parcel = `Parcel { id: key, charge: total / parts }`;
+const saved = "send Counter.price(box.id, box, timeout: 1s)";
+const pricing = `module Dispatch
+version 1
+type Parcel { id: String, charge: Int }
+event { Stage Return Price Replace(Parcel) }
+external Counter {
+  send readonly price(key: String, parcel: Parcel, timeout: Duration) -> Received | TimedOut
+}
+states v1 { Loading(Parcel) Ready(Parcel) Quoted terminal Done }
+machine Dispatch(key: String, other: String, total: Int, parts: Int, fast: Bool) uses Counter {
+  init() => {
+    if fast { enter Ready(${parcel}) }
+    else { let batch = ${parcel} enter Loading(batch) }
+  }
+  state Loading(bundle) {
+    ignore Price, Replace, Return
+    on Stage => enter Ready(bundle)
+  }
+  state Ready(box) {
+    ignore Stage
+    on Replace => stay Ready(box)
+    on Return => enter Loading(box)
+    on Price => {
+      ${saved}
+      enter Quoted
+    }
+  }
+  state Quoted {
+    ignore Price, Stage, Replace, Return
+    on Counter.price::{Received | TimedOut} => enter Done
+  }
+}`;
+const rebuilt = saved.replace("box.id, box", "key, " + parcel);
+
+async function quote(file, fast = true, parts = 3) {
+  const { bindings: { dispatchMachine } } = await compile(gamma, file);
+  return quoteMachine(dispatchMachine, fast, parts, true);
+}
+
+async function quoteMachine(dispatchMachine, fast, parts, replace) {
+  let now = 1;
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => now });
+  const requests = [];
+  const runner = createRunner(dispatchMachine, store, {
+    execEmit: assert.fail,
+    async execSend({ attemptId, kind, payload }) {
+      requests.push([attemptId, kind, payload]);
+      return { tag: "Received" };
+    },
+  });
+  try {
+    runner.create("one", { key: "ord", other: "alt", total: 20, parts, fast });
+    const event = (kind, payload) => runner.dispatch("one", { kind, payload });
+    if (!fast) event("Stage");
+    for (let i = 0; i < 3; i++) {
+      event("Return");
+      event("Stage");
+    }
+    if (replace) event("Replace", { id: "new", charge: 15 });
+    now = 19;
+    event("Price");
+    await runner.pump("one");
+    assert.equal(runner.getState("one").state.tag, "Done");
+    return requests;
+  } finally { store.close(); }
+}
+
+test("every constructor agrees before a record traverses a retry cycle", async t => {
+  const rule = "\ncontract { enforce subject on Counter.price(k, p) => k == key }";
+  const a = program(t, pricing + rule);
+  for (const send of [rebuilt, saved.replace("box.id", "key"), saved.replace(", box,", ", " + parcel + ",")]) {
+    const b = program(t, pricing.replace(saved, send) + rule);
+    const proof = inspect("proved", a, b);
+    assert.deepEqual(proof.normalizations, ["the Ready record from immutable parameters"]);
+    assert.equal(proof.commonDigest, inspect("proved", b, a).commonDigest);
+    for (const fast of [true, false]) {
+      assert.deepEqual(await quote(b, fast), [[1, "Counter.price", { key: "ord", parcel: { id: "ord", charge: 6 } }]]);
+    }
+    // The only division by zero happens before any record can be saved.
+    await assert.rejects(quote(b, true, 0), { name: "ArithmeticError" });
+  }
+  for (const fast of [true, false]) {
+    assert.deepEqual(await quote(a, fast), [[1, "Counter.price", { key: "ord", parcel: { id: "ord", charge: 6 } }]]);
+  }
+  await assert.rejects(quote(a, false, 0), { name: "ArithmeticError" });
+  const changed = program(t, pricing.replace(saved, rebuilt) + rule.replace("== key", "== other"));
+  inspect("unverified", a, changed);
+  await assert.rejects(quote(changed), { name: "ContractError" });
+});
+
+test("a second constructor, changed expression, stay or shadowed name can change the request", async t => {
+  for (const [source, send] of [
+    [pricing.replace(parcel, parcel.replace("id: key", "id: other")), rebuilt],
+    [pricing, rebuilt.replace("total / parts", "total / parts + 1")],
+    [pricing.replace("charge: Int", "charge: Instant").replaceAll("total / parts", "now"),
+     rebuilt.replace("total / parts", "now")],
+    [pricing.replace("stay Ready(box)", "stay Ready(" + parcel.replace("key", "other") + ")"), rebuilt],
+    [pricing.replace("on Replace =>", "on Replace(box) =>"), rebuilt],
+    [pricing.replace(saved, "let key = other " + saved), rebuilt],
+    [pricing.replace("if fast {", "if fast { let key = other"), rebuilt],
+    [pricing.replace("if fast {", "let target = key if fast {")
+      .replaceAll("id: key", "id: target").replace(saved, "let target = other " + saved),
+     rebuilt.replaceAll("key", "target")],
+  ]) {
+    const a = program(t, source), b = program(t, source.replace(saved, send));
+    assert.notDeepEqual(await quote(a), await quote(b));
+    inspect("unverified", a, b);
+  }
+});
+
+test("an old checkpoint need never have passed the constructor", async t => {
+  const v2 = pricing.replace("version 1", "version 2").replace("machine Dispatch", `states v2 {
+  Loading(Parcel) Ready(Parcel) Quoted terminal Done
+}
+migrate v1 -> v2 {
+  Loading(p) => Loading(p)
+  Ready(p) => Ready(p)
+  Quoted => Quoted
+  Done => Done
+}
+machine Dispatch`);
+  const a = program(t, v2), b = program(t, v2.replace(saved, rebuilt));
+  inspect("unverified", a, b);
+  async function resume(file) {
+    const { bindings: { dispatchMachine: m } } = await compile(gamma, file);
+    const args = { key: "ord", other: "alt", total: 20, parts: 3, fast: true };
+    const state = m.migrate(1, { tag: "Ready", value: { id: "old", charge: 99 } }, args);
+    return m.step(state, { kind: "Price" }, () => 1, 5, args).outboxCmds[0].payload.parcel;
+  }
+  assert.deepEqual(await resume(a), { id: "old", charge: 99 });
+  assert.deepEqual(await resume(b), { id: "ord", charge: 6 });
+});
+
+test("matching requests still leave a distinct entry decision visible", async t => {
+  const a = program(t, pricing), b = program(t, pricing.replace("stay Ready(box)", "enter Ready(box)"));
+  inspect("unverified", a, b);
+  assert.deepEqual(await quote(a), await quote(b));
+  async function entered(file) {
+    const { bindings: { dispatchMachine: m } } = await compile(gamma, file);
+    const args = { key: "ord", other: "alt", total: 20, parts: 3, fast: true };
+    const state = m.init(args, () => 1, 0, args).nextState;
+    return m.step(state, { kind: "Replace", payload: state.value }, () => 1, 1, args).entered;
+  }
+  assert.equal(await entered(a), false);
+  assert.equal(await entered(b), true);
+});
+
+test("two initial writers, a possible correction and one recomputed price", async t => {
+  const values = [parcel, parcel.replace("id: key", "id: other"), parcel.replace("total / parts", "total / parts + 1")];
+  const updates = [...values, "box", "given"];
+  const expected = [{ id: "ord", charge: 6 }, { id: "alt", charge: 6 }, { id: "ord", charge: 7 },
+    null, { id: "new", charge: 15 }];
+  let proved = 0, different = 0, histories = 0, differences = 0;
+  async function schedules(file, fastWriter, slowWriter, correction, direct) {
+    const { bindings: { dispatchMachine } } = await compile(gamma, file);
+    const results = [];
+    for (const fast of [true, false]) for (const replace of [false, true]) {
+      const first = fast ? fastWriter : slowWriter;
+      const result = expected[direct ?? (replace && correction !== 3 ? correction : first)];
+      const requests = await quoteMachine(dispatchMachine, fast, 3, replace);
+      assert.deepEqual(requests, [[1, "Counter.price", { key: result.id, parcel: result }]]);
+      results.push(requests);
+      histories++;
+    }
+    return results;
+  }
+  for (const i of values.keys()) for (const j of values.keys()) for (const k of updates.keys()) {
+    const source = pricing.replace("enter Ready(" + parcel + ")", "enter Ready(" + values[i] + ")")
+      .replace("let batch = " + parcel, "let batch = " + values[j])
+      .replace("on Replace => stay Ready(box)", "on Replace(given) => stay Ready(" + updates[k] + ")");
+    const base = program(t, source);
+    const earlier = await schedules(base, i, j, k);
+    for (const v of values.keys()) {
+      const send = saved.replace("box.id, box", (v === 1 ? "other" : "key") + ", " + values[v]);
+      const file = program(t, source.replace(saved, send));
+      const later = await schedules(file, i, j, k, v);
+      const changed = later.filter((r, index) => !isDeepStrictEqual(r, earlier[index])).length;
+      const holds = i === v && j === v && (k === 3 || k === v);
+      assert.equal(!changed, holds);
+      inspect(holds ? "proved" : "unverified", base, file);
+      if (holds) proved++;
+      else different++;
+      differences += changed;
+    }
+  }
+  assert.deepEqual({ proved, different, histories, differences },
+    { proved: 6, different: 129, histories: 720, differences: 378 });
 });

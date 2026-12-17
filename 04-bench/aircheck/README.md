@@ -100,3 +100,12 @@ Give fresh readers only `$dir/brief/packet`. Ask them to report `violates`,
 `meets` or `unknown` for each file and explain the evidence. Keep old votes
 attached to the original reports. Once we've used the results to improve the
 tool, another reading on this desk tests those improvements on a known case.
+
+## Reconstructing the order
+
+After [checking every writer](../automatic/README.md#can-a-retry-safely-rebuild-the-order),
+repeating the 18 comparisons preserved six of the seven matching edits. It
+exposed all eleven changed cases. The two new proofs cover rebuilding the
+whole cut (`44c48d2bbf36`) and reading the launch cue directly on a repeated
+lookup (`6a7e879683ca`). The entry marker (`d2cc497d18b5`) still differs.
+This is a repeat on exposed cases. It does not update either original ballot.

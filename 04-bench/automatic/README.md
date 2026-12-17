@@ -2007,6 +2007,16 @@ The [camera](../wildlife/crossing.gamma) uses `if west { "east" } else { "west" 
 
 Run `node --test 04-bench/automatic/refine-decisions.test.mjs`. The [controls](refine-decisions.test.mjs) also calculate a record field from integer literals. Compare `1 + 2` with `3`, then try a calculation with an out-of-range intermediate and a small final result. Each step must succeed in the runtime's integer range. The [comparison](../../compiler/src/refine/normalize.rs) works on private copies of the programs and rechecks both. It leaves the TypeScript used in production unchanged. A missing proof still leaves execution search available.
 
+### Can a retry safely rebuild the order?
+
+[Aircheck](../aircheck/desk.gamma) stores the cut in `Sending` and carries it through `Checking`. A retry can send the saved cut or compute another one from the same immutable reel, cue and interval. It matters whether any other path could have replaced that cut. Two records of the same type can carry different orders.
+
+[The proof](../../compiler/src/refine/carried.rs) follows every incoming assignment to the saved record. It requires one agreeing constructor built from immutable arguments, literals or supported arithmetic. It follows aliases and forwarded records around cycles. A cycle alone cannot supply the constructor. Reaching the record means the earlier calculation already succeeded with those inputs. Replacing a saved field or the whole record in an outgoing argument is then a private comparison step. Both resulting programs must still check and emit the same decision code. Enforcement remains a separate obligation.
+
+Run `node --test scripts/refine-normalization.test.mjs`. [The pricing controls](../../scripts/refine-normalization.test.mjs) combine two initial paths with three constructor choices each, five possible updates and three ways of rebuilding a price. Of 135 comparisons, six were proved equal on fresh starts. Each of the other 129 had a different actual request on at least one of four histories. We ran 720 SQLite histories including the 45 originals. In 540 paired observations, 378 differed.
+
+The proof compares Gamma record values, independent of JavaScript object identity. It covers fresh standalone v1 machines without imports, migrations, local exchanges or service keys. A migrated price of 99 can disagree with the 6 calculated from the current parameters. An old checkpoint cannot rely on this argument.
+
 ## Which answers will the program accept?
 
 [Check a program against its own rules](upgrade-guards/README.md#can-the-application-pass-its-own-rules). An executable guard can refuse a request on every possible start. Gamma combines a proof about every send with a real SQLite refusal before reporting that the program cannot start. A filter that only admits an unusual input can look just as broken on samples.
