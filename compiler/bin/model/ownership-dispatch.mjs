@@ -93,7 +93,8 @@ function connect(pair,sites,w,history,consistent) {
     const held = at(first.before,read.slot), carried = at(first.step.nextState,repeated.slots[0]);
     if ((first.copies.get(carried)??carried)!==held) continue;
     return {argument:read.argument,field:read.field,slot:read.slot,closed:hit.slots[0],
-      cancelled:sibling.attemptId,again:repeated.command.attemptId,sendLine:repeated.sendLine,
+      cancelled:sibling.attemptId,cancelledLine:cancelled.sendLine,
+      again:repeated.command.attemptId,sendLine:repeated.sendLine,
       carried:{state:site.state,slot:repeated.slots[0],closeLine:site.line,ordinal:site.ordinal}};
   }
 }
@@ -119,7 +120,7 @@ export async function dispatchClose(p,pair,sites,w,consistent) {
   }
 }
 
-export function dispatchLines(source) {
+export function dispatchLines(source,includeProof=true) {
   const w = source?.witness, d = source?.dispatch;
   if (source?.status!=="replayed" || !w || d?.status!=="replayed") return [];
   const tag = w.reply.split("::")[1], id = w.command.attemptId;
@@ -133,5 +134,19 @@ export function dispatchLines(source) {
   ];
   if (same(at(w.handoff.state,d.closed),at(w.handoff.state,d.slot)))
     lines.push("The two "+w.resource+" handles had identical fields.");
+  if (includeProof && d.checkedInitialPair) lines.push("Proved · If either initial "+tag+
+    " commits right after launch, it closes "+place(d.closed)+" and reuses "+field(d.slot)+".");
   return lines;
+}
+
+export function printInitialPair(p,log) {
+  const [operation,reply] = p.reply.split("::");
+  const place = path=>path.replace(/^saved/,p.state);
+  log("  "+operation+" · Proved for all fresh inputs, assuming successful commits in this order.");
+  log("    The two writes take request."+p.argument+" from "+p.issued.map(s=>place(s.slot)+"."+p.field).join(" then ")+
+    ". The "+p.resource+" handles are distinct even when their fields match.");
+  log("    If "+reply+" for either write commits next, it closes "+place(p.closed)+
+    " and queues another write using "+place(p.retained)+"."+p.field+".");
+  log("    If "+reply+" for that new write commits next, it closes the "+p.resource+" carried from "+
+    place(p.retained)+" to "+p.carried.replace(/^saved/,p.next)+" and enters "+p.terminal+".");
 }

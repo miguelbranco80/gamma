@@ -14,6 +14,7 @@ pub(in crate::verify::forward) struct Subject {
     reply: String,
     resource: String,
     sites: Vec<Site>,
+    initial_pair: Option<String>,
     // (handle field, operation argument, checked again on delivery)
     links: Vec<(String, String, bool)>,
     derived: Vec<(String, String, Affix)>,
@@ -151,6 +152,13 @@ impl Subject {
                         .filter(|c| c.reply == reply)
                         .map(|c| Site::read(handles, m, c, &op))
                         .collect();
+                    let initial_pair = if r.closes_key.is_none()
+                        && matches!(r.payload, super::VariantPayload::Unit)
+                    {
+                        super::initial_pair::proof(m, handles, &op, &reply)
+                    } else {
+                        None
+                    };
                     // Another established match may explain this field or
                     // argument. Don't claim a discrepancy between arbitrary
                     // combinations of compatible fields.
@@ -159,6 +167,7 @@ impl Subject {
                         reply,
                         resource: resource.clone(),
                         sites,
+                        initial_pair,
                         links,
                         derived,
                         risks,
@@ -203,8 +212,13 @@ impl Subject {
             .map(Risk::json)
             .collect::<Vec<_>>()
             .join(",");
+        let pair = self
+            .initial_pair
+            .as_ref()
+            .map(|p| format!(r#","initialPair":{p}"#))
+            .unwrap_or_default();
         format!(
-            r#"{{"reply":{},"resource":{},"lines":{lines:?},"sites":[{sites}],"links":[{links}],"derived":[{derived}],"risks":[{risks}],"truncated":{}}}"#,
+            r#"{{"reply":{},"resource":{},"lines":{lines:?},"sites":[{sites}],"links":[{links}],"derived":[{derived}],"risks":[{risks}],"truncated":{}{pair}}}"#,
             string(&self.reply),
             string(&self.resource),
             self.truncated

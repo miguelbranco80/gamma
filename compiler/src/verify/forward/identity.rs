@@ -6,6 +6,7 @@ mod affix;
 mod continuity;
 mod earlier;
 pub(super) mod inferred;
+mod initial_pair;
 mod risk;
 use super::{
     arguments, Decision, Env, Evaluate, Exit, Machine, Origin, Program, Step, TransitionPayload,

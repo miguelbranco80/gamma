@@ -1183,6 +1183,14 @@ This can happen even if both codes are equal. The [replay](../../compiler/bin/mo
 
 Run `node --test 04-bench/automatic/ownership-dispatch.test.mjs`. An independent adapter labels the two loans and records both closes. The tests also change which field is sent, one claim, a late commit and a source proof. This single fresh launch is recorded under `evidence.ownership.fieldSource.dispatch`. A cancelled write can still have taken effect externally. Overlapping writes remain outside the main control model.
 
+### Does choosing the other reply change which loan closes?
+
+For [this shape of program](../../compiler/src/verify/forward/identity/initial_pair.rs), the compiler can follow both fresh handles for **all starting values**, including identical codes. The two sends each read a field from a different loan. If `Filed` for either initial request commits immediately after launch, it closes `First.a` and sends `First.b.code` again. If `Filed` for that new write commits next, it closes the same loan carried from `First.b` to `Second.current` and enters `Clear`.
+
+This proof requires straight-line handlers, fresh constructors, two unkeyed writes to one operation, one data argument each and consecutive successful decisions. It says which handle supplied the field. It says nothing about which object a remote desk actually processed or whether the timeout durations match.
+
+Run `node --test 04-bench/automatic/ownership-initial-pair.test.mjs`. An independent labeled build exercises 16 variants with each initial answer first. In a separate version a timeout swaps the saved loans. The later `Filed` then closes the other loan. This explains why the proof in `requestSources.releases[].initialPair` names the order of events.
+
 ### Which request fields match?
 
 A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.

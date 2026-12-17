@@ -4,7 +4,7 @@ import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "
 import { actions, advance, starts } from "./decision-model.mjs";
 import { compile, requireThat, same, wireKey } from "./load.mjs";
 import { compareFields, compareOrigins } from "./ownership-choice.mjs";
-import { dispatchClose, dispatchLines } from "./ownership-dispatch.mjs";
+import { dispatchClose, dispatchLines, printInitialPair } from "./ownership-dispatch.mjs";
 import { confirm, follow } from "./ownership-store.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -146,6 +146,36 @@ function walk(p, pair, report, gaps, visit) {
   }
 }
 
+// Only compare a fresh launch and immediate reply. A timeout may have
+// replaced either attempt before a later close in the same state.
+function initialPairs(source,report) {
+  const pairs = source.requestSources.releases.filter(r=>r.initialPair)
+    .map(r=>({reply:r.reply,resource:r.resource,...r.initialPair}));
+  if (!pairs.length) return;
+  report.initialPairs = pairs;
+  const f = report.fieldSource, w = f?.witness;
+  if (!w || w.queued!==0 || w.trace.length!==2) return;
+  const p = pairs.find(row=>row.reply===w.reply);
+  if (!p) return;
+  const first = p.issued[w.command.attemptId-1];
+  const read = w.reads.find(r=>r.argument===wireKey(p.argument) && r.field===wireKey(p.field));
+  const d = f.dispatch;
+  let ok = w.state===p.state && w.resource===p.resource && w.line===p.closeLine && w.ordinal===p.ordinal &&
+    same(w.slots[0],wire(p.closed)) && w.nextState===p.next && first?.slot===p.retained &&
+    w.sendLine===first.line && read?.different && same(read.slot,wire(p.retained));
+  if (ok && d?.status==="replayed") {
+    const sibling = p.issued[d.cancelled-1];
+    ok = sibling?.slot===p.closed && sibling.line===d.cancelledLine && d.sendLine===p.sendLine &&
+      d.carried.state===p.next && same(d.carried.slot,wire(p.carried)) &&
+      d.carried.closeLine===p.nextCloseLine && d.carried.ordinal===p.nextOrdinal && d.terminal===p.terminal;
+    if (ok) d.checkedInitialPair = true;
+  }
+  if (!ok) {
+    report.status="disagreement";
+    report.error="The SQLite ownership trace contradicts the initial write proof for "+p.reply;
+  }
+}
+
 export async function ownership(compiler, file, source, digest) {
   const sites = [], targets = new Map(), gaps = new Set();
   const report = { status: "unverified", sites, bounds, decisions: 0, replays: 0, rejected: 0,
@@ -161,6 +191,7 @@ export async function ownership(compiler, file, source, digest) {
     }
     if (!targets.size) return;
     await search(compiler, file, digest, targets, report, gaps);
+    if (!report.error) initialPairs(source,report);
     if (!report.error) report.status = sites.some(s => s.sample) ? "sampled" : "unverified";
   } catch (error) { report.error = error.message; }
   report.gaps = [...gaps];
@@ -170,6 +201,7 @@ export async function ownership(compiler, file, source, digest) {
 export function printOwnership(report, log = console.log) {
   if (!report) return;
   if (report.error) { log("  Could not confirm handle continuity. " + report.error); return; }
+  for (const p of report.initialPairs??[]) printInitialPair(p,log);
   const carried = report.sites.filter(s => s.continuity.status === "carried" && s.sample);
   const changes = report.sites.filter(s => s.message);
   if (carried.length) log("  At " + carried.length + " sampled close " + (carried.length === 1 ? "site" : "sites") +
@@ -190,7 +222,7 @@ export function printOwnership(report, log = console.log) {
   if (f?.status === "replayed" && f.witness) log("  SQLite · " + f.message);
   else if (f?.error) log("  Could not trace the request field. " + f.error);
   if (f?.dispatch?.status==="replayed") {
-    for (const line of dispatchLines(f)) log("    "+line);
+    for (const line of dispatchLines(f,false)) log("    "+line);
     log("    Fresh SQLite launch. The late reply for #"+f.dispatch.cancelled+
       " changed nothing. The cancelled write may already have taken effect.");
   }

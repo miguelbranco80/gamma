@@ -543,3 +543,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 471. [What if the desk keeps answering the second request?](2026-12-17-fairness-for-each-request.md) check retirement by queue position against TLC and try weaker and stronger fairness assumptions.
 472. [Did the original mistakes affect a real run?](2026-12-17-seven-examples-in-sqlite.md) exercise seven examples without loading a verifier and check the recipient separately.
 473. [Which of seven edits would review reject?](2026-12-17-seven-answers-before-and-after-rules.md) compare twelve short reports, seven comparisons, recovery and twenty owner checks on the same programs.
+474. [Does the same loan close whichever reply arrives first?](2026-12-17-either-first-reply.md) trace the two fresh linear handles in the source and check the limit with a timeout that swaps them.
