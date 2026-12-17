@@ -1,0 +1,98 @@
+module Tint
+version 1
+
+type Code = String where self != ""
+type Tolerance = Nat where self >= 1 && self <= 300
+type Reading { batch: Code, chip: Code, calibrated: Bool, daylight: Nat, shop: Nat }
+type Sample { chip: Code, worst: Nat }
+type Board { stage: String, chip: Option<String>, worst: Option<Nat> }
+
+fn larger(daylight: Nat, shop: Nat) -> Nat {
+  if daylight >= shop { daylight } else { shop }
+}
+
+event {
+  Scan { chip: Code }
+  Release { chip: Code }
+  Discard
+}
+
+external Meter {
+  send readonly read(batch: Code, chip: Code, timeout: Duration) -> Measured(Reading) | Missing | TimedOut
+}
+
+states v1 {
+  Ready
+  Measuring(Code)
+  Retry(Code)
+  Retint(Sample)
+  SignOff(Sample)
+  terminal Released(Sample)
+  terminal Discarded
+}
+
+machine Tint(batch: Code, tolerance: Tolerance) uses Meter {
+  init() => { enter Ready }
+
+  state Ready {
+    on Scan(e) => {
+      send Meter.read(batch, e.chip, timeout: 5s)
+      enter Measuring(e.chip)
+    }
+    ignore Release
+    on Discard => { enter Discarded }
+  }
+
+  state Measuring(chip) {
+    ignore Scan
+    ignore Release
+    on Discard => { enter Discarded }
+    on Meter.read::Measured(r) => {
+      if r.calibrated && r.batch == batch && r.chip == chip {
+        let sample = Sample { chip: chip, worst: larger(r.daylight, r.shop) }
+        if sample.worst <= tolerance { enter SignOff(sample) }
+        else { enter Retint(sample) }
+      } else {
+        enter Retry(chip)
+      }
+    }
+    on Meter.read::{Missing | TimedOut} => { enter Retry(chip) }
+  }
+
+  state Retry(previous) {
+    on Scan(e) => {
+      send Meter.read(batch, e.chip, timeout: 5s)
+      enter Measuring(e.chip)
+    }
+    ignore Release
+    on Discard => { enter Discarded }
+  }
+
+  state Retint(sample) {
+    on Scan(e) => {
+      send Meter.read(batch, e.chip, timeout: 5s)
+      enter Measuring(e.chip)
+    }
+    ignore Release
+    on Discard => { enter Discarded }
+  }
+
+  state SignOff(sample) {
+    ignore Scan
+    on Release(e) => {
+      if e.chip == sample.chip { enter Released(sample) }
+      else { stay SignOff(sample) }
+    }
+    on Discard => { enter Discarded }
+  }
+}
+
+view v1 -> Board {
+  Ready => Board { stage: "Ready", chip: None, worst: None }
+  Measuring(chip) => Board { stage: "Measuring", chip: Some(chip), worst: None }
+  Retry(chip) => Board { stage: "Try again", chip: Some(chip), worst: None }
+  Retint(s) => Board { stage: "Retint", chip: Some(s.chip), worst: Some(s.worst) }
+  SignOff(s) => Board { stage: "Sign off", chip: Some(s.chip), worst: Some(s.worst) }
+  Released(s) => Board { stage: "Released", chip: Some(s.chip), worst: Some(s.worst) }
+  Discarded => Board { stage: "Discarded", chip: None, worst: None }
+}

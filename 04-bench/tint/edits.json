@@ -1,0 +1,162 @@
+[
+  {
+    "id": "18e5901f9add",
+    "reason": "Remember the original chip after a retint.",
+    "from": "state Retint(sample) {\n    on Scan(e) => {\n      send Meter.read(batch, e.chip, timeout: 5s)\n      enter Measuring(e.chip)",
+    "to": "state Retint(sample) {\n    on Scan(e) => {\n      send Meter.read(batch, e.chip, timeout: 5s)\n      enter Measuring(sample.chip)",
+    "expected": "different",
+    "witness": "shop"
+  },
+  {
+    "id": "26e903a7429a",
+    "reason": "Require a margin below tolerance.",
+    "from": "sample.worst <= tolerance",
+    "to": "sample.worst < tolerance",
+    "expected": "different",
+    "witness": "counter"
+  },
+  {
+    "id": "388e4d3ec140",
+    "reason": "Handle corrections before passes.",
+    "from": "if sample.worst <= tolerance { enter SignOff(sample) }\n        else { enter Retint(sample) }",
+    "to": "if sample.worst > tolerance { enter Retint(sample) }\n        else { enter SignOff(sample) }",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "514c5d55f662",
+    "reason": "Read the larger value by testing shop light first.",
+    "from": "if daylight >= shop { daylight } else { shop }",
+    "to": "if shop > daylight { shop } else { daylight }",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "74233fb2e841",
+    "reason": "Compare the release barcode to the order code.",
+    "from": "if e.chip == sample.chip",
+    "to": "if e.chip == batch",
+    "expected": "different",
+    "witness": "wrong-release"
+  },
+  {
+    "id": "8256c12b2cba",
+    "reason": "Assume chip codes are globally unique.",
+    "from": "r.calibrated && r.batch == batch && r.chip == chip",
+    "to": "r.calibrated && r.chip == chip",
+    "expected": "different",
+    "witness": "batch"
+  },
+  {
+    "id": "833ff8c3751c",
+    "reason": "Accept a different chip from the same batch.",
+    "from": "r.calibrated && r.batch == batch && r.chip == chip",
+    "to": "r.calibrated && r.batch == batch",
+    "expected": "different",
+    "witness": "chip"
+  },
+  {
+    "id": "8ff0ac2ddaf5",
+    "reason": "Retry the previous chip after an unavailable reading.",
+    "from": "state Retry(previous) {\n    on Scan(e) => {\n      send Meter.read(batch, e.chip, timeout: 5s)",
+    "to": "state Retry(previous) {\n    on Scan(e) => {\n      send Meter.read(batch, previous, timeout: 5s)",
+    "expected": "different",
+    "witness": "missing"
+  },
+  {
+    "id": "95c7519bf715",
+    "reason": "Shorten the deadline for a corrected batch.",
+    "from": "state Retint(sample) {\n    on Scan(e) => {\n      send Meter.read(batch, e.chip, timeout: 5s)\n      enter Measuring(e.chip)",
+    "to": "state Retint(sample) {\n    on Scan(e) => {\n      send Meter.read(batch, e.chip, timeout: 1s)\n      enter Measuring(e.chip)",
+    "expected": "different",
+    "witness": "shop"
+  },
+  {
+    "id": "9609ffcbbdd7",
+    "reason": "Clear the result once staff release the batch.",
+    "from": "stage: \"Released\", chip: Some(s.chip), worst: Some(s.worst)",
+    "to": "stage: \"Released\", chip: Some(s.chip), worst: None",
+    "expected": "different",
+    "witness": "counter"
+  },
+  {
+    "id": "9cd0f38b4784",
+    "reason": "Use open integer bounds for the same interval.",
+    "from": "self >= 1 && self <= 300",
+    "to": "self > 0 && self < 301",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "a6937e0b9fc5",
+    "reason": "Trust the meter even without calibration.",
+    "from": "r.calibrated && r.batch == batch && r.chip == chip",
+    "to": "r.batch == batch && r.chip == chip",
+    "expected": "different",
+    "witness": "calibration"
+  },
+  {
+    "id": "acd1929e8efb",
+    "reason": "Separate missing and timeout handling.",
+    "from": "on Meter.read::{Missing | TimedOut} => { enter Retry(chip) }",
+    "to": "on Meter.read::Missing => { enter Retry(chip) }\n    on Meter.read::TimedOut => { enter Retry(chip) }",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "b2a91ce6c02c",
+    "reason": "Pass the daylight channel twice.",
+    "from": "larger(r.daylight, r.shop)",
+    "to": "larger(r.daylight, r.daylight)",
+    "expected": "different",
+    "witness": "shop"
+  },
+  {
+    "id": "bfa83a573c71",
+    "reason": "Protect the waiting state from a discard.",
+    "from": "state Measuring(chip) {\n    ignore Scan\n    ignore Release\n    on Discard => { enter Discarded }",
+    "to": "state Measuring(chip) {\n    ignore Scan\n    ignore Release\n    ignore Discard",
+    "expected": "different",
+    "witness": "queued-discard"
+  },
+  {
+    "id": "cd62d855ed1c",
+    "reason": "Check identifiers before calibration.",
+    "from": "r.calibrated && r.batch == batch && r.chip == chip",
+    "to": "r.chip == chip && r.batch == batch && r.calibrated",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "d256778cfa49",
+    "reason": "Save early releases until a reading arrives.",
+    "from": "state Measuring(chip) {\n    ignore Scan\n    ignore Release\n    on Discard => { enter Discarded }",
+    "to": "state Measuring(chip) {\n    ignore Scan\n    defer Release\n    on Discard => { enter Discarded }",
+    "expected": "different",
+    "witness": "counter"
+  },
+  {
+    "id": "ecac49cb47d1",
+    "reason": "Copy the confirmed chip code from the response.",
+    "from": "Sample { chip: chip, worst:",
+    "to": "Sample { chip: r.chip, worst:",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "ecb98eb4d292",
+    "reason": "Reenter sign-off after a wrong code. No pending work or timers remain.",
+    "from": "stay SignOff(sample)",
+    "to": "enter SignOff(sample)",
+    "expected": "same",
+    "witness": null
+  },
+  {
+    "id": "fc355028c556",
+    "reason": "Drop the upper endpoint of the order range.",
+    "from": "self <= 300",
+    "to": "self < 300",
+    "expected": "different",
+    "witness": "upper"
+  }
+]
