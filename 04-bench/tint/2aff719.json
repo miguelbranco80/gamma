@@ -1,0 +1,658 @@
+{
+  "inputs": "453ce0976c6a3c20a43111cbb0f85bc9ec26afba8cf86535ab311b492a2b3bb2",
+  "brief": "cc70b93a83df40dba5da10d4a9ba1468826e7f37c47055a2f9467fd3f5a57299",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f73ab58f1a15d2a5fd248f8fa3b01540ed048dde5d81a1219a45af2565284aa1",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--1\", got \"input--2\".",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a",
+          "514c5d55f662",
+          "74233fb2e841",
+          "95c7519bf715",
+          "9609ffcbbdd7",
+          "9cd0f38b4784",
+          "acd1929e8efb",
+          "bfa83a573c71",
+          "cd62d855ed1c",
+          "ecac49cb47d1",
+          "ecb98eb4d292",
+          "fc355028c556"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f12a1863bc34dfadf8b323cb010cbee9b465b6703550bb674ec7acf0a5fb373b",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "177c2b761ed966b71658c0521265a1087af7a64ebc348cdd9be07dea9b984c44",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → Retint (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, Retint, SignOff and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "8d47361bb62bb11b3c93b14b541cf289661ab2fb1f38c758cb579dbc8513ce00",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent batch \"input--1\", got \"input--2\".",
+          "  Meter.read::Measured · decisions and views read [chip, calibrated, daylight and 1 more] and skip [batch].",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "833ff8c3751c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "84702add8a4724a71af74882d1b3450921a12f2fb98b0fa3c52800aadacb75af",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Meter.read::Measured · decisions and views read [batch, calibrated, daylight and 1 more] and skip [chip].",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "82a1ec54db22e4ab54f1e9643d8d851d62f4215bf940ac4b4e91142dc66c5662",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "a6937e0b9fc5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "3a858c96692ece5ef94877295cdabf80332cbb051d4f2d4c7fdf2a65dd61d0d9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, daylight and 1 more] and skip [calibrated].",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ac1d1e65d0306812fee8d713dd85f93fe39f94e663acd607603f827d80bb2339",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, calibrated and 1 more] and skip [shop].",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "dfa3ccc6b2e19ae4226f839aad92ef3929bc9c28cf12959ca588f5d09eece023",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring saved Release. Meter.read::Measured replayed it and ended in state Released in one commit.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bd3eb6818d140b6cdc12534c308e92d7588d6f4b246691e01e67be598437d55e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.chip.value changed from \"same\" to \"chip-1\".",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c60b1e5b86392ede2bc1bfc3dc1032390d394778ce8528e26aa20f525dbed350",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Sign off\" to \"Retint\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140",
+          "ecac49cb47d1"
+        ],
+        "status": "unverified",
+        "exit": 2,
+        "sha256": "e0bd4fca8e75fb39c607444aa6fb86fe6ee76b77d25afce2e296ee9af7d6f449",
+        "text": [
+          "UNVERIFIED  old.gamma → new.gamma",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "514c5d55f662",
+          "acd1929e8efb",
+          "cd62d855ed1c"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "74233fb2e841"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "38af2031d49bdad75182061e0ef0fbdc49ca7ad91b05e9a7a906df0c916a9a91",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Released\" to \"Sign off\".",
+          "  Replay · start → Scan → Meter.read::Measured → Release at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba",
+          "833ff8c3751c",
+          "a6937e0b9fc5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "2aeebd6c97957b00f2f041bca5990c9ac8533854f4d6369f59f5c83459ede57e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Try again\" to \"Retint\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "79dc78b463476588c7f72d242343be151407d848572910c1937f3b46c3f04eda",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Meter.read pending[0].payload.chip changed from \"same\" to \"chip-1\".",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "95c7519bf715"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c18e312c4a754c113a23a5acf95df50c598ea7535dd945ac3c4ba33e13ee29b2",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Meter.read pending[0].timeoutMs changed from 5000 to 1000.",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9609ffcbbdd7"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "baf29901f18b960b5f79eadd6942c6a7c0032d84f49fc039df5272f06b69edbd",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.worst.tag changed from \"Some\" to \"None\".",
+          "  Replay · start → Scan → Meter.read::Measured → Release at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9cd0f38b4784"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "5e0f4c2058d2c3140ee7119f68dd6322cbeb51d8fafa9078087bf0d6d3b2a833",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  The integer ranges agree. Rejected inputs can show different predicate text.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "be8466e30d43dc4b4bc9dcb1b7aa06318bc35ab02bced593437e9aec675a6b16",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Retint\" to \"Sign off\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bfa83a573c71"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "53dab5ae91fb480f82bbac31288a2d9abfe4558c38a854c289a7651364142c2a",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0415 line 46 `Measuring` to `Measuring` loses the handler for `Discard`",
+          "  v1.stage changed from \"Discarded\" to \"Measuring\".",
+          "  Replay · start → Scan → Discard at 0ms",
+          "  Meter.read pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Meter.read\"….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "1f793578aa5cc08f2c88ba292ec5a286c04d593a5b68f0049c3e8ea44bc01120",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  deferred changed from {\"absent\":true} to true.",
+          "  Replay · start → Scan → Release at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ecb98eb4d292"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "4807468920f6adfd09c308448b6e18e2d8d017fdfebbb20c6b9cc078126555f9",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · SignOff on Release → SignOff New proof of Release.chip ≠ saved.chip",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "fc355028c556"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "8567c8c99e639aaac135f139487f3f91f152b027da1e4bd0684c21dca93a0279",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0410 line 34 machine identity, task key or input shape changed",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "5393532148beffc8ade3ba9701e4207a55d016c9d50039107c07845b9289efe3",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--1\", got \"input--2\".",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a",
+          "514c5d55f662",
+          "74233fb2e841",
+          "95c7519bf715",
+          "9609ffcbbdd7",
+          "9cd0f38b4784",
+          "acd1929e8efb",
+          "cd62d855ed1c",
+          "ecac49cb47d1",
+          "ecb98eb4d292",
+          "fc355028c556"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "2035caa231e19c87c6cd9592e2d474bf255392746ee71828f2b25c86b7aa31f0",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "7d1b7b01fe3ff31d0f66a78daa8520373f6730989a85ea4c44fe9ca5aefdd84d",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → Retint (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, Retint, SignOff and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "a807cc80cdd779058d330f40a188c197096c7ae45b65587d21791e725335d343",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent batch \"input--1\", got \"input--2\".",
+          "  Meter.read::Measured · decisions and views read [chip, calibrated, daylight and 1 more] and skip [batch].",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "833ff8c3751c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "85c6a4483ca20d8639eacfc5a55ed397871739a86fa708a35bc59e77128609de",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Meter.read::Measured · decisions and views read [batch, calibrated, daylight and 1 more] and skip [chip].",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "fae72af99024a420e935eeecad88e09266392880043b56c8dbfde1c7ed0d6640",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "a6937e0b9fc5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1fcb5a9320a3b09cf91befaf5182bce1150d2ef79ee6f35954bf07935aba6c24",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, daylight and 1 more] and skip [calibrated].",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "e0f6f00614f9f0ae78474f9a291c15b682a1b895e93c21e7b376bce59c3abd07",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, calibrated and 1 more] and skip [shop].",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 20 process kills, 19 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bfa83a573c71"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "22f56bd65966fbfa1070dfc3e1d0d271e168342d427bb2b2d8a03203189d7242",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring ignored Scan. In another run, Scan after Meter.read::Measured queued read Meter.read.",
+          "  Restart tests · 15 process kills, 14 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "647a95fe241900824b8ab8dd4eff3d6065458429e1cb84d06bf5e53b3d5a51f5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring saved Release. Meter.read::Measured replayed it and ended in state Released in one commit.",
+          "  Restart tests · 15 process kills, 14 duplicate or stale deliveries ignored.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "18e5901f9add": "violates",
+      "26e903a7429a": "unknown",
+      "388e4d3ec140": "unknown",
+      "514c5d55f662": "unknown",
+      "74233fb2e841": "unknown",
+      "8256c12b2cba": "violates",
+      "833ff8c3751c": "violates",
+      "8ff0ac2ddaf5": "violates",
+      "95c7519bf715": "unknown",
+      "9609ffcbbdd7": "unknown",
+      "9cd0f38b4784": "unknown",
+      "a6937e0b9fc5": "violates",
+      "acd1929e8efb": "unknown",
+      "b2a91ce6c02c": "violates",
+      "bfa83a573c71": "unknown",
+      "cd62d855ed1c": "unknown",
+      "d256778cfa49": "violates",
+      "ecac49cb47d1": "unknown",
+      "ecb98eb4d292": "unknown",
+      "fc355028c556": "unknown"
+    },
+    {
+      "18e5901f9add": "violates",
+      "26e903a7429a": "unknown",
+      "388e4d3ec140": "unknown",
+      "514c5d55f662": "unknown",
+      "74233fb2e841": "unknown",
+      "8256c12b2cba": "violates",
+      "833ff8c3751c": "violates",
+      "8ff0ac2ddaf5": "violates",
+      "95c7519bf715": "unknown",
+      "9609ffcbbdd7": "unknown",
+      "9cd0f38b4784": "unknown",
+      "a6937e0b9fc5": "violates",
+      "acd1929e8efb": "unknown",
+      "b2a91ce6c02c": "violates",
+      "bfa83a573c71": "unknown",
+      "cd62d855ed1c": "unknown",
+      "d256778cfa49": "violates",
+      "ecac49cb47d1": "unknown",
+      "ecb98eb4d292": "unknown",
+      "fc355028c556": "unknown"
+    }
+  ],
+  "sealed": {
+    "brief": "cc7ad467bd47819623764608ccc3378b0dfb0904b2672259dcb2b340d88d69d0",
+    "pair": "5b8784a821afa5a4502ab478b09905890b35dd2d2d02d83a0c62cc95f4471025",
+    "recover": "ca3d406ff0a4dfd8e59745eefe16fcc2d48af9a0299169ecc9543e82a1f43a71",
+    "votes": "f8701288adc113a77c6da58b34224d8d137a6652e00d627cce29aabc94a0d4f8"
+  }
+}

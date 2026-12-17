@@ -632,3 +632,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 560. [Which mistakes disappeared when we tested restart?](2026-12-17-lost-when-we-added-recovery.md) repeat the station reading on known edits and keep the recovery failure visible.
 561. [What did a restart have to do with a signature?](2026-12-17-restart-and-signatures.md) give the explicitly requested restart trials room without dropping a complete decision sequence.
 562. [Which chip did we measure?](2026-12-17-the-tint-bench.md) freeze a paint shop's independent examples and compare the adapter with the board.
+563. [How many paint-shop mistakes could a reader see?](2026-12-17-six-silent-changes-on-the-bench.md) compare one-file reviews, restart tests and a prior implementation on a fresh service.
