@@ -1,3 +1,5 @@
+import { issueOriginLines } from "./issue-origins-text.mjs";
+
 function span(ms) {
   const [scale,unit] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]]
     .find(([scale])=>ms%scale===0);
@@ -106,13 +108,19 @@ export function printIssueCutoffs(report) {
     console.log("  The separate cutoff check at queue time produced no example.",report.error ?? "");
     return;
   }
-  console.log("  Dispatch cutoffs at queue time · handoff can be later");
+  console.log("  Dispatch cutoffs at queue time · the dispatch check must pass strictly before the cutoff");
+  const origins = issueOriginLines(report);
+  for (const {line,bounds} of origins) {
+    console.log("    Proved · "+line);
+    for (const bound of bounds) console.log("    "+bound);
+  }
   for (const line of shortDispatchWindows(report)) console.log("    Proved · "+line);
   const risk = r => r.relations.some(f => f.left === "now" ? f.examples.after || f.examples.at : f.examples.after);
   const rows = report.sends.toSorted((a,b) => Number(risk(b))-Number(risk(a)));
   for (const row of rows.slice(0,4)) {
     const [fresh,...dates] = row.relations;
-    const facts = [describe(fresh)], admission = [];
+    const before = origins.some(o=>o.state===row.state && o.operation===row.operation && o.before.includes(row.event));
+    const facts = [before && !exact(fresh) ? "proved queued before its cutoff on fresh runs" : describe(fresh)], admission = [];
     for (const f of dates) if (f.left === "safe_until") {
       if (facts.length >= 3) { facts.push("more in --json"); break; }
       const issue = dates.find(g => g.left === "now" && g.right === f.right);

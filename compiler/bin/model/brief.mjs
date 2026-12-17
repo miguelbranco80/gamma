@@ -38,6 +38,7 @@ import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
 import { elapsedLines, eligibleLines, shortDispatchWindows } from "./issue-text.mjs";
+import { issueOriginLines } from "./issue-origins-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
@@ -182,12 +183,17 @@ function cutoff(e,add) {
   const rows = e.currentCutoffs.sends;
   const issued = s => s.relations.find(k=>k.left==="now" && k.right==="safe_until");
   const event = s => s.event ?? "start";
+  const origins = issueOriginLines(e.currentCutoffs,true);
+  for (const {line} of origins) add(line);
   for (const s of rows) {
+    if (origins.some(o=>o.state===s.state && o.operation===s.operation)) continue;
     const drift = s.relations.find(k=>k.left==="safe_until" && (k.examples?.after || k.examples?.before));
     if (!drift) continue;
     const d = drift.examples.after ?? drift.examples.before;
     const separate = e.requestDates?.rows?.some(r => r.operation===s.operation && r.samples.length);
-    add((separate ? "Separate run · " : "")+event(s)+" · "+s.operation+" cutoff "+when(d.leftMs)+", "+drift.right+" "+when(d.rightMs)+".");
+    const line = (separate ? "Separate SQLite example · " : "SQLite example · ")+event(s)+" queued "+s.operation+
+      " at "+when(d.atMs)+", cutoff "+when(d.leftMs)+", "+drift.right+" "+when(d.rightMs)+".";
+    if (short(line)===line) add(line);
     break;
   }
   for (const s of rows) {
@@ -205,6 +211,7 @@ function cutoff(e,add) {
     if (earlier) add("For "+event(earlier)+" in "+s.state+", the same operation can only queue before its cutoff.");
     break;
   }
+  for (const {bounds} of origins) bounds.forEach(add);
 }
 
 function terminal(e,add) {

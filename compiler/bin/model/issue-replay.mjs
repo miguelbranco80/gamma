@@ -3,6 +3,7 @@
 import { ContractError } from "../../../runtime/src/index.ts";
 import { candidates } from "./compare-probe.mjs";
 import { pumpIssue, pumpTime } from "./issue-pump.mjs";
+import { runAt } from "./request-date-replay.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
@@ -31,6 +32,27 @@ function* schedules(steps) {
 }
 
 async function confirm(p,path,commands,probe) {
+  // Include committed deferred replays, exclude the issuing decision.
+  // Same-tag re-entry can retain a date despite resetting the timer.
+  const stateBefore = path.at(-2)?.frame.state;
+  const openedAtMs = path.slice(0,-1).flatMap(s=>s.steps)
+    .findLast((s,i,a)=>s.state===stateBefore.tag && a[i-1]?.state!==s.state)?.atMs;
+  // One pump can fire the timer and immediately expire its only
+  // output. Check both actual commits, the claim and absence of calls
+  // instead of requiring a live row after the pump.
+  const last = path.at(-1), [command] = commands;
+  const {atMs} = last.input;
+  if (last.input.event?.timerId && commands.length===1 && last.queued[0].length===1 &&
+      last.frame.pending.length===1 && !last.frame.timers.length && !last.frame.deferred.length &&
+      atMs>=command.safeUntilMs) {
+    const trace = [];
+    const result = await runAt(p,path,command,atMs,trace);
+    if (result.disagreement) return result;
+    const {attemptId,safeUntilMs} = command;
+    const {claimedAtMs,claimGen,status} = result;
+    const pump = {atMs,attemptId,claimGen,status};
+    return {trace,rows:[{attemptId,safeUntilMs,claimedAtMs,pump}],state:stateBefore,atMs,openedAtMs};
+  }
   return scriptedRun(p,async run => {
     let prior, state;
     const trace = [];
@@ -61,12 +83,12 @@ async function confirm(p,path,commands,probe) {
         return { disagreement:{ kind,attemptId,safeUntilMs,payload,stored:row,call,trace } };
       rows.push({ attemptId,safeUntilMs:row.safe_until_ms,claimedAtMs:call?.atMs });
     }
-    const observed = { trace,rows,state,atMs:prior.input.atMs };
+    const observed = { trace,rows,state,atMs:prior.input.atMs,openedAtMs };
     return probe ? probe(run,observed) : observed;
   },{ startMs:path[0].input.atMs });
 }
 
-function remember(result,row,{ trace,rows,state,atMs }) {
+function remember(result,row,{ trace,rows,state,atMs,openedAtMs }) {
   let index;
   for (const { attemptId,safeUntilMs,claimedAtMs,pump } of rows) {
     function value(key) {
@@ -80,7 +102,7 @@ function remember(result,row,{ trace,rows,state,atMs }) {
       const zone = order(leftMs,rightMs);
       if (field.examples[zone]) continue;
       index ??= result.traces.push(trace)-1;
-      const evidence = { trace:index,attemptId,atMs,safeUntilMs,leftMs,rightMs,claimedAtMs,pump };
+      const evidence = { trace:index,attemptId,atMs,openedAtMs,safeUntilMs,leftMs,rightMs,claimedAtMs,pump };
       field.examples[zone] = evidence;
       if (!field.possible.includes(zone))
         result.disagreement = { operation:row.operation,check:field.check,zone,evidence };

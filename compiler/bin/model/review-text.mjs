@@ -336,6 +336,10 @@ function describe(current, connections, replies, replyRules) {
     console.log(" ", alarm.state, "schedules", alarm.event, "after", duration(alarm.afterMs), "at L" + alarm.line);
   }
   for (const w of a.timing.windows) {
+    if (w.status === "once") {
+      console.log(" ", w.operation, "· no repeated queue in the explored model.");
+      continue;
+    }
     const limit = w.status === "fixed" ? "first issue + " + duration(w.firstOffsetMs) : w.status;
     console.log(" ", w.operation, "cutoff", limit + (w.gap ? " at L" + w.gap.line + " " + w.gap.reason : ""));
   }

@@ -6,6 +6,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { replayIssues } from "./issue-replay.mjs";
+import { issueOrigins } from "./issue-origins.mjs";
 import { timedCounts } from "./elapsed-counts.mjs";
 import { dispatchWindows } from "./dispatch-windows.mjs";
 import { hash, requireThat } from "./load.mjs";
@@ -121,6 +122,12 @@ export async function issueCutoffs(compiler,file,digest,out) {
         if (field.status === "conditional" && Object.keys(field.examples).length) field.status = "proved";
       result.status = result.traces.length ? "analyzed" : "no-replay";
       if (result.status === "analyzed") {
+        result.origins = issueOrigins(plan,result,out);
+        if (result.origins?.disagreement) {
+          result.status = "disagreement";
+          result.disagreement = result.origins.disagreement;
+          return { ...result,gaps:[...gaps] };
+        }
         result.windows = dispatchWindows(plan,result,out);
         Object.assign(result,timedCounts(plan,p,result));
       }

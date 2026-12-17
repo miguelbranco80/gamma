@@ -381,6 +381,21 @@ For each handler and operation with `safe_until`, the [source check](../../compi
 
 For an already expired request, [try a pump](../../compiler/bin/model/issue-pump.mjs) immediately. For a later cutoff, try a pump at the saved date. This extra trial requires one live request and no competing timer due. It checks the persisted lease, attempt, claim generation and data against the test adapter, or confirms the worker settled the request with `Expired` and skipped the adapter. A real service may run on a different schedule. The recipient's behavior stays open.
 
+### Which event starts the cutoff?
+
+In the [crossing survey](../wildlife/BRIEF.md), suppose a first reading arrives at 11 seconds and the other end reports at 13. The dispatch cutoff is 17 seconds. Recomputing `now + 6s` on the second reading would allow a camera call at 17. A demonstration with both readings at 11 would hide the difference.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/wildlife/crossing.gamma --out "$out/camera"
+z3 "$out/camera/current/issue-origins.smt2"
+node --test 04-bench/automatic/issue-origins{,-expiry}.test.mjs
+```
+
+When different events in one state can queue the same operation, [the checker](../../compiler/bin/model/issue-origins.mjs) asks whether each cutoff is a fixed offset from queueing or from the decision that opened the state. Opening means initialization or a transition from another state. All stays and same-state entries must preserve the proposed date. A separate comparison checks strict or inclusive limits on the queue clock. The checker tries zero and up to 31 positive constants, then checks the original expressions on every projected route. A missing projection, ambiguous origin or inconclusive solver answer can leave only a labelled example. Compare the solver answers with `evidence.currentCutoffs.origins.proof.expected`.
+
+These equations apply to successful decisions from a fresh start. They do not prove an event can happen, a timer wins, or a camera is called. The [expiry test](issue-origins-expiry.test.mjs) fires an alarm, claims its new request and settles it as expired in one SQLite worker pass. The adapter sees zero calls.
+
 ### Which date stops dispatch?
 
 ```sh

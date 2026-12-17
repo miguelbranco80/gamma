@@ -334,7 +334,7 @@ When ordinary comparison sees no difference and the decision proof is inconclusi
 
 To independently check an [elapsed-time queue limit](../04-bench/automatic/bounds/README.md#what-if-the-deadline-is-the-only-limit), use `node 04-bench/automatic/bounds/elapsed.mjs PROGRAM REVIEW_JSON NEW_DIR`. It recompiles the supplied file, asks Z3 about all issue dates and checks the retry bound with Lean on the resulting entry graph.
 
-**One file with `safe_until`.** Check [the clock at each issue](../04-bench/automatic/README.md#is-the-request-already-expired) in `evidence.currentCutoffs`. A send can set its cutoff later than the stored deadline or queue at expiry. These facts describe the program. They don't establish which date should govern a handoff.
+**One file with `safe_until`.** Check [the clock at each issue](../04-bench/automatic/README.md#is-the-request-already-expired) in `evidence.currentCutoffs`. A send can set its cutoff later than the stored deadline or queue at expiry. When two triggers share an operation, [compare their clock origins](../04-bench/automatic/README.md#which-event-starts-the-cutoff) under `currentCutoffs.origins`. These facts describe the program. They don't establish which date should govern a handoff.
 
 When a missing write reply directly causes a read, [`lossLookups`](bin/model/lost-replies.mjs) compares the fields used to write and to look up the result. `arg.order` and `arg.person` show different sources. They could still have the same value. With `--recover`, a single outstanding write and the next read can supply an actual pair of values. Only the recipient can say which fields it uses to identify an order.
 

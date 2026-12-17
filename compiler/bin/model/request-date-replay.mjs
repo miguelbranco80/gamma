@@ -36,7 +36,7 @@ function materialize(p,steps,result,gaps) {
   return path;
 }
 
-async function runAt(p,path,command,atMs) {
+export async function runAt(p,path,command,atMs,trace) {
   const last = path.at(-1), queued = last.input.atMs;
   const { kind,attemptId,safeUntilMs } = command;
   const witness = { states:[] };
@@ -44,11 +44,13 @@ async function runAt(p,path,command,atMs) {
   const pause = atMs === queued ? undefined : { attemptId,untilMs:atMs };
   return scriptedRun(p,async run => {
     for (const step of path.slice(0,-1)) {
-      await commitStep(run,step);
+      const delivered = await commitStep(run,step);
+      trace?.push({atMs:step.input.atMs,...delivered});
       requireThat(same(run.state(),step.frame.state),"Different prefix state");
     }
     const index = run.trace.length;
     const { delivered,steps } = await run.step(last.input);
+    trace?.push({atMs:queued,...delivered});
     requireThat(same(steps[0],last.steps[0]) && same(witness.states[index],last.frame.state),
       "Different issuing decision");
     const trigger = delivered.event;
@@ -84,7 +86,7 @@ async function runAt(p,path,command,atMs) {
     if (!recorded || !correct) return { disagreement:{ command,queued,atMs,row,claims,calls,later } };
     return { atMs,claimedAtMs:clock,claimGen:row.claim_gen,leaseUntilMs:row.lease_until_ms,
       status:expired ? "expired" : "adapter",state:run.state().tag };
-  },{ pause,witness });
+  },{ pause,witness,startMs:path[0].input.atMs });
 }
 
 async function confirm(p,path,row,result,gaps) {
