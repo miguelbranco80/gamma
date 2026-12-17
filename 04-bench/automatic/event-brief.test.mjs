@@ -4,6 +4,9 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {test} from "node:test";
 import {fixture,gamma} from "./choice-cases.mjs";
+import {compile} from "../../compiler/bin/model/load.mjs";
+import {trace} from "../tint/bench.mjs";
+import {cases} from "../tint/cases.mjs";
 import {brief} from "../../compiler/bin/model/brief.mjs";
 import {addEventRules} from "../../compiler/bin/model/event-brief.mjs";
 import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
@@ -102,4 +105,36 @@ test("the scope line cannot consume an omitted highlight",()=>{
   assert.match(brief(r),/1 more highlight\. /);
   delete evidence.retryHandoffs;
   assert.doesNotMatch(brief(r),/more highlight/);
+});
+
+test("a release can leave every field intact and still accept a different code",async t=>{
+  const paint=read("../tint/tint.gamma");
+  const edits=JSON.parse(read("../tint/edits.json"));
+  const change=id=>{
+    const {from,to}=edits.find(e=>e.id===id);
+    return paint.replace(from,to);
+  };
+  for (const [source,right,other] of [[paint,"saved.chip","stay"],
+      [change("74233fb2e841"),"start.batch","stay"],[change("ecb98eb4d292"),"saved.chip","enter SignOff"]]) {
+    const {r,text}=inspect(t,source), e=r.evidence;
+    const line="SignOff + Release · input.chip = "+right+" → finish in Released. Else "+other+". Keep chip, worst.";
+    assert.ok(text.includes(line),text);
+    const {file,dir}=fixture(t,source), {bindings}=await compile(gamma,file);
+    const actual=await trace(bindings,join(dir,"board.db"),cases["wrong-release"]);
+    assert.deepEqual(actual[3].board,[right==="start.batch"?"Released":"Sign off","Slate-A",12]);
+    assert.deepEqual(actual.at(-1).board,["Released","Slate-A",12]);
+    e.eventRules.rows[0].claim.cells[0].values[0].value.key="start.batch";
+    assert(!brief(r).includes(line));
+  }
+  for (const source of [
+    change("d256778cfa49"),
+    paint.replace("enter Released(sample)","enter Released(Sample { chip: sample.chip, worst: 0 })"),
+    paint.replace("stay SignOff(sample)","stay SignOff(Sample { chip: sample.chip, worst: 0 })"),
+  ]) {
+    const {file}=fixture(t,source), {digest}=inductionPlan(gamma,file);
+    const eventRulesResult=await eventRules(gamma,file,digest);
+    assert.ok(eventRulesResult.rows.some(r=>r.event==="Release"));
+    const shown=addEventRules({eventRules:eventRulesResult},digest,[],8);
+    assert(!shown.some(s=>s.includes("Keep chip, worst.")));
+  }
 });

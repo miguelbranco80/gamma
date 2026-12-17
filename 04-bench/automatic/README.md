@@ -201,6 +201,16 @@ The [checker](../../compiler/bin/model/event-rules.mjs) takes a handler with two
 
 The [replays](../../compiler/bin/model/event-replay.mjs) check the generated decisions, timers and committed outbox in SQLite. They try both values of an output flag. If the last alarm queues one already expired request, inspect `afterPump`. The first checkpoint records the just committed alarm, before the real worker claims the request. The second records the expiry in the same worker pass. These observations do not give a caller an opportunity to intervene between them. An unreachable example can leave a source rule without a replay. An actual disagreement fails review. The [audit](event-rules-audit.mjs) rereads the source exit inventory and reruns the SMT files. On the original 47 programs it now covers all 22 branching caller and timer handlers, 56 exits and 57 direct examples. Adding [the radio station](../aircheck/README.md) gives 26 proved tables, 65 exits, 66 direct examples and four further trials with two buffered inputs each. [Checking computed values](#what-value-did-the-calculation-save) and the [dates within a selected request](#which-date-stops-dispatch) accounts for all projected assignments in those tables. There are also eight exits on four branching starts. This count excludes replies and single-exit handlers. These counts cover handlers with multiple source exits, even when several exits enter the same state. The [tests](event-rules.test.mjs) also check 128 camera cases and 48 warehouse counts against separate expectations.
 
+### Which code releases the batch?
+
+Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.
+
+```text
+SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.
+```
+
+The [short rule](../../compiler/bin/model/event-brief.mjs) can summarize a caller decision with exactly two exits, no new request or alarm and the same direct copies on both sides. `input` is this event, `saved` the prior payload and `start` the arguments to the machine. `Else enter SignOff` explicitly re-enters the state. A stay does not. A change to even one saved field, a deferred replay or an incomplete set of examples sends the details to `evidence.eventRules`.
+
 ### What value did the calculation save?
 
 When [the radio desk](../aircheck/desk.gamma) queues a recording, both the saved length and the requested length equal `start.stop − start.start`. Change a single expression and the report can explain that both are one second longer. Both programs can pass review. The desired length is the station's decision.

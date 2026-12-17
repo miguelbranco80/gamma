@@ -56,11 +56,31 @@ function group(row) {
   if (lines.every(fits)) return {lines,state,event,to:a.to,operation:a.queue?.operation};
 }
 
+// A successful release can consist solely of changing the state tag.
+// Show exactly what is copied on both sides, including a re-entry into
+// the same state. A replay, an alarm or a changed field needs more room.
+function retained(row) {
+  const {state,event,cells,timer,boundary}=row.claim;
+  const [a,b]=cells;
+  if (!row.complete || timer || boundary || cells.length!==2 || !a.condition?.all?.length ||
+      !same(b.condition?.otherwise,[a.condition.all]) || !a.values.length ||
+      cells.some(c=>!simple(c) || c.arm || c.queue || (!c.entered && c.to!==state) ||
+        c.values.some(v=>!unchanged(v) || !/^saved(?:\.\w+)*$/.test(v.field)))) return;
+  const fields=c=>c.values.map(v=>v.field).sort();
+  if (!same(fields(a),fields(b))) return;
+  const tests=a.condition.all.map(t=>testText(t));
+  const outcome=c=>!c.entered ? "stay" : (c.terminal ? "finish in " : "enter ")+c.to;
+  const copies=fields(a).map(k=>k==="saved"?"the payload":k.slice(6)).join(", ");
+  const line=state+" + "+event+" · "+tests.join(" and ")+" → "+outcome(a)+". Else "+outcome(b)+". Keep "+copies+".";
+  if (fits(line)) return {lines:[line],state,event,to:a.to};
+}
+
 // Keep witnessed problems, ordering differences and complete reply tables
 // ahead of rules. Move a second explanation of the same clocks down only
 // when every relevant event and its opening are shown in full.
 export function addEventRules(e,digest,lines,limit) {
-  const groups=checkedRules(e.eventRules,digest).map(group).filter(Boolean);
+  const rows=checkedRules(e.eventRules,digest);
+  const groups=[...rows.map(group),...rows.map(retained)].filter(Boolean);
   if (!groups.length) return [];
   const all=groups.flatMap(g=>g.lines);
   const origins=issueOriginLines(e.currentCutoffs,true);
