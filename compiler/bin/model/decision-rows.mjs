@@ -59,7 +59,7 @@ export function arrow(name,when,to) {
   return lines;
 }
 
-export function branches(name,claim) {
+export function branches(name,claim,details) {
   const pad="   ";
   const lines=[];
   for (const [c,when] of cases(claim.cells)) {
@@ -83,6 +83,7 @@ export function branches(name,claim) {
     }
     if (c.reply?.before===1) resume();
     if (c.unknown.length) append(rows,"open fields "+c.unknown.join(", "));
+    if (details) rows.push(...details(c).map(line=>"      "+line));
     lines.push(...rows);
   }
   return lines;

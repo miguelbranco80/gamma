@@ -20,6 +20,7 @@ import { recordAgreementLines } from "./record-agreement.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
 import { callerStrategyLines } from "./caller-strategy.mjs";
+import { allocationBrief } from "./allocation-brief.mjs";
 import { eventStopLines } from "./event-stops.mjs";
 import { alarmLines } from "./blocked-alarm.mjs";
 import { blockedReplyLines } from "./blocked-reply.mjs";
@@ -883,6 +884,10 @@ export function brief(r,out) {
       const path=alarmChoiceBrief(r,digest);
       if (path.length) return finish(r,out,[...path,
         "Per fresh instance, one SQLite owner · ≤1 write call across restarts. Simulated services. Providers may see duplicates."]);
+    }
+    if (canShow && !lines.length) {
+      const summary=allocationBrief(r,digest);
+      if (summary.length) return finish(r,out,summary);
     }
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);

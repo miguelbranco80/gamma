@@ -1,4 +1,7 @@
 import {brief,issues} from "./brief.mjs";
+import {bandLine} from "./result-bands.mjs";
+import {disagreementLines,splitLines} from "./split-text.mjs";
+import {inputEffectLines} from "./input-effect.mjs";
 import {deferralRows} from "./caller-deferrals.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
 import {checkedChoices} from "./choice-law.mjs";
@@ -69,7 +72,16 @@ export function decisionLines(report) {
   }
   for (const c of complete) {
     showChoice(c);
-    if (!printed.has(c)) add(c.state,...branches("  "+eventLabel(c),c));
+    if (!printed.has(c)) {
+      const row=rows.find(r=>r.claim===c);
+      const detail=x=>[
+        ...x.split?["Proved for all competing integer pairs.",...splitLines(x.split)]:[],
+        ...x.bands?[bandLine(x)+"."]:[],
+        ...disagreementLines(x,row.examples??[]),
+      ];
+      add(c.state,...branches("  "+eventLabel(c),c,detail),
+        ...inputEffectLines(row,d).map(s=>"    "+s));
+    }
     for (const x of c.cells) if (!x.terminal) add(x.to);
   }
   // A replay can refer to an entire caller rule only when it has

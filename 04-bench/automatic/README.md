@@ -4634,6 +4634,43 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Can I see the choice on one page?
+
+```sh
+compiler/bin/gamma review 04-bench/exp13-radio/original.gamma --brief
+compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma --decisions
+node --test 04-bench/automatic/allocation-brief.test.mjs
+node 04-bench/automatic/allocation-brief-audit.mjs "$(mktemp -d)"
+```
+
+In the [mix desk](../exp13-radio/owner.txt), a missing sheet has
+revision zero. Publishing requires positive revisions. Collecting both
+facts on one page explains why an early request normally goes nowhere.
+A change from `=` to `≤` can still let a stale request through.
+
+The [short version](../../compiler/bin/model/allocation-brief.mjs) follows
+one live state through optional record updates and one final calculation.
+It needs checked integer inputs, the opening, all caller decisions,
+committed examples, the public records and a terminal read after reopening.
+A missing condition, an unexplained field or an oversized summary leaves
+the usual highlights in place. Existing reported problems come first.
+`--decisions` keeps the equations with the branch that evaluates them.
+It also shows the comparison with competing allocations when proved.
+
+A proof compares **the limits printed on the page**. A concrete
+disagreement with a proposed limit or difference is marked as a SQLite
+example. The owner can tell whether the comparison is relevant.
+Even a proof that every seat was assigned optimally can omit a limit on
+the number of kits.
+
+The [audit](allocation-brief-audit.mjs) caches its reports in the directory
+supplied. Use a fresh directory to run a new compiler. It compares the
+bodies after removing the filename and output path. Thirteen different
+texts for the seventeen radio programs and seven for the eight workshop
+programs separate the chosen changes from their respective controls.
+These programs informed the design. See the separate
+[reading experiment](../exp13-radio/reading.md) for what readers inferred.
+
 ### What if I change only the number of kits?
 
 ```sh
