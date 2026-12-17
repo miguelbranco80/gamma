@@ -243,7 +243,10 @@ async function inspectSingles(report,plan,p,verified,candidates,checks,out) {
   }
 }
 
-export async function eventRules(compiler,file,digest,out) {
+// The focused analyses need choices and guard failures only. A full
+// review also covers each remaining one-exit caller or timer, with a
+// separate budget so it cannot displace a choice or a refused request.
+export async function eventRules(compiler,file,digest,out,{direct=false}={}) {
   const rows=[],explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
     scope:"Each caller or timer decision in a committed transaction. Values use the input, state and clock at that decision. Later FIFO replays may change the state and retire its requests or timers before commit.",
@@ -254,17 +257,20 @@ export async function eventRules(compiler,file,digest,out) {
     const program=()=>model??=enforcedProgram(compiler,file);
     const verified=async()=>fresh??=enforcedProgram(compiler,file,await program());
     const checks=()=>raw??=requestChecks(compiler,file,plan);
-    for (const h of jobs) {
-      if (rows.length>=limits.rows) { report.truncated=true; break; }
+    async function inspect(h,list,work,prefix) {
       const row={state:h.from,event:h.event,line:h.line,status:"open"};
-      rows.push(row);
+      list.push(row);
       const gaps=new Set();
       try {
         const p=await program();
         const partition=eventRule(plan,p,h);
         const {claim,script,expected}=partition;
-        const histories=await confirm(plan,p,verified,h,claim,explored,gaps);
-        if (histories.refused) {
+        const histories=await confirm(plan,p,verified,h,claim,work,gaps);
+        if (histories.refused && list!==rows) {
+          // Guard failures on a one-exit request have a separate
+          // admission check. A refusal cannot witness a committed step.
+          row.reason="No admission on the tried path";
+        } else if (histories.refused) {
           for (const [index,refusal] of histories.refused) {
             try {
               const conflict=branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,rows.length,checks);
@@ -280,7 +286,7 @@ export async function eventRules(compiler,file,digest,out) {
         } else {
           const proof={digest:hash(script),expected};
           if (out) {
-            proof.file="event-rule-"+rows.length+".smt2";
+            proof.file=prefix+list.length+".smt2";
             writeFileSync(join(out,proof.file),script,{flag:"wx"});
           }
           Object.assign(row,{status:"proved",claim,proof,...histories});
@@ -292,20 +298,38 @@ export async function eventRules(compiler,file,digest,out) {
       }
       if (gaps.size) row.gaps=[...gaps];
     }
+    for (const h of jobs) {
+      if (rows.length>=limits.rows) { report.truncated=true; break; }
+      await inspect(h,rows,explored,"event-rule-");
+    }
     const candidates=singleCandidates(plan,checks);
     if (candidates.length) await inspectSingles(report,plan,await program(),verified,candidates,checks,out);
-    if (!jobs.length && !report.singleExits) return;
-    await inspectActivations(report,plan,program,verified,checks,out,confirm);
+    if (jobs.length || report.singleExits)
+      await inspectActivations(report,plan,program,verified,checks,out,confirm);
+    if (direct) {
+      const others=plan.handlers.filter(h=>!jobs.includes(h) && h.routes.length===1 &&
+        h.routes[0].sends.length<=1 && (plan.callers.includes(h.event) ||
+          plan.timers.some(t=>t.state===h.from && t.event===h.event)));
+      if (others.length) {
+        report.direct=[];
+        report.directExplored={decisions:0,stores:0};
+        for (const h of others) {
+          if (report.direct.length>=limits.rows) { report.directTruncated=true; break; }
+          await inspect(h,report.direct,report.directExplored,"event-direct-");
+        }
+      }
+    }
+    if (!jobs.length && !report.singleExits && !report.direct) return;
   } catch (e) {
     report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
     report.error=e.message.slice(0,185);
-    for (const r of [...rows,...(report.singleExits??[])]) r.status="open";
+    for (const r of [...rows,...(report.direct??[]),...(report.singleExits??[])]) r.status="open";
   }
   return report;
 }
 
-export function checkedRules(r,digest) {
+export function checkedRules(r,digest,{direct=false}={}) {
   if (!digest || r?.digest!==digest || r.status!=="analyzed") return [];
-  return r.rows.filter(x=>x.status==="proved" && x.proof?.digest && x.proof.evidence===stamp(digest,x) &&
+  return (direct ? [...r.rows,...(r.direct??[])] : r.rows).filter(x=>x.status==="proved" && x.proof?.digest && x.proof.evidence===stamp(digest,x) &&
     (!x.claim.boundary || x.complete && x.examples.length===x.targets && x.examples.every(e=>e.batch)));
 }

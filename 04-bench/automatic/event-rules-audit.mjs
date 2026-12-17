@@ -13,7 +13,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
 const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,open:0,conflicts:0};
-const extra={oneSend:0,submitted:0,timers:0,proved:0,cases:0};
+const extra={forks:0,noSend:0,oneSend:0,multiple:0,submitted:0,timers:0,proved:0,cases:0};
 const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
 // Compare the ordered active list and every excluded site with a
 // separate traversal of the exact source exit, including alternatives.
@@ -45,18 +45,23 @@ let activations=0;
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
-  const jobs=p.coverage.filter(([from,event,,,,routes])=>routes.length>1 &&
-    (p.callers.includes(event) || p.timers.some(t=>t.state===from && t.event===event)));
-  // Count all one-exit, one-request sites independently of the
-  // calculation recognizer. Record exactly which ones it attempts.
-  const direct=p.coverage.filter(([from,event,,,,routes])=>routes.length===1 &&
-    routes[0][3].length===1 && !routes[0][3][0][3] &&
-    (p.callers.includes(event) || p.timers.some(t=>t.state===from && t.event===event)));
-  extra.oneSend+=direct.length;
+  // Count all source handlers, including jobs that the projection,
+  // selection or budget omitted. Neither init nor implicit ignore is a handler.
+  const jobs=p.coverage.filter(([from,event])=>p.callers.includes(event) ||
+    p.timers.some(t=>t.state===from && t.event===event));
+  for (const [from,event,,,,routes] of jobs) {
+    assert.ok(routes.length);
+    if (routes.length!==1) { extra.forks++; continue; }
+    const n=routes[0][3].length;
+    if (!n) extra.noSend++;
+    else if (n===1) extra.oneSend++;
+    else extra.multiple++;
+    if (p.timers.some(t=>t.state===from && t.event===event)) extra.timers++;
+  }
   const dir=mkdtempSync(join(tmpdir(),"gamma-rules-"));
   try {
     const digest=hash(p.source);
-    const run=await eventRules(bin,file,digest,dir);
+    const run=await eventRules(bin,file,digest,dir,{direct:true});
     // Count source exits and generated request guards independently.
     let guarded;
     const expected=[];
@@ -94,34 +99,25 @@ for (const file of process.argv.slice(2)) {
       for (const x of matches) if (!x.refusal.conflict.activation) auditConflict(x,p.coverage,dir);
       singles.conflicts++;
     }
-    const submitted=run?.rows??[];
+    const submitted=[...(run?.rows??[]),...(run?.direct??[])];
     const names=([s,e,l])=>JSON.stringify([s,e,l]);
     const actualKeys=submitted.map(r=>names([r.state,r.event,r.line]));
-    const known=new Set([...jobs,...direct].map(names));
+    const known=new Set(jobs.map(names));
     assert.equal(new Set(actualKeys).size,actualKeys.length);
     for (const key of actualKeys) assert.ok(known.has(key),file+" · "+key);
-    for (const row of direct) {
-      const timer=p.timers.find(t=>t.state===row[0] && t.event===row[1]);
-      if (timer) {
-        extra.timers++;
-        if (!run?.truncated) assert.ok(actualKeys.includes(names(row)),file+" · missing timer "+row[1]);
-      }
-      if (actualKeys.includes(names(row))) {
-        jobs.push(row);
-        extra.submitted++;
-      }
-    }
-    for (const row of direct) if (!actualKeys.includes(names(row)))
-      console.log(file,row[0],row[1],"one request outside this check");
+    for (const row of jobs) if (!actualKeys.includes(names(row)) && row[5].length===1 &&
+        row[5][0][3].length<=1 && !run?.truncated && !run?.directTruncated)
+      assert.fail(file+" · missing handler "+names(row));
+    extra.submitted+=submitted.filter(r=>jobs.some(j=>j[5].length===1 && j[0]===r.state && j[1]===r.event)).length;
     totals.candidates+=jobs.length;
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
-    assert.equal(run.status,"analyzed",file+" "+run.error);
-    const rows=checkedRules(JSON.parse(JSON.stringify(run)),digest);
+    if (run) assert.equal(run.status,"analyzed",file+" "+run.error);
+    const rows=run ? checkedRules(JSON.parse(JSON.stringify(run)),digest,{direct:true}) : [];
     for (const [state,event,line,,,exits] of jobs) {
       const find=r=>r.state===state && r.event===event;
       const row=rows.find(find);
       if (!row) {
-        console.log(file,state,event,"open",run.rows.find(find)?.reason ?? "budget");
+        console.log(file,state,event,"open",submitted.find(find)?.reason ?? (exits[0][3].length>1?"multiple sends":"budget"));
         totals.open++;
         continue;
       }
@@ -165,6 +161,7 @@ for (const file of process.argv.slice(2)) {
     }
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
+assert.equal(extra.forks+extra.noSend+extra.oneSend+extra.multiple,totals.candidates);
 assert.equal(totals.proved+totals.open,totals.candidates);
 assert.equal(singles.conflicts+singles.open,singles.guarded);
 if (activations) console.log(JSON.stringify({activations}));

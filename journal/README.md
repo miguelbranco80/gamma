@@ -660,3 +660,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 588. [Why keep a replay if nothing changed on screen?](2026-12-17-a-change-no-ticket-shows.md) compare repeated fields in the same view and check what a different receipt hides.
 589. [Which attempt did we send?](2026-12-17-two-scores-and-one-request.md) check choices hidden inside a single exit and replay both ways out of the waiting room.
 590. [Can the same text remember two different pairs?](2026-12-17-two-pairs-one-message.md) trace a helper result to its exact append and show two stored pairs with one outgoing message.
+591. [Can we explain a program that never branches?](2026-12-17-the-quiet-handlers.md) use all source handlers as the denominator and check the other single exits separately.

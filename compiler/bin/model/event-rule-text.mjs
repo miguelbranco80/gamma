@@ -66,11 +66,13 @@ export function assignmentLines(c) {
 }
 
 export function eventRuleLines(report,digest) {
-  const rows=checkedRules(report,digest);
+  const rows=checkedRules(report,digest,{direct:true});
   const refusals=refusalLines(report,digest);
   if (!rows.length) return refusals;
   const lines=["Proved for committed decisions · input is this event, saved is the state before it, next is the state after it.",
-    "  A queued request can expire or be cancelled before the adapter starts. Some branches may be unreachable."];
+    rows.some(r=>r.claim.cells.some(c=>c.queue)) ?
+      "  A queued request can expire or be cancelled before the adapter starts. Some branches may be unreachable." :
+      "  Some branches may be unreachable."];
   if (rows.some(r=>r.claim.boundary?.deferred.length))
     lines.push("  Later FIFO replays in the same transaction can change next and retire its requests or timers before commit.");
   if (rows.some(r=>r.claim.boundary?.guarded))
