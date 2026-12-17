@@ -132,3 +132,86 @@ pub(crate) fn literals(p: &Program) -> String {
     }
     format!("[{}]", rows.join(","))
 }
+
+// Keep exactly one read from this binding in a chain of checked '+'
+// expressions with literal strings. Grouping may vary. Neither a helper
+// nor a second read (even of the same field) is a literal.
+#[derive(Default)]
+struct Text {
+    prefix: String,
+    from: Option<Vec<String>>,
+    suffix: String,
+}
+
+impl Text {
+    fn part(&mut self, expr: &Expr, binding: &str) -> bool {
+        match expr {
+            Expr::BinOp { op, lhs, rhs, .. } if op == "+" => {
+                self.part(lhs, binding) && self.part(rhs, binding)
+            }
+            Expr::StrLit(s, _) => {
+                if self.from.is_some() {
+                    self.suffix.push_str(s);
+                } else {
+                    self.prefix.push_str(s);
+                }
+                true
+            }
+            _ if self.from.is_none() => {
+                let mut fields = Vec::new();
+                if !origin(expr, binding, &mut fields) {
+                    return false;
+                }
+                self.from = Some(fields);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+pub(crate) fn text(p: &Program) -> String {
+    fn visit(expr: &Expr, arm: &Arm, to: &mut Vec<String>, rows: &mut Vec<String>) {
+        if let Expr::RecordLit { fields, .. } = expr {
+            for (field, body) in fields {
+                to.push(field.clone());
+                visit(body, arm, to, rows);
+                to.pop();
+            }
+            return;
+        }
+        let mut parts = Text::default();
+        if !matches!(expr, Expr::BinOp { .. }) || !parts.part(expr, arm.binding) {
+            return;
+        }
+        if let Some(from) = parts.from {
+            rows.push(format!(
+                r#"{{"state":{},"view":{},"to":[{}],"line":{},"from":[{}],"prefix":{},"suffix":{}}}"#,
+                string(arm.state),
+                string(arm.version),
+                strings(to),
+                expr.line(),
+                strings(&from),
+                string(&parts.prefix),
+                string(&parts.suffix)
+            ));
+        }
+    }
+
+    let mut rows = Vec::new();
+    for view in &p.views {
+        for arm in &view.arms {
+            let Some(binding) = arm.binding.as_deref() else {
+                continue;
+            };
+            let source = Arm {
+                state: &arm.tag,
+                variant: None,
+                binding,
+                version: &view.name,
+            };
+            visit(&arm.value, &source, &mut vec![], &mut rows);
+        }
+    }
+    format!("[{}]", rows.join(","))
+}

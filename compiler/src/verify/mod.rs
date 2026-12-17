@@ -8,7 +8,9 @@ pub(crate) use forward::{batch_moves, check_release_keys};
 mod outcomes;
 mod policy;
 mod projection;
-pub(crate) use projection::view_copies::{literals as view_constants, read as view_copies};
+pub(crate) use projection::view_copies::{
+    literals as view_constants, read as view_copies, text as view_text,
+};
 mod report;
 mod tlc;
 mod witness_source;

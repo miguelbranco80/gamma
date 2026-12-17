@@ -13,6 +13,7 @@ import { hash,requireThat,same } from "./load.mjs";
 import { observingInputs } from "./receipt-run.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
 import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
+import { agrees,alternatives } from "./reply-text-value.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { matchesCondition } from "./reply-conditions.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
@@ -74,7 +75,7 @@ export async function replayTable(fresh,path,claim,target) {
       const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
       const {cell}=target;
       check(last.from===claim.state && endpoint(last,target,prior,run.store.getContext("sample")) && state.tag===cell.state &&
-        machine.terminalTags.has(state.tag)===cell.terminal && shown===cell.value,
+        machine.terminalTags.has(state.tag)===cell.terminal && agrees(cell,last,state,shown),
         "The committed reply or public value disagrees with the decision table");
       return {trace,reboots:witness.reboots,state:state.tag,shown};
     },{witness});
@@ -112,7 +113,8 @@ async function samples(plan,p,fresh,job,claim,explored) {
   async function visit(steps,target,path=[],frame) {
     const step=steps[path.length], last=path.length+1===steps.length;
     if ((frame?.state.tag??null)!==step.from) return;
-    for (const input of rebootInputs(p,step,frame,gaps)) {
+    const seeds=rebootInputs(p,step,frame,gaps);
+    for (const {input,checks} of alternatives(seeds,last && target.cell.text)) {
       if (found.has(target) || full()) return;
       if (!valid(p,input) || last && !endpoint(input,target,frame?.state,frame?.context)) continue;
       explored.decisions++;
@@ -130,11 +132,15 @@ async function samples(plan,p,fresh,job,claim,explored) {
         continue;
       }
       const {cell}=target, state=next.frame.state;
-      check(state.tag===cell.state && reading(p,state,claim.field)===cell.value,
+      check(state.tag===cell.state && agrees(cell,input,state,reading(p,state,claim.field)),
         "Generated reply differs from the proposed decision table");
       explored.stores++;
-      try { found.set(target,await replayTable(fresh,prefix,claim,target)); }
-      catch (e) {
+      try {
+        const sample=await replayTable(fresh,prefix,claim,target);
+        check(!checks.length || sample.shown!==checks[0].shown,"Changing the copied field did not change the public value");
+        checks.push(sample);
+        if (checks.length===(cell.text ? 2 : 1)) found.set(target,checks);
+      } catch (e) {
         if (e instanceof RequestMismatch) throw e;
         gaps.add(e.message.slice(0,100));
       }
@@ -146,7 +152,7 @@ async function samples(plan,p,fresh,job,claim,explored) {
   }
   const open=goals.find(g=>!found.has(g.target));
   requireThat(!open,"Missing guarded replay of "+open?.target.event+" · "+[...gaps].join(", "));
-  return goals.map(({target})=>found.get(target));
+  return goals.flatMap(({target})=>found.get(target));
 }
 
 export async function replyTables(compiler,file,digest,projection,out) {
@@ -158,7 +164,8 @@ export async function replyTables(compiler,file,digest,projection,out) {
   try {
     const plan=inductionPlan(compiler,file,digest);
     report.digest=plan.digest;
-    requireThat(same(plan.viewConstants,projection.viewConstants) && same(plan.viewCopies,projection.viewCopies),
+    requireThat(same(plan.viewConstants,projection.viewConstants) && same(plan.viewCopies,projection.viewCopies) &&
+      same(plan.viewText,projection.viewText),
       "Changed source view metadata");
     const p=await enforcedProgram(compiler,file);
     requireThat(p.info.digest===plan.digest,"Different executable for reply analysis");
@@ -194,7 +201,13 @@ export async function replyTables(compiler,file,digest,projection,out) {
 
 export function checkedTables(report,digest) {
   if (!digest || report?.digest!==digest || report.status!=="analyzed") return [];
-  return report.rows.filter(r=>r.status==="proved" && r.samples?.length && r.proof?.digest &&
-    r.proof.evidence===signature(digest,r) &&
-    same(r.proof.expected,[...r.claim.entries.flatMap(e=>e.cells.map(()=>"sat")),"unsat"])).map(r=>r.claim);
+  // A label and its copied detail can share the same deciding branches.
+  // Never display either from a group with stale evidence for the other.
+  const rows=report.rows.filter(r=>r.status==="proved");
+  const key=r=>JSON.stringify([r.state,r.operation]);
+  const valid=r=>r.claim?.state===r.state && r.claim.operation===r.operation && same(r.claim.field,r.field) &&
+    r.samples?.length && r.proof?.digest && r.proof.evidence===signature(digest,r) &&
+    same(r.proof.expected,[...r.claim.entries.flatMap(e=>e.cells.map(()=>"sat")),"unsat"]);
+  const stale=new Set(rows.filter(r=>!valid(r)).map(key));
+  return rows.filter(r=>!stale.has(key(r))).map(r=>r.claim);
 }

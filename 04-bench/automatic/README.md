@@ -728,7 +728,8 @@ In the [cleanup](../litter/README.md#one-volunteer) two handlers display differe
 out=$(mktemp -d)
 compiler/bin/gamma review 04-bench/litter/cleanup.gamma --out "$out/review"
 z3 "$out/review/current/reply-table-0.smt2"
-node --test 04-bench/automatic/reply-table.test.mjs
+node --test 04-bench/automatic/reply-table.test.mjs 04-bench/automatic/reply-text-value.test.mjs
+compiler/bin/gamma review 04-bench/wildlife/crossing.gamma --brief
 node 04-bench/automatic/reply-table-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
 ```
 
@@ -738,7 +739,9 @@ In `--brief` a table fits on one line or goes to the detailed report. A compound
 
 The compiler supplies the state flags and direct view literals. The [replay](../../compiler/bin/model/reply-table-run.mjs) exercises both ends of each interval, each Boolean, each inferred condition and each unconditional case against a second build on SQLite. For a lost write reply it reopens the database to get the actual recovery event. `evidence.replyTables` keeps the inputs, observations and solver files. Try the signed temperature test with a single exception at zero.
 
-A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Calculated answers, deferral, local peers and keyed replies are outside this check. The solver checks the relation to a state. The literal for that state comes from the source projection and is checked on the execution samples.
+A field may also combine literal answers with [one direct copy](../../compiler/bin/model/reply-text-value.mjs) of a reply String. For the camera, `Saved "saved " + reply` means that the displayed text includes the exact receipt. Every path from that handler to the terminal state must copy the same input field. The view must read it once, with optional literal text on either side. Two SQLite runs vary just that field. A calculation that happens to return the same example cannot replace the structural check.
+
+A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, local peers and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
 
 ### Which fields decide the answer?
 

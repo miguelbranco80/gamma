@@ -659,10 +659,13 @@ export function brief(r,out) {
     body.push(scope+" External policies and outcome files need separate checks.");
   } else if (r.status!=="invalid" && e.current) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
-    body.push(omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
+    const replies = body.some(s=>tables.includes(s));
+    body.push(omitted && replies ?
+      "Graph samples omit executable guards. Reply tables assume commits and successful reads. Clocks and services are simulated." :
+      omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
       body.some(s=>callerLines.includes(s)) ?
       "Fresh runs. Caller and reply tables assume commits and successful reads. Writes are queued. Simulated clocks and services." :
-      body.some(s=>tables.includes(s)) ?
+      replies ?
       "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");
   }

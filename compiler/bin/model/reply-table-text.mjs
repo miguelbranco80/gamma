@@ -17,11 +17,18 @@ function band(c) {
   return name+range+" ";
 }
 
+function answer(c) {
+  if (!c.text) return JSON.stringify(c.value);
+  const {prefix,suffix,source}=c.text;
+  return [prefix && JSON.stringify(prefix),"reply"+source.slice(5),suffix && JSON.stringify(suffix)]
+    .filter(Boolean).join(" + ");
+}
+
 function summarize({state,operation,field,entries},brief) {
   const key=[field.view,...field.to].join(".");
   const groups=new Map();
   for (const {event,cells} of entries) {
-    const outcomes=cells.map(c=>band(c)+JSON.stringify(c.value)+
+    const outcomes=cells.map(c=>band(c)+answer(c)+
       (brief ? "" : " ("+c.state+(c.terminal ? ", final" : "")+")")).join(", ");
     if (!groups.has(outcomes)) groups.set(outcomes,[]);
     groups.get(outcomes).push(event.split("::")[1]);
@@ -38,7 +45,10 @@ export function tableLines(report,digest,brief=false) {
   if (brief) return claims.flatMap(c=>summarize(c,true)).slice(0,2);
   const lines=claims.length ? ["Proved on committed replies and successful reads. Some inputs may be unreachable.",
     ...claims.flatMap(c=>summarize(c,false))] : [];
+  if (claims.some(c=>c.entries.some(e=>e.cells.some(c=>c.text))))
+    lines.push("Here reply means the payload. SQLite varied each copied field while keeping the preceding steps fixed.");
   if (report?.digest===digest && digest) {
+    if (report.truncated) lines.push("Other reply fields remain open at the review limit.");
     const open=report.rows.find(r=>r.reason);
     if (open) lines.push("Public replies in "+open.state+" remain open for "+open.operation+". "+open.reason+".");
   }

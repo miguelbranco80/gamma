@@ -603,3 +603,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 531. [Can the store keep the second worker out?](2026-12-17-one-local-recovery-owner.md) a durable ownership requirement closes the live takeover race and leaves real lost answers open.
 532. [What has to happen to queue three frames?](2026-12-17-committed-input-rules.md) Z3 checks the conditions and field equations for a whole caller or alarm decision. SQLite tests each alternative.
 533. [Which reading starts the clock?](2026-12-17-which-reading-starts-the-clock.md) separate queueing, claiming and actually calling the camera.
+534. [Which receipt is shown?](2026-12-17-which-receipt-is-shown.md) check a copied String as well as the literal replies around it.

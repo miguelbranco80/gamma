@@ -3,6 +3,7 @@
 // Compute candidate intervals first. Throw the optimizer results away
 // as assumptions and prove the complete table from the checked branches.
 import { and, holds, numeric, or } from "./induction-logic.mjs";
+import { checkTextSites,copiedReply,replyText } from "./reply-text-value.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
@@ -18,12 +19,18 @@ const admitted=h=>and([h.domain,h.valid]);
 const tests=(h,terms)=>terms.map(x=>query(and([admitted(h),x]))).join("");
 const input=k=>(k==="input" || k.startsWith("input.")) && !k.includes("#");
 
-function output(plan,m,field,state) {
+function output(plan,m,h,field,state) {
   const matches=r=>r.state===state && r.view===field.view && same(r.to,field.to);
   const rows=plan.viewConstants.filter(matches);
   const terminal=plan.states.find(s=>s.tag===state)?.terminal;
-  requireThat(terminal===m.terminalTags.has(state) && rows.length===1 && !plan.viewCopies.some(matches),
-    "Missing or conditional literal in "+state);
+  const decorated=plan.viewText.filter(matches), copies=plan.viewCopies.filter(matches);
+  requireThat(terminal===m.terminalTags.has(state) && rows.length+decorated.length+copies.length===1,
+    "Missing or conditional literal or reply field in "+state);
+  if (!rows.length) {
+    const read=decorated[0] ?? copies[0];
+    requireThat(terminal && read.variant==null,"Conditional or non-final reply text in "+state);
+    return {state,terminal,line:read.line,text:replyText(plan,h,read)};
+  }
   const [{value,line}]=rows;
   requireThat(["string","boolean"].includes(typeof value) || Number.isSafeInteger(value),"Invalid answer in "+state);
   return {state,terminal,value,line};
@@ -95,6 +102,7 @@ function propose(plan,h,run) {
 }
 
 export function* tableJobs(plan,p) {
+  const extra=[];
   const groups=Map.groupBy(plan.handlers.filter(h=>p.machine.inputs.replies.has(h.event)),
     h=>JSON.stringify([h.from,h.event.split("::")[0]]));
   for (const hs of groups.values()) {
@@ -103,11 +111,18 @@ export function* tableJobs(plan,p) {
     if (destinations.size<2) continue;
     const literals=plan.viewConstants.filter(r=>destinations.has(r.state));
     for (const rs of Map.groupBy(literals,r=>JSON.stringify([r.view,r.to])).values()) {
-      if (new Set(rs.map(r=>r.value)).size<2) continue;
       const {view,to}=rs[0];
-      yield {state,operation,field:{view,to},hs};
+      const job={state,operation,field:{view,to},hs};
+      if (new Set(rs.map(r=>r.value)).size>=2) yield job;
+      else {
+        const match=r=>destinations.has(r.state) && r.view===view && same(r.to,to);
+        if (plan.viewText.some(match) || plan.viewCopies.some(r=>match(r) && copiedReply(plan,hs,r)))
+          extra.push(job);
+      }
     }
   }
+  // A new one-literal candidate must not consume an existing row's budget.
+  yield* extra;
 }
 
 export function certifyTable(plan,p,{state,operation,field,hs}) {
@@ -133,12 +148,12 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   for (const h of hs) {
     const parts=propose(plan,h,run);
     requireThat(parts.length && expected.length+parts.length<=limits.cells,"Missing or oversized table");
-    const cells=parts.map(({to,...part})=>({...part,...output(plan,m,field,to)}));
+    const cells=parts.map(({to,...part})=>({...part,...output(plan,m,h,field,to)}));
     entries.push({event:h.event,line:h.line,cells});
     const terms=cells.map(c=>membership(h,c,plan.strings));
     proof+="; "+h.event+" at L"+h.line+" · "+Object.entries(h.vars).map(([k,v])=>k+"="+v).join(", ")+"\n";
     for (const [i,c] of cells.entries()) {
-      proof+="; "+c.state+" at L"+c.line+"\n"+tests(h,[terms[i]]);
+      proof+="; "+c.state+" at L"+c.line+(c.text ? " via "+JSON.stringify(c.text) : "")+"\n"+tests(h,[terms[i]]);
       expected.push("sat");
     }
     // Include all exits from the decision inventory, even the ones that
@@ -146,6 +161,11 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
     // one destination. Eligibility for delivery is a separate question.
     const wrong=h.routes.map(r=>and([r.when,no(or(terms.filter((_,i)=>cells[i].state===r.to)))]));
     conflicts.push(and([admitted(h),or([no(once(terms)),no(once(h.routes.map(r=>r.when))),...wrong])]));
+  }
+  if (checkTextSites(plan,hs,entries,field)) {
+    proof+="; Also check projected evaluations on the handlers for copied text.\n";
+    for (const h of hs) for (const site of h.sites)
+      conflicts.push(and([admitted(h),site.when,no(site.safe)]));
   }
   proof+="; Any uncovered input, overlapping cases or disagreeing exit?\n"+query(or(conflicts));
   expected.push("unsat");
