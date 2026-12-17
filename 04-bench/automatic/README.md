@@ -4581,6 +4581,18 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### When should an explanation keep the local names?
+
+The [print workshop](../exp14-split/README.md) can compute four
+outputs without exceeding the expression budget. Fully expanding them
+repeats the table capacities and number of people seated. The
+[calculation pass](../../compiler/bin/model/shared-calculation.mjs)
+tries to keep common intermediate numbers for long formulas. If all
+outputs already have proofs, the new list of equations must also be
+shorter. Each moved output is checked again. If that fails, the original
+answers survive. Run `node --test 04-bench/automatic/shared-calculation.test.mjs`
+to compare both explanations of the workshop and check its seven edits.
+
 ### Did we actually get each answer?
 
 A terminal state can contain several different answers. For one

@@ -12,6 +12,7 @@ import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {calculationMatches,equationText} from "../../compiler/bin/model/shared-calculation.mjs";
 import {programs} from "../exp13-radio/edits.mjs";
 import {expected} from "../exp13-radio/oracle.mjs";
+import {applyEdit,edits} from "../exp14-split/edits.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
 
 const radio=readFileSync(new URL("../exp13-radio/original.gamma",import.meta.url),"utf8");
@@ -180,4 +181,26 @@ test("a locally feasible label can still be unreachable from the actual opening"
   const text=eventRuleLines(report,plan.digest).join("\n");
   assert.match(text,/next.size = "empty" · SQLite/);
   assert.match(text,/next.size = "full" · no committed example found/);
+});
+
+test("share long proven outputs when the shorter equations still explain both labels",async t=>{
+  const source=readFileSync(new URL("../exp14-split/workshop.gamma",import.meta.url),"utf8");
+  for (const edit of [undefined,...edits]) {
+    const {row,cell,dir,coverage,h,plan,file}=await open(t,edit?applyEdit(source,edit):source,"Seat");
+    assert.equal(coverage.status,"complete");
+    assert.deepEqual(new Set(row.examples.map(e=>e.state.value.status)),new Set(["Seated","Waitlist"]));
+    assert.equal(cell.equations.lets.length,7);
+    assert.equal(cell.equations.outputs.length,4);
+    assert.equal(cell.values.length,0);
+    rerunProof(row,dir,["sat","sat","unsat"]);
+    const lines=branches("Seat",row.claim);
+    assert.ok(lines.every(line=>line.length<=118));
+    if (!edit) {
+      const inline=eventRule(plan,await enforcedProgram(gamma,file),{...h,names:{}});
+      const version=inline.claim.cells[0];
+      assert.equal(version.values.length,4);
+      assert.equal(version.unknown.length,0);
+      assert.ok(lines.join("\n").length<branches("Seat",inline.claim).join("\n").length);
+    }
+  }
 });

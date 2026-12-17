@@ -42,3 +42,13 @@ Gamma source alone. In a separate test each of the eight programs ran
 on all 10,829 inputs. The 86,632 direct decisions and 86,632 SQLite
 decisions matched the expected behavior of their own version. That
 includes reproducing the four errors deliberately introduced here.
+
+## Read the decision
+
+After building the CLI with Z3 available, run
+`compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma --decisions`.
+Follow `seated` into the half assigned to the aisle and the overflow
+assigned to the window. The [checks](../automatic/shared-calculation.test.mjs)
+rerun the calculation proofs for the eight versions. Each has two
+actual outcomes in SQLite. For the original, keeping seven intermediate
+numbers cuts the decision row from 828 to 506 characters before wrapping.

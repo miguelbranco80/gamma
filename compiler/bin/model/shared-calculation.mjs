@@ -14,7 +14,7 @@ const identifier=x=>typeof x==="string" && /^[A-Za-z_]\w{0,39}$/.test(x) &&
 
 // A source name is just a suggestion. Intern structurally equal nodes
 // even when the checked projection has evaluated the expression twice.
-function graph(plan,h) {
+export function formulaGraph(plan,h) {
   const seen=new Map(),keys=new Map(),nodes=[];
   function bind(id,read) {
     if (seen.has(id)) return seen.get(id);
@@ -28,7 +28,7 @@ function graph(plan,h) {
       }
       x=["node",keys.get(key)];
     }
-    if (x?.[0]==="node" && identifier(h.names[id])) nodes[x[1]].hint??=id;
+    if (x?.[0]==="node" && identifier(h.names?.[id])) nodes[x[1]].hint??=id;
     seen.set(id,x);
     return x;
   }
@@ -43,7 +43,7 @@ function fresh(label,used) {
 }
 
 export function suggestEquations(plan,h,r,fields) {
-  const {reader,nodes}=graph(plan,h), lets=[], bound=new Map(), names=new Set();
+  const {reader,nodes}=formulaGraph(plan,h), lets=[], bound=new Map(), names=new Set();
   const outputs=Object.entries(fields).map(([field,type])=>({field,type,formula:reader.term(r.updates[field])}));
   let fuel=1024;
   function expand(x,text=false) {
@@ -103,16 +103,34 @@ export function equationError(h,r,fields,strings,claim) {
 }
 
 export function calculations(plan,h,r,cell,dest,check) {
-  if (!cell.unknown.length || !cell.terminal || !cell.entered || cell.queue || cell.requests ||
+  if (!cell.terminal || !cell.entered || cell.queue || cell.requests ||
       cell.tags || cell.options || h.from===null || !plan.callers.includes(h.event) ||
       !Object.keys(h.names??{}).length || Object.keys(h.slots).length || Object.keys(dest.slots).length) return;
   try {
-    const fields=Object.fromEntries(cell.unknown.map(k=>[k,dest.shape[k]]));
-    const proposal=suggestEquations(plan,h,r,fields);
-    const bad=equationError(h,r,fields,plan.strings,proposal);
-    if (check([and([r.when,bad])])[0]) return;
-    cell.equations=proposal;
-    cell.unknown=[];
+    // Several already proved equations can repeat a long calculation.
+    // Try sharing their definitions too. Fall back to just the missing
+    // outputs if any previously known formula cannot be represented.
+    const computed=cell.values.filter(x=>x.value.formula);
+    const before=computed.map(x=>show(x.value.formula).length);
+    const long=before.some(n=>n>100) || before.reduce((a,b)=>a+b,0)>320;
+    if (!cell.unknown.length && !long) return;
+    const alternatives=long ? [computed,[]] : [[]];
+    for (const move of alternatives) {
+      const keys=[...cell.unknown,...move.map(x=>x.field)];
+      if (!keys.length) continue;
+      try {
+        const fields=Object.fromEntries(keys.sort().map(k=>[k,dest.shape[k]]));
+        const proposal=suggestEquations(plan,h,r,fields);
+        if (!cell.unknown.length && equationText(proposal).join(" ").length>=
+            computed.map(x=>x.field+" = "+show(x.value.formula)).join(" ").length) continue;
+        const bad=equationError(h,r,fields,plan.strings,proposal);
+        if (check([and([r.when,bad])])[0]) continue;
+        cell.values=cell.values.filter(x=>!move.includes(x));
+        cell.equations=proposal;
+        cell.unknown=[];
+        return;
+      } catch { /* Leave an already proved formula alone. */ }
+    }
   } catch { /* Preserve the unresolved assignments. */ }
 }
 
