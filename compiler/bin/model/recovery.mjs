@@ -363,19 +363,24 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       "Expected exactly one Writer assignment for the queued call");
     return batch;
   }
-  // The first pump can still be waiting for sibling reads when a
-  // second pump fires the timer and claims its write in that same round.
+  // After any serial reads, a pump can still be waiting for siblings
+  // when a later pump fires the timer and claims its write.
   async function timed({ prefix, during, ...action }) {
     const { reads, timer } = prefix;
     const byAttempt = new Map(reads.map(r=>[r.attemptId,{...r}]));
-    const { work, timers, buffered } = saved();
+    const { work, timers, buffered, settled } = saved();
     requireThat(!restart && !p.writer && now===0, "Expected a fresh start for timed handoff");
-    if (buffered || !reads.length || byAttempt.size!==reads.length || timers.length!==1 || !same(timers[0],timer) ||
+    if (buffered || !same(settled.map(s=>[s.kind,s.attemptId,s.claimGen]),prefix.prior ?? []) ||
+        (!reads.length && (!settled.length || work.length)) ||
+        byAttempt.size!==reads.length || timers.length!==1 || !same(timers[0],timer) ||
         !reads.every(r=>work.some(w=>w.attemptId===r.attemptId && w.kind===r.kind)) ||
         timer.dueAtMs!==action.atMs || action.atMs<=0 || !work.every(w=>
           w.readonly && w.status==="Pending" && (w.safeUntilMs==null || w.safeUntilMs>0) &&
           w.timeoutMs>(byAttempt.has(w.attemptId) ? 0 : action.atMs)))
       throw new Unsupported("Different reads or timer before the timed handoff");
+    // The last serial reply may itself have armed this timer. No extra
+    // pump at time zero, and no opportunity to dispatch unrelated work.
+    if (!reads.length) return apply(action,during);
     const hold = {reads:byAttempt}, stop = new Error("End of timed prefix");
     round = { hold, script:[], calls:[], instanceId:id };
     let failure;
@@ -391,7 +396,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         gate.resolve();
         await setImmediate();
         const next = saved();
-        requireThat(call.seen && next.settled.length===i+1 && next.settled[i].attemptId===attemptId,
+        requireThat(call.seen && next.settled.length===settled.length+i+1 && next.settled.at(-1).attemptId===attemptId,
           "Expected one read settlement before the timed handoff");
         if (next.buffered || !same(next.timers,timers) || next.work.length!==work.length-i-1 ||
             !next.work.every(w=>w.readonly && w.status==="Dispatched" && w.claimGen===1))

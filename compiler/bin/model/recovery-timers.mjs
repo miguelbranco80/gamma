@@ -1,6 +1,6 @@
 // A dispatch date or a confirmed reply may expose a timed write. Replay
-// the initial read batch and the timer in a fresh store. Never install a
-// claim or advance a timer by dispatching an event supplied by the sample.
+// serial reads, an optional final read batch and the timer in a fresh
+// store. Only the live worker can claim work or advance a timer.
 import { issueCutoffs } from "./issue-cutoff.mjs";
 import { hash, requireThat, same } from "./load.mjs";
 import { session, Unsupported } from "./recovery.mjs";
@@ -46,19 +46,43 @@ function* handoffs(dates,replies) {
   }
 }
 
+// A read can queue the next one, or arm the timer for the first time.
+// Use an ordinary confirmed pump for each such singleton. Leave a group
+// of reads (and any unanswered siblings) to the existing timed pump.
+async function prepare(run,path,action) {
+  const {reads,timer} = action.prefix, prior = [];
+  for (const [i,{kind,attemptId,reply}] of reads.entries()) {
+    const {work,timers,buffered} = run.saved();
+    if (work.length!==1 || (i===reads.length-1 && same(timers,[timer]))) break;
+    const [w] = work;
+    if (buffered || timers.some(t=>t.dueAtMs<=0) || !w.readonly || w.status!=="Pending" ||
+        w.claimGen!==0 || w.kind!==kind || w.attemptId!==attemptId || (w.safeUntilMs!=null && w.safeUntilMs<=0))
+      return;
+    const step = {atMs:0,confirmed:{kind,attemptId},replies:[reply]};
+    path.push(step);
+    await run.apply(step);
+    prior.push([kind,attemptId,1]);
+  }
+  return prior.length ? {...action,prefix:{prior,reads:reads.slice(prior.length),timer}} : action;
+}
+
 async function sites(p,{args,action},operation,example) {
-  let index = 0, isolated = false;
-  const found = [];
+  let index = 0, isolated = false, timed = false;
+  const found = [], path = [];
   const run = session(p,{hit(cut,{kind,state,claim}) {
     index++;
-    if (cut==="created" || cut==="read-in-flight") return;
+    if (!timed || cut==="read-in-flight") return;
     const image = run.snapshot();
     if (cut==="before-write") isolated = image.saved.work.length===1;
-    found.push({args,path:[action],cut,kind,state,index,claim,checkpoint:hash(JSON.stringify(image))});
+    found.push({args,path,cut,kind,state,index,claim,checkpoint:hash(JSON.stringify(image))});
   }});
   try {
     run.start(args);
-    const variants = await run.apply(action);
+    const target = await prepare(run,path,action);
+    if (!target) return;
+    path.push(target);
+    timed = true;
+    const variants = await run.apply(target);
     const [before,after,end] = found;
     if (found.length!==3 || !isolated || before.cut!=="before-write" || after.cut!=="after-write" ||
         end.cut!=="pump-committed" || end.kind!==action.prefix.timer.name || before.kind!==operation) return;
@@ -105,7 +129,9 @@ export async function timedCrashes(compiler,file,p,cases,bounds,gaps,missing,aud
     missing.delete(operation);
     audit.starts.push({id,args:structuredClone(proposal.args)});
     const results = [];
-    (audit.timed ??= []).push({id,operation,atMs:sample.atMs,safeUntilMs:sample.safeUntilMs,results});
+    const serialReads = base.before.path.length-1;
+    (audit.timed ??= []).push({id,operation,atMs:sample.atMs,safeUntilMs:sample.safeUntilMs,
+      ...(serialReads && {serialReads}),results});
     function add(site,info) {
       if (cases.length===bounds.crashes) {gaps.add("Additional crash points beyond the limit"); return;}
       cases.push({...site,fromReply:id});

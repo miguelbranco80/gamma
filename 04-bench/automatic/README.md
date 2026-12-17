@@ -2627,7 +2627,7 @@ Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`
 
 The original sampler has first choice of all 20 cases. For any missing read or write the additional pass can try up to 24 histories of at most eight events. It needs a single machine, no buffered input or due timers, and one pending call per reply with its first claim at the time of delivery. An observed response helps find the crash. The simulated service can answer differently after restart.
 
-[One additional schedule](recovery-timers.test.mjs) can hold other reads before their timeouts. It answers one or more initial reads at time zero in the observed order and fires the only timer at its due time. A cutoff example or a [confirmed reply](../../compiler/bin/model/reply-crashes.mjs) can supply the inputs. Each read counts toward the depth bound. At handoff the worker must see one write and no other work. A reply example must match the whole fresh claim, including payload, attempt and cutoff. See the [print desk replays](../auto-holdout/dispatch/README.md#can-a-restarting-worker-reach-the-booking). The worker repeats the exact checkpoints in a separate process. Spare positions can change one reply field or insert the first payload-free caller between a recipient commit and the reply. Failed or missing proposals cannot establish what a service would do.
+[One additional schedule](recovery-timers.test.mjs) can hold other reads before their timeouts. It answers reads at time zero in the observed order, including a chain where one read queues the next. The last read can arm the timer or open another read batch. The worker fires the only timer at its due time. A cutoff example or a [confirmed reply](../../compiler/bin/model/reply-crashes.mjs) can supply the inputs. Each read counts toward the depth bound. At handoff the worker must see one write and no other work. A reply example must match the whole fresh claim, including payload, attempt and cutoff. See the [print desk replays](../auto-holdout/dispatch/README.md#can-a-restarting-worker-reach-the-booking). The worker repeats the exact checkpoints in a separate process. Spare positions can change one reply field or insert the first payload-free caller between a recipient commit and the reply. Failed or missing proposals cannot establish what a service would do.
 
 ```sh
 compiler/bin/gamma recover 04-bench/auto-holdout/dispatch/dispatch.gamma
@@ -2635,6 +2635,14 @@ node --test 04-bench/automatic/recovery-timers.test.mjs
 ```
 
 The original print desk went from 11 to 16 actual process kills with 20 ignored redeliveries and 144 body comparisons. A changed order number in the booking receipt led to CheckWithPress. The [desk releases](../auto-holdout/dispatch/README.md) include a version that still reports Reserved and another that reports Withdrawn after the shop recorded the job.
+
+### Can one read start the next before the timer?
+
+A cold store locates a bin, inspects its seal, waits one second and archives the lot if the seal is still valid. The two reads have different attempt numbers. The second can be queued only after the first reply. An earlier recovery search tried seven more inputs and still never interrupted the archive write.
+
+Run `node --test 04-bench/automatic/recovery-timers.test.mjs`. The [worker](../../compiler/bin/model/recovery-timers.mjs) uses real read pumps, checks both settlements and the newly armed timer, then dispatches one millisecond before expiry. It can also keep a sibling read open after a serial reply. No clock jump past a sibling timeout is allowed.
+
+The first 12 process kills were unchanged. The extra five include a crash before recording the archive, one after recording it and three committed outcomes. Nine more redelivery checks bring the total to 20. Reissuing after a lost acknowledgment can give two ordinary archive records. [Controls](recovery-timers.test.mjs) check the cold databases and change an earlier claim generation, the settlement order and the timer identity. The existing 20-kill cap and depth limit still apply. Expiry and timeout remain unobserved on this path.
 
 ### Can the worker accept a matching receipt after a crash?
 

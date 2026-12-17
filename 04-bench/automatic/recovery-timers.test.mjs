@@ -229,3 +229,197 @@ test("each read costs a step and both must actually settle before the timed hand
   reversed.path[0].prefix.reads.reverse();
   assert.throws(()=>attempt(reversed),/Different crash point|Crash point not reached/);
 });
+
+// The second read exists only after the first has settled. Only the second
+// answer arms Finish. The ordinary generated readings miss the future date.
+const serial = `module ColdChain
+version 1
+type Seal { code: String, valid: Instant }
+type File { lot: String, code: String }
+external Depot {
+  send readonly locate(lot: String, timeout: Duration) -> Bin(String) | TimedOut
+  send readonly inspect(bin: String, timeout: Duration) -> Found(Seal) | TimedOut
+  send archive(lot: String, seal: Seal, timeout: Duration, safe_until: Instant)
+    -> Stored(File) | Expired | TimedOut | UncertainCrash
+}
+event { Stop }
+states v1 {
+  Locating
+  Inspecting
+  Holding(Seal)
+  Writing(Seal)
+  terminal Verified
+  terminal Audit
+  terminal Stopped
+}
+machine ColdChain(lot: String) uses Depot {
+  init() => {
+    send Depot.locate(lot, timeout: 2s)
+    enter Locating
+  }
+  state Locating {
+    on Stop => enter Stopped
+    on Depot.locate::Bin(b) => {
+      if b != "" && b != lot {
+        send Depot.inspect(b, timeout: 2s)
+        enter Inspecting
+      } else { enter Stopped }
+    }
+    on Depot.locate::TimedOut => enter Stopped
+  }
+  state Inspecting {
+    on Stop => enter Stopped
+    on Depot.inspect::Found(s) => enter Holding(s)
+    on Depot.inspect::TimedOut => enter Stopped
+  }
+  state Holding(s) after 1s => Finish {
+    on Stop => enter Stopped
+    on Finish => {
+      if s.valid > now && s.code != "" && s.code != lot && lot != "" {
+        send Depot.archive(lot, s, timeout: 1s, safe_until: s.valid)
+        enter Writing(s)
+      } else { enter Stopped }
+    }
+  }
+  state Writing(s) {
+    ignore Stop
+    on Depot.archive::Stored(f) => {
+      if f.lot == lot && f.code == s.code { enter Verified }
+      else { enter Audit }
+    }
+    on Depot.archive::{TimedOut | Expired} => enter Audit
+    on Depot.archive::UncertainCrash => enter Audit
+  }
+}
+`;
+
+test("two serial replies expose a missing timed write without displacing ordinary cases", t=>{
+  const f = fixture(t,serial), r = f.run();
+  const [timed] = r.discovery.replyPaths.timed;
+  assert.equal(timed.serialReads,2);
+  assert.equal(timed.operation,"Depot.archive");
+  assert.equal(timed.atMs,1000);
+  const [before,after,plain,edited,caller] = r.cases.slice(r.discovery.sites);
+  assert.deepEqual([before.cut,after.cut],["before-write","after-write"]);
+  assert.equal(before.machineDigest,after.machineDigest);
+  assert.deepEqual(after.interrupted,before.interrupted);
+  const {lot,seal} = after.interrupted.payload;
+  assert.equal(after.interrupted.safeUntilMs,seal.valid);
+  assert.ok(lot && seal.code && seal.code!==lot && seal.valid>1000);
+  assert.deepEqual(after.prefix.map(x=>x.event??x.send),["Init","Depot.locate","Depot.locate::Bin",
+    "Depot.inspect","Depot.inspect::Found","Finish","Depot.archive"]);
+  assert.deepEqual(after.prefix.map(x=>x.atMs),[0,0,0,0,0,1000,1000]);
+  const bin = after.prefix[2].answer;
+  assert.ok(bin && bin!==lot);
+  assert.deepEqual(after.prefix[3].payload,{bin});
+  assert.deepEqual(after.prefix[4].answer,seal);
+  assert.deepEqual(after.saved.settled.map(s=>[s.kind,s.attemptId,s.claimGen]),[["Depot.locate",1,1],["Depot.inspect",2,1]]);
+  assert.deepEqual(before.saved.writes,[]);
+  assert.deepEqual(after.saved.writes,[{kind:"Depot.archive",payload:{lot,seal},ordinary:1,idempotent:1}]);
+  for (const row of [before,after]) {
+    const [out] = row.recovery.outcomes;
+    assert.equal(out.trace[0].event,"Depot.archive::UncertainCrash");
+    assert.equal(out.state.tag,"Audit");
+    assert.deepEqual(out.writes,row.saved.writes);
+  }
+  assert.deepEqual(timed.results.map(x=>x.changed??x.caller),[undefined,"lot","Stop"]);
+  assert.deepEqual([plain,edited,caller].map(x=>x.saved.state.tag),["Verified","Audit","Verified"]);
+  assert.deepEqual(caller.recovery.checks.map(x=>x.event.kind),["Finish","Stop","Depot.archive::Stored"]);
+  assert.ok(r.gaps.includes("No recorded transition for Depot.archive::Expired"));
+
+  // Remove only the serial prefix. Existing simultaneous reads and the
+  // ordinary discovery queue still run with the same crash and step caps.
+  f.mutate("compiler/bin/model/recovery-timers.mjs","const target = await prepare(run,path,action);","const target = action;");
+  const prior = f.run();
+  assert.ok(prior.gaps.includes("No interrupted send for Depot.archive"));
+  assert.equal(prior.discovery.replyPaths.matched,0);
+  assert.equal(r.discovery.prefixes,prior.discovery.prefixes);
+  assert.equal(r.crashes,prior.crashes+5);
+  assert.equal(r.redeliveries,prior.redeliveries+9);
+  assert.deepEqual(r.cases.slice(0,prior.crashes),prior.cases);
+});
+
+test("reissuing on the lost archive reply produces a second ordinary record", t=>{
+  const f = fixture(t,serial.replace("on Depot.archive::UncertainCrash => enter Audit",
+    "on Depot.archive::UncertainCrash => { send Depot.archive(lot, s, timeout: 1s, safe_until: s.valid) enter Writing(s) }"));
+  const head = "export async function issueCutoffs(compiler,file,digest,out) {";
+  f.mutate("compiler/bin/model/issue-cutoff.mjs",head,head+' return {status:"no-replay"};');
+  const r = f.run(), [hit] = r.programRepeats;
+  assert.match(r.discovery.replyPaths.timed[0].id,/^timer-reply-/);
+  assert.equal(hit.operation,"Depot.archive");
+  const row = r.cases[hit.caseIndex], out = row.recovery.outcomes[hit.outcomeIndex];
+  assert.equal(row.cut,"after-write");
+  assert.equal(out.trace[0].event,"Depot.archive::UncertainCrash");
+  assert.equal(out.trace[hit.stepIndex].attemptId,4);
+  assert.deepEqual(out.writes,[{kind:hit.operation,payload:row.interrupted.payload,ordinary:2,idempotent:1}]);
+});
+
+async function serialProbe(t,source) {
+  const {dir} = fixture(t,source), file = join(dir,"app.gamma"), p = await load(gamma,file);
+  async function extra(depth,spare=bounds.crashes) {
+    const cases = Object.keys(p.layout.operations).filter(k=>p.layout.operations[k].mode==="read")
+      .map(kind=>({cut:"read-in-flight",kind}));
+    const n = cases.length;
+    await extraCrashes(gamma,file,p,cases,{...bounds,depth,crashes:Math.min(bounds.crashes,n+spare)},new Set());
+    return cases.slice(n);
+  }
+  return {dir,extra,kill:(c,path=mkdtempSync(join(dir,"worker-")))=>crash(gamma,file,p,path,c)};
+}
+
+test("the fresh worker must reproduce both settlements and use the newly armed timer",async t=>{
+  const moved = serial.replace("state Locating {","state Locating after 4s => SearchExpired { on SearchExpired => enter Stopped");
+  const {dir,extra,kill} = await serialProbe(t,moved);
+  assert.deepEqual(await extra(2),[]);
+  assert.deepEqual((await extra(3,1)).map(c=>c.cut),["before-write"]);
+  const cases = await extra(3);
+  assert.deepEqual(cases.map(c=>c.cut),["before-write","after-write","pump-committed","pump-committed"]);
+  const after = cases[1], root = mkdtempSync(join(dir,"cold-"));
+  assert.deepEqual(after.path.map(x=>x.confirmed?.kind??x.prefix.timer.name),["Depot.locate","Depot.inspect","Finish"]);
+  const image = kill(after,root);
+  const db = new DatabaseSync(join(root,"gamma.sqlite"),{readOnly:true});
+  const peer = new DatabaseSync(join(root,"peer.sqlite"),{readOnly:true});
+  try {
+    const rows = db.prepare("SELECT attempt_id,kind,status,claim_gen FROM outbox ORDER BY attempt_id").all();
+    assert.deepEqual(rows.map(Object.values),[
+      [1,"Depot.locate","Settled",1],[2,"Depot.inspect","Settled",1],[3,"Depot.archive","Dispatched",1]]);
+    const timers = db.prepare("SELECT timer_id,name,due_at_ms,status FROM timers ORDER BY timer_id").all();
+    assert.deepEqual(timers.map(Object.values),[[1,"SearchExpired",4000,"Cancelled"],[2,"Finish",1000,"Fired"]]);
+    assert.deepEqual(peer.prepare("SELECT request FROM log").all().map(x=>JSON.parse(x.request)),
+      [["Depot.archive",image.claim.payload]]);
+  } finally { db.close(); peer.close(); }
+  const stale = structuredClone(after), wrong = structuredClone(after);
+  stale.path.at(-1).prefix.timer.timerId = 1;
+  wrong.path.at(-1).prefix.prior.reverse();
+  for (const target of [stale,wrong]) assert.throws(()=>kill(target),/Different reads or timer/);
+});
+
+test("mutating an earlier settled SQLite generation at the timer decision invalidates recovery", t=>{
+  const f = fixture(t,serial), put = "        insertOutbox.run(";
+  f.mutate("runtime/src/sqlite-store.ts",put,
+    `        if (this.bootId==="first" && cmd.kind==="Depot.archive") this.db.exec("UPDATE outbox SET claim_gen=2 WHERE kind='Depot.inspect'");\n`+put);
+  f.run(/Changed or unattributed SQLite settlement/);
+});
+
+test("one serial reply can open a read batch whose other request stays in flight",async t=>{
+  const gated = lab.replace("external Lab {",`external Lab {
+  send readonly locate(lot: String, timeout: Duration) -> Channel(String) | TimedOut`)
+    .replace("states v1 {","states v1 { Locating")
+    .replace("init() => {",`init() => { send Lab.locate(lot, timeout: 2s) enter Locating }
+  state Locating {
+    on Stop => enter Stopped
+    on Lab.locate::TimedOut => enter Stopped
+    on Lab.locate::Channel(name) => {`)
+    .replace('Lab.test.first("A",','Lab.test.first(name,')
+    .replace("enter Sampling(None)","enter Sampling(None) }");
+  const {extra,kill} = await serialProbe(t,gated);
+  const [before] = await extra(3);
+  const image = kill(before);
+  assert.deepEqual(image.trace.map(x=>x.event??x.send),["Init","Lab.locate","Lab.locate::Channel",
+    "Lab.test.first","Lab.test.second","Lab.test.first::Result","Finish"]);
+  assert.deepEqual(image.saved.settled.map(x=>x.attemptId),[1,2]);
+  assert.equal(image.trace[4].reply,undefined);
+  assert.equal(image.claim.attemptId,4);
+  assert.equal(image.claim.kind,"Lab.file");
+  const late = await serialProbe(t,gated.replace('Lab.test.second("B", timeout: 2s)','Lab.test.second("B", timeout: 1s)'));
+  assert.deepEqual(await late.extra(3),[]);
+});
