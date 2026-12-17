@@ -181,7 +181,7 @@ machine Billing(id: String) uses Bank {
   - **`ignore Event`** drops it in this state. Ignoring a remote reply still retires the attempt. `pending` becomes false for that request and `seen` stays unchanged.
 - **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
   - **`enter State(...)`** — switch state: cancels old timers and marks previous outbox attempts cancelled locally (an external effect may still finish), arms the new state's timer, and replays `defer`red events.
-  - **`stay State(...)`** keeps any still-active timer and pending `send`s. It skips deferred replay. A timer that just fired has already been consumed.
+  - **`stay State(...)`** keeps any still-active timer and pending `send`s. It skips deferred replay. A timer that just fired has already been consumed. Repeatedly using `enter` on a retry can [keep postponing the alarm](04-bench/automatic/README.md#can-replies-keep-postponing-an-alarm).
   - `enter` on the same state starts a fresh timer. Repeated entry can postpone expiry forever. The [model](compiler/README.md#assumptions-and-bounds) distinguishes these cases. `defer Alarm` queues a firing after consuming its timer. Replaying that event on entry leaves a newly armed `Alarm` intact when its handler uses `stay`.
 - **Branching (`if`, `match`, `if let`):**
   - **`if cond { ... } else { ... }`** — boolean branch (`E0110` enforces `Bool`).

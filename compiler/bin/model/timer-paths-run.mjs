@@ -7,6 +7,7 @@ import { commitStep, decision } from "./guided-replay.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
 import { checkCommands, RequestMismatch } from "./replay-commands.mjs";
+import { rearm } from "./timer-rearm.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { proposals, rename } from "./source-prefix.mjs";
@@ -75,7 +76,7 @@ function active(run,row,step,rows) {
   return { timerId,dueAtMs,atMs:frame.now,state:frame.state,pending };
 }
 
-async function observe(p,row,prefix,work,extension) {
+async function observe(p,row,prefix,work,extension,cycleStart) {
   return scriptedRun(p,async run => {
     const issued = [], history = [];
     let rows;
@@ -83,6 +84,14 @@ async function observe(p,row,prefix,work,extension) {
       const delivered = await commitStep(run,step);
       rows = checkCommands(run,issued,step);
       history.push({ atMs:step.input.atMs,...delivered });
+      if (cycleStart && history.length>=cycleStart) {
+        const live=rows.filter(r=>r.status==="Pending" || r.status==="Dispatched");
+        const claim=run.calls.at(-1);
+        if (live.length!==1 || live[0].status!=="Pending" || live[0].claimGen!==0 ||
+            live[0].attemptId!==step.frame.next-1 || (history.length>cycleStart &&
+            (claim?.attemptId!==step.input.event.attemptId || claim.atMs!==history.at(-2).atMs)))
+          throw new RequestMismatch("Expected immediate handoff and one fresh pending request after each reply");
+      }
       return active(run,row,step,rows);
     }
     let start;
@@ -121,7 +130,7 @@ async function observe(p,row,prefix,work,extension) {
 export async function replayTimerPaths(compiler,file,p,plan,groups,result,gaps) {
   const { bounds,explored:x } = result;
   const full = () => x.decisions >= bounds.decisions || x.stores+2 > bounds.stores || result.disagreement;
-  const tried = new Set();
+  const tried = new Set(), cycles = [];
   let ordinary;
   async function confirm(row,path) {
     const end = path.at(-1).frame;
@@ -169,6 +178,7 @@ export async function replayTimerPaths(compiler,file,p,plan,groups,result,gaps) 
       if (invalid || !Number.isSafeInteger(initial) || !Number.isSafeInteger(final)) result.disagreement = { field,sample };
     }
     row.sample = sample;
+    if (row.status==="open" && work.every(s=>s.input.event.attemptId)) cycles.push({row,prefix,work});
   }
 
   async function visit(row,steps,frame,path,limit) {
@@ -226,4 +236,29 @@ export async function replayTimerPaths(compiler,file,p,plan,groups,result,gaps) 
     if (full() || groups.every(g => g.row.sample)) break;
   }
   if (groups.some(g => !g.row.sample)) gaps.add(full() ? "timer path budget" : "no confirmed later generation");
+  // A repeat consumes only leftover search budget. Keep the original
+  // comparison, even if no second turn can be certified or replayed.
+  for (const {row,prefix,work} of cycles) {
+    if (result.disagreement || x.stores>=bounds.stores || x.decisions+work.length>bounds.decisions) break;
+    try {
+      const found=rearm(compiler,ordinary,row,prefix.at(-1).frame,work);
+      if (!found) continue;
+      const {second,...law}=found;
+      x.decisions+=second.length;
+      if (second.at(-1).input.atMs>bounds.elapsedMs) { gaps.add("timer repeat horizon"); continue; }
+      x.stores++;
+      const again=await observe(ordinary,row,[...prefix,...work],second,undefined,law.prefixLength);
+      const {history,replacement}=row.sample;
+      if (!same(replacement,again.start) || !same(history,again.history.slice(0,history.length)) ||
+          again.replacement.dueAtMs!==replacement.dueAtMs+law.maxMs)
+        throw new RequestMismatch("Different timer history on second turn");
+      row.status="renewable";
+      row.repeat={...law,second:again,
+        scope:"From this active timer and single pending request. Dispatch each request immediately. Supply these exact replies within their individual windows. Each complete turn must take positive time and finish before the alarm.",
+        limits:"No competing inputs or failures. Requires successful commits, fresh IDs and room on clocks and counters. Does not predict real answers or establish an infinite run."};
+    } catch (e) {
+      if (e instanceof RequestMismatch) result.disagreement={event:row.event,error:e.message};
+      else gaps.add(e.message.slice(0,140));
+    }
+  }
 }

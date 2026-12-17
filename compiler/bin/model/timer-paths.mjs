@@ -174,6 +174,13 @@ export function printTimerPaths(result,log = console.log) {
         " + " + (t.delayMs - t.cutoff.marginMs) + " ms." + (met ? " This example reached the bound." : ""));
     }
     else if (t.count) log("    Each return consumes at least one from " + t.count + ". No intervening step refills it.");
+    else if (t.repeat) {
+      const {minMs,maxMs,edges,second}=t.repeat;
+      const times=minMs===maxMs?minMs+" ms":minMs+"–"+maxMs+" ms";
+      log("    With a second round instead, the alarm moved to "+second.replacement.dueAtMs+" ms.");
+      log("    "+edges.map(e=>e.event).join(" then ")+" can keep postponing "+t.event+" ("+times+" per round).");
+      log("    Assume immediate dispatch, these exact replies within their time limits, no competing inputs and available clock and ID capacity.");
+    }
     else log("    No bound on later replacements was established.");
   }
 }

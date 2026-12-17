@@ -376,6 +376,16 @@ In `evidence.currentTimerPaths` the [source check](../../compiler/bin/model/time
 
 The [independent matrix](timer-path-matrix.mjs) tried 1,536 schedules on 32 programs. All eight established date limits were attained. Each remaining variant exceeded the analogous limit computed from its starting date. In the [54-program survey](timer-path-corpus.mjs), the scheduler moved RunTimeout from 30,000 to 40,000 ms by timing out and retrying. Only `s05` among the 32 locker and caption programs gave a second example. The search is limited to one instance, short histories and selected fields. Direct caller-only resets have their own check above.
 
+### Can replies keep postponing an alarm?
+
+Start a 30-second alarm while publishing a file. The write times out at 5 seconds. An immediate lookup says the file is absent. Re-entering `Publishing` queues the same write and starts a new 30 seconds. If the same answers continue, **the old deadline can pass without a single alarm firing**.
+
+The [check](../../compiler/bin/model/timer-rearm.mjs) looks for one to four replies with exactly the same saved values, one pending request and the same alarm at the end. It validates each exchange and decision. The handlers must be independent of the current clock and new delivery IDs. The elapsed time must be positive and less than the original alarm delay. The example admits turns from 5,000 through 9,999 ms. A second SQLite execution tries the upper end. In `currentTimerPaths.timers[].repeat` inspect `edges`, `proof` and `second`.
+
+Assume immediate dispatch, those answers in the indicated windows, no competing inputs, successful commits and enough capacity for clocks and IDs. A different reply can end the cycle. An observed delay alone remains useful even when the repeat cannot be established.
+
+Run `node --test 04-bench/automatic/timer-rearm.test.mjs` and `node 04-bench/automatic/timer-rearm-matrix.mjs`. An [independent enumeration](timer-rearm-matrix.mjs) tried all times for 120 short examples. The checker found the exact interval in all 76 that could delay the alarm and claimed none of the other 44.
+
 ### Who wins after the deadline?
 
 Run `node --test 04-bench/automatic/timer-boundaries.test.mjs`. In the appointment review above, also run `z3 "$out/visit/current/timer-boundaries.smt2"`. Each answer tests whether one handler target is possible in one time interval. Only `unsat` excludes a target. If all but one are excluded, the remaining tag is conditional on the handler committing. A matching caller step in SQLite changes the label from `conditional` to `forced`. This refers to the decision before immediate deferred replay. It says nothing about whether every input is accepted, or even whether a later public view distinguishes the outcomes.

@@ -115,7 +115,9 @@ function timerChange(e,add) {
     const via = s.event?.kind ?? first(s.steps.map(x=>x.event),2);
     const cause = s.moves?.length>1 ? "Repeating "+via : via;
     add(cause+" moved "+t.event+" from "+when(s.start.dueAtMs)+" to "+when(moved.dueAtMs)+".");
-    if (s.cancelled?.length) {
+    if (t.repeat?.second) {
+      add("If these replies repeat in time, "+t.event+" can keep moving. A second round postponed it to "+when(t.repeat.second.replacement.dueAtMs)+".");
+    } else if (s.cancelled?.length) {
       const c = s.cancelled[0];
       add("The same run retired "+c.kind+(c.handedOff?" after handoff":"")+". At the original time the state was "+s.atOriginal.state+".");
     } else if (Number.isSafeInteger(s.cutoffMs) && s.noCaller) {
