@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyRuntimeAndCli } from "./recovery-fixture.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stripped } from "./bare.mjs";
@@ -135,7 +136,7 @@ test("the same read in two Print waits gets separate interruptions and a later w
 
 function mutateHost(t, path, from, to) {
   const root = scratch(t);
-  for (const dir of ["compiler/bin", "runtime/src"]) cpSync(join(repo, dir), join(root, dir), { recursive: true });
+  copyRuntimeAndCli(root);
   const file = join(root, "runtime/src", path), source = readFileSync(file, "utf8");
   const mutated = source.replace(from, to);
   assert.notEqual(mutated, source);

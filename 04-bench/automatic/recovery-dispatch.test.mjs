@@ -100,6 +100,7 @@ test("only a reclaimed read receives an altered timeout. Review must fail", t =>
     { mode: 0o755 });
   const review = invoke(dir, process.execPath, ["compiler/bin/review.mjs", "./proxy", "app.gamma", "--recover", "--json"]);
   assert.equal(review.status, 1, review.stderr);
+  assert.ok(review.stdout.trim(), "Review exited without a report. " + review.stderr);
   const r = JSON.parse(review.stdout);
   assert.equal(r.status, "failed");
   assert.equal(r.evidence.currentExecutions.status, "sampled");

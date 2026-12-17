@@ -7,12 +7,18 @@ import { invoke } from "./bare.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 export const gamma = join(root, "compiler/bin/gamma");
+
+export function copyRuntimeAndCli(dir) {
+  for (const path of ["compiler/bin", "compiler/tlc.mjs", "runtime/src"])
+    cpSync(join(root,path), join(dir,path), { recursive: true });
+}
+
 export function fixture(t, text) {
   const dir = mkdtempSync(join(tmpdir(), "gamma-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "app.gamma"), text);
   const original = new Map();
-  for (const name of ["compiler/bin", "runtime/src"]) cpSync(join(root, name), join(dir, name), { recursive: true });
+  copyRuntimeAndCli(dir);
   function mutate(path, from, to) {
     const file = join(dir, path);
     if (!original.has(file)) original.set(file, readFileSync(file, "utf8"));

@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyRuntimeAndCli } from "./recovery-fixture.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -158,7 +159,7 @@ machine Parcel(id: String) uses Courier {
 
 test("a second transport delivery in the probe invalidates the evidence", t => {
   const dir = fresh(t, intro);
-  for (const path of ["compiler/bin", "runtime/src"]) cpSync(join(root, path), join(dir, path), { recursive: true });
+  copyRuntimeAndCli(dir);
   const path = join(dir, "compiler/bin/model/delayed-write.mjs");
   const code = readFileSync(path, "utf8");
   const mutant = code.replace("const duplicate = peer.accept(claim);",

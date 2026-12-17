@@ -1,7 +1,8 @@
 // These hosts use the real crash worker, runner, and temporary SQLite files.
 // Only the test copies change. Their normal recovery checks must still pass.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyRuntimeAndCli } from "./recovery-fixture.mjs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -32,7 +33,7 @@ function sample(file) {
 
 function changedHost(t, path, original, changed) {
   const { dir, file } = scratch(t);
-  for (const path of ["compiler/bin","runtime/src"]) cpSync(join(root,path), join(dir,path), { recursive: true });
+  copyRuntimeAndCli(dir);
   const target = join(dir,path), text = readFileSync(target,"utf8");
   assert.equal(text.split(original).length, 2);
   writeFileSync(target, text.replace(original,changed));
