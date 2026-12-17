@@ -28,6 +28,20 @@ for (const [source,expected] of [
   const {evidence} = report;
   const text=decisions(report).replace(/\s+/g," ");
   assert.ok(text.includes(expected),text);
+  if (expected.startsWith("Mix")) {
+    const {eventCoverage:c}=evidence;
+    const row=c.rows.find(x=>x.event==="Mix");
+    assert.deepEqual([row.status,row.examples,row.targets],["complete",5,5]);
+    assert.equal(c.declaredReplies,0);
+    assert.deepEqual(c.declaredReads,[]);
+    assert.doesNotMatch(text,/rule incomplete|reply inventory|read formulas/);
+    delete evidence.eventCoverage;
+    const missing=decisions(report);
+    assert.match(missing,/reply inventory/);
+    assert.match(missing,/read formulas/);
+    evidence.eventCoverage=c;
+  }
+
   const {choices}=evidence;
   const [rule]=checkedChoices(choices,choices.digest);
   assert.equal(rule.message,expected);

@@ -26,7 +26,9 @@ function* pathsTo(goal, incoming, bounds, gaps) {
       continue;
     }
     if (path.length >= bounds.steps) { gaps.add("steps"); continue; }
-    for (const prior of incoming.get(needed) ?? []) {
+    // An optional search can skip edges based on the suffix already chosen.
+    const candidates = incoming.get(needed) ?? [];
+    for (const prior of goal.predecessors ? goal.predecessors(path,candidates) : candidates) {
       if (pending.length >= bounds.frontier) { gaps.add("frontier"); break; }
       pending.push([prior, ...path]);
     }

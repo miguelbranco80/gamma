@@ -14,6 +14,7 @@ import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {alarmEvidence,deferredTrial,eventTransaction} from "./event-transaction.mjs";
+import {savedExamples} from "./event-witnesses.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
 import {valueAt} from "./event-values.mjs";
@@ -184,11 +185,21 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
     }
   }
   const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
-  if (!claim.outside) for (const {steps,target} of proposals(preferPresent(plan,h),trials(plan,h,claim,targets),search,gaps,bounds)) {
+  const ordered=preferPresent(plan,h);
+  if (!claim.outside) for (const {steps,target} of proposals(ordered,trials(plan,h,claim,targets),search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
     if (claim.boundary && claim.timer && found.has(target))
       for (const t of targets) if (!found.has(t.target) && !full()) await visit(steps,t.target);
+  }
+  // Keep refusals, local peers and FIFO histories on their own paths.
+  if (found.size<targets.length && !full() && !blocked.size && !claim.group &&
+      !claim.outside && !claim.taskStop && !claim.boundary?.deferred.length) {
+    const missing=targets.filter(t=>!found.has(t.target));
+    for (const {steps,target} of savedExamples(ordered,missing,bounds,explored,gaps)) {
+      if (!found.has(target)) await visit(steps,target);
+      if (full() || found.size===targets.length) break;
+    }
   }
   const replays=[];
   await transferExamples(plan,p,claim,targets,{bounds,explored,gaps,found,replays,matches,

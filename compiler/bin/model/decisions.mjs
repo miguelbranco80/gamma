@@ -86,8 +86,15 @@ export function decisionLines(report) {
     caveats.push("Outside this view · other replies");
     for (const gap of replies.gaps) append(caveats,gap,"  ");
   }
-  if (!replies.covered) gaps.push("reply inventory");
-  if (!answers.length || answers.length!==e.readSafety?.versions?.length) gaps.push("one or more read formulas");
+  // Only the checked executable inventory can establish that a machine
+  // has no replies or reads. A missing proof alone leaves a gap.
+  if (!replies.covered && (coverage?.declaredReplies!==0 || e.replyCoverage || replies.byState.size))
+    gaps.push("reply inventory");
+  const reads=coverage?.declaredReads;
+  if (reads ? reads.length!==answers.length || reads.some(v=>!answers.some(a=>a.view===v)) ||
+      (e.readSafety && answers.length!==e.readSafety.versions?.length) :
+      !answers.length || answers.length!==e.readSafety?.versions?.length)
+    gaps.push("one or more read formulas");
   for (const state of inventory?.finals??[]) add(state);
   for (const {arms} of answers) for (const a of arms) add(a.state);
   for (const [state,lines] of states) {

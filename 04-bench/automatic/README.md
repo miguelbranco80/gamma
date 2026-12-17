@@ -1346,6 +1346,29 @@ needs evidence.
 
 A handler can have that rule even if it can never see two offers. [An independent check](../../compiler/bin/model/empty-slots.mjs) uses inductive facts from a fresh start. When both replies fill `pier`, `hill` stays empty and the report says so first. The [radio matrix](choice-matrix.test.mjs) varies three priorities, their directions and the final tie across 96 programs. It checks 2,016 histories with its own comparator. None of this determines the right business preference.
 
+### What if it takes two updates to reach an exit?
+
+```sh
+node --test 04-bench/automatic/event-witnesses.test.mjs
+node --test 04-bench/automatic/choice-matrix.test.mjs
+```
+
+The radio has two separate inputs. To see each side win `Mix` when
+both are present, both inputs have to arrive before `Mix`. Repeating
+one input just overwrites the same reading. The [second search](../../compiler/bin/model/event-witnesses.mjs)
+works back from a missing example through the fields used by each
+update and condition. It can skip an irrelevant stay and try different
+readings before allowing equal ones. The original search runs first.
+
+This adds up to 24 paths and 20 solver assignments per eligible
+incomplete rule. Both searches share the same 320 decisions and 32
+SQLite stores. Existing refusals, grouped requests, local task stops
+and deferred histories keep their own checks. A failed search leaves
+the case open. On the radio matrix the general search now reaches all
+480 exits in addition to the independent 2,016 ranking histories.
+The decision view uses the checked program inventory to distinguish
+a missing proof from a machine with no reads or service replies.
+
 ### Which reply wins at the alarm?
 
 ```sh

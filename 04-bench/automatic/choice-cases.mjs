@@ -21,13 +21,17 @@ export function prove(result,dir,expected) {
   assert.equal(result.rows.length,1);
   const [row] = result.rows;
   assert.equal(row.status,"proved",row.reason??result.gaps.join(" "));
+  rerunProof(row,dir,expected);
+  return row;
+}
+
+export function rerunProof(row,dir,expected) {
   const script = readFileSync(join(dir,row.proof.file),"utf8");
   assert.equal(hash(script),row.proof.digest);
   assert.deepEqual(row.proof.expected,expected);
   const rerun = spawnSync("z3",["-in","-smt2"],{input:script,encoding:"utf8"});
   assert.equal(rerun.status,0,rerun.stdout+rerun.stderr);
   assert.deepEqual(rerun.stdout.trim().split(/\s+/),expected);
-  return row;
 }
 
 export function radioProgram(condition="a.peak_db > b.peak_db || (a.peak_db == b.peak_db && a.lag < b.lag)",extra="") {

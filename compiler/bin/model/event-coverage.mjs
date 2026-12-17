@@ -108,6 +108,8 @@ export function countEvents(plan,p,e) {
     totals.fifo+=fifo;
   }
   const report={status:"counted",digest,totals,rows,basis:basis(e),
+    declaredReplies:p.machine.inputs.replies?.size??null,
+    declaredReads:p.views ? Object.keys(p.views).sort() : null,
     scope:"Explicit caller and alarm handlers. Excludes launch, replies, ignore and defer declarations. Only committed decisions. Emissions are sampled.",
     limits:"Complete here means a rule with no reported field omissions and all requested examples. The examples do not cover every input, prove admission, or establish a business requirement."};
   return {...report,evidence:stamp(report)};

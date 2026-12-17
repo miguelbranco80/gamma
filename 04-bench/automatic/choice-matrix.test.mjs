@@ -1,7 +1,8 @@
 // Optional larger audit. node --test 04-bench/automatic/choice-matrix.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixture,prove,radioProgram } from "./choice-cases.mjs";
+import { checkedRules,eventRules } from "../../compiler/bin/model/event-replay.mjs";
+import { fixture,gamma,prove,radioProgram,rerunProof } from "./choice-cases.mjs";
 
 const fields = ["peak_db","lag","noise"];
 const wire = ["peakDb","lag","noise"];
@@ -51,11 +52,29 @@ test("all 96 priority lists, including every direction and both tie winners",asy
   let total=0,histories=0;
   for (const order of permutations([0,1,2])) for (const tie of [0,1]) for (let mask=0;mask<8;mask++) {
     const descending = i=>Boolean((1<<i)&mask);
-    const {dir,run} = fixture(t,source(order,descending,tie));
+    const {dir,file,run} = fixture(t,source(order,descending,tie));
     try {
       const result = await run();
       const row = prove(result,dir,[...Array(7).fill("sat"),"unsat"]);
       check(row,order,descending,tie);
+      // The general handler search makes its own histories. Check the
+      // two joint decisions independently of the ranking examples.
+      const events=await eventRules(gamma,file,result.digest,dir);
+      const [mix]=checkedRules(events,result.digest);
+      assert.equal(mix.complete,true);
+      rerunProof(mix,dir,[...Array(5).fill("sat"),"unsat"]);
+      assert.deepEqual(mix.examples.map(x=>x.index).sort(),[0,1,2,3,4]);
+      for (const x of mix.examples.filter(r=>r.index>=3)) {
+        const a=x.prior.value.shortWave.value, b=x.prior.value.fm.value;
+        assert.notDeepEqual(a,b);
+        let side=tie;
+        for (const i of order) if (a[wire[i]]!==b[wire[i]]) {
+          side=Number((a[wire[i]]>b[wire[i]])!==descending(i));
+          break;
+        }
+        assert.equal(x.index,3+side);
+        assert.deepEqual(x.state,{tag:"Played",value:side ? b : a});
+      }
       total++;
       histories+=result.explored.replays;
     } catch (e) {

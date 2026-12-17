@@ -338,6 +338,8 @@ For [two computed quantities](../04-bench/automatic/README.md#when-do-two-calcul
 
 [Choices between saved records](../04-bench/automatic/README.md#which-offer-gets-chosen) show which field wins a disagreement and how ties break. `evidence.choices` checks what the handler does when each record qualifies alone. `--decisions` includes the ranking and final tie next to the corresponding event. Other exits can remain incomplete. `evidence.emptySlots` can show why a fresh instance never gets both. A rule about a handler alone says nothing about how the records got there.
 
+[Finding examples with several updates](../04-bench/automatic/README.md#what-if-it-takes-two-updates-to-reach-an-exit) follows the saved fields used by a missing exit. A search that runs out of examples cannot prove an exit unreachable.
+
 When a stored instant agrees with an active alarm, [reply comparisons](../04-bench/automatic/README.md#which-reply-wins-at-the-alarm) can show whether an answer arriving exactly on time can still fill a slot. Single-file `review` checks the handler and demonstrates the live request on SQLite. See `evidence.replyWindows`.
 
 With a timer or potentially simultaneous requests, [order samples](bin/model/order-samples.mjs) can show two different outcomes from the same starting history. The same answers go to the same attempts at the same simulated time. Two fresh SQLite instances swap delivery order. The report compares public results, outstanding commands and emissions just after both events. If those agree while stored data differs, it tries [one more shared input](../04-bench/automatic/order-followup.test.mjs). An unfinished view can still change. `evidence.orders` includes skipped cases and limits. An intended race also appears here.
