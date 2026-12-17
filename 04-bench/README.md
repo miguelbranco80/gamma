@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[The bird census](field-trial/README.md) checks 736 histories. Can a correct receipt hide the wrong pair of observers in the atlas?
+
 [The parts depot](depot/README.md) checks 414 histories. Two counters agreed on 38 parts. Did the register name both of them?
 
 [The oral history gallery](gallery/README.md) asks whether a late consent can publish the wrong excerpt. Check the public listing and the recipient’s own rows in 506 cases.

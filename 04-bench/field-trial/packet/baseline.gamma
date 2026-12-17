@@ -1,0 +1,128 @@
+module Census
+version 1
+
+type Birds = Nat where self <= 100000
+type Reading { observer: String, birds: Birds }
+type Entry {
+  survey: String,
+  species: String,
+  lead: String,
+  partner: String,
+  birds: Birds
+}
+type Slip { entry: Entry, accession: String }
+type Summary { stage: String, birds: Option<Birds>, accession: String }
+
+fn agrees(a: Birds, b: Birds, gap: Birds) -> Bool {
+  a <= b + gap && b <= a + gap
+}
+
+fn lower(a: Birds, b: Birds) -> Birds {
+  if a <= b { a } else { b }
+}
+
+fn confirms(expected: Entry, slip: Slip) -> Bool {
+  slip.entry == expected && slip.accession != ""
+}
+
+event {
+  Count { species: String, observer: String, birds: Birds }
+  Stop
+}
+
+external Atlas {
+  send submit(entry: Entry, timeout: Duration)
+    -> Accepted(Slip) | Refused | TimedOut | UncertainCrash
+  send readonly find(survey: String, species: String, timeout: Duration)
+    -> Found(Slip) | Missing | TimedOut
+}
+
+states v1 {
+  Open
+  Waiting(Reading)
+  Sending(Entry)
+  Checking(Entry)
+  terminal Closed
+  terminal Disputed
+  terminal Declined
+  terminal Unconfirmed
+  terminal Published(Slip)
+}
+
+machine Census(survey: String, species: String, gap: Birds) uses Atlas {
+  init() => { enter Open }
+
+  state Open {
+    on Stop => { enter Closed }
+    on Count(c) => {
+      if c.species == species {
+        enter Waiting(Reading { observer: c.observer, birds: c.birds })
+      } else {
+        stay Open
+      }
+    }
+  }
+
+  state Waiting(first) {
+    on Stop => { enter Closed }
+    on Count(c) => {
+      if c.species != species {
+        stay Waiting(first)
+      } else {
+        if c.observer == first.observer {
+          stay Waiting(first with { birds: c.birds })
+        } else {
+          if agrees(first.birds, c.birds, gap) {
+            let entry = Entry {
+              survey: survey,
+              species: species,
+              lead: first.observer,
+              partner: c.observer,
+              birds: lower(first.birds, c.birds)
+            }
+            send Atlas.submit(entry, timeout: 5s)
+            enter Sending(entry)
+          } else {
+            enter Disputed
+          }
+        }
+      }
+    }
+  }
+
+  state Sending(entry) {
+    ignore Count
+    ignore Stop
+    on Atlas.submit::Refused => { enter Declined }
+    on Atlas.submit::Accepted(slip) => {
+      if confirms(entry, slip) { enter Published(slip) }
+      else { enter Unconfirmed }
+    }
+    on Atlas.submit::{TimedOut | UncertainCrash} => {
+      send Atlas.find(survey, species, timeout: 5s)
+      enter Checking(entry)
+    }
+  }
+
+  state Checking(entry) {
+    ignore Count
+    ignore Stop
+    on Atlas.find::Found(slip) => {
+      if confirms(entry, slip) { enter Published(slip) }
+      else { enter Unconfirmed }
+    }
+    on Atlas.find::{Missing | TimedOut} => { enter Unconfirmed }
+  }
+}
+
+view v1 -> Summary {
+  Open => Summary { stage: "Open", birds: None, accession: "" }
+  Waiting(r) => Summary { stage: "Waiting", birds: Some(r.birds), accession: "" }
+  Sending(e) => Summary { stage: "Sending", birds: Some(e.birds), accession: "" }
+  Checking(e) => Summary { stage: "Checking", birds: Some(e.birds), accession: "" }
+  Closed => Summary { stage: "Closed", birds: None, accession: "" }
+  Disputed => Summary { stage: "Disputed", birds: None, accession: "" }
+  Declined => Summary { stage: "Declined", birds: None, accession: "" }
+  Unconfirmed => Summary { stage: "Unconfirmed", birds: None, accession: "" }
+  Published(s) => Summary { stage: "Published", birds: Some(s.entry.birds), accession: s.accession }
+}

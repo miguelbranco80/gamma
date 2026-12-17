@@ -1,0 +1,7 @@
+# 2026-12-17 · What the observers can see
+
+I built the [census](packet/baseline.gamma) with the language guide and the compiler and runtime manuals. The first question was how to test the interruption between saving a sighting and answering the field desk. A fabricated crash reply would exercise the handler while leaving the durable handoff untested. Instead, the [adapter](atlas.mjs) can commit the sighting and throw. On a new boot the runner reclaims the original write. In my local run one sweep both recovered the claim and completed the lookup. A caller reading only between sweeps could miss the intermediate Checking stage. The separate timeout history leaves that stage visible long enough to try Stop and another count.
+
+The second question was how far to trust a receipt. The atlas can echo exactly the entry it received while a single wrong SQL binding puts the first observer in both columns. In the direct publication history even the public accession and the outbound call still agree. Reading the independent recipient table exposed the error. The other host control takes the opposite route. A good stored entry can still yield the wrong displayed accession if the lookup adapter selects the wrong column.
+
+These observations shaped the [tests](histories.mjs). They compare the desk's answers, the request sequence and the recipient's records. The runner starts each history with empty databases. It leaves simultaneous writers, process termination and a real field network outside the experiment.
