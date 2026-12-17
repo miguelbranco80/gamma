@@ -6,7 +6,7 @@ import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
-import { callerActionLines } from "./caller-action-text.mjs";
+import { callerActionLines, readGroups } from "./caller-action-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -669,6 +669,8 @@ export function brief(r,out) {
       later.forEach(add);
     }
     if (canShow && !eventLines.length) eventLines=addEventRules(e,digest,lines,limit);
+    if (canShow) for (const group of readGroups(e.callerActions,digest))
+      if (lines.length+group.length<=limit) group.forEach(add);
     if (canShow) optionLines(e.displayOptions,digest,true).forEach(add);
     if (canShow) launchIntervalLines(e,true).slice(0,1).forEach(add);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);

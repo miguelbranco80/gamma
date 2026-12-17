@@ -10,7 +10,7 @@ import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass one or more Gamma sources");
 const totals={files:0,outside:0,unverified:0,proved:0,cells:0,stop:0,queue:0,read:0,ignore:0,handler:0,
-  cleanStops:0,once:0,edges:0,samples:0,complete:0,compact:0};
+  cleanStops:0,once:0,edges:0,samples:0,complete:0,compact:0,readRules:0,changedInputs:0};
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20})), plan=inductionPlan(gamma,file);
@@ -44,6 +44,20 @@ for (const file of process.argv.slice(2)) {
     const r=c.rows.find(x=>x.state===tag && x.event===event);
     assert.ok(r);
     totals[r.kind]++;
+    if (r.read?.status==="proved") {
+      totals.readRules++;
+      assert.equal(r.kind,"read");
+      const {example:a,alternative:b}=r.read;
+      assert.equal(a.prior.tag,tag);
+      assert.equal(a.state.tag,r.to);
+      assert.ok(a.request.readonly && a.request.kind===r.operation);
+      if (b) {
+        totals.changedInputs++;
+        assert.deepEqual(a.inputs.slice(0,-1),b.inputs.slice(0,-1));
+        assert.notDeepEqual(a.inputs.at(-1).event.payload,b.inputs.at(-1).event.payload);
+        assert.deepEqual(a.prior,b.prior);
+      }
+    }
     const parts=raw.coverage.filter(([s,e])=>s===tag && e===event);
     assert.equal(parts.length,Number(r.kind!=="ignore"));
     if (r.kind==="ignore") continue;

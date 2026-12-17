@@ -300,6 +300,18 @@ The [inventory](../../compiler/bin/model/caller-actions.mjs) distinguishes reads
 
 Running the audit above on 49 programs produced 20 tables with 118 cells. Of these, 27 finish, six queue reads, four queue writes, 69 ignore the event and 12 have other handlers. Fresh SQLite trials exercised 89. On the paint shop the 14 simple cases all have examples. A separate event rule covers both outcomes of `Release` in `SignOff`. A real read that already crossed the boundary can still reach the meter.
 
+### What does a new scan actually ask for?
+
+In the paint shop, run `compiler/bin/gamma review 04-bench/tint/tint.gamma --brief --out scans`. Inspect `evidence.callerActions.claim.rows[].read` and run `z3 scans/current/caller-read-1.smt2`. The first row should give `sat` then `unsat`. The first check admits an input. The second looks for a missing exit or a wrong assignment.
+
+```text
+Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).
+```
+
+`input` is the new event. `saved` is the preceding payload. The value in parentheses after the destination is the **new** payload. A read can take the previous chip for one and the newly scanned chip for the other. A request timeout is the interval for the attempt. It does not set a deadline for getting the request out of the queue.
+
+The [check](../../compiler/bin/model/caller-read-rules.mjs) reuses the caller decision proof for a read with a single exit, then repeats the decision on SQLite. Where possible it changes just the last payload. The short rule groups matching assignments, lists timeouts separately when they differ and requires an example for every active state's reaction to that event. The full table lists which states ignore it. Run `node --test 04-bench/automatic/caller-reads.test.mjs` for the [edits](../tint/edits.json), including a change that shortens only the corrected batch's timeout.
+
 ### What can happen on the second wait?
 
 [North Yard](../grain/README.md#two-lab-requests) waits in the same state for both lab tests. A timeout can queue one more test on the first visit. A timeout on the second goes to Hold. A missing result goes to Hold either time. Withdrawal can cancel either request.

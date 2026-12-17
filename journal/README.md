@@ -637,3 +637,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 565. [Why did the outer test matter?](2026-12-17-two-unchanged-paint-decisions.md) send changed nested decisions to the existing whole-handler proof.
 566. [Where did the zero go?](2026-12-17-saved-zero-empty-board.md) check the public constructor even when storage does not change.
 567. [Will the counter take 300?](2026-12-17-one-order-outside.md) prove exact integer ranges and separate them from startup.
+568. [Whose chip is the meter reading?](2026-12-17-new-chip-old-request.md) separate the next saved value, the request and its timeout.

@@ -5,7 +5,12 @@ import {join} from "node:path";
 import {test} from "node:test";
 import {SqliteGammaStore} from "@gamma/runtime";
 import {callerActions,checkedActions} from "../../compiler/bin/model/caller-action-run.mjs";
-import {callerActionLines} from "../../compiler/bin/model/caller-action-text.mjs";
+import {brief} from "../../compiler/bin/model/brief.mjs";
+import {compile,hash} from "../../compiler/bin/model/load.mjs";
+import {proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {trace} from "../tint/bench.mjs";
+import {cases} from "../tint/cases.mjs";
+import {callerActionLines,readGroups} from "../../compiler/bin/model/caller-action-text.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
@@ -90,4 +95,58 @@ test("changing the declared read into a write in the outbox defeats the replay",
     assert.match(report.error,/SQLite|command|queued|outbox/i);
     assert.deepEqual(callerActionLines(report,report.digest,true),[]);
   } finally { proto.persistTransitionInTx=original; }
+});
+
+test("a changed timeout, the old chip sent, and the old chip saved have distinct proofs and histories",async t=>{
+  for (const [id,state,key,rule,seen] of [
+    ["95c7519bf715","Retint","shop",/Ready\/Retry 5s, Retint 1s/,["Sign off","Slate-B",29]],
+    ["18e5901f9add","Retint","shop",/Retint 5s → Measuring\(saved.chip\)/,["Measuring","Slate-A",null]],
+    ["8ff0ac2ddaf5","Retry","missing",/Retry 5s → Measuring\(input.chip\).*chip=saved\)/,["Sign off","Slate-B",12]],
+  ]) {
+    const {dir,file}=fixture(t,edited(id)), out=join(dir,"review");
+    const text=execFileSync(gamma,["review",file,"--brief","--out",out],{encoding:"utf8",timeout:120000});
+    const r=JSON.parse(readFileSync(join(out,"report.json"))), report=r.evidence.callerActions;
+    const plan=inductionPlan(gamma,file,report.digest,{events:true});
+    const [group]=readGroups(report,plan.digest);
+    assert.equal(group.length,id==="95c7519bf715" ? 1 : 2);
+    assert.match(group.join("\n"),rule);
+    for (const line of group) assert(text.includes(line) && line.length<=126,text);
+    const {read}=report.claim.rows.find(x=>x.state===state && x.event==="Scan");
+    assert.equal(read.status,"proved",read.reason);
+    const {proof,decision,alternative:b,example:a}=read;
+    const script=readFileSync(join(out,"current",proof.file),"utf8");
+    assert.equal(hash(script),proof.digest);
+    assert.equal(execFileSync("z3",["-in"],{input:script,encoding:"utf8"}).trim(),"sat\nunsat");
+    const h=plan.handlers.find(h=>h.from===state && h.event==="Scan");
+    const fake=structuredClone(decision);
+    fake.values.find(v=>v.field==="timeout").value.literal++;
+    assert.throws(()=>proveCases(plan,h,[fake]),/conflicting event rule/);
+    assert.deepEqual(b.inputs.slice(0,-1),a.inputs.slice(0,-1));
+    assert.deepEqual(a.prior,b.prior);
+    assert.notEqual(b.inputs.at(-1).event.payload.chip,a.inputs.at(-1).event.payload.chip);
+    assert.equal(b.state.value===a.state.value,id==="18e5901f9add");
+    assert.equal(b.request.payload.chip===a.request.payload.chip,id==="8ff0ac2ddaf5");
+    assert.equal(b.request.timeoutMs,id==="95c7519bf715"?1000:5000);
+
+    // Independently drive the public API through reopen with owner inputs.
+    const {bindings}=await compile(gamma,file);
+    const actual=(await trace(bindings,join(dir,"bench.db"),cases[key])).at(-1);
+    assert.deepEqual(actual.board,seen);
+    assert.deepEqual(actual.calls,id==="18e5901f9add" ? [] :
+      [["Mix-81",id==="8ff0ac2ddaf5"?"Slate-A":"Slate-B",b.request.timeoutMs]]);
+    // This script supplies B's measurement independently of what the
+    // meter was asked for. If it answers the actual request for A, the
+    // same program instead asks for another scan of B.
+    if (id==="8ff0ac2ddaf5") {
+      const answers=structuredClone(cases.missing);
+      answers.at(-2).input.value.chip="Slate-A";
+      const reply=(await trace(bindings,join(dir,"answer.db"),answers)).at(-1);
+      assert.deepEqual(reply.calls,actual.calls);
+      assert.deepEqual(reply.board,["Try again","Slate-B",null]);
+    }
+    assert.deepEqual(readGroups(report,"stale"),[]);
+    b.request.timeoutMs++;
+    assert.deepEqual(readGroups(report,plan.digest),[]);
+    assert(!brief(r,out).includes(group[0]));
+  }
 });

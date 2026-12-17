@@ -1,3 +1,4 @@
+import { assignmentLines, duration } from "./event-rule-text.mjs";
 import { checkedActions } from "./caller-action-run.mjs";
 
 function groups(claim,kind) {
@@ -82,6 +83,13 @@ export function callerActionLines(report,digest,brief=false) {
   for (const g of groups(c,"read")) {
     const {to,operation}=g[0];
     lines.push("  "+when(g)+" → "+to+". Queues one read of "+operation+".");
+    for (const {state,read} of g) {
+      if (read?.status==="proved") {
+        lines.push("    From "+state+" · input is this event, saved is the prior payload, next is the new payload.");
+        if (read.decision.arm) lines.push("    Arm "+read.decision.arm.event+" in "+duration(read.decision.arm.delayMs)+".");
+        for (const line of assignmentLines(read.decision)) lines.push("    "+line);
+      } else if (read) lines.push("    From "+state+" · request fields open. "+read.reason);
+    }
   }
   for (const state of c.live) {
     const rows=c.rows.filter(r=>r.state===state);
@@ -94,4 +102,46 @@ export function callerActionLines(report,digest,brief=false) {
   lines.push("  Terminal states ignore further caller inputs. Ignoring an input can still consume its ID.",
     "  SQLite examples for "+report.samples.length+" of "+n+" stops, reads, writes or ignores. Some inputs may be unreachable.");
   return lines;
+}
+
+// An event can have different timeouts, destinations, arguments and
+// saved values in different states. Group only equal assignments and
+// name each timeout. Keep all issuing states together or omit the group.
+function signature(row) {
+  const c=row.read?.decision;
+  if (row.read?.status!=="proved" || c.unknown.length || c.options || c.tags ||
+      c.selection || c.arm || c.terminal || !c.entered) return;
+  const args=[], slots=[];
+  let timeout;
+  for (const {field,value:v} of c.values) {
+    if (field==="timeout" && Number.isSafeInteger(v.literal)) timeout=v.literal;
+    else if (!v.key || Object.keys(v).length!==1 || v.key.includes("#")) return;
+    else if (field==="saved") slots.push(v.key);
+    else if (field.startsWith("sent.")) args.push(field.slice(5)+"="+v.key);
+    else return;
+  }
+  if (timeout===undefined || slots.length>1) return;
+  const next=row.to+(slots.length ? "("+slots[0]+")" : "");
+  return {state:row.state,timeout,body:next+". Queue "+row.operation+"("+args.join(", ")+")."};
+}
+
+export function readGroups(report,digest) {
+  const claim=checkedActions(report,digest);
+  if (!claim) return [];
+  const groups=[];
+  for (const event of claim.callers) {
+    const rows=claim.rows.filter(r=>r.event===event), reads=rows.filter(r=>r.kind==="read");
+    if (!reads.length || rows.some(r=>!["read","ignore"].includes(r.kind) ||
+        !report.samples.some(s=>s.cell===claim.rows.indexOf(r)))) continue;
+    const items=reads.map(signature);
+    if (items.some(x=>!x)) continue;
+    const lines=[];
+    for (const [body,group] of Map.groupBy(items,x=>x.body)) {
+      const times=Array.from(Map.groupBy(group,x=>x.timeout),([ms,parts])=>
+        parts.map(x=>x.state).join("/")+" "+duration(ms)).join(", ");
+      lines.push(event+" · timeout "+times+" → "+body);
+    }
+    if (lines.every(s=>s.length<=126)) groups.push(lines);
+  }
+  return groups;
 }

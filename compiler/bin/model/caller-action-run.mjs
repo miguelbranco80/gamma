@@ -1,6 +1,7 @@
 // Confirm the rows with ordinary generated bindings and real SQLite
 // commits. The search never decides whether a source route is possible.
 import { ContractError, sameValue as same } from "../../../runtime/src/index.ts";
+import { certifyReads } from "./caller-read-rules.mjs";
 import { callerTable } from "./caller-actions.mjs";
 import { candidates } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -131,7 +132,7 @@ async function sample(p,fresh,report,gaps,rules) {
   }
 }
 
-export async function callerActions(compiler,file,digest,projection,rules) {
+export async function callerActions(compiler,file,digest,projection,rules,out) {
   const report={status:"unverified",digest,bounds,explored:{decisions:0,stores:0},samples:[],
     scope:"For a fresh instance of this version, if a new caller input commits in the named active state. View constants require a successful read.",
     limits:"All handler exits, including infeasible ones. No claim of reachability or successful delivery. Reads are assumed read-only. An ignored input may still consume an ID. Samples use simulated services and clocks."};
@@ -146,6 +147,7 @@ export async function callerActions(compiler,file,digest,projection,rules) {
     report.claim=claim;
     const fresh=await enforcedProgram(compiler,file,p);
     await sample(p,fresh,report,gaps,rules);
+    await certifyReads(compiler,file,p,fresh,report,out);
     report.status="proved";
     report.evidence=stamp(report);
   } catch (e) {
