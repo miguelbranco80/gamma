@@ -614,7 +614,10 @@ const checks = {
       "04-bench/automatic/handoff/exercise.mjs", path.join(out, "handoff"));
     gate("Lean proof of worker claim and retirement counts", process.execPath,
       "04-bench/automatic/handoff/claims.mjs");
+    gate("Lean proof of restart and blind retry outcomes", process.execPath,
+      "04-bench/automatic/handoff/restart.mjs");
     gate("Committed requests at the adapter boundary", process.execPath, "--test",
+      "04-bench/automatic/handoff/restart.test.mjs",
       "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs",
       "04-bench/automatic/handoff/recovery-owner.test.mjs");
     gate("Ordered deadline checks across a worker restart", process.execPath, "--test",

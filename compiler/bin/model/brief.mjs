@@ -38,7 +38,7 @@ import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
 import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
-import { shortWorkerCalls } from "./worker-calls.mjs";
+import { shortDispatch, shortWorkerCalls } from "./worker-calls.mjs";
 import { roundShort } from "./round-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
 import { shortEqualArguments } from "./outgoing-text.mjs";
@@ -669,8 +669,10 @@ function calculated(r,out,digest) {
   const extra=[];
   recovery(e,r,s=>extra.push(s));
   if (extra.length>2 || !extra.every(s=>short(s)===s)) return;
+  const dispatch=shortDispatch(r);
+  if (dispatch) body.push(dispatch+" Abandoned write claim → UncertainCrash. No resend of that attempt.");
   body.push(...extra,
-    "Committed steps, fresh SQLite, one owner. Queues can expire. Providers may see duplicates. Examples use simulated services.");
+    "Committed steps, fresh SQLite, one owner. Providers may see duplicates. Examples use simulated services.");
   return finish(r,out,body);
 }
 
@@ -777,8 +779,8 @@ export function brief(r,out) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
     const replies = body.some(s=>tables.includes(s) || savedLines.includes(s));
     body.push(eventLines.length ?
-      replies ? "Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services." :
-      "Event rules assume commits. A queued write can expire before dispatch. Examples use simulated clocks and services." :
+      replies ? "Event rules and reply tables assume commits and successful reads. Queuing is local. Simulated clocks and services." :
+      "Event rules assume commits. A queued write may never start. Examples use simulated clocks and services." :
       omitted && replies ?
       "Graph samples omit executable guards. Reply tables assume commits and successful reads. Clocks and services are simulated." :
       omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :

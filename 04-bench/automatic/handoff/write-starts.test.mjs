@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { hash, json, read } from "../../../compiler/bin/model/load.mjs";
-import { shortWorkerCalls, workerCallLines, workerCalls } from "../../../compiler/bin/model/worker-calls.mjs";
+import { shortDispatch, shortWorkerCalls, workerCallLines, workerCalls } from "../../../compiler/bin/model/worker-calls.mjs";
 import { edits } from "../../litter/edits.mjs";
 import { id, open } from "./cleanup-worker.mjs";
 
@@ -79,6 +79,9 @@ test("one text queue, four process exits, zero or one adapter call",async t=>{
   }
   const {brief,proof,report} = program.review();
   assert.deepEqual(proof.routes,[{operation:"Phone.text",upperBound:1}]);
+  assert.deepEqual(proof.restart.undated,["Phone.text"]);
+  assert.match(shortDispatch(report),/No dispatch cutoff/);
+  assert.match(workerCallLines(report).join("\n"),/UncertainCrash without another call for that attempt/);
   assert.match(brief,/restarts .*Phone\.text ≤ 1 queued, ≤ 1 adapter call.*duplicates/);
   assert.ok(workerCallLines(report).some(l=>l.includes("No limit on recipient commits")));
   assert.doesNotMatch(brief,/Desk\.count ≤ .*adapter call/);
@@ -92,6 +95,9 @@ test("one text queue, four process exits, zero or one adapter call",async t=>{
     r=>r.evidence.currentInduction.requests[1].upperBound=-1,
     r=>r.evidence.current.automatic.requests.pop(),
     r=>r.evidence.workerCalls.writes[0].upperBound=0,
+    r=>r.evidence.workerCalls.restart.undated.pop(),
+    r=>r.evidence.currentExecutions.writeDispatch.rows[0].replies.push("Expired"),
+    r=>r.evidence.currentExecutions.writeDispatch.digest="other",
   ]) {
     const edited = structuredClone(report);
     change(edited);
@@ -307,6 +313,7 @@ test("both lanes can reach one adapter, even when one reply cancels the other",a
   } finally { await c.close(); }
   const {brief,proof} = pair.review();
   assert.deepEqual(proof.writes,[{operation:"Api.post",upperBound:2,routes:["Api.post.left","Api.post.right"]}]);
+  assert.deepEqual(proof.restart.undated,["Api.post.left","Api.post.right"]);
   assert.match(brief,/Api\.post ≤ 2 queued, ≤ 2 adapter calls/);
   const again = build(t,program.replace("on Api.post.left::TimedOut | Api.post.right::TimedOut => stay Waiting",
     'on Api.post.left::TimedOut => stay Waiting\n    on Api.post.right::TimedOut => { send Api.post.right("second", timeout: 10s) enter Waiting }'));
@@ -332,4 +339,14 @@ test("mislabeling a text as a read allows a second call for the same queued requ
   assert.deepEqual(proof.writes,[]);
   assert.match(brief,/repeat an unanswered read.*Phone.text/);
   assert.doesNotMatch(brief,/Phone\.text ≤ .*adapter call/);
+});
+
+test("an operation with Expired cannot inherit a pending write's unlimited wait", t=>{
+  const {report,proof} = build(t,source("auto-holdout/supply/app.gamma")).review();
+  assert.deepEqual(proof.restart.cutoff,["Pool.move"]);
+  assert.deepEqual(proof.restart.undated,[]);
+  assert.equal(shortDispatch(report),"Writes expire at safe_until.");
+  const lines=workerCallLines(report).join("\n");
+  assert.match(lines,/Pool\.move .*starts only before safe_until/);
+  assert.doesNotMatch(lines,/no dispatch cutoff/);
 });

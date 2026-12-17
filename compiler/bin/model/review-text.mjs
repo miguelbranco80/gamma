@@ -908,7 +908,7 @@ export function printReview(r, out) {
     for (const line of messagePairLines(e.messagePairs,e.currentInduction?.digest)) console.log("  "+line);
     const calculations=calculationLines(e.eventRules,e.currentInduction?.digest);
     if (calculations.length) {
-      console.log("  Choices on committed events. saved is the prior payload. A queued request can still expire.");
+      console.log("  Choices on committed events. saved is the prior payload. A queued request can still be cancelled.");
       for (const line of calculations) console.log("    "+line);
     }
     for (const line of eventCoverageLines(e,e.currentInduction?.digest)) console.log("  "+line);

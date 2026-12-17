@@ -681,3 +681,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 609. [Where did the other two answers go?](2026-12-17-an-impossible-tint.md) retain reply equations when one alternative has a separate proof of impossibility.
 610. [Can a record rewrite change an error?](2026-12-17-same-record-same-error.md) sort record keys in refinement diagnostics and keep the original structured value.
 611. [Can either copy supply the duration?](2026-12-17-inside-the-consent-gate.md) check entire sequences of requests using the facts that hold on each branch, proving three more gallery rewrites.
+612. [What if the worker dies before sending?](2026-12-17-restart-without-a-reply.md) prove the pending and claimed cases and reproduce identical local rows with zero or one saved score.

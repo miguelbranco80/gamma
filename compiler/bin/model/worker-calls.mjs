@@ -3,6 +3,7 @@
 // Each successful claim of a write consumes a pending row for good.
 // The worker starts at most one adapter call for that claim.
 import { methodOf, same } from "./load.mjs";
+import { dispatchLines, dispatchRules } from "./write-dispatch.mjs";
 
 const finite = n => Number.isSafeInteger(n) && n >= 0;
 const name = /^[A-Za-z_]\w*\.[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
@@ -47,8 +48,10 @@ export function workerCalls(report) {
     writes.push({operation, upperBound:finite(sum) ? sum : null,
       routes:lanes.map(l=>l.operation)});
   }
+  const restart=dispatchRules(x.writeDispatch,f.digest,routes);
   return {
     status:"conditional", digest:f.digest, requires:f.proof.digest, reads, routes, writes,
+    ...restart && {restart},
     scope:"One fresh instance, unchanged generated program and one continuous SQLite history across restarts.",
     rule:"Each queued write can start at most one adapter call. Each remote request can accept at most one reply, even after read retries.",
     premises:[
@@ -81,7 +84,16 @@ export function workerCallLines(report) {
       (row.routes.length>1 ? " across "+row.routes.length+" lanes" : "")+
       (via.length ? " · "+via.join(", ") : "")+".");
   }
-  return [...lines,...proof.premises,...proof.limits];
+  return [...lines,...dispatchLines(proof.restart),...proof.premises,...proof.limits];
+}
+
+// All writes must follow the same dispatch rule for a single short
+// description. Mixed programs receive per-route lines in the full review.
+export function shortDispatch(report) {
+  const rule=linked(report)?.restart;
+  if (!rule) return;
+  if (!rule.cutoff.length) return "No dispatch cutoff. Timeout starts at dispatch.";
+  if (!rule.undated.length) return "Writes expire at safe_until.";
 }
 
 export function shortWorkerCalls(report) {

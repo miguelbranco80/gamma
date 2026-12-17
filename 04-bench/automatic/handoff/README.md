@@ -87,6 +87,32 @@ Disable either the SQLite lock or the durable requirement in a private runtime c
 
 Even with the lock, an adapter that ignores shutdown can finish after `close()`. The last test holds attempt 2 before the phone saves it, then starts a new worker. With the retry edit the phone saves **3, then 2**. One active owner cannot tell a replacement whether an earlier request reached the recipient.
 
+## Did the score leave the worker?
+
+The [race](../../sprint/README.md) has five seconds to hear back from the board. A worker dies just as a score becomes ready. Another worker opens the same file ten seconds later. What happens depends on one durable distinction.
+
+| Last durable step before exit | Records at the board | Next healthy pump after restart | Total records in this experiment |
+| --- | ---: | --- | ---: |
+| Queue the score | 0 | Claim the current request and call the adapter | 1 |
+| Claim the score, before the call | 0 | Deliver `UncertainCrash` to the application | 0 |
+| Board saves, before the reply commits | 1 | Deliver `UncertainCrash` to the application | 1 |
+
+For the last two rows we compared every worker table, before and after reopening. Only the second database distinguishes them. Returning to Check desk can leave a score absent. Changing the program to queue another write on uncertainty leaves one or two saved scores and the same Posted screen. A second original route, the race alarm, and [gallery consent](../../gallery/README.md) exhibit the same ambiguity.
+
+```sh
+node --test 04-bench/automatic/handoff/restart.test.mjs
+node 04-bench/automatic/handoff/restart.mjs
+compiler/bin/gamma review 04-bench/sprint/packet/baseline.gamma
+```
+
+The [child process](restart-worker.mjs) exits without closing either store. The [tests](restart.test.mjs) reopen under another boot ID before the old lease ends. They advance a controlled clock through 4,999 and 5,000 milliseconds **after dispatch**. The reply timer in the managed client starts there. Independently, `safe_until` can prevent a pending call. Adding a cutoff to the gallery turns a late pending call into `Expired`.
+
+The [Lean model](Restart.lean) uses signed times and considers one committed write that survives to selection. It characterizes when an uninterrupted pump starts a current pending write and what the recovery scan does with a claim left by another boot. A program can still cancel work, stop pumping or issue a new request. Use one recovery owner and one continuous store. A new boot must really mean the previous owner stopped. The proof is about the worker rules. The tests exercise their implementations.
+
+The last two lemmas explain why a blind retry cannot guarantee both delivery and uniqueness here. Assume future sends add one record and may return the same replies under either prior count. Every finite local continuation from zero records has a corresponding continuation from one with one extra record. If one continuation delivers the missing score, its counterpart leaves a duplicate. Durable recipient deduplication or an authoritative observation can invalidate a premise. No progress or delivery assumption creates those features.
+
+The [Lean runner](restart.mjs) checks five declarations without axioms and rejects five edits to the model. `review` uses the [generated protocol](../../../compiler/bin/model/write-dispatch.mjs) to distinguish dated and undated routes. It does not invoke Lean on each program.
+
 ## How many attempts can leave the worker?
 
 The [ticket desk](ticket.gamma) deliberately retries even when the runner answers `Expired`. It sets one deadline 12 ms from the first queue. Every retry must cross a fresh four-millisecond timer.

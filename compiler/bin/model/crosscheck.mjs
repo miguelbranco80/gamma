@@ -27,6 +27,7 @@ import { callerExits } from "./caller-exits.mjs";
 import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
+import { writeDispatch } from "./write-dispatch.mjs";
 import { describe } from "./compare-runtime.mjs";
 import { candidates, replyCombinations } from "./compare-probe.mjs";
 import { actions, advance, markRead, starts } from "./decision-model.mjs";
@@ -187,6 +188,8 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
+  const dispatch = writeDispatch(p);
+  if (dispatch) report.writeDispatch = dispatch;
   // A reply can be checked separately even if the ordinary handler never
   // reads its payload. Keep the owner declarations out of the model.
   report.separateReplyRules = describe(p.machine.protocol).replyRules;

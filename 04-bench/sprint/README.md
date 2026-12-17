@@ -73,7 +73,7 @@ The [same programs with fresh readers](1877d99.json) now expose the winning calc
 
 One reader gave a clean 2,000 ms run followed by a clean 1,000 ms run. The faulty program saved the second and asked the board to post the first. An echo of the actual request can then disagree with what the desk considers correct.
 
-All 20 verdicts remained `analyzed`. There were 17 distinct short reports, both with and without recovery. Paired classifications were unchanged. Both readers asked what happens to a score in the queue after a crash and whether the original timer and finished results survive reopening. A call limit alone cannot answer those questions.
+All 20 verdicts remained `analyzed`. There were 17 distinct short reports, both with and without recovery. Paired classifications were unchanged. Both readers asked what happens to a score in the queue after a crash and whether the original timer and finished results survive reopening. A call limit alone cannot answer those questions. The [restart experiment](../automatic/handoff/README.md#did-the-score-leave-the-worker) checks pending work, an abandoned claim and a lost reply independently.
 
 We designed these changes with the race examples visible and permitted extra lines for distinct records and concrete discrepancies. This measures recovery of known distinctions on one task. It gives no human timing data or estimate for unfamiliar applications.
 
