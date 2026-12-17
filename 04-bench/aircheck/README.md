@@ -68,6 +68,21 @@ open. For example, `d2cc497d18b5` reenters `Open` on a producer's signature.
 It changes the decision's `entered` flag even though our observations agree.
 A comparison can reasonably ask for review.
 
+## Second reading at 2aff719
+
+After tuning the [short decision sequence](../automatic/README.md#who-can-sign-or-withdraw) on this desk, we repeated the experiment with two new AI readers. Both saw the same station brief and anonymous short reports. Neither saw the programs or key. This time each identified all eleven departures, flagged none of the matching edits and left all seven undecided. The reports still leave questions open about which labels staff see, the effect of a late withdrawal and what happens after restart.
+
+| Observation | 11 edits that changed a history | 7 edits that matched every history |
+| --- | --- | --- |
+| One file | 11 analyzed | 7 analyzed |
+| Each reader | 11 violations | 7 unknown |
+| Against the original | 11 changed | 6 preserved, 1 review |
+| One file with recovery | 11 analyzed | 7 analyzed |
+
+The ordinary short review produced 17 distinct reports. Only two matching edits shared one. With `--recover` the same six mistakes and five matching edits as before still shared one report. Extra recovery findings displaced the entire decision sequence. No reader scored the recovery output.
+
+One example is `db0b08727eb6`. DJ A signs. The producer signs and replaces the saved DJ without a visible change. A signs again and can now clear a live cut alone. A reader can see the mistake because the report distinguishes keeping the first DJ from staying in the same state and saving the new caller. Gamma needs the station's rule to call this a mistake.
+
 ## Reproduce
 
 From this directory after building the compiler, run
@@ -76,6 +91,7 @@ From this directory after building the compiler, run
 node --disable-warning=ExperimentalWarning replay.mjs
 node --disable-warning=ExperimentalWarning host-controls.mjs
 python3 -B score.py
+python3 -B score.py 2aff719.json
 ```
 
 [Replay](replay.mjs) reconstructs each anonymous program from the [source hashes](index.json) and edits. It compares every step to the station examples,
@@ -83,7 +99,7 @@ checks [which histories differed](traces.json) and checks the original digest
 of all 342 traces. Expect 33 differing histories. [Two host controls](host-controls.mjs)
 replace a conflicting row and change the lookup key. Both must break an example.
 
-[Scoring](score.py) expands the [archived reports](830de3c.json), checks their
+[Scoring](score.py) expands the [first reports](830de3c.json) or [second reports](2aff719.json), checks their
 original hashes, exit codes and ballots, and groups byte-identical output.
 To collect a new set with the current compiler, use [the capture script](observe.py).
 
@@ -104,7 +120,7 @@ tool, another reading on this desk tests those improvements on a known case.
 ## Reconstructing the order
 
 After [checking every writer](../automatic/README.md#can-a-retry-safely-rebuild-the-order),
-repeating the 18 comparisons preserved six of the seven matching edits. It
+repeating the 18 comparisons at `2aff719` preserved six of the seven matching edits. It
 exposed all eleven changed cases. The two new proofs cover rebuilding the
 whole cut (`44c48d2bbf36`) and reading the launch cue directly on a repeated
 lookup (`6a7e879683ca`). The entry marker (`d2cc497d18b5`) still differs. A [separate proof about the views](../automatic/view-split/README.md#does-entering-the-same-state-change-the-answer) establishes what the station can see.

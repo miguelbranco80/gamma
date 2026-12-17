@@ -23,7 +23,7 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [The wildlife camera](../wildlife/README.md#first-reading-at-4f729ec) gave two fresh readers just two of fourteen Gamma departures. Comparing with the original exposed all fourteen. The host saved the wrong episode in a separate control with identical Gamma input.
 
-[The radio station](../aircheck/README.md#first-reading-at-830de3c) tested the reviewer that exposed every Gamma departure on the second camera reading. Here both readers found four of eleven. Six mistakes shared the very same report with five matching edits. Comparing releases exposed all eleven.
+[The radio station](../aircheck/README.md#first-reading-at-830de3c) tested the reviewer that exposed every Gamma departure on the second camera reading. Here both readers found four of eleven. Six mistakes shared the very same report with five matching edits. Comparing releases exposed all eleven. [Two new readers](../aircheck/README.md#second-reading-at-2aff719) flagged eleven each after tuning. At that revision adding recovery still hid the same six mistakes.
 
 ## Reading a review
 

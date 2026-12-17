@@ -5,17 +5,18 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expected, histories } from "./histories.mjs";
 
-const gamma = resolve(process.env.GAMMA ?? "../../compiler/bin/gamma");
-const dir = mkdtempSync(resolve(".controls-"));
-const driver = readFileSync("run.mjs", "utf8");
+const here = import.meta.dirname;
+const gamma = resolve(process.env.GAMMA ?? join(here, "../../compiler/bin/gamma"));
+const dir = mkdtempSync(join(here, ".controls-"));
+const driver = readFileSync(join(here, "run.mjs"), "utf8");
 const controls = [
   ["ON CONFLICT DO NOTHING", "ON CONFLICT DO UPDATE SET body=excluded.body", "cue already in use"],
   ["const value = get(cue);", "const value = get(cue.toUpperCase());", "lost acknowledgement and slow read"],
 ];
 try {
   const binding = join(dir, "desk.ts");
-  copyFileSync("histories.mjs", join(dir, "histories.mjs"));
-  execFileSync(gamma, ["build", "desk.gamma", binding, "--local"]);
+  copyFileSync(join(here, "histories.mjs"), join(dir, "histories.mjs"));
+  execFileSync(gamma, ["build", join(here, "desk.gamma"), binding, "--local"]);
   const normal = await import("./run.mjs");
   for (const [i, [from, to, name]] of controls.entries()) {
     const story = histories.find(h => h.name === name);

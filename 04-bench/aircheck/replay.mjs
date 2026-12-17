@@ -7,9 +7,10 @@ import { isDeepStrictEqual } from "node:util";
 import { expected, histories } from "./histories.mjs";
 import { observe } from "./run.mjs";
 
-const gamma = resolve(process.env.GAMMA ?? "../../compiler/bin/gamma");
+const here = import.meta.dirname;
+const gamma = resolve(process.env.GAMMA ?? join(here, "../../compiler/bin/gamma"));
 const sha = data => createHash("sha256").update(data).digest("hex");
-const bytes = file => readFileSync(file, "utf8");
+const bytes = file => readFileSync(join(here, file), "utf8");
 const { baseline, candidates } = JSON.parse(bytes("index.json"));
 const edits = JSON.parse(bytes("edits.json"));
 const traces = JSON.parse(bytes("traces.json"));
@@ -21,7 +22,7 @@ assert.deepEqual(Object.keys(traces), candidates.map(c => c.id));
 const reference = Object.fromEntries(histories.map(h => [h.name, expected(h)]));
 assert.equal(sha(JSON.stringify({ histories, reference }, null, 2) + "\n"),
   "6011ca3547c9f26ef14209c65b7249bb5cfeff500bc4a2f830d766e1bc90236e");
-const dir = mkdtempSync(resolve(".bindings-"));
+const dir = mkdtempSync(join(here, ".bindings-"));
 const outcomes = {};
 let differences = 0;
 try {

@@ -544,6 +544,8 @@ const checks = {
 
     gate("Wildlife camera against independent field observations", process.execPath, "04-bench/wildlife/run.mjs", "test");
 
+    gate("Radio sign-off and playout histories", process.execPath, "04-bench/aircheck/replay.mjs");
+    gate("Replacing a cue or reading the wrong one", process.execPath, "04-bench/aircheck/host-controls.mjs");
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");
