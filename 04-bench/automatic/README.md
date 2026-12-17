@@ -49,6 +49,12 @@ In the first report, the approval and the bank receive the same order, the permi
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
 
+[Two later readers](../exp9-field-recalls/README.md#what-was-hidden-on-the-screen)
+could tell when the screen hid a saved ticket. The [reader trial](reader-trial.mjs)
+compares exact report text, instructions and votes for each version.
+The compiler received only the application, or two applications for
+a release comparison.
+
 ### What happened to the second notice?
 
 In the [equipment recall trial](../exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2),

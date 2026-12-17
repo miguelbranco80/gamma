@@ -169,6 +169,16 @@ now prints both choices for `de46`. With notice 7 both versions
 save the same crew ticket. The edited view displays “Order on file”.
 The scores above are frozen observations from before that change.
 
+At `7652e42` we repeated all 68 commands and gave just the decision
+view to [two new readers](readers-7652e42.json). The instructions
+and 21 of the 22 reports were byte-identical. Only `de46` differed.
+Across the 22 reports there were 1,112 lines, one fewer than before.
+Each reader identified the 15 mistakes and both deliberate policy
+changes, and accepted the five refactors. Both cited the missing
+ticket. This checks the explanation on a known case. The source
+already supported all 22 judgments. Neither reading experiment
+measures time saved for a human.
+
 ### Recheck or repeat the trial
 
 From the root with Node 24, rescore the saved judgments without a compiler.
@@ -177,6 +187,7 @@ From the root with Node 24, rescore the saved judgments without a compiler.
 d=04-bench/exp9-field-recalls
 node "$d/reading.mjs" score "$d/readers-b61e3e2.json"
 node "$d/reading.mjs" score "$d/readers-adfbc78.json"
+node "$d/reading.mjs" score "$d/readers-7652e42.json"
 ```
 
 To reconstruct the evidence, install the [review tools](../../scripts/README.md#tools)
@@ -198,7 +209,8 @@ node "$d/reading.mjs" compare "$trial" "$d/readers-b61e3e2.json"
 ```
 
 For the second run replace both occurrences of `b61e3e2` above with
-`adfbc78` and start with another empty directory.
+`adfbc78` and start with another empty directory. Use `7652e42` for
+the decisions-only follow-up.
 
 `compare` checks exit codes, source, reports, rendering, traces, text
 hashes and packet instructions. `score` checks the frozen input digest,
