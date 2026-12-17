@@ -494,7 +494,7 @@ const checks = {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs",
-      "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-launch.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-nested.test.mjs", "04-bench/automatic/refine-requests.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-alias-choices.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/helper-arguments.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
+      "scripts/refine-reactions.test.mjs", "04-bench/automatic/release-aliases.test.mjs", "04-bench/automatic/refine-launch.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-nested.test.mjs", "04-bench/automatic/refine-requests.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-alias-choices.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/helper-arguments.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
       "04-bench/automatic/refine-bounds.test.mjs", "04-bench/automatic/refine-first-errors.test.mjs",
       "04-bench/automatic/refine-decisions.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",

@@ -3025,6 +3025,50 @@ The [camera](../wildlife/crossing.gamma) uses `if west { "east" } else { "west" 
 
 Run `node --test 04-bench/automatic/refine-decisions.test.mjs`. The [controls](refine-decisions.test.mjs) also calculate a record field from integer literals. Compare `1 + 2` with `3`, then try a calculation with an out-of-range intermediate and a small final result. Each step must succeed in the runtime's integer range. The [comparison](../../compiler/src/refine/normalize.rs) works on private copies of the programs and rechecks both. It leaves the TypeScript used in production unchanged. A missing proof still leaves execution search available.
 
+### Can I extract the order constructor?
+
+The [recall experiment](../exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2)
+had two unresolved rewrites. One named the creation of an order.
+The other renamed the local `order` parameter while the shop waited
+for a search.
+
+```gamma
+fn currentOrder(number: Nat, log: Log) -> Order {
+  Order { notice: number, yard: log.yard }
+}
+```
+
+Compare the original creation of `Order` with
+`let order = currentOrder(n.number, log)`. The fresh decision check
+[expands the extra call](../../compiler/src/refine/normalize/helpers.rs)
+when the arguments and result are already valid by construction.
+It still checks unused arguments. A division can fail even if the
+constructor discards that argument. Passing an integer to a `Nat`
+validator can change the first error on a negative input. A user
+refinement can add another failure.
+
+A [separate pass](../../compiler/src/refine/normalize/bindings.rs)
+renames only reads of the current state parameter. A later pattern or
+local declaration can shadow the name. A send uses the old value to
+build its arguments before introducing its new attempt ID.
+
+```sh
+node --test 04-bench/automatic/release-aliases.test.mjs
+d=04-bench/exp9-field-recalls
+tmp=$(mktemp -d)
+node "$d/recipe.mjs" export "$tmp/app"
+compiler/bin/gamma review "$tmp/app/original.gamma" "$tmp/app/51a7.gamma" --brief
+compiler/bin/gamma review "$tmp/app/original.gamma" "$tmp/app/d4e6.gamma" --brief
+```
+
+Across [44 directions](release-aliases.test.mjs) on these inputs the
+checker proved all five refactors in both directions. None of the 17
+changed programs received a proof in either direction. The two new
+proofs use structural equality after rewriting. A stored field,
+executable guard, timer, public view or reply can still differ. The
+test changes a migration that reads an old label and checks that
+fresh equality does not establish compatibility with that checkpoint.
+
 ### Can I name the stock record before sending it?
 
 The [parts depot](../depot/README.md) has two matching edits that used to leave comparison open. In one, `let stock = d.stock` precedes a request using `stock.revision` and `stock.expected`. The [pass](../../compiler/src/refine/normalize.rs) can substitute the original validated record path under the selected fields. It stops at a new binder, keeps aliases that have other uses and leaves checked annotations intact.

@@ -728,3 +728,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 656. [Which yard wins while the ticket is coming back?](2026-12-17-two-inputs-one-yard.md) two successful replies, both caller orders and repeated inputs. The shop can retain a move for the next dispatch.
 657. [Does the decision view show what the short review misses?](2026-12-17-can-a-shorter-view-hide-a-rule.md) 191 single programs, 26 mistakes hidden in short summaries and a counterexample in the opposite direction.
 658. [Which of two correct bookings wins?](2026-12-17-price-or-pickup.md) put the checked priorities and final tie beside the event that chooses a record.
+659. [Can I give the order constructor a name?](2026-12-17-naming-the-order.md) the two remaining recall rewrites prove equal on fresh starts. A changed migration stays separate.

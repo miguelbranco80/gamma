@@ -6,23 +6,7 @@ use crate::{
     ast::*,
     codegen_ts::{emit_expr, to_camel},
 };
-use std::collections::{BTreeMap, BTreeSet};
-
-// No binder or nested call may capture an argument. In particular the
-// right hand side of a substituted identifier is never visited again.
-fn substitute(e: &mut Expr, args: &BTreeMap<&str, &Expr>) -> Option<()> {
-    match e {
-        Expr::Ident { name, .. } => *e = (*args.get(name.as_str())?).clone(),
-        Expr::Field { base, .. } | Expr::UnaryOp { expr: base, .. } => substitute(base, args)?,
-        Expr::BinOp { lhs, rhs, .. } => {
-            substitute(lhs, args)?;
-            substitute(rhs, args)?;
-        }
-        Expr::IntLit(..) | Expr::StrLit(..) | Expr::BoolLit(..) => (),
-        _ => return None,
-    }
-    Some(())
-}
+use std::collections::BTreeSet;
 
 fn code(expr: &Expr) -> String {
     emit_expr(expr, &Default::default())
@@ -94,33 +78,6 @@ impl<'a> Pass<'a, '_> {
             Expr::BinOp { op, lhs, rhs, .. } => self.test(env, op, lhs, rhs),
             _ => matches!(self.read(env, e), Shape::Scalar("Bool")),
         }
-    }
-
-    pub(super) fn expanded_test(&self, env: &Env<'a>, name: &str, args: &[Expr]) -> Option<Expr> {
-        let f = self.p.functions.iter().find(|f| f.name == name)?;
-        if f.params.len() != args.len() || f.ret_ty.name != "Bool" || !f.ret_ty.args.is_empty() {
-            return None;
-        }
-        let mut actual = BTreeMap::new();
-        for (param, arg) in f.params.iter().zip(args) {
-            // Even unused arguments are evaluated eagerly. Each must be a
-            // total read already admitted by this exact parameter validator.
-            let kind = match self.read(env, arg) {
-                Shape::Scalar(kind) if kind == param.ty.name => kind,
-                Shape::Fields(_, Some(record)) => record,
-                other => other.scalar()?,
-            };
-            if kind != param.ty.name
-                || !param.ty.args.is_empty()
-                || param.name == "now"
-                || actual.insert(param.name.as_str(), arg).is_some()
-            {
-                return None;
-            }
-        }
-        let mut body = f.body.clone();
-        substitute(&mut body, &actual)?;
-        self.total_test(env, &body).then_some(body)
     }
 
     pub(super) fn predicates(&mut self, other: &Program, functions: &mut [FnDecl]) {

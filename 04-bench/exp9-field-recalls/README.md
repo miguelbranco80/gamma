@@ -88,7 +88,7 @@ All 23 recovery checks sampled executions. The comparisons replayed
 13 changes and four incompatible upgrades, covering all 15 mistakes and
 both intentional changes of policy. Three refactors proved equivalent
 on fresh starts. A constructor helper and a renamed state parameter
-remained unverified. Both crew-only errors share the original Gamma file
+remained unverified. [Two later structural proofs](../automatic/README.md#can-i-extract-the-order-constructor) cover those rewrites. Both crew-only errors share the original Gamma file
 and are outside this comparison.
 
 **A replay can answer the wrong question.** The shop only uses positive

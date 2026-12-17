@@ -5,6 +5,8 @@
 use super::emitted;
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
+mod bindings;
+mod helpers;
 mod option;
 mod predicates;
 pub(super) mod order;
@@ -275,10 +277,10 @@ impl<'a> Pass<'a, '_> {
                         *e = body;
                         return;
                     }
-                    if let Some(mut body) = self.expanded_test(env, callee, args) {
+                    if let Some((mut body, rule)) = self.expanded_call(env, callee, args) {
                         self.expr(env, &mut body);
                         self.inlined.insert(callee.clone());
-                        self.rules.insert("an extracted test on validated values");
+                        self.rules.insert(rule);
                         *e = body;
                         return;
                     }
@@ -454,6 +456,9 @@ impl<'a> Pass<'a, '_> {
         let mut result = p.clone();
         pass.predicates(other, &mut result.functions);
         let m = result.machine.as_mut()?;
+        if !pass.task {
+            bindings::align(m, other.machine.as_ref()?, pass.rules);
+        }
         let mut args = Env::from([("now".into(), Shape::Scalar("Int"))]);
         let source = p.machine.as_ref()?;
         for f in &source.params {
