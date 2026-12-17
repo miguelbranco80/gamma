@@ -7,9 +7,17 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
+import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
+import { fixedFields } from "../../compiler/bin/model/exchange-fixed.mjs";
+import { exchangeGroups, proveExchanges } from "../../compiler/bin/model/exchange-proof.mjs";
+import { withDecisionScopes } from "../../compiler/bin/model/exchange-scopes.mjs";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { invoke, stripped } from "./bare.mjs";
+import { rerunProof } from "./choice-cases.mjs";
+import { checkContinuation } from "./exchange-store.mjs";
 
 const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const field = (row,name) => row.fields.find(f => f.name === name);
@@ -45,11 +53,11 @@ function fixture(t) {
   return async source => {
     const file = join(dir, "sample.gamma");
     writeFileSync(file,source);
-    const r = await exchanges(gamma,file);
+    const r = await exchanges(gamma,file,undefined,dir);
     assert.equal(r?.status, "analyzed", r?.error);
     const { bindings } = await compile(gamma,file);
     const [machine] = Object.values(bindings).filter(b => b?.protocol && b.step);
-    return { rows:r.rows, machine };
+    return { rows:r.rows, machine, r, dir, file };
   };
 }
 
@@ -163,4 +171,180 @@ test("a handled approval can be refused. A direct write uses that very payload",
   assert.equal(field(lookup,"token.req").derivation.requestFields[0].name,"Bank.bank_lookup.key");
   assert.equal(field(lookup,"token.req").determinedBy,"exchange");
   assert.equal(field(lookup,"token.approver").status,"varies");
+});
+
+const source=name=>stripped("04-bench/auto-holdout/"+name+".gamma");
+const warehouse=source("fresh/warehouse/app");
+const posted=r=>r.rows.find(x=>x.receivedIn==="Open");
+const claimOf=(r,row,name)=>{
+  const f=field(row,name);
+  assert.equal(f.status,"determined");
+  assert.equal(f.determinedBy,"exchange");
+  const claim=r.fixedFields.claims[f.fixedCheck];
+  assert.equal(claim.field,"sent."+name);
+  assert.equal(claim.operation,row.operation);
+  return claim;
+};
+
+test("a wrong-bin count can precede two different totals with an identical start",async t=>{
+  const run=fixture(t), {r,machine}=await run(warehouse);
+  const row=posted(r), x=field(row,"units");
+  assert.equal(x.status,"varies");
+  const p=checkContinuation(machine,row);
+  assert.equal(row.pairs[x.pair],p);
+  assert.equal(p.samePrefix,true);
+  for (const s of [p.before,p.after]) {
+    const {bin,sheet}=s.inputs[0].init;
+    assert.equal(s.anchor,1);
+    assert.notEqual(s.answer.payload.bin,bin);
+    const [a,b]=s.inputs.slice(2).map(i=>i.event.payload);
+    assert.equal(a.bin,bin);
+    assert.equal(b.bin,bin);
+    assert.notEqual(a.badge,b.badge);
+    assert.equal(a.units,b.units);
+    assert.deepEqual(s.write.payload,{sheet,bin,units:a.units});
+  }
+  assert.equal(field(r.rows.find(x=>!x.later),"units").determinedBy,"exchange");
+  assert.match(exchangeMessages(r).join("\n"),/Identical inputs through Count/);
+  const {r:guarded}=await run(warehouse+
+    "\ncontract { enforce active on Inventory.post(book, site, amount) => amount == 0 }");
+  assert.ok(guarded.explored.continuations.guarded>0);
+  assert.equal(field(posted(guarded),"units").status,"open");
+  assert.ok(posted(guarded).pairs.every(p=>p.from!=="continuation"));
+});
+
+test("an identical first offer can precede a different track and fade",async t=>{
+  const {r,machine}=await fixture(t)(source("radio/app"));
+  const [row]=r.rows, p=checkContinuation(machine,row);
+  assert.equal(p.samePrefix,true);
+  assert.ok(p.changed.includes("cue.track") && p.changed.includes("cue.fade"));
+  for (const s of [p.before,p.after]) {
+    const {window,slot,station,daytime}=s.inputs[0].init, room=window-5;
+    assert.equal(s.inputs.at(-1).event.kind,"Take");
+    const cuts=s.inputs.slice(1,-1).map(i=>i.event.payload.cut);
+    const cost=c=>c.seconds>room ? 2*(c.seconds-room) : room-c.seconds;
+    const [best]=cuts.filter(c=>(c.licence==="*" || c.licence===station) && (!daytime || c.clean) &&
+      c.seconds>=room-3 && c.seconds<=room+(c.canFade?7:0)).sort((a,b)=>cost(a)-cost(b));
+    assert.deepEqual(s.write.payload.cue,{station,slot,track:best.track,seconds:Math.min(best.seconds,room),
+      fade:best.seconds>room});
+  }
+});
+
+test("corrupting the new count comparison at the adapter or store suppresses its result",async t=>{
+  const {file}=await fixture(t)(warehouse);
+  const proto=SqliteGammaStore.prototype, dispatch=proto.dispatchEvent, claim=proto.claimPendingOutbox;
+  for (const edit of ["adapter","store"]) {
+    const skipped=new WeakSet();
+    let changed=0;
+    t.mock.method(proto,"dispatchEvent",function(machine,id,event){
+      const before=this.getState(id).state.tag;
+      const result=dispatch.apply(this,arguments);
+      if (before==="Open" && event.kind==="Count" && this.getState(id).state.tag==="Open") skipped.add(this);
+      return result;
+    });
+    t.mock.method(proto,"claimPendingOutbox",function(...args){
+      const calls=claim.apply(this,args);
+      for (const c of calls) if (skipped.has(this) && c.kind==="Inventory.post" && c.payload.units>0) {
+        if (edit==="adapter") c.payload.units++;
+        else this.db.prepare("UPDATE outbox SET timeout_ms=timeout_ms+1 WHERE attempt_id=?").run(c.attemptId);
+        changed++;
+      }
+      return calls;
+    });
+    const r=await exchanges(gamma,file);
+    t.mock.restoreAll();
+    assert.ok(changed);
+    assert.equal(r.status,"unverified",r.error);
+    assert.match(r.error,/Different saved or dispatched/);
+    assert.equal(field(posted(r),"units").status,"open");
+  }
+});
+
+test("a permanently empty slot can force a literal on every write",async t=>{
+  const run=fixture(t), correct=source("dispatch/dispatch");
+  const {r,dir,machine}=await run(correct.replace("hill: Some(q)","pier: Some(q)"));
+  assert.equal(r.rows.length,6);
+  assert.equal(r.fixedFields.claims.length,1);
+  const {query}=r.fixedFields.claims[0];
+  const {expected}=r.fixedFields.proof;
+  assert.deepEqual(expected.slice(query,query+3),["sat","unsat","unsat"]);
+  rerunProof(r.fixedFields,dir,expected);
+  for (const row of r.rows) {
+    const c=claimOf(r,row,"quote.press");
+    assert.equal(c.kind,"constant");
+    assert.equal(c.value,"Pier");
+    assert.deepEqual(c.absent,["saved.hill.#isSome"]);
+    const p=checkContinuation(machine,row);
+    for (const s of [p.before,p.after]) assert.equal(s.write.payload.quote.press,"Pier");
+  }
+  assert.match(exchangeMessages(r).join("\n"),/always carries "Pier".*Absent in Collecting.*hill/);
+  const restored=await run(correct);
+  assert.ok(!restored.r.fixedFields);
+  for (const row of restored.rows) {
+    const f=field(row,"quote.press");
+    assert.equal(f.status,"varies");
+    const {before,after}=row.pairs[f.pair];
+    assert.notEqual(before.write.payload.quote.press,after.write.payload.quote.press);
+  }
+});
+
+test("a dead return route preserves a saved reply, a possible return blocks this proof",async t=>{
+  const run=fixture(t), blocked=source("badge").replace("{ enter Cooling(text) }",
+    "{ if person == person { enter Cooling(text) } else { stay Rendering } }");
+  const {r,dir}=await run(blocked), [row]=r.rows;
+  const c=claimOf(r,row,"text");
+  assert.equal(c.kind,"retained");
+  assert.deepEqual(c.from,{input:"input"});
+  assert.equal(c.slot,"saved");
+  rerunProof(r.fixedFields,dir,["sat","unsat","unsat"]);
+  assert.match(exchangeMessages(r).join("\n"),/Press.print.text keeps the value from Press.proof::Ready/);
+  for (const p of row.pairs) for (const s of [p.before,p.after]) assert.equal(s.write.payload.text,s.answer.payload);
+  const changed=await run(blocked.replace("person == person","person == order"));
+  assert.equal(field(changed.rows[0],"text").status,"open");
+  assert.ok(!changed.r.fixedFields);
+});
+
+test("a direct implication can survive retries only when each next send and saved update agrees",async t=>{
+  const run=fixture(t), retry=source("pocket/pocket-copy").replace("on Album.save::{TimedOut | UncertainCrash} => {",
+    "on Album.save::UncertainCrash => { send Album.save(request, recipe, timeout: 30s) enter Rendering(recipe) }\n"+
+    "    on Album.save::TimedOut => {");
+  const {r,dir,machine,file}=await run(retry), [row,direct]=r.rows;
+  const c=claimOf(r,row,"recipe.format");
+  assert.equal(c.kind,"retained");
+  assert.equal(c.slot,"saved.format");
+  assert.equal(c.from.directBase,direct.check);
+  assert.equal(c.from.digest,r.proof.digest);
+  assert.equal(r.proof.expected[c.from.directQuery],"unsat");
+  rerunProof(r.fixedFields,dir,["sat","unsat","unsat"]);
+  rerunProof({proof:{...r.proof,file:"exchanges.smt2"}},dir,r.proof.expected);
+  const p=checkContinuation(machine,row);
+  assert.ok(p.sameDecision && p.changed.includes("recipe.height"));
+  for (const s of [p.before,p.after]) {
+    assert.equal(s.anchor,s.inputs.length-1);
+    assert.equal(s.write.payload.recipe.format,s.answer.payload.transparent?"png":"jpeg");
+  }
+
+  // Neither a missing direct implication nor an abandoned induction
+  // counts as a proof. Rebuild groups from the same source for each run.
+  const plan=inductionPlan(gamma,file,undefined,{exchange:true}), compiled=await program(gamma,file);
+  const gaps=new Set(), groups=withDecisionScopes(exchangeGroups(plan,compiled,r.bounds,gaps),r.bounds,gaps);
+  const {proof}=proveExchanges(plan,groups,r.bounds);
+  for (const [i,g] of groups.entries()) g.row=structuredClone(r.rows[i]);
+  const f=field(groups[0].row,"recipe.format");
+  Object.assign(f,{status:"open",fixedCheck:undefined,determinedBy:undefined});
+  const unknown={...proof,expected:proof.expected.with(c.from.directQuery,"unknown")};
+  assert.equal(fixedFields(plan,groups,unknown,r.bounds,gaps),undefined);
+  assert.equal(fixedFields(plan,groups,proof,{...r.bounds,bytes:16},gaps),undefined);
+  assert.ok(gaps.has("fixed field bytes"));
+  assert.equal(f.status,"open");
+
+  for (const edited of [
+    retry.replace("Album.save::UncertainCrash => { send Album.save(request, recipe,",
+      'Album.save::UncertainCrash => { send Album.save(request, recipe with { format: "png" },'),
+    retry.replace("timeout: 30s) enter Rendering(recipe) }",'timeout: 30s) enter Rendering(recipe with { format: "png" }) }'),
+  ]) {
+    const {rows:[all,now]}=await run(edited);
+    assert.equal(field(now,"recipe.format").determinedBy,"exchange");
+    assert.equal(field(all,"recipe.format").status,"open");
+  }
 });

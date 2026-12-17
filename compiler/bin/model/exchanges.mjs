@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { afterInput } from "./after-input.mjs";
 import { earlierWrites } from "./earlier-writes.mjs";
+import { continueExchanges } from "./exchange-continuations.mjs";
+import { fixedFields } from "./exchange-fixed.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { insertions } from "./exchange-insertions.mjs";
-import { compareExchange, replayExchange } from "./exchange-replay.mjs";
+import { compareExchange, contradictsExchange, exchangeValue as value, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSamples, routeSearch } from "./exchange-routes.mjs";
 import { proveTerms } from "./exchange-terms.mjs";
@@ -31,7 +33,6 @@ const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 24, fields:
   writerBatchSteps: 13, writerBatchInputs: 16, writerBatchAnswers: 2,
   writerInputs: 4, writerReplies: 8, attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
 const wire = k => k.split(".").slice(1).map(wireKey);
-const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
 const missing = (g,k) => g.targets.some(t => t.s.fields[k] === undefined);
 
 function omitted(layout, g) {
@@ -96,11 +97,7 @@ async function observe(p,g,stats,gaps,questions,variations) {
   const compareRecord = recordObservations(g);
   const varied = new Map(), disagreement = new Set();
 
-  function contradicts(k,a,b) {
-    const mode = proved.get(k), left = a.inputs[0].init, right = b.inputs[0].init;
-    return mode === "exchange" || (mode === "sameKey" && same(left[p.key],right[p.key])) ||
-      (mode === "sameStart" && same(left,right));
-  }
+  const contradicts = (k,a,b) => contradictsExchange(p,proved.get(k),a,b);
   function add(a,b,q) {
     compareRecord?.(b);
     const match = b && compareExchange(a,b);
@@ -240,6 +237,17 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
         await observe(p,g,retry,gaps,questions,variations);
       }
       if (stats.insertions) result.limits += " Inserting one input into a confirmed path uses a separate allowance with the same execution limits.";
+      const fixed = fixedFields(plan,groups,result.proof,bounds,gaps);
+      if (fixed) {
+        result.fixedFields = fixed.report;
+        if (out) writeFileSync(join(out,fixed.report.proof.file),fixed.script);
+      }
+      const extra = await continueExchanges(plan,p,groups,bounds,gaps);
+      if (extra) {
+        stats.continuations = extra;
+        result.bounds = {...bounds,initialPairs:bounds.pairs,pairs:bounds.pairs+1};
+        result.limits += " For open fields, a separate search can add one comparison per row with the same decision, assignment and replay limits.";
+      }
     }
     if (variations) result.variations = variations.summary();
     result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups,reach?.retireOnly);

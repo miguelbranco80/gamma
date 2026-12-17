@@ -9,6 +9,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 import {checkedRemoteRules,remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
 import {program} from "../../compiler/bin/model/upgrade-store.mjs";
 import {fixture,gamma} from "./choice-cases.mjs";
+import {checkContinuation} from "./exchange-store.mjs";
 
 const two=readFileSync(new URL("../auto-holdout/dispatch/dispatch.gamma",import.meta.url),"utf8")
   .replace("None => hill","None => None").replace("None => pier","None => None");
@@ -26,7 +27,9 @@ test("review reconstructs two exchanges before the same scheduled write",async t
   for (const row of witnesses) {
     assert.ok(text.includes(row.event+" in Collecting → Press.book · later"));
     assert.equal(row.fields.find(x=>x.name==="order").determinedBy,"sameStart");
-    const sides=row.example?[row.example]:row.pairs.flatMap(p=>[p.before,p.after]);
+    const initial=row.pairs.filter(p=>p.from!=="continuation");
+    const sides=row.example?[row.example]:initial.flatMap(p=>[p.before,p.after]);
+    assert.ok(sides.length);
     for (const {inputs,anchor,request,write,answer} of sides) {
       assert.equal(inputs.length,4);
       assert.equal(inputs.at(-1).event.kind,"Select");
@@ -54,14 +57,24 @@ test("review reconstructs two exchanges before the same scheduled write",async t
   assert.ok(r.explored.insertions.decisions<=r.bounds.decisions && r.explored.insertions.replays<=r.bounds.replays);
   const {machine}=await program(gamma,file);
   for (const row of extra) {
-    assert.ok(row.pairs?.length);
-    for (const {before,after} of row.pairs) {
+    const initial=row.pairs.filter(p=>p.from!=="continuation");
+    assert.ok(initial.length);
+    for (const {before,after} of initial) {
       assert.deepEqual(before.request?.payload,after.request?.payload);
       assert.deepEqual(before.answer,after.answer);
       assert.notDeepEqual(before.write.payload,after.write.payload);
       for (const side of [before,after]) checkInserted(machine,row,side);
     }
   }
+  assert.equal(r.explored.continuations.pairs,6);
+  assert.equal(r.explored.continuations.replays,12);
+  for (const row of r.rows) {
+    const pair=checkContinuation(machine,row);
+    assert.equal(pair.samePrefix,true);
+    assert.ok(row.fields.every(f=>f.status!=="open"));
+    assert.ok(row.pairs.length<=r.bounds.pairs);
+  }
+  assert.match(text,/Identical inputs through Press\.quote\./);
 });
 
 // Independently drive the public store from the reported caller inputs

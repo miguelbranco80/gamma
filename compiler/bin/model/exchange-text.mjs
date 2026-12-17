@@ -25,6 +25,18 @@ export function exchangeMessages(report, limit = 3) {
   if (!rows.length && !excluded.length && !immediate.length && !single.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
+  for (const c of report.fixedFields?.claims.slice(0,limit) ?? []) {
+    const name=c.operation+"."+c.field.slice(5);
+    if (c.kind==="constant") {
+      const absent=c.absent.map(k=>k.replace(/^saved\.?/,"").replace(/\.?\#isSome$/,"") || "saved value");
+      lines.push("  Proved on fresh instances · "+name+" always carries "+JSON.stringify(c.value)+
+        ". Absent in "+c.state+" · "+absent.join(", ")+".");
+    } else {
+      const source=c.from.input ? c.event+c.from.input.slice(5) : "the write queued by "+c.event;
+      lines.push("  Proved after "+c.event+" in "+c.receivedIn+" · "+name+" keeps the value from "+source+
+        " through later decisions.");
+    }
+  }
   if (batched) lines.push("  With two callers, the simulated host accepts an exact external answer for the queued item.");
   for (const [state,items] of [...Map.groupBy(single,q => q.state)].slice(0,limit)) {
     const names = items.slice(0,4).map(q=>q.operation).join(", ");
@@ -107,6 +119,11 @@ export function exchangeMessages(report, limit = 3) {
         const i = a.inputs.findIndex((s,j) => j && !same(s.event,b.inputs[j].event));
         if (i > 0) lines.push("    The " + a.inputs[i].event.kind + " input " +
           (i < a.anchor ? "before " : "after ") + row.event + " differed across runs, as did " + p.changed.join(", ") + "." + start);
+      }
+      if (p.from === "continuation") {
+        const scope = p.samePrefix ? "Identical inputs through "+row.event :
+          p.sameDecision ? "Matching "+row.event+" in the issuing decision" : "Matching "+row.event+" with other inputs changed";
+        lines.push("    SQLite · "+scope+" · changed "+p.changed.join(", ")+"."+start);
       }
     }
     const pair = row.pairs?.find(p => p.from !== "secondCaller");

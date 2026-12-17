@@ -4,11 +4,20 @@
 import { ContractError } from "../../../runtime/src/index.ts";
 import { advance } from "./decision-model.mjs";
 import { extendedInputs } from "./exchange-insertions.mjs";
-import { requireThat, same } from "./load.mjs";
+import { requireThat, same, wireKey } from "./load.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 
 export class ClaimMismatch extends Error {}
+
+export const exchangeValue = (side,k) => k.split(".").slice(1).map(wireKey)
+  .reduce((v,n) => v?.[n],side.write.payload);
+
+export function contradictsExchange(p,mode,a,b) {
+  const left=a.inputs[0].init, right=b.inputs[0].init;
+  return mode==="exchange" || (mode==="sameKey" && same(left[p.key],right[p.key])) ||
+    (mode==="sameStart" && same(left,right));
+}
 
 // Check the generated command, the adapter's actual request and the
 // persistent row. Equal bodies alone could identify the previous try.
@@ -44,7 +53,7 @@ async function confirm(p, trace, anchor, source, target) {
     // an expiry intervenes. The target does not receive a synthetic answer.
     await run.claim([{ kind: target.kind, attemptId: target.attemptId, claimGen: 1 }]);
     const write = claimed(run, saved, target, "Dispatched");
-    // An inserted decision can replace a whole set of sibling reads.
+    // A new continuation can replace a whole set of sibling reads.
     // Verify all intervening handoffs, including any subsequently
     // cancelled attempts, against the issued command and durable row.
     const others = run.calls.filter(x => x !== request && x !== write);
@@ -98,7 +107,7 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
         selected = { index, request };
       }
       const path = [...trace,{ input, next: next.state.tag, first: previous?.next ?? 1, limit: next.next,
-        ...((extend || g.row.insertedInput) && {pending:next.pending}) }];
+        ...((extend || g.row.insertedInput || proposal.checkAll) && {pending:next.pending}) }];
       if (index < length-1) {
         const result = await visit(next, index+1, path, selected);
         if (result) return result;

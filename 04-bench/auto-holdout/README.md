@@ -203,6 +203,23 @@ including 352 cancelled calls. This still left 767 open questions
 about individual fields. One changing field tells us little about
 another field in the same request.
 
+### Can the same input give different values in that write?
+
+A [second search](../automatic/README.md#can-the-same-count-precede-two-different-totals)
+resolved those 767 fields. It changed 759 fields across 170 more
+pairs. In 168 pairs every input through the selected occurrence was
+identical. In one warehouse example a previous count differed.
+In one image example the options at launch differed. A separate
+proof establishes eight equalities. The audit above now independently
+replays those 340 new runs too, and checks 34 solver answers including
+the original result required for a retained value.
+
+This brought the 467 rows to 446 with differences. Among 2,571 fields,
+2,079 varied and 463 were fixed by the selected exchange or caller.
+The remaining 29 had a result under an extra condition such as equal
+starts. Check the condition before relying on an equality. Neither a
+constant field nor a varying one tells us which value is authorized.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

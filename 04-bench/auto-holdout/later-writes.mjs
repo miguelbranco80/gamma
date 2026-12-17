@@ -2,7 +2,10 @@
 // inputs rerun each side using store operations with our own session,
 // scheduling, timing and outbox checks. All service replies are simulated.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {checkContinuation} from "../automatic/exchange-store.mjs";
+import {solve} from "../../compiler/bin/model/source-prefix.mjs";
 import {join,resolve} from "node:path";
 import {isDeepStrictEqual as eq} from "node:util";
 import {SqliteGammaStore} from "@gamma/runtime";
@@ -18,6 +21,7 @@ const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const manifest=JSON.parse(readFileSync(join(dir,"manifest.json")));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 const sum={files:0,reports:0,rows:0,confirmed:0,paired:0,excluded:0,open:0,earlierExclusions:0,fields:{},
+  continuations:0,identicalPrefix:0,continuationFields:0,fixed:0,checks:0,
   inserted:0,pairs:0,sides:0,starts:0,caller:0,replies:0,firings:0,claims:0,cancelled:0};
 function replay(machine,group,side) {
  const {anchor,answer,inputs,request,write,others}=side;
@@ -66,6 +70,36 @@ function replay(machine,group,side) {
 }
 const path=(obj,key)=>key.split('.').reduce((v,k)=>v?.[k],obj);
 
+const known=r=>!!(r.pairs?.length||r.example);
+
+function verifyFields(report,out) {
+  if (!report.fixedFields) return;
+  function verify(proof,name=proof.file) {
+    const script=readFileSync(join(out,name),"utf8");
+    assert.equal(hash(script),proof.digest);
+    const answers=solve(script,report.bounds).split("\n");
+    assert.deepEqual(answers,proof.expected);
+    sum.checks+=answers.length;
+  }
+  const {proof,claims}=report.fixedFields;
+  verify(proof);
+  for (const [i,c] of claims.entries()) {
+    assert.deepEqual(proof.expected.slice(c.query,c.query+3),["sat","unsat","unsat"]);
+    if (c.from?.digest) {
+      verify(report.proof,"exchanges.smt2");
+      assert.equal(c.from.digest,report.proof.digest);
+      assert.equal(report.proof.expected[c.from.directBase],"sat");
+      assert.equal(report.proof.expected[c.from.directQuery],"unsat");
+    }
+    for (const row of report.rows) for (const field of row.fields) if (field.fixedCheck===i) {
+      assert.equal(c.operation,row.operation);
+      assert.equal(c.field,"sent."+field.name);
+      assert.equal(field.status,"determined");
+      sum.fixed++;
+    }
+  }
+}
+
 for (const {app,id,sourceSHA256,group} of manifest) {
   if (group==="static") continue;
   const file=join(dir,"single",app,id,"app.gamma");
@@ -74,13 +108,18 @@ for (const {app,id,sourceSHA256,group} of manifest) {
   const source=inductionPlan(gamma,file,undefined,{exchange:true});
   if (!source.handlers.some(h=>h.routes.some(r=>r.sends.some(s=>s.kind==="write")))) continue;
   const {digest}=source;
-  let report=await exchanges(gamma,file,digest);
-  if (!report) continue;
-  const known=r=>!!(r.pairs?.length||r.example);
-  if (report.rows?.some(r=>!known(r) && r.reachability!=="excluded")) {
-    const hints=await remoteRules(gamma,file,digest);
-    report=await exchanges(gamma,file,digest,undefined,{remoteRules:hints});
-  }
+  const out=mkdtempSync(join(tmpdir(),"gamma-exchange-audit-"));
+  let report;
+  try {
+    report=await exchanges(gamma,file,digest,out);
+    if (!report) continue;
+    if (report.rows?.some(r=>!known(r) && r.reachability!=="excluded")) {
+      const hints=await remoteRules(gamma,file,digest);
+      const retry=mkdtempSync(join(out,"retry-"));
+      report=await exchanges(gamma,file,digest,retry,{remoteRules:hints});
+      verifyFields(report,retry);
+    } else verifyFields(report,out);
+  } finally { rmSync(out,{recursive:true,force:true}); }
   assert.ok(["analyzed","no-replay"].includes(report.status),file+" "+(report.error??report.status));
   sum.reports++;
   let machine;
@@ -92,10 +131,17 @@ for (const {app,id,sourceSHA256,group} of manifest) {
     if (row.pairs?.length) sum.paired++;
     if (row.earlierWrite?.status==="excluded") sum.earlierExclusions++;
     for (const f of row.fields) sum.fields[f.status]=(sum.fields[f.status]??0)+1;
+    if (row.pairs?.some(p=>p.from==="continuation")) {
+      machine??=(await program(gamma,file)).machine;
+      const pair=checkContinuation(machine,row);
+      sum.continuations++;
+      if (pair.samePrefix) sum.identicalPrefix++;
+      sum.continuationFields+=row.fields.filter(f=>row.pairs[f.pair]===pair).length;
+    }
     if (!row.insertedInput) continue;
     sum.inserted++;
     machine??=(await program(gamma,file)).machine;
-    for (const {before:a,after:b,changed} of row.pairs??[]) {
+    for (const {before:a,after:b,changed} of (row.pairs??[]).filter(p=>p.from!=="continuation")) {
       assert.deepEqual(a.request?.payload,b.request?.payload);
       assert.deepEqual(a.answer.payload,b.answer.payload);
       assert.notDeepEqual(a.write.payload,b.write.payload);

@@ -188,3 +188,28 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
     yield { record: job.record, sides: job.sides.map(s => ({ ...steps(s,assignment,plan), alternatives: job.sides.length === 1 })), digest: hash(script) };
   }
 }
+
+// The selected occurrence stays fixed even when another event of
+// the same kind follows. The two suffixes can take different routes
+// and receive different inputs, including later caller payloads.
+export function continuationAssignment(plan,left,right,goals,bounds,all,keepPrefix) {
+  const count=left.path.length+right.path.length;
+  requireThat(count*plan.smt.length<=bounds.bytes,"Continuation header too large");
+  const a=variables(left,0), b=variables(right,left.path.length);
+  const differing=conditions(a,b,goals,false,all && goals.length>1);
+  if (!differing) return;
+  const terms=[a.immediate,b.immediate,differing];
+  if (keepPrefix) for (const [i,v] of a.q.variables.entries()) {
+    if (Number(v.field.split(":")[0])<=a.anchor) terms.push(same(a.values[i].id,b.values[i].id));
+  }
+  const test=and(terms);
+  const head=Array.from({length:count},(_,i)=>rename(plan.smt,i)).join("");
+  const script=head+"(assert "+test+")\n(check-sat)\n";
+  if (solve(script,bounds)!=="sat") return;
+  const values=[...a.values,...b.values];
+  const full=script+"(get-value ("+values.map(v=>v.id).join(" ")+"))\n";
+  const answer=solve(full,bounds);
+  if (!answer.startsWith("sat\n")) return;
+  const assignment=model({variables:values,strings:plan.strings},answer.slice(4));
+  return {sides:[a,b].map(s=>steps(s,assignment,plan)),digest:hash(full)};
+}

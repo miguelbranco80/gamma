@@ -3252,6 +3252,40 @@ that decision. `excluded` also applies to later decisions. The separate
 node --test 04-bench/automatic/{exchange-reply-prefixes,after-input}.test.mjs
 ```
 
+### Can the same count precede two different totals?
+
+Yes. In the [stocktake](../auto-holdout/fresh/warehouse/app.gamma),
+both runs receive the same count for a different bin. The machine
+stays open. Two later counts agree within each run, but the totals
+differ between runs. Restrict the question to the matching count
+that queues the post and its units determine the total.
+
+For an open scalar field, the [search](../../compiler/bin/model/exchange-continuations.mjs)
+can keep the selected occurrence and try new inputs on the way to a
+known write. It prefers identical histories through that occurrence.
+See `pairs[].samePrefix` on comparisons marked `continuation`.
+Without an identical prefix, the original comparison still requires
+the same caller input, or the same request and handled reply.
+A comparison from the issuing decision can also answer the broader
+question. Both executions must pass the generated guards and agree
+with SQLite, including intervening claims. This pass can add one
+comparison per row, with a separate allowance of 32 solver questions,
+32 candidate pairs, 384 decisions and 48 replays per build. A miss
+leaves the field open.
+
+The [additional proofs](../../compiler/bin/model/exchange-fixed.mjs)
+check whether a never-filled slot forces a constant or a saved value
+survives all later decisions, including retries. Look for
+`currentExchanges.fixedFields.claims`. Each `query` indexes three
+answers in `current/exchange-fields.smt2`. A retained value taken
+from a direct write also needs the indexed proof in `current/exchanges.smt2`.
+Both writes must occur. An equality gives no assurance that the
+chosen value is right for the recipient.
+
+```sh
+node --test 04-bench/automatic/{exchange-terms,exchange-reply-prefixes}.test.mjs
+```
+
 ### What can a Writer do with one answer?
 
 Run `compiler/bin/gamma review 04-bench/exp5-publish/indexer.gamma`. For a [local Writer](../../compiler/bin/model/writer-exchanges.mjs), launch a real caller, flush the committed queue and drive the assigned batch. Stop when the adapter sees the next write. The caller is still waiting. The [tests](writer-exchanges.test.mjs) rebuild each history independently and check the dispatch record, the queue and the caller.

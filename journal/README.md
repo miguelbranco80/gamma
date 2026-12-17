@@ -782,3 +782,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 710. [One bike also fits](2026-12-17-one-bike-also-fits.md) A ceiling alone cannot say whether the crew gets the full available load.
 711. [Two callers then a crash](2026-12-17-two-callers-then-a-crash.md) Compare the cold run with the answer that actually won.
 712. [Neither and both miss the difference](2026-12-17-neither-or-both.md) Vary each caller identifier independently and test the whole rule.
+713. [The same count can precede different totals](2026-12-17-same-count-different-totals.md) Keep one handled input fixed, then ask which fields can still change in a later write.
