@@ -776,3 +776,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 704. [Six when the maximum is five](2026-12-17-six-when-the-maximum-is-five.md) Use three fresh runs and check the actual call for each one.
 705. [Two ways to finish an inspection](2026-12-17-two-ways-to-finish-an-inspection.md) A queued caller cannot expire an offer at birth. A different result can still finish the job.
 706. [Which comparison does the program offer?](2026-12-17-which-comparison-does-the-program-offer.md) A row for every previously analyzed mistake, with what we could observe and what still needs an owner.
+707. [One scan at two times](2026-12-17-one-scan-at-two-times.md) Earlier delivery can legitimately change the outcome even on the same saved data.

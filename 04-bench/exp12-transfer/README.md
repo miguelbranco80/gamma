@@ -104,6 +104,32 @@ node --test 04-bench/exp12-transfer/reply.test.mjs
 These checks explain how the versions differ. The frozen results above
 use the older compiler.
 
+## Why does the same scan finish differently?
+
+The caller already has both IDs. Send the scan at 90 seconds and it
+expires. Send it before the inspection finishes and the worker handles
+it right as the offer opens. It can start a hold. The earlier checker
+required both trials to take the same exit. It threw away a correct
+decision table when those times differed.
+
+The [caller checks](caller.test.mjs) keep both decisions at their actual
+clocks. All 17 programs have a checked scan rule and an example for each
+of the three branches. The tests independently exercise 272 schedules.
+They inspect the alarm and write as well as the state. The two edits
+below are particularly easy to confuse. On `m07` a scan just before expiry extends the
+handoff cutoff. On `m12` a mismatched scan replaces the alarm. The saved
+deadline remains the original in both programs.
+
+```sh
+node --test 04-bench/exp12-transfer/caller.test.mjs
+scratch=$(mktemp -d)
+node 04-bench/exp12-transfer/trial.mjs export "$scratch/crew"
+for id in original m03 m07 m10 m12
+do
+  compiler/bin/gamma review "$scratch/crew/sources/$id.gamma" --decisions
+done
+```
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).

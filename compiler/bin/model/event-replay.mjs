@@ -8,12 +8,12 @@ import {evaluate,matchesRule} from "./decision-rule.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
 import {inspectActivations} from "./event-activation-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
-import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
+import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event-boundary.mjs";
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
-import {alarmEvidence,deferredTrial,eventTransaction} from "./event-transaction.mjs";
+import {alarmEvidence,deferredExample,deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {savedExamples} from "./event-witnesses.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
@@ -35,6 +35,7 @@ const fits=(c,vars)=>!c.condition || matchesCondition(c.condition,vars);
 
 function goals(plan,h,claim) {
   const list=[];
+  const prefer=claim.timer?undefined:callerPreference(plan,h,claim);
   for (const [i,c] of claim.cells.entries()) {
     const when=guard(h,c,plan.strings);
     const flags=new Set(c.values.flatMap(({value:v})=>v.flag?[v.flag]:[]));
@@ -42,7 +43,7 @@ function goals(plan,h,claim) {
       const test=calculationTerm(h,rule,plan.strings);
       list.push({h,goal:and([when,test]),target:{i,part}});
     }
-    if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i}});
+    if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:prefer?.(c)});
     for (const flag of flags) for (const value of [true,false]) {
       const x=h.vars[flag];
       list.push({h,goal:and([when,value?x:"(not "+x+")"]),target:{i,flag,value}});
@@ -75,7 +76,7 @@ export async function replayEvent(p,path,claim,position=0) {
   }
   const end=path.at(-1), previous=path.at(-2).frame;
   const {commits,requests,selected,batch}=claim.boundary ?
-    await eventTransaction(p,path,position) : await replayEarly(p,path,undefined,{observeExpiry:true});
+    await eventTransaction(p,path,position,{validation:true}) : await replayEarly(p,path,undefined,{observeExpiry:true});
   const last=commits.at(-1), step=last.decisions[position];
   checkEarly(selected || last.decisions.length===1 && position===0,"Unexpected replay");
   const prior=selected?.prior??previous.state, context=selected?.context??previous.context;
@@ -104,6 +105,8 @@ export async function replayEvent(p,path,claim,position=0) {
   const request=requests.find(r=>r.attemptId===step.queued[0]);
   if (c.queue) checkEarly(request?.kind===c.queue.operation && request.readonly===(c.queue.kind==="read"),
     "Different operation on this exit");
+  if (c.queue) checkEarly((request.safeUntilMs!==null)===(c.values.some(v=>v.field==="safeUntil") ||
+    c.unknown.includes("safeUntil")),"Different cutoff on this exit");
   checkEarly(optionsMatch(c,vars,{saved:next.value,sent:request?.payload}),
     "Event rule disagrees on optional result");
   for (const {field,value} of c.values) {
@@ -144,7 +147,12 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
     if ((frame?.state.tag??null)!==step.from) return;
     const seeds=eventSamples(plan,step,frame,inputsFor(p,step,frame,gaps));
     const delayed=last && claim.boundary && claim.timer && {start:frame.context,saved:frame.state.value};
-    for (const input of alarmSamples(seeds,h,delayed,limits.elapsedMs)) {
+    // Retain same-clock pairs for order comparisons. A one-exit
+    // admission trial stops at its first refusal, so keep its clock too.
+    const inputs=last && !claim.timer && !single && h.ambient.clock && frame.timers.length &&
+      !path.some(s=>s.input.event?.kind===step.event) ?
+      callerSamples(seeds,h,frame,limits.elapsedMs) : alarmSamples(seeds,h,delayed,limits.elapsedMs);
+    for (const input of inputs) {
       if (found.has(target) || full()) return;
       if (input.event && p.machine.inputs.events.has(input.event.kind))
         input.event.eventId="rule-"+path.length;
@@ -176,6 +184,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       explored.stores++;
       try {
         const run=await replayEvent(await verified(),more,claim);
+        checkEarly(run.index===claim.cells[target.i].index,"Direct input reached a different branch");
         found.set(target,{target,...run});
         paths.push(more);
       } catch (e) {
@@ -231,8 +240,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       requireThat(explored.stores<limits.stores,"FIFO store budget exhausted");
       explored.stores++;
       const run=await replayEvent(await verified(),trial.path,claim,trial.position);
-      requireThat(run.index===examples[i].index,"Deferred input reached a different branch");
-      replays.push({example:i,...run});
+      replays.push(deferredExample(examples,i,run));
     }
   }
   return {examples,complete,targets:targets.length,...replays.length && {replays}};

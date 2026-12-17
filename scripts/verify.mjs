@@ -551,6 +551,8 @@ const checks = {
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
     gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,
       "04-bench/exp12-transfer/trial.mjs", "test");
+    gate("City bike scans on either side of the alarm", process.execPath, "--test",
+      "04-bench/exp12-transfer/caller.test.mjs");
     gate("City bike inspection branches and committed reads", process.execPath, "--test",
       "04-bench/exp12-transfer/reply.test.mjs");
     gate("City bike rewrites in both directions", process.execPath, "--test",

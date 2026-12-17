@@ -3,6 +3,7 @@
 // same state may update different values or send different commands.
 import { and, or } from "./induction-logic.mjs";
 import {checkedExits} from "./decision-coverage.mjs";
+import {fieldType} from "./decision-rule.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
@@ -23,6 +24,27 @@ const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").j
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const sorted=xs=>[...xs].sort();
 export const guard=(h,c,strings)=>c.condition ? conditionTerm(h,c.condition,strings) : "true";
+
+// For a guarded choice, "otherwise" hides the distinction between any
+// mismatch and every mismatch. Name both branches of the inner test.
+// These are proposals. proveCases checks each new guard independently
+// against the source exit, including the formerly implicit default.
+function explicitChoice(h,parts) {
+  if (parts.length!==3) return parts;
+  const [first,next,last]=parts, a=first.condition?.all, b=next.condition?.all;
+  if (a?.length!==1 || !(b?.length>=3) || !same(last.condition?.otherwise,[a,b]) ||
+      [a[0],...b].some(t=>t.left.includes("#") || t.right?.includes("#"))) return parts;
+  const inverse={"==":"!=","!=":"==","<":">=","<=":">",">":"<=",">=":"<"};
+  const other={...a[0],op:inverse[a[0].op]};
+  const rest=b.filter(t=>!same(t,other));
+  if (rest.length!==b.length-1) return parts;
+  const field=k=>["field",k,fieldType(h,k)];
+  const atom=t=>[({"==":"=","!=":"distinct"})[t.op]??t.op,field(t.left),t.right?field(t.right):t.literal];
+  const test=["and",...rest.map(atom)];
+  const entry=({to},...rule)=>({to,condition:{rule}});
+  return [entry(first,atom(a[0])),entry(next,atom(other),test),entry(last,atom(other),["not",test])]
+    .sort((x,y)=>x.to-y.to);
+}
 
 export function eventJobs(plan) {
   const timer=h=>plan.timers.some(t=>t.event===h.event);
@@ -246,7 +268,8 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
     h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h), calculate=computed(plan,h,check,variableDivisors);
   const scope=eventBoundary(p,(h.from===null && h.event===null || !!local) && p.machine.local?.role==="writer");
-  const cells=parts.map(({to:index,condition,sites})=>{
+  const choices=plan.callers.includes(h.event) ? explicitChoice(h,parts) : parts;
+  const cells=choices.map(({to:index,condition,sites})=>{
     const original=h.routes[index], route=active(original,sites);
     const values=scope.boundary ? branchReads(h,route,read,check) : read;
     return {index,...condition && {condition},...sites && {sites},

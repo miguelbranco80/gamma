@@ -72,8 +72,28 @@ function copies(values) {
   return result;
 }
 
+// A record can supply both the next payload and a request argument.
+// Group exact, same-name copies only. Keep every leaf name visible and
+// fall back to individual equations on any difference between the two.
+function pairedCopies(c) {
+  if (!c.queue || c.unknown?.length || c.options?.length || c.tags?.length || c.selection) return;
+  const saved=c.values.filter(v=>v.field.startsWith("saved."));
+  const sent=c.values.filter(v=>v.field.startsWith("sent."));
+  if (saved.length<4 || saved.length!==sent.length) return;
+  const target=sent[0].field.match(/^(sent\.\w+)\.\w+$/)?.[1];
+  const from=saved[0].value.key?.match(/^((?:saved|start|input)(?:\.\w+)*)\.\w+$/)?.[1];
+  if (!target || !from) return;
+  const names=saved.map(v=>v.field.slice(6));
+  for (const [i,name] of names.entries()) {
+    if (!/^\w+$/.test(name) || sent[i].field!==target+"."+name || sent[i].type!==saved[i].type ||
+        [saved[i],sent[i]].some(v=>Object.keys(v.value).length!==1 || v.value.key!==from+"."+name)) return;
+  }
+  const rest=c.values.filter(v=>!saved.includes(v) && !sent.includes(v));
+  return ["next and "+target+" copy "+names.join(", ")+" from "+from,...rest.map(assignment)];
+}
+
 export function assignmentText(c,compact=false) {
-  const shown=compact ? copies(c.values) : c.values.map(assignment);
+  const shown=pairedCopies(c)??(compact || c.arm ? copies(c.values) : c.values.map(assignment));
   for (const {field,tag,from,values,carry} of c.tags ?? []) {
     if (carry) { shown.push(field.replace(/^saved/,"next")+" = "+field); continue; }
     const body=!values ? from : values[0].suffix ?
@@ -155,6 +175,13 @@ export function eventRuleLines(report,digest) {
       const work=examples[0].retired.map(r=>r.kind);
       lines.push("    SQLite example · no call to "+c.taskStop+" on this ticket.");
       if (work.length) lines.push("    Retired "+work.join(", ")+" in storage. A remote service may still act.");
+    }
+    const moved=replays?.find(e=>e.movedFrom!==undefined);
+    if (moved) {
+      const direct=examples[moved.movedFrom], a=direct.batch.order[direct.decision], b=moved.batch.order[moved.decision];
+      const label=(step,i)=>step.atMs+" ms → "+step.next.tag+(a.next.tag===b.next.tag?" (exit "+(i+1)+")":"");
+      lines.push("    SQLite · same "+c.event+" payload and prior state. Direct at "+label(a,direct.index)+
+        ". FIFO replay at "+label(b,moved.index)+".");
     }
     const changed=replays?.find(e=>e.batch.order[e.decision].next.tag!==e.state.tag);
     if (changed) {

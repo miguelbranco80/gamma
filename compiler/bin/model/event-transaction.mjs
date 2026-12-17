@@ -163,7 +163,7 @@ export function deferredTrial(p,claim,direct,paths,consume) {
   const now=frame.now;
   let pair;
   if (move) {
-    const alternate=paths.find(x=>x!==direct)??direct;
+    const alternate=paths[(paths.indexOf(direct)+1)%paths.length]??direct;
     pair=[direct,alternate].map(x=>x.at(-1).input.event);
   } else {
     const sample=inputsFor(p,{event:other,fields:{now}},frame,new Set()).filter(x=>valid(p,x));
@@ -189,4 +189,23 @@ export function deferredTrial(p,claim,direct,paths,consume) {
     end.steps[position].event===claim.event && end.states[0].tag===claim.state,
     "Expected the first buffered input to replay here");
   return {path,position};
+}
+
+// Moving a caller ahead of an entry also moves its decision clock.
+// Each SQLite run has already been checked against the entire rule at
+// its own clock. A change of exit needs the same payload, prior state
+// and context, and an earlier decision on the first item of the FIFO.
+export function deferredExample(examples,i,run) {
+  const direct=examples[i];
+  if (run.index===direct.index) return {example:i,...run};
+  const original=direct.batch.order[direct.decision], again=run.batch.order[run.decision];
+  const {eventId,...input}=original.input;
+  const example=examples.findIndex(x=>x.index===run.index);
+  checkEarly(example>=0 && original.phase==="Step" && eventId && again.phase==="Replay" &&
+    run.decision===1 && same(input,run.batch.before[0]) && same(input,again.input) &&
+    same(direct.prior,run.prior) && same(direct.context,run.context) && again.atMs<original.atMs,
+    "Deferred input changed exit without an earlier clock on the same decision");
+  // Keep the link to a direct witness of the selected exit. Retain
+  // the source of the moved input separately for the clock comparison.
+  return {example,movedFrom:i,...run};
 }
