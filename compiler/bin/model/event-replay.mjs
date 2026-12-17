@@ -7,6 +7,7 @@ import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
 import {valueAt} from "./event-values.mjs";
+import {optionsMatch} from "./event-options.mjs";
 import {and} from "./induction-logic.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {observed} from "./invariant-samples.mjs";
@@ -56,6 +57,8 @@ export async function replayEvent(p,path,claim) {
   const request=requests.find(r=>r.attemptId===step.queued[0]);
   if (c.queue) checkEarly(request?.kind===c.queue.operation && request.readonly===(c.queue.kind==="read"),
     "Different operation on this exit");
+  checkEarly(optionsMatch(c,vars,{saved:last.state.value,sent:request?.payload}),
+    "Event rule disagrees on optional result");
   for (const {field,value} of c.values) {
     const actual=field==="timeout" ? request.timeoutMs : field==="safeUntil" ? request.safeUntilMs :
       observed({saved:last.state.value,sent:request?.payload},field);

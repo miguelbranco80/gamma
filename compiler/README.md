@@ -268,7 +268,7 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.
 
-[Branching caller and alarm rules](../04-bench/automatic/README.md#what-exactly-triggers-the-camera) explain the conditions, next state and individual command fields on a committed decision. See `evidence.eventRules` for the proof files, SQLite histories and open cases. An alarm can run late. A queue does not guarantee delivery.
+[Branching caller and alarm rules](../04-bench/automatic/README.md#what-exactly-triggers-the-camera) explain the conditions, next state and individual command fields on a committed decision. For an [optional record](../04-bench/automatic/README.md#which-optional-fields-did-the-event-save), a claimed copy checks presence and every active field. See `evidence.eventRules` for the proof files, SQLite histories and open cases. An alarm can run late. A queue does not guarantee delivery.
 
 [Caller actions](../04-bench/automatic/README.md#can-the-organiser-still-cancel) list when a new input stops a fresh instance before any write, queues a write or is ignored. `evidence.callerActions` checks all exits, then tries each outcome on SQLite. A later cancellation cannot retract a previous handoff. The table assumes committed inputs, successful reads and honest read-only declarations.
 

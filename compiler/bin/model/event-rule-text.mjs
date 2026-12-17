@@ -10,13 +10,14 @@ export function valueText(v,type) {
     const branch=x=>x.flag ? "("+valueText(x,type)+")" : valueText(x,type);
     return branch(v.yes)+" if "+v.flag+", else "+branch(v.no);
   }
-  if (v.key) return v.key+(v.delta ? (v.delta<0?" − ":" + ")+
+  if (v.key) return v.key.replace(".#Some",".value")+(v.delta ? (v.delta<0?" − ":" + ")+
     (type==="Instant" ? duration(Math.abs(v.delta)) : Math.abs(v.delta)) : "");
   return type==="Duration" ? duration(v.literal) : label(v.literal);
 }
 export function testText(a,short=false) {
   const field=x=>short?x.replace(/^input\./,""):x;
   const left=field(a.left), right=a.right ? field(a.right) : label(a.literal);
+  if (!a.right && left.endsWith(".#isSome")) return left.slice(0,-8)+(a.op==="==" ? " is present" : " is absent");
   return left+" "+(ops[a.op]??a.op)+" "+right;
 }
 
@@ -31,6 +32,10 @@ function describe(c) {
   const effects=[state+". "+work];
   if (c.arm) effects.push("Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".");
   const shown=c.values.map(assignment);
+  for (const {field,kind,from} of c.options ?? []) {
+    const target=field.replace(/^saved(?=\.|$)/,"next");
+    shown.push(target+" = "+(kind==="none" ? "None" : kind==="copy" ? from : "Some("+from+")"));
+  }
   if (shown.length) effects.push(shown.join(" · ")+".");
   if (c.unknown.length) effects.push("Unresolved values · "+c.unknown.join(", ")+".");
   return effects;

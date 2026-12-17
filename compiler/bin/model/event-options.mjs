@@ -1,0 +1,150 @@
+// Only one layer of Option. The wire schema is independent of the
+// scalar projection's depth and width limits. Verify all leaves before
+// suggesting that a whole payload was wrapped or retained.
+import {and,or} from "./induction-logic.mjs";
+import {observed} from "./invariant-samples.mjs";
+import {requireThat,same,wireKey} from "./load.mjs";
+
+const marker=k=>k+".#isSome";
+const payload=k=>k+".#Some";
+const primitive=t=>["Nat","Int","String","Bool","Duration","Instant"].includes(t);
+const label=k=>k.split(".").map(wireKey).join(".");
+const sorted=xs=>xs.sort(([a],[b])=>a<b?-1:a>b?1:0);
+const below=(shape,base)=>sorted(Object.entries(shape).filter(([k])=>k===base || k.startsWith(base+"."))
+  .map(([k,t])=>[k.slice(base.length),t]));
+
+function layoutCheck(layout,row,roots,whole=false) {
+  const fields=[];
+  let work=512, empty=false;
+  function visit(t,k,depth=0) {
+    requireThat(--work>=0 && depth<=12 && fields.length<=128,"Event schema too large");
+    if (typeof t==="string" && Object.hasOwn(layout.types,t)) visit(layout.types[t],k,depth+1);
+    else if (t?.[0]==="refined") visit(t[1],k,depth+1);
+    else if (t?.[0]==="record") {
+      // A nested {} is a real property with no scalar leaves. A root
+      // can be an empty context or an event with no arguments.
+      const entries=Object.entries(t[1]);
+      if (!entries.length && k.includes(".")) empty=true;
+      for (const [name,v] of entries) visit(v,k+"."+name,depth+1);
+    } else if (t?.[0]==="Option" && !k.includes("#")) {
+      fields.push([marker(k),"Bool"]);
+      visit(t[1],payload(k),depth+1);
+    } else {
+      requireThat(primitive(t),"Unsupported event payload at "+k);
+      fields.push([k,t]);
+    }
+  }
+  for (const [role,t] of Object.entries(roots)) if (t!=null) visit(t,role);
+  const keys=Object.keys(row.slots);
+  if (!whole && !keys.length && !fields.some(([k])=>k.includes("#"))) return;
+  requireThat(!empty,"Empty record in optional projection");
+  requireThat(keys.every(k=>k.includes("#")) && Object.keys(row.shape).every(k=>!k.includes("#")) &&
+    same(sorted(fields),sorted(Object.entries({...row.shape,...row.slots}).map(([k,t])=>[label(k),t]))),
+    "Incomplete or ambiguous optional projection");
+}
+
+export function checkOptions(plan,{layout,machine},h) {
+  const states=layout.states[machine.version];
+  const wrap=h.routes.some(r=>Object.keys(plan.states.find(s=>s.tag===r.to).slots).length ||
+    r.sends.some(s=>Object.keys(s.slots).length));
+  layoutCheck(layout,h,{saved:states[h.from],input:layout.events[h.event],
+    start:["record",layout.context],now:"Instant"},wrap);
+  requireThat(Object.keys(h.slots).every(k=>h.vars[k]),"Missing optional input term");
+  for (const r of h.routes) {
+    layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]});
+    for (const s of r.sends) layoutCheck(layout,s,{sent:layout.operations[s.operation].payload});
+  }
+}
+
+export const optionRoots=slots=>Object.keys(slots).filter(k=>k.endsWith(".#isSome")).map(k=>k.slice(0,-8));
+const term=(r,k)=>k.startsWith("sent.") ? r.sends[0]?.fields[k] : r.updates[k];
+const schema=(state,r)=>({...state.slots,...r.sends[0]?.slots});
+const source=(h,x)=>Object.keys(h.vars).find(k=>h.vars[k]===x);
+
+export function suggestOptions(state,h,r,unknown) {
+  const slots=schema(state,r), facts=[];
+  for (const field of optionRoots(slots)) {
+    const tag=term(r,marker(field)), target=payload(field), fields=below(slots,target);
+    if (tag==="false") { facts.push({field,kind:"none"}); continue; }
+    const copy=optionRoots(h.slots).find(k=>tag===h.vars[marker(k)]);
+    const suffix=fields[0]?.[0], first=source(h,term(r,target+suffix));
+    const from=copy ? payload(copy) : first?.endsWith(suffix) ? first.slice(0,first.length-suffix.length) : null;
+    if (from && fields.length && (copy || (tag==="true" && !from.includes("#"))) &&
+        same(fields,below({...h.shape,...h.slots},from)) &&
+        fields.every(([k])=>term(r,target+k) && term(r,target+k)===h.vars[from+k]))
+      facts.push({field,kind:copy ? "copy" : "some",from:copy ?? from,leaves:fields});
+    else unknown.push(field);
+  }
+  return facts;
+}
+
+// Absence needs an explicit tag. A copied None may have completely
+// unrelated internal payload terms. Never compare those inactive terms.
+export function optionErrors(state,h,r,c) {
+  const slots=schema(state,r), bad=[];
+  const fields=optionRoots(slots);
+  const options=c.options ?? [];
+  requireThat(same(fields.sort(),[...options.map(o=>o.field),...c.unknown.filter(k=>fields.includes(k))].sort()),
+    "Missing optional assignment");
+  for (const {field,kind,from,leaves:expected} of options) {
+    const tag=term(r,marker(field));
+    requireThat(tag && slots[marker(field)]==="Bool","Missing optional output tag");
+    if (kind==="none") { bad.push(tag); continue; }
+    const copy=kind==="copy", target=payload(field), leaves=below(slots,target);
+    const input=copy ? payload(from) : from, present=copy ? h.vars[marker(from)] : "true";
+    requireThat(typeof from==="string" && !from.includes("#") && (copy || kind==="some") &&
+      present && (!copy || h.slots[marker(from)]==="Bool") &&
+      leaves.length && same(leaves,expected) && same(leaves,below({...h.shape,...h.slots},input)),
+      "Different optional schemas");
+    const wrong=leaves.map(([k])=>{
+      const x=term(r,target+k), y=h.vars[input+k];
+      requireThat(x && y,"Missing optional field");
+      return "(distinct "+x+" "+y+")";
+    });
+    bad.push("(distinct "+tag+" "+present+")",and([tag,present,or(wrong)]));
+  }
+  return bad;
+}
+
+export function optionRead(h,x,t) {
+  const key=source(h,x);
+  return key?.includes(".#Some") && h.slots[key]===t ? {key} : undefined;
+}
+
+export function readErrors(h,value,type,actual) {
+  const {key}=value;
+  const tag=marker(key.split(".#Some")[0]);
+  requireThat(same(value,{key}) && h.slots[key]===type && h.vars[key] && h.slots[tag]==="Bool" && h.vars[tag],
+    "Missing optional source");
+  return ["(not "+h.vars[tag]+")","(distinct "+actual+" "+h.vars[key]+")"];
+}
+
+// Simple predicates may test a marker. They cannot inspect a payload
+// whose presence depends on a preceding short-circuit expression.
+export function optionTests(h,condition) {
+  const atoms=condition?.all ?? condition?.otherwise?.flat() ?? [];
+  for (const a of atoms) for (const key of [a.left,a.right]) if (key?.includes("#"))
+    requireThat(key.endsWith(".#isSome") && h.slots[key]==="Bool" && h.vars[key] &&
+      a.type==="Bool" && ["==","!="].includes(a.op) && (a.right || a.literal===true),
+      "Unguarded optional predicate");
+}
+
+// Equality of two identically truncated records is insufficient.
+function complete(value,leaves) {
+  return !!leaves?.length && leaves.every(([suffix,t])=>{
+    const v=observed({value},"value"+suffix);
+    return t==="String" ? typeof v==="string" : t==="Bool" ? typeof v==="boolean" : Number.isSafeInteger(v);
+  });
+}
+
+export function optionsMatch(c,vars,output) {
+  return (c.options ?? []).every(({field,kind,from,leaves})=>{
+    const after=observed(output,field);
+    if (kind==="none") return same(after,{tag:"None"});
+    const before=observed(vars,from);
+    if (before===undefined) return false;
+    if (kind==="some") return complete(before,leaves) && same(after,{tag:"Some",value:before});
+    return kind==="copy" && same(after,before) && (same(before,{tag:"None"}) ||
+      (before?.tag==="Some" && complete(before.value,leaves)));
+  });
+}

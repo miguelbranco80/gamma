@@ -7,6 +7,7 @@ import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 import { solve } from "./source-prefix.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
+import { checkOptions, optionErrors, optionRead, optionRoots, optionTests, readErrors, suggestOptions } from "./event-options.mjs";
 
 const limits={bytes:2<<20,branches:8,values:48};
 const no=x=>"(not "+x+")";
@@ -30,8 +31,7 @@ function inventory(plan,p,h) {
     "Local, keyed, guarded, bound, cancelled or deferred work");
   const timer=m.inputs.timers.has(h.event);
   requireThat(timer!==m.inputs.events.has(h.event) && (timer ? from.timer===h.event : plan.callers.includes(h.event)) &&
-    h.routes.length<=limits.branches && !Object.keys(h.slots).length,
-    "Unsupported event or optional payload");
+    h.routes.length<=limits.branches,"Unsupported event");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
   requireThat(timers.size===plan.entryTimers.length &&
     same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(timers.keys())) &&
@@ -40,12 +40,13 @@ function inventory(plan,p,h) {
   for (const r of h.routes) {
     const dest=plan.states.find(s=>s.tag===r.to);
     requireThat(dest && dest.terminal===m.terminalTags.has(r.to) && (dest.terminal || Object.hasOwn(states,r.to)) &&
-      !Object.keys(dest.slots).length && (r.entered || r.to===h.from) && r.when &&
+      (r.entered || r.to===h.from) && r.when &&
       !r.localReplies.length && r.sends.length<=1 &&
       r.sends.every(s=>["read","write"].includes(s.kind) && p.layout.operations[s.operation]?.mode===s.kind &&
-        s.when==="true" && !Object.keys(s.slots).length),
+        s.when==="true"),
       "Unsupported destination, conditional send or overlapping effects");
   }
+  checkOptions(plan,p,h);
   return {timer,timers};
 }
 
@@ -55,7 +56,7 @@ function describe(plan,h,r,read,timers) {
   const dest=plan.states.find(s=>s.tag===r.to), [s]=r.sends;
   const values=[], unknown=[];
   function suggest(field,type,term) {
-    const x=read(term,type);
+    const x=read(term,type) ?? optionRead(h,term,type);
     if (x) values.push({field,type,value:x});
     else unknown.push(field);
   }
@@ -65,11 +66,13 @@ function describe(plan,h,r,read,timers) {
     suggest("timeout","Duration",s.timeout);
     if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
   }
-  requireThat(values.length+unknown.length<=limits.values,"Oversized event result");
+  const options=suggestOptions(dest,h,r,unknown);
+  requireThat(values.length+unknown.length+options.length<=limits.values,"Oversized event result");
   const alarm=r.entered ? timers.get(r.to) : undefined;
   return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,
     ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}}),
-    ...(s && {queue:{operation:s.operation,kind:s.kind,line:s.line}}),values,unknown};
+    ...(s && {queue:{operation:s.operation,kind:s.kind,line:s.line}}),values,unknown,
+    ...(options.length && {options})};
 }
 
 function actual(r,k) {
@@ -81,6 +84,7 @@ function actual(r,k) {
 // Check the proposed public rules without trusting proposal order,
 // simplification, sample values or optimizer results.
 export function proveCases(plan,h,cells) {
+  for (const c of cells) optionTests(h,c.condition);
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
   const wrong=[no(once(terms)),no(once(paths))];
   for (const [i,c] of cells.entries()) {
@@ -93,13 +97,15 @@ export function proveCases(plan,h,cells) {
       c.arm?.delayMs===(alarm || {}).delayMs,"Changed terminal or alarm");
     const fields={...state.shape,...s?.shape,...s && {timeout:"Duration"},
       ...s?.safeUntil!==undefined && {safeUntil:"Instant"}};
-    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown,...c.values.map(v=>v.field)])) &&
+    const roots=optionRoots({...state.slots,...s?.slots});
+    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown.filter(k=>!roots.includes(k)),...c.values.map(v=>v.field)])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
-    const differences=[no(r.when)];
+    const differences=[no(r.when),...optionErrors(state,h,r,c)];
     for (const {field,type,value} of c.values) {
       const term=actual(r,field);
       requireThat(term,"Missing field on this exit");
-      differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
+      if (value.key?.includes(".#Some")) differences.push(...readErrors(h,value,type,term));
+      else differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
     }
     wrong.push(and([terms[i],or(differences)]));
   }
@@ -115,7 +121,6 @@ export function proveCases(plan,h,cells) {
 export function eventRule(plan,p,h) {
   const {timer,timers}=inventory(plan,p,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
-  requireThat(used.every(([k])=>!k.includes("#")),"Conditional input projection");
   const check=terms=>{
     if (!terms.length) return [];
     const answers=solve(plan.smt+"(assert "+and([h.domain,h.valid])+")\n"+terms.map(query).join(""),limits).split("\n");
