@@ -725,3 +725,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 653. [Which call could actually move the program?](2026-12-17-which-call-can-move-a-wait.md) give a sufficient caller input for every covered fresh idle state and distinguish the results.
 654. [Which yard gets the next recall?](2026-12-17-recalls-between-yards.md) freeze an independent application with two deferred caller kinds and an actual worker exit.
 655. [Did the comparison catch the mistake the shop cares about?](2026-12-17-notice-zero.md) ten readers tried 22 edits. The compiler found every changed program, but one first example was outside the shop’s rules.
+656. [Which yard wins while the ticket is coming back?](2026-12-17-two-inputs-one-yard.md) two successful replies, both caller orders and repeated inputs. The shop can retain a move for the next dispatch.

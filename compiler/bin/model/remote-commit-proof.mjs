@@ -11,6 +11,7 @@ export const exits=g=>g.routes.filter(r=>r.entered);
 export const canStay=g=>g.routes.some(r=>!r.entered);
 
 export function commitGraph(plan,p,h,claim) {
+  requireThat(claim.fifo.possible.length===1,"Mixed caller induction open");
   const m=p.machine, states=m.source.states, [caller]=claim.fifo.possible;
   requireThat(!plan.gaps.length && !m.local && !m.keyedReplies?.size && !h.ambient.cancel &&
     same(remoteBoundary(plan,p,h),claim.fifo),"Incomplete replay inventory");

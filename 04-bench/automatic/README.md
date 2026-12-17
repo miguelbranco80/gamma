@@ -128,6 +128,43 @@ The [separate proof](../../compiler/bin/model/remote-commit-proof.mjs) in `commi
 
 This assumes a successful transaction, ordinary first-in first-out replay and cancellation of earlier work on entry. It says nothing about which signatures the verifier accepts or whether a bank executes a request. [Longer SQLite trials](remote-commit.test.mjs) go up to 67 callers. The audit repeats four extra solver files and runs two four-caller histories. [Changing the program](remote-commit-controls.test.mjs) to issue a request on a stay leaves final effects open. A disagreement with the store on the longer replay fails the check.
 
+### Which yard gets the next order?
+
+In [equipment recalls](../exp9-field-recalls/main.gamma) a crew can issue
+a ticket directly or report one after a search. Both replies put the
+ticket into `Ready`. What happens before the caller gets control back?
+
+```sh
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma --decisions
+node --test 04-bench/automatic/remote-mixed.test.mjs
+```
+
+| Inputs waiting for the ticket | Yard of the new order | Inbox after commit |
+| --- | --- | --- |
+| Move to Hill, newer notice | Hill | Empty |
+| Newer notice, move to Hill | Previous yard | Move to Hill |
+| Move to Hill, old notice | No new order | Empty, the current yard is Hill |
+
+These are [SQLite examples](remote-mixed.test.mjs). For each successful
+reply, check two moves, two notices and both mixed orders against every
+destination allowed by the [caller routes](../../compiler/bin/model/remote-mixed.mjs).
+This takes seven histories per reply in addition to the empty queue.
+A retained item must have its original payload and position. An event
+deferred a second time is visible at the step call even when it drops
+out of the public trace. For repeat inputs the two payloads can be equal.
+Mixed orders must be tried both ways.
+
+The 54-program [audit](remote-audit.mjs) checked 365 of 365 explicit
+remote decisions, 440 direct histories and 22 with earlier pairs. All 365
+decision certificates ran again in Z3. The two new rules establish the
+reply assignments **before** the queue runs. They need a successful
+commit, two payload-bearing caller kinds and at most one visit per item.
+A missing destination example leaves the row open. The `7f9c` edit,
+limiting the compressor to one order for life, illustrates the cost.
+A second order is a syntactic destination yet the examples cannot
+produce one. A replay can also encounter a rejected request or a restart.
+The mixed trials exclude those prefixes.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

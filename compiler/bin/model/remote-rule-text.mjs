@@ -40,10 +40,13 @@ export function remoteBranches(label,row) {
   if (!c.fifo?.decision) return branches(label,c);
   const lines=branches(label+" (before caller replay)",c);
   lines.push(...commitLines(row));
-  lines.push("      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
+  const mixed=!!c.fifo.mixed;
+  lines.push(mixed?"      SQLite examples with earlier callers in arrival order":
+    "      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
   for (const {batch,state,outbox,timers} of buffered) {
     const [decision]=batch.order;
-    const sample=["        "+decision.next.tag+" → commit "+state.tag];
+    const order=mixed?batch.before.map(x=>x.kind).join(" then ")+" · ":"";
+    const sample=["        "+order+decision.next.tag+" → commit "+state.tag];
     for (const id of batch.order.flatMap(x=>x.queued)) {
       const q=outbox.find(x=>x.attemptId===id);
       append(sample,q.kind+" "+q.status,"          ");

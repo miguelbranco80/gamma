@@ -6,9 +6,11 @@ import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
 import {eventTransaction} from "./event-transaction.mjs";
 import {eventSamples} from "./event-words.mjs";
+import {observed} from "./invariant-samples.mjs";
 import {requireThat} from "./load.mjs";
+import {checkMixed,mixedPairs} from "./remote-mixed.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
-import {fault,inputsFor,valid} from "./source-inputs.mjs";
+import {fault,inputsFor,substitute,valid} from "./source-inputs.mjs";
 
 // The closure is an overapproximation. A missing witness keeps the
 // decision open. It never proves that a replay destination is impossible.
@@ -18,6 +20,13 @@ function destinations(claim,example) {
   check(entry?.states[0]===cell.to,"Missing FIFO destination");
   if (!cell.entered || entry.states.length===1) return [cell.to];
   return entry.states.filter(tag=>tag!==cell.to || entry.repeat);
+}
+
+function pairs(claim,e) {
+  const {fifo}=claim;
+  if (fifo.mixed) return mixedPairs(fifo,claim.cells[e.target.i]);
+  const [kind]=fifo.possible;
+  return [{order:[kind,kind],tags:destinations(claim,e)}];
 }
 
 const requests=e=>e.requests??(e.request?[e.request]:[]);
@@ -34,8 +43,8 @@ export function compareCallers(claim,e,trial,count) {
   const entered=later.some(d=>d.entered);
   const issued=id=>outbox.find(q=>q.attemptId===id);
   check(same([...inputs.slice(0,-count-1),input],e.inputs) && same(issued(input.event.attemptId),e.source) &&
-    early.length===count && early.every(({event},i)=>event.kind===claim.fifo.possible[0] && event.eventId==="early-"+i) &&
-    same(early.map(x=>payload(x.event)),before) && !same(before[0],before[1]),"Different deferred callers or reply");
+    early.length===count && early.every(({event},i)=>claim.fifo.possible.includes(event.kind) && event.eventId==="early-"+i) &&
+    same(early.map(x=>payload(x.event)),before) && (claim.fifo.mixed || !same(before[0],before[1])),"Different deferred callers or reply");
   check(decision.phase==="Step" && !decision.ignored && !decision.deferred && same(decision.input,input.event) &&
     decision.entered===cell.entered && same(decision.next,e.state) && same(decision.queued,queued.map(q=>q.attemptId)) &&
     queued.every(q=>same(issued(q.attemptId),{...q,status:entered?"Cancelled":"Pending"})),
@@ -45,20 +54,22 @@ export function compareCallers(claim,e,trial,count) {
     same(timers,alarms.filter(a=>a.status==="Active").map(({name,due})=>({name,due}))) &&
     (!cell.arm || alarms.some(a=>a.name===cell.arm.event && a.due===input.atMs+cell.arm.delayMs &&
       a.status===(entered?"Cancelled":"Active"))),"Different committed requests or alarms after caller replay");
-  // With one deferred kind, a second deferral leaves the rest of the
-  // inbox deferred too. Terminal entry can leave an unvisited suffix.
-  const consumed=later.filter(d=>!d.deferred).length;
+  // Include skipped items in their original order and the unvisited suffix
+  // after terminal entry. The mixed inventory excludes repeated passes.
+  const retained=[...later.filter(d=>d.deferred).map(d=>d.input),...before.slice(later.length)];
+  if (claim.fifo.mixed) checkMixed(claim.fifo,cell,trial);
   check(later.length<=count && later.every((d,i)=>d.phase==="Replay" && same(d.input,before[i])) &&
     (cell.entered && !cell.terminal ? later.length>0 : !later.length) &&
-    same(inbox,before.slice(consumed)) && same(state,order.findLast(d=>!d.deferred).next),
+    same(inbox,retained) && same(state,order.findLast(d=>!d.deferred).next),
     "Different caller order, retained inbox or committed state");
 }
 
 export function checkBuffered({claim,examples,buffered}) {
   if (!claim.fifo?.decision) return check(!buffered && !claim.fifo?.closure,"Unexpected FIFO trial");
-  const targets=examples.flatMap((e,i)=>destinations(claim,e).map(tag=>[i,tag]));
-  check(claim.fifo.possible.length===1 && buffered?.length===targets.length &&
-    same(buffered.map(t=>[t.example,t.state.tag]),targets),"Missing or repeated buffered example");
+  const targets=examples.flatMap((e,i)=>pairs(claim,e).flatMap(({order,tags})=>tags.map(tag=>[i,order,tag])));
+  check(claim.fifo.possible.length===(claim.fifo.mixed?2:1) && buffered?.length===targets.length &&
+    same(buffered.map(t=>[t.example,t.batch.before.map(x=>x.kind),t.state.tag]),targets),
+    "Missing or repeated buffered example");
   for (const t of buffered) compareCallers(claim,examples[t.example],t,2);
 }
 
@@ -101,14 +112,33 @@ export async function replayCallers(fresh,claim,e,example,path,count) {
   return trial;
 }
 
-function callers(plan,p,claim,e,gaps) {
-  const [event]=claim.fifo.possible, now=e.inputs.at(-1).atMs;
+function callers(plan,p,event,e,gaps) {
+  const now=e.inputs.at(-1).atMs;
   const step={from:e.state.tag,event,fields:{now}};
   const frame={context:e.context,state:e.state,now};
   const seeds=inputsFor(p,step,frame,gaps).filter(i=>valid(p,i));
   const hints=p.machine.source.states[step.from]?.on[event] ? eventSamples(plan,step,frame,seeds) : seeds;
   const values=new Map();
-  for (const input of hints) if (valid(p,input)) values.set(JSON.stringify(input.event),input.event);
+  const add=input=>{ if (valid(p,input)) values.set(JSON.stringify(input.event),input.event); };
+  // Four arbitrary values may all be on one side of the saved threshold.
+  // Try its neighbours too. Only the validated SQLite path is evidence.
+  const h=plan.handlers.find(k=>k.from===step.from && k.event===event);
+  const keys=Object.keys(h?.shape??{});
+  const saved=keys.filter(k=>/^saved(\.|$)/.test(k)).map(k=>observed({saved:e.state.value},k))
+    .filter(Number.isSafeInteger).slice(0,3);
+  for (const input of hints) {
+    add(input);
+    if (!saved.length) continue;
+    const value=input.event.payload;
+    for (const key of keys.filter(k=>/^input(\.|$)/.test(k)).slice(0,4)) {
+      if (!Number.isSafeInteger(observed({input:value},key))) continue;
+      for (const v of saved) for (const n of [v+1,v,v-1]) {
+        if (!Number.isSafeInteger(n)) continue;
+        const payload=substitute(value,{[key]:n},["input"]);
+        add({...input,event:{...input.event,payload}});
+      }
+    }
+  }
   // Prefer a caller payload distinguishable from the answer being saved.
   const overlap=x=>Number(same(x.payload,e.inputs.at(-1).event.payload));
   return [...values.values()].sort((a,b)=>overlap(a)-overlap(b));
@@ -145,37 +175,42 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
       path.push(next);
     }
     const frame=path.at(-1).frame, finish=e.inputs.at(-1);
-    const events=callers(plan,p,claim,e,gaps), needed=destinations(claim,e), found=new Map();
-    const early=(event,i)=>({event:{...event,eventId:"early-"+i},atMs:frame.now});
-    for (const a of events) {
-      if (found.size===needed.length) break;
-      const first=decide(frame,early(a,0));
-      if (!first?.steps[0].deferred) continue;
-      for (const b of alternatives(a,events)) {
+    const candidates=new Map(claim.fifo.possible.map(k=>[k,callers(plan,p,k,e,gaps)]));
+    for (const {order:[left,right],tags:needed} of pairs(claim,e)) {
+      const found=new Map();
+      const early=(event,i)=>({event:{...event,eventId:"early-"+i},atMs:frame.now});
+      for (const a of candidates.get(left)) {
         if (found.size===needed.length) break;
-        const second=decide(first.frame,early(b,1));
-        if (!second?.steps[0].deferred) continue;
-        const last=decide(second.frame,finish);
-        if (!last) continue;
-        const tag=last.frame.state.tag;
-        if (!needed.includes(tag) || found.has(tag)) continue;
-        requireThat(explored.stores<bounds.stores,"FIFO store budget reached");
-        explored.stores++;
-        try {
-          const trial=await replayCallers(fresh,claim,e,example,[...path,first,second,last],2);
-          check(trial.state.tag===tag,"Different final FIFO destination");
-          found.set(tag,trial);
-        } catch (err) {
-          if (err instanceof RequestMismatch) throw err;
-          if (fault(err) || err instanceof ContractError || err instanceof SyntaxError)
-            throw new RequestMismatch("Fresh SQLite rejected a buffered history · "+err.message);
-          throw err;
+        const first=decide(frame,early(a,0));
+        if (!first?.steps[0].deferred) continue;
+        const choices=alternatives(a,candidates.get(right));
+        if (left===right && claim.fifo.mixed) choices.push(a);
+        for (const b of choices) {
+          if (found.size===needed.length) break;
+          const second=decide(first.frame,early(b,1));
+          if (!second?.steps[0].deferred) continue;
+          const last=decide(second.frame,finish);
+          if (!last) continue;
+          const tag=last.frame.state.tag;
+          if (!needed.includes(tag) || found.has(tag)) continue;
+          requireThat(explored.stores<bounds.stores,"FIFO store budget reached");
+          explored.stores++;
+          try {
+            const trial=await replayCallers(fresh,claim,e,example,[...path,first,second,last],2);
+            check(trial.state.tag===tag,"Different final FIFO destination");
+            found.set(tag,trial);
+          } catch (err) {
+            if (err instanceof RequestMismatch) throw err;
+            if (fault(err) || err instanceof ContractError || err instanceof SyntaxError)
+              throw new RequestMismatch("Fresh SQLite rejected a buffered history · "+err.message);
+            throw err;
+          }
         }
       }
+      const missing=needed.filter(tag=>!found.has(tag));
+      requireThat(!missing.length,"No FIFO witness for "+missing.join(", "));
+      trials.push(...needed.map(tag=>found.get(tag)));
     }
-    const missing=needed.filter(tag=>!found.has(tag));
-    requireThat(!missing.length,"No FIFO witness for "+missing.join(", "));
-    trials.push(...needed.map(tag=>found.get(tag)));
   }
   return trials;
 }
