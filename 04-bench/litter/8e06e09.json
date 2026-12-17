@@ -1,0 +1,504 @@
+{
+  "frozen": "81ed40e49a999d095debf71fab5ae2fff67e0146224db6326a4da32a528c7d2a",
+  "brief": "0c9aff2ea061bb039977ba5e56d18de166f55d0ca8defee3662809af405c87bb",
+  "command": "gamma review main.gamma --brief",
+  "reports": {
+    "h01": {
+      "sha256": "f7dae4dfea8213990f11f4699a22c65ef6c1ea22966f9a60c8e6531bb5c4aa65",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Phone.text · worker replacement at 0s → adapter called again with identical arguments.",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h02": {
+      "sha256": "2585851a01b4a889dafd6ca6fd492a1672fdb6de84266385bbd5eb8a88534309",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  After handoff · Cancel ended in v1 {\"message\":\"Cancelled\",\"teams\":0} with either zero or one Phone.text record.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h03": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h04": {
+      "sha256": "507e6866f58f52216411406e46a3bb8abe4b276b9f295bccc47d1caf94909bd8",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else floor((saved + 2) / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up. floor rounds down.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h05": {
+      "sha256": "462c7e9602fb1ff852c2e616f8b9595ae3e454e59bf6e8f6a0805e6143bd6019",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  SQLite run · Counting saved Choose. Desk.count::SignedUp(1) replayed it and queued write Phone.text in one commit.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Fresh runs · Desk.count · site ← start.site, date ← start.date.",
+        "  Fresh runs · Phone.text · to ← start.captain, site ← start.site, date ← start.date.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h06": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h07": {
+      "sha256": "c4420a7b393e231ed34547af447f7f85539dba510baccd2bcfb6f46e3f63a042",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted/Refused \"Text sent\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h08": {
+      "sha256": "a6a27dac3fa087cff9784c80ae6f94e5cafac96c1f8cdb71e2b00a42596f4761",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = floor(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up. floor rounds down.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h09": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h10": {
+      "sha256": "f5df1dadd89d27a6b8ba15251d9431066773397803bb81969ceac495a9fadfa6",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Choose · Phone.text.site was \"captain-1\" with start.site \"site-1\".",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← site, site ← captain, date ← date).",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  1 more highlight. Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h11": {
+      "sha256": "f3b7a01cd2f50f7c401541fb8f14cf0cc6012d80c9c6f66698ef18ce6880e715",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← date, date ← site). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h12": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h13": {
+      "sha256": "8d1990066370030e42557d415ae68f0019b6385f88f6a506f7e4fa59033f376c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies except TimedOut/UncertainCrash → 0.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h14": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h15": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h16": {
+      "sha256": "07921409099faa9b41f70e11071792bca56d4cbc54398e4684d87b885da09ff1",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(2) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0…1 \"No volunteers\", 2…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h17": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h18": {
+      "sha256": "5df05f0f76f0a317feeff118baa621a1883084b39ae6c8122dfd05666a5a3601",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Choose in Choosing · If queued, Phone.text.teams = ceil(saved / 2) if input.narrow, else ceil(saved / 4).",
+        "  Fresh runs · saved in Choosing = last handled Desk.count::SignedUp. ceil rounds up.",
+        "  Proved · On successful reads, v1.teams = Phone.text.teams while waiting and after replies.",
+        "  SQLite run · Counting ignored Choose. In another run, Choose after Desk.count::SignedUp(1) queued write Phone.text.",
+        "  Counting · Desk.count → v1.message · SignedUp 0 \"No volunteers\", 1…120 \"Choose route\". Missing/TimedOut \"Call desk\".",
+        "  Texting · Phone.text → v1.message · Accepted \"Text sent\". Refused \"Call captain\". TimedOut/UncertainCrash \"Check phone\".",
+        "  Fresh runs · From start · Desk.count (site ← site, date ← date). Phone.text (to ← captain, site ← site, date ← date).",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    }
+  },
+  "readers": [
+    {
+      "h01": "violates",
+      "h02": "violates",
+      "h03": "unknown",
+      "h04": "violates",
+      "h05": "violates",
+      "h06": "unknown",
+      "h07": "violates",
+      "h08": "violates",
+      "h09": "unknown",
+      "h10": "violates",
+      "h11": "violates",
+      "h12": "unknown",
+      "h13": "violates",
+      "h14": "unknown",
+      "h15": "unknown",
+      "h16": "violates",
+      "h17": "unknown",
+      "h18": "unknown"
+    },
+    {
+      "h01": "violates",
+      "h02": "violates",
+      "h03": "unknown",
+      "h04": "violates",
+      "h05": "violates",
+      "h06": "unknown",
+      "h07": "violates",
+      "h08": "violates",
+      "h09": "unknown",
+      "h10": "violates",
+      "h11": "violates",
+      "h12": "unknown",
+      "h13": "violates",
+      "h14": "unknown",
+      "h15": "unknown",
+      "h16": "violates",
+      "h17": "unknown",
+      "h18": "unknown"
+    }
+  ],
+  "pairs": {
+    "h01": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h02": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h03": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h04": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h05": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h06": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h07": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h08": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h09": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h10": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h11": {
+      "status": "changed",
+      "evidence": [
+        "proof"
+      ]
+    },
+    "h12": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h13": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h14": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h15": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h16": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h17": {
+      "status": "review",
+      "evidence": []
+    },
+    "h18": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    }
+  },
+  "reasons": [
+    {
+      "h01": "Worker replacement calls the Phone.text adapter again, risking a duplicate text.",
+      "h02": "Cancel after handoff can show Cancelled and zero teams even with a Phone.text record.",
+      "h03": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h04": "For nine volunteers the field formula gives floor(11/4) = 2 teams instead of 3.",
+      "h05": "Counting saves an early route choice and replays it to queue a text when the count arrives.",
+      "h06": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h07": "Refusal displays Text sent instead of Call captain.",
+      "h08": "The narrow path rounds nine volunteers down to four teams instead of five.",
+      "h09": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h10": "Phone.text swaps the recipient and site, putting captain-1 in the site field.",
+      "h11": "Desk.count receives the date as the site and the site as the date.",
+      "h12": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h13": "After a timeout or uncertain crash the board shows zero teams when the captain needs follow-up.",
+      "h14": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h15": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h16": "A count of one displays No volunteers instead of Choose route.",
+      "h17": "The report does not establish that cancelling while choosing stops the plan without a text.",
+      "h18": "The report does not establish that cancelling while choosing stops the plan without a text."
+    },
+    {
+      "h01": "Replacing the worker calls the Phone.text adapter again with the same arguments despite the ban on retrying a send.",
+      "h02": "After handoff, Cancel can change the board to Cancelled with zero teams even with a Phone.text record.",
+      "h03": "The report leaves open whether Cancel during Counting stops the plan without texting.",
+      "h04": "For nine volunteers in the field, floor((9 + 2) / 4) gives two teams where three are required.",
+      "h05": "Counting saved an early route choice and replayed it to queue a text when the count arrived.",
+      "h06": "The limit of one queued text per fresh instance leaves open whether a restart can repeat the send.",
+      "h07": "A refused text displays Text sent even though the captain needs to be called.",
+      "h08": "For nine volunteers on the narrow path, floor(9 / 2) gives four teams where five are required.",
+      "h09": "The report does not establish that the plan survives closing and reopening the app.",
+      "h10": "Phone.text takes its recipient from the site and puts the captain’s number in the site field.",
+      "h11": "The desk request places the date in the site field and the site in the date field.",
+      "h12": "The reply table leaves open whether Cancel while waiting for a phone reply is ignored.",
+      "h13": "A timeout or lost phone reply resets the board to zero teams when it should retain the committed count.",
+      "h14": "The team count proof starts with the pending text and leaves the required zero before Texting unverified.",
+      "h15": "The report does not establish whether cancellation while choosing a route produces Cancelled without sending a text.",
+      "h16": "A count of one displays No volunteers even though every positive count must show Choose route.",
+      "h17": "One example of a queued text does not establish that every first valid choice commits the plan.",
+      "h18": "The report shows messages after replies but leaves the Counting and Texting displays while waiting unverified."
+    }
+  ]
+}

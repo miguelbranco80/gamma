@@ -114,6 +114,32 @@ the sealed labels. The first two commands measure the installed compiler.
 The third scores the archive by default. These judgments do not measure
 human review time.
 
+## Second reading at `8e06e09`
+
+Run `python3 -B score.py 8e06e09.json` here. The [archive](8e06e09.json)
+includes the short reports, votes, reasons and comparisons. The organiser's
+brief, programs and tests are unchanged. Two fresh agents saw only the
+brief and anonymous reports. They could use facts about each program
+to check it against the brief. They had no source or earlier version.
+
+Both flagged **all ten** Gamma departures. With nine volunteers in
+the field, one computed rule gives two teams. The brief requires three.
+The reports also expose the saved early choice, a lookup with reversed
+fields and a board that says **Text sent** after refusal. Every one-file
+command still exited zero. Gamma can show what it will do. The organiser
+supplies the reason that behaviour is wrong.
+
+Both readers left eight cases open. Those reports have identical bytes.
+Seven variants matched all scenarios. The eighth changed only the phone
+adapter. Neither reader certified compliance. A bound on queued requests
+alone says little about redelivery, and the reports leave gaps around
+cancellation before handoff. Comparing the source with the original
+exposed all ten departures and proved six of the seven matching rewrites.
+
+These are fresh readers on a familiar problem. We had seen the failures
+before improving the checks. The first reading remains the test of how
+well the earlier tools transferred to this application.
+
 ## Naming the route
 
 In h14 the organiser still chooses the same route. The code names

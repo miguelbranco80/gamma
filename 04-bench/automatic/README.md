@@ -19,7 +19,7 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [Seven original examples](answers.md) exercise the executable code independently, including the extra millisecond that changed a recipient's answer to a repeated debit.
 
-[The volunteer coordinator](../litter/README.md#first-reading-at-0aa5f9a) tested the checks after [the second grain reading](../grain/README.md#second-reading-at-0aa5f9a). Both new readers flagged three of ten changes against the organiser's brief. Comparing with the original exposed all ten. A phone service that saved one extra team had identical Gamma source.
+[The volunteer coordinator](../litter/README.md#first-reading-at-0aa5f9a) tested the checks after [the second grain reading](../grain/README.md#second-reading-at-0aa5f9a). Both new readers flagged three of ten changes against the organiser's brief. Comparing with the original exposed all ten. A phone service that saved one extra team had identical Gamma source. After improving the checks, [both fresh readers](../litter/README.md#second-reading-at-8e06e09) found all ten on the same problem. Neither could certify a match.
 
 ## Reading a review
 
