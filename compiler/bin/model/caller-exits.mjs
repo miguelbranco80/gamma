@@ -14,6 +14,7 @@ import { inductionPlan } from "./induction.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { hash, requireThat, same } from "./load.mjs";
 import { checkCommands } from "./replay-commands.mjs";
+import { timerExit,timerExitLines } from "./timer-exits.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { solve } from "./source-prefix.mjs";
 
@@ -154,7 +155,7 @@ function stopped(run,frame,rows) {
 // Replay the caller as well as the prefix. A proof is about the idle
 // snapshot *before* that input. A successful call supplies a real witness
 // that the state and at least one of its handlers can be reached.
-async function replay(p,fresh,path,tag,closed,cycle) {
+async function replay(p,fresh,path,tag,closed,cycle,plan) {
   return scriptedRun(fresh,async run=>{
     let frame, rows, before;
     const issued = [], chain = [];
@@ -207,7 +208,10 @@ async function replay(p,fresh,path,tag,closed,cycle) {
     requireThat(waiting===closed,"Caller changed the proposed result");
     if (waiting || cycle) stopped(run,frame,rows);
     const start = chain.lastIndexOf(frame.state.tag);
-    return {before,...(start>=0 && {cycle:chain.slice(start)}),trace:run.trace,calls:run.calls,after:{state:run.state(),pending,timers}};
+    const exit = {before,...(start>=0 && {cycle:chain.slice(start)}),trace:run.trace.slice(),calls:run.calls.slice(),
+      after:{state:run.state(),pending,timers}};
+    if (!closed && !cycle) exit.completion = await timerExit(plan,p,run,exit,frame,issued);
+    return exit;
   },{startMs:path[0].atMs});
 }
 
@@ -291,7 +295,7 @@ export function callerExits(p,work) {
         for (const path of paths) {
           if (result.runs>=limits.runs || performance.now()>=until) { skips.add("budget"); break; }
           result.runs++;
-          try { return await replay(probe,fresh,path,row.tag,closed,cycle); }
+          try { return await replay(probe,fresh,path,row.tag,closed,cycle,plan); }
           catch (e) { skips.add(e.message.slice(0,100)); }
         }
       }
@@ -301,6 +305,12 @@ export function callerExits(p,work) {
         try {
           otherFlags(probe,source,result);
           if (source.leaves.length) row.exit = await witness(row,source.leaves,false);
+          if (row.exit?.completion?.disagreement) {
+            result.status = "disagreement";
+            result.disagreement = row.exit.completion.disagreement;
+            result.skipped = [...skips];
+            return result;
+          }
           for (const {before,paths} of source.still.values()) {
             result.examined++;
             let candidate = callerClosure(plan,p,before,until);
@@ -443,7 +453,12 @@ export function callerWaitText(row,example=false) {
 export function callerWaitLines(work) {
   const exits = work?.callerExits;
   const row = exits?.status==="sampled" && exits.rows.find(r=>r.closed);
-  if (!row) return exits?.status==="sampled" && exits.cycle ? cycleLines(exits.cycle) : [];
+  if (!row) {
+    if (exits?.status!=="sampled") return [];
+    if (exits.cycle) return cycleLines(exits.cycle);
+    const witness = exits.rows.find(r=>r.exit?.completion?.status==="replayed");
+    return timerExitLines(witness?.exit.completion);
+  }
   if (row.closed.relation) return [...relationLines(row),...(row.exit?[another(row)]:[])];
   const fixed = conditions(row);
   const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";

@@ -226,6 +226,8 @@ When [a service loop](../04-bench/automatic/README.md#which-loops-actually-repea
 
 [The same receipt on two paths](../04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer) can lead to different published answers. In `evidence.receiptPaths` a matched read follows a timeout, and the two runs have the same recorded write. A lookup can use [two fields inside a larger command](../04-bench/auto-holdout/radio/README.md#same-station-after-a-timeout) when the source proves both copies and the concrete values match. When available, a control shows which answer changed with one field. A difference is a question for the owner. A replay error leaves the check unverified.
 
+If a caller leaves an idle state and a timer is the only work left, [what happens next?](../04-bench/automatic/README.md#if-i-leave-now-what-happens-next) Review checks uniform routes through successive timer handlers and replays on-time firing in SQLite. The conclusion assumes the named timers commit next. Wall-clock delay can change the actual completion time.
+
 [Does the previous answer still count?](../04-bench/automatic/README.md#can-a-caller-discard-an-answer-that-arrived-on-time) In `evidence.currentExecutions.restartReads` an ordinary caller keeps or replaces live reads. Review checks the earlier replies in SQLite with time still left. A separate source check covers replacement on every successful route of that handler.
 
 [Does a second write reach the adapter?](../04-bench/automatic/README.md#did-the-retry-reach-the-adapter) Single-file review can replay timeout and worker replacement even if the program never asks for a receipt. It records a second handoff separately from a request that expires in SQLite. See `evidence.retryHandoffs`.

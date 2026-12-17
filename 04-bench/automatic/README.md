@@ -756,6 +756,16 @@ The delivery condition is substantial. In the [SQLite controls](live-work.test.m
 
 Run `node --test 04-bench/automatic/live-work.test.mjs` and `node 04-bench/automatic/live-work-corpus.mjs "$out/programs"` after the bounds run above. The [corpus check](live-work-corpus.mjs) rechecked 76 descriptions of live work and enumerated all 687 candidate delivery sets across the programs. The executable audit compared 49,956 nonterminal snapshots. Minimality is relative to these conservative descriptions.
 
+### If I leave now, what happens next?
+
+In the [warehouse](../auto-holdout/fresh/warehouse/app.gamma), a `Count` can leave the order in `Open`. If it enters `Matching` and nobody intervenes, what happens when the five minutes are up?
+
+[Review](../../compiler/bin/model/timer-exits.mjs) follows the successful exit from a real idle instance. Here the only wake is `Elapsed`, and every route of that handler enters `Review`. The report distinguishes that fact from the SQLite example where the timer fires exactly at five minutes. The stored deadline and next wake have to agree with the source. When the caller has other routes, the report only says which one the replay took.
+
+Look for `completion` on `evidence.currentExecutions.liveWork.callerExits.rows[].exit`. From one observed entry, review can follow up to eight consecutive timers. Each handler must enter a single next state on all its routes, issue no requests and ultimately reach a terminal state. The claim assumes successful commits in order with no other inputs or upgrades. Clock delays and the contents of the final public answer are separate questions.
+
+Run `node --test 04-bench/automatic/timer-exits.test.mjs`. Delaying the pump moves the second deadline in the locker example. Adding a second possible destination or a loop removes the conclusion. Moving only the host's next wake by a millisecond causes a disagreement.
+
 ### Can the caller get out of this wait?
 
 A payout times out and a lookup reports `Missing`. In a [variant of payout](caller-exits.test.mjs), `NeedsReview` accepts `Recheck` only when the two halves of a payment in whole cents agree. At two cents `Recheck(1)` queues a lookup. At one cent **no sequence of calls** can leave `NeedsReview`, queue a request or set a timer. Both runs use the same external replies and the same last caller input. The difference is the starting amount.
