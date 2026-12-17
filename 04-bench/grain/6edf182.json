@@ -1,0 +1,286 @@
+{
+  "frozen": "9340cfd1991d91a1685be1f79deb3d2bc434a73da4c6133892610113b40fa500",
+  "command": "gamma review main.gamma --brief",
+  "reports": {
+    "R01": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R02": {
+      "sha256": "a5ee27f8bac23e3fc4419b622b3bb59cd413a1e2b91634841ebbf94aad4870d6",
+      "exit": 0,
+      "bytes": 438,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Lab.test::TimedOut · Lab.test.lot was \"bin-1\" with start.lot \"lot-1\".",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R03": {
+      "sha256": "68fc270ac132bb310cfeeed186d23a5280bf7e2aa4562e323ca2e2cd20793951",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 69) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R04": {
+      "sha256": "1af556183e449ef668124b28bac2a05c698cdb4590593fe68c57883e8b94cf75",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 75) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R05": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R06": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R07": {
+      "sha256": "55d422c58428718fa7636ca7f7b3803afd218fa44d4d2f7c0caa5e24bed5bf91",
+      "exit": 0,
+      "bytes": 473,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Yard.reserve · worker replacement at 0s → adapter called again with identical arguments.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R08": {
+      "sha256": "2c3c77474a37a71b822390000034edafe226488931ffdcd76d1a62341304388c",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 77) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R09": {
+      "sha256": "90649c055db5ab579e97f023654547741bbc505781ec8d3f90c32bca274562fa",
+      "exit": 0,
+      "bytes": 618,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Lab.test::Measured · Yard.reserve.bin = Yard.reserve.lot was \"lot-1\" with start.bin \"bin-1\".",
+        "  Yard.reserve · when queued on fresh runs, bin and lot both equal start.lot.",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R10": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R11": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R12": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R13": {
+      "sha256": "20838178bc555c996d9f15279d3ca5de8f297aee601cb2c4d824c9b4776d8269",
+      "exit": 0,
+      "bytes": 571,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Simulated · Yard.reserve::Full (0 records) and Yard.reserve::UncertainCrash (1 record) → v1 {\"status\":\"Hold\",\"ticket\":\"\"}.",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R14": {
+      "sha256": "cbed267fcb1f0bb925e121f1fa90cd08020e6986601132256f46915a5b8d8449",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 70) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R15": {
+      "sha256": "a1ac5241481bfe1c5cd65699045c193cdece1174322110a4dfa3e10a5f4d4f8e",
+      "exit": 1,
+      "bytes": 360,
+      "stderr_bytes": 0,
+      "text": [
+        "FAILED  main.gamma",
+        "  SQLite with guards · Sampling on Lab.test::Measured · Refinement check failed for Spaces · received 0",
+        "  Input at 0ms · {\"lot\":\"input-0\",\"tenths\":0}",
+        "  Search started at line 73 · Yard.reserve.spaces.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    },
+    "R16": {
+      "sha256": "6e77c58f495e642d5b65a1f7f688c0ec8d0bf1199e34fbb558482ea1d6db1085",
+      "exit": 0,
+      "bytes": 443,
+      "stderr_bytes": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Yard.reserve.spaces ≤ start.kg.",
+        "  Lab.test::Measured → Hold (line 68) · sent lot \"input-0\", got \"input-1\".",
+        "  Proved queue limits per fresh instance · Yard.reserve ≤ 1.",
+        "  Every nonterminal step leaves work with a handler. Delivery and successful commits still matter.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ]
+    }
+  },
+  "readers": [
+    {
+      "R01": "unknown",
+      "R02": "violates",
+      "R03": "unknown",
+      "R04": "unknown",
+      "R05": "unknown",
+      "R06": "unknown",
+      "R07": "violates",
+      "R08": "unknown",
+      "R09": "violates",
+      "R10": "unknown",
+      "R11": "unknown",
+      "R12": "unknown",
+      "R13": "violates",
+      "R14": "unknown",
+      "R15": "violates",
+      "R16": "unknown"
+    },
+    {
+      "R01": "unknown",
+      "R02": "violates",
+      "R03": "unknown",
+      "R04": "unknown",
+      "R05": "unknown",
+      "R06": "unknown",
+      "R07": "violates",
+      "R08": "unknown",
+      "R09": "violates",
+      "R10": "unknown",
+      "R11": "unknown",
+      "R12": "unknown",
+      "R13": "violates",
+      "R14": "unknown",
+      "R15": "violates",
+      "R16": "unknown"
+    }
+  ]
+}

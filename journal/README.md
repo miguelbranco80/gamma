@@ -564,3 +564,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 492. [Which original handle closed on the reply?](2026-12-17-answer-and-close.md) tracing equal objects through retries distinguishes an answer from a matching close.
 493. [Which guarantee disappears on retry?](2026-12-17-reply-after-a-retry.md) compare all ordinary completions with every ending allowed by the same queue rules.
 494. [Does the worker reproduce the lost match?](2026-12-17-lost-match-on-disk.md) require the same handle to lose its guarantee on a timed SQLite run.
+495. [What can a dispatcher recover from the report?](2026-12-17-indistinguishable-at-the-yard.md) freeze a new intake exercise before review and measure what two readers missed.

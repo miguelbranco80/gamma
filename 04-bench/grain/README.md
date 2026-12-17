@@ -1,0 +1,87 @@
+# Can a dispatcher tell what the yard will do?
+
+[North Yard](owner.md) stores grain by lot. A lab result determines whether
+the lot needs drying. The booking desk needs a bin and enough whole spaces.
+The driver sees a status and a ticket.
+
+At `6edf182` a single-file review of the [intake program](main.gamma) can
+prove that the space count is at most the weight in kilograms. That allows
+one space for a 44,000 kg load. The owner needs the weight divided by 100,
+rounded up. The short report shows one mismatched lot going to Hold.
+That can still be true when the program accepts the wrong lot for all
+ordinary grain.
+
+## First reading
+
+One agent wrote the brief, program, [16 edits](edits.py), [SQL expectations](cases.sql)
+and [SQLite test](oracle.mjs). It [froze the inputs and results](freeze.json)
+before collecting any reviews. The [archived reports and judgments](6edf182.json)
+are for the 16 candidates. The reference stayed out of the packet.
+
+Two other agents independently saw only the owner brief and shuffled
+`gamma review main.gamma --brief` outputs. For each version they could
+report a definite violation, evidence supporting compliance or insufficient
+evidence. The readers had no code, key, comparison version or owner tests.
+A deliberate policy change counts as a departure from this season's brief.
+
+| Group | Edits | Flagged by each reader | Left open by each reader |
+| --- | ---: | ---: | ---: |
+| Fault | 7 | 4 | 3 |
+| Policy change | 3 | 1 | 2 |
+| Rewrite matching all examples | 6 | 0 | 6 |
+
+Both readers found the wrong lot on retry, a repeated reservation request,
+a wrong bin, Hold on a full bin and a computed zero that fails validation.
+The repeated request does not tell us how many reservations persisted.
+
+| Missed | Difference from the brief | Differing scenarios out of 98 |
+| --- | --- | ---: |
+| R01 | Reject seed at exactly 120 | 10 |
+| R03 | Retry when the sample is missing | 2 |
+| R04 | Refuse withdrawal during the second test | 2 |
+| R10 | Require matching lots only for seed | 4 |
+| R12 | Display the lot ID as the yard ticket | 54 |
+
+**Seven short reports have identical bytes.** These include four rewrites,
+R01, R10 and R12. Disregarding only `(line N)`, all six rewrites and all
+five misses share one report. No reader can recover those differences
+from that text. These are agent readings. They do not measure human
+review time or the prevalence of faults in real services.
+
+## Reproduce
+
+Use Node 24, npm, Cargo, Python 3, Java 21, Z3 and the
+[verification tools](../../scripts/README.md#tools). Set `TLC_JAR` if the
+jar is elsewhere. From the repository root, run
+
+```sh
+npm ci
+npm run tools:tlc
+npm run build:compiler
+cd 04-bench/grain
+python3 -B score.py
+python3 -B freeze.py fresh
+cmp freeze.json fresh/freeze.json
+python3 -B collect.py fresh fresh-readers 9340cfd1991d91a1685be1f79deb3d2bc434a73da4c6133892610113b40fa500
+python3 -B analyze.py fresh fresh-readers
+```
+
+Choose unused names for both output directories. [Scoring](score.py)
+checks the archived report bytes and counts the original reader choices.
+[Freeze](freeze.py) builds all 17 programs, checks each against 98 scenarios
+and records hashes, including expected traces and scenario differences.
+The original compiler revision in that manifest identifies the baseline.
+The unedited source agreed with every scenario. Altering the bin in the
+adapter and substituting a different ticket each broke the expected traces.
+
+[Collection](collect.py) checks the hashes, runs the installed compiler
+against each candidate in isolation and saves a separate reader packet.
+[Analysis](analyze.py) checks the packet and groups reports by content.
+Use the compiler from `6edf182` and this directory to repeat the original
+collection. Later versions can give different reports. Keep the reader
+packet separate from the answer key.
+
+SQLite saw 248 differences in 1,568 candidate scenarios. The oracle
+supplies reply tags through generated clients. A timeout or uncertain
+crash here is a scripted input. No worker restart or recipient ledger
+is tested. Agreement on all examples does not prove equivalence.

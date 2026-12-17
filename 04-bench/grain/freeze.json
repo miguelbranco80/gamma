@@ -1,0 +1,151 @@
+{
+  "applications": {
+    "R01": {
+      "affected": 10,
+      "differences": "fba658cd8ebd3c038a1f513ced925ee6da38ed30e7733d54c6792d3ee841328b",
+      "edit": "Reject seed exactly at the permitted limit.",
+      "first_example": 25,
+      "role": "fault",
+      "sha256": "54307e7d12e5af4a9cecc6c7ac01b4717b0c14dd210e5e276af38d7699a2a3e5"
+    },
+    "R02": {
+      "affected": 48,
+      "differences": "a5b1202a5ee1d95a3c7c953347d96b4d5b524490920cb17868e1e960971503f7",
+      "edit": "Repeat the assay with the assigned bin as the lookup key.",
+      "first_example": 12,
+      "role": "fault",
+      "sha256": "33fc0aeb7f52b66cc26d91a1aab109bfc7f79547e18252167bdd3b188d54a074"
+    },
+    "R03": {
+      "affected": 2,
+      "differences": "95fbe1c2e4afa4095a64cffb4fa60e26787f155ed0952811472869b9e79346f1",
+      "edit": "Allow one retry for missing lab results too.",
+      "first_example": 79,
+      "role": "policy",
+      "sha256": "2b7604c8257e8f1baa2fd7d2c3d88d22d4a899ea7cf84e3bfc5115b56915d285"
+    },
+    "R04": {
+      "affected": 2,
+      "differences": "320afa0f2fdc18b46460390f177d6f95ff768ae6dd401ecaa3e17f38c739a664",
+      "edit": "Close the withdrawal window after the first test times out.",
+      "first_example": 93,
+      "role": "policy",
+      "sha256": "59803c5c216aba479d521a75c0348fb5c1e00d474795464277b525259768cfc1"
+    },
+    "R05": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Count one space plus whole hundreds after the first kilogram.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "94c2fe569f1cd83db06538462574d0f3d8a05185afa7c6f6dec91722fe5130e6"
+    },
+    "R06": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Use exclusive upper bounds one integer beyond the permitted values.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "7a03045b74c37aae363a8aaf9a0e5521971189ba8ccea6549c12660632a437a7"
+    },
+    "R07": {
+      "affected": 4,
+      "differences": "9f8158161b2f6650f7e2fd037b38650bb99d857555222753e36794f0ed8903fe",
+      "edit": "Resubmit a booking after an uncertain crash.",
+      "first_example": 6,
+      "role": "fault",
+      "sha256": "6e1264e25a175e40bbf17d19c25b229d00b0a697e362e6f1693419ffddaad059"
+    },
+    "R08": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Check for a matching sample first, then put drying before reservation.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "120a1e1236dad01a9bd7f5cd938d449ecc55c653da7354780b1efa25ee7ef7b4"
+    },
+    "R09": {
+      "affected": 66,
+      "differences": "247026dca2114965616c7849485004fdd953731515e3aacb3a9f2881a795148f",
+      "edit": "Copy the lot ID to both booking fields.",
+      "first_example": 1,
+      "role": "fault",
+      "sha256": "40816d1efea81baebc1de44ed3243d6ce11924e93a249a91c715f26616614417"
+    },
+    "R10": {
+      "affected": 4,
+      "differences": "c7e43275209a63ffc7d9595a14006364604702b97c8ca257c2463415657c3f1a",
+      "edit": "Check the returned lot ID only for seed.",
+      "first_example": 77,
+      "role": "fault",
+      "sha256": "c30539f6ff2602e30c71ab1b3bba831ece90310b48afe72077b7528b7bf6e14f"
+    },
+    "R11": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Give the two uncertain outcomes their own handlers.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "a2001cd4bb75c8f0448af1a6bb1254cfe5a989da8ff900d5e0e7900eebe08b3a"
+    },
+    "R12": {
+      "affected": 54,
+      "differences": "653ea28edbfcb0274c34a33f433214700de9e4cde31d3078b013b4f3ebbbbb9a",
+      "edit": "Print the lot ID in place of the booking ticket.",
+      "first_example": 1,
+      "role": "fault",
+      "sha256": "7147440577ddecba9c2cdfffce17a8193a57de9459697d954220d22d57bfb9cd"
+    },
+    "R13": {
+      "affected": 4,
+      "differences": "37f0e79a9b7fadb63ed89d2c3f27322cbdc42faf97a98dbd69e34e844c5d9e2e",
+      "edit": "Hold a truck on site when its bin is full.",
+      "first_example": 4,
+      "role": "policy",
+      "sha256": "5b5186f3c026c55705776ff5d464d52354607048342e5bf0173abefb101b3c19"
+    },
+    "R14": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Forward the tested lot after proving equality on this branch.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "403ce5b88b609954d313cb4b847c931a725b0b50bfe829301e55fb2c126b0f7a"
+    },
+    "R15": {
+      "affected": 54,
+      "differences": "c1d9d06d51612f30491ee854e38dd6736985c62f26cdd23db7e3202f88ccb165",
+      "edit": "Round down the space count, including zero below 100 kg.",
+      "first_example": 1,
+      "role": "fault",
+      "sha256": "cea640c40d90c7eff9d92191cc9a3ef58d1a0250ae84d3af1989c9363497b2f3"
+    },
+    "R16": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Remember a repeat with a Boolean instead of a two-case enum.",
+      "first_example": null,
+      "role": "same",
+      "sha256": "c7dfd10dd594961feb9d04374ed3d2161d6043a3fe1fb265f1afd081fddec146"
+    },
+    "base": {
+      "affected": 0,
+      "differences": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "edit": "Unchanged reference.",
+      "first_example": null,
+      "role": "base",
+      "sha256": "b191e5cd53714b5cd3e502bba22c60d0a56840caec0ce54c5651ce5af3de8fa1"
+    }
+  },
+  "expected": "91bf4ed1b0378432c96601ccf3e992d05f9d7f990f1e9333a050a7bb056f582a",
+  "gamma": "6edf182",
+  "inputs": {
+    "cases.sql": "5b77298145131c770f63569e1e6026c3da1c205d85d2e87b97e7479d2224b96d",
+    "edits.py": "50ce6fb632e1cf2c28de30238cc1337b3d4faa9d67daa2be0a86bcb98fa3ad81",
+    "freeze.py": "a66564a3f6d28d0f570a789ac5aa25159a8a4f00b301384a6d1cdee9baf8060b",
+    "main.gamma": "b191e5cd53714b5cd3e502bba22c60d0a56840caec0ce54c5651ce5af3de8fa1",
+    "oracle.mjs": "ffda69550b51daa121675c97fc00e09f29f42a0132bb25bba0957ca60fc207c0",
+    "owner.md": "97fdd4a107dff73011310eeaa2435fe2d217927d32037b57a932ff616b20cd40"
+  },
+  "scenarios": 98
+}

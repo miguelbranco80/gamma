@@ -1,0 +1,88 @@
+module Intake
+version 1
+
+type Moisture = Nat where self <= 1000
+type Weight = Nat where self >= 1 && self <= 44000
+type Spaces = Nat where self >= 1 && self <= 440
+type Sample { lot: String, tenths: Moisture }
+type Attempt = First | Last
+type Display { status: String, ticket: String }
+
+event {
+  Withdraw
+}
+
+external Lab {
+  send readonly test(lot: String, timeout: Duration)
+    -> Measured(Sample) | Missing | TimedOut
+}
+
+external Yard {
+  send reserve(lot: String, bin: String, spaces: Spaces, timeout: Duration)
+    -> Booked(String) | Full | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Sampling(Attempt)
+  Reserving
+  terminal Withdrawn
+  terminal Dry
+  terminal Hold
+  terminal Divert
+  terminal Ready(String)
+}
+
+view v1 -> Display {
+  Sampling | Reserving => Display { status: "Pending", ticket: "" }
+  Withdrawn => Display { status: "Withdrawn", ticket: "" }
+  Dry => Display { status: "Dry", ticket: "" }
+  Hold => Display { status: "Hold", ticket: "" }
+  Divert => Display { status: "Divert", ticket: "" }
+  Ready(code) => Display { status: "Ready", ticket: code }
+}
+
+fn acceptable(seed: Bool, wet: Moisture) -> Bool {
+  if seed { wet <= 120 } else { wet <= 140 }
+}
+
+fn capacity(kg: Weight) -> Spaces { (kg + 99) / 100 }
+
+machine Intake(lot: String, bin: String, kg: Weight, seed: Bool) uses Lab, Yard {
+  init() => {
+    send Lab.test(lot, timeout: 3s)
+    enter Sampling(First)
+  }
+
+  state Sampling(attempt) {
+    on Withdraw => { enter Withdrawn }
+    on Lab.test::TimedOut => {
+      match attempt {
+        First => {
+          send Lab.test(lot, timeout: 3s)
+          enter Sampling(Last)
+        }
+        Last => { enter Hold }
+      }
+    }
+    on Lab.test::Missing => { enter Hold }
+    on Lab.test::Measured(sample) => {
+      if sample.lot != lot {
+        enter Hold
+      } else {
+        if acceptable(seed, sample.tenths) {
+          send Yard.reserve(lot, bin, capacity(kg), timeout: 4s)
+          enter Reserving
+        } else {
+          enter Dry
+        }
+      }
+    }
+  }
+
+  state Reserving {
+    ignore Withdraw
+    on Yard.reserve::Booked(code) => { enter Ready(code) }
+    on Yard.reserve::Full => { enter Divert }
+    on Yard.reserve::{TimedOut | UncertainCrash} => { enter Hold }
+  }
+}
