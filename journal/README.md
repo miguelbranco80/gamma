@@ -818,3 +818,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 746. [Twelve seconds is a real bound](2026-12-18-twelve-seconds-is-a-real-bound.md) A stored value can have a tighter range than its type. The event validator narrows one step, and induction must carry that through all updates.
 747. [All five before the retry](2026-12-18-all-five-before-retry.md) One program found all five examples immediately. Another needed the second search and still had two unreachable exits.
 748. [The missing sheet starts at zero](2026-12-18-the-missing-sheet-starts-at-zero.md) Publishing names positive revisions. Putting both facts on the same page answers a question neither can answer alone.
+749. [Before the counter opens](2026-12-18-before-the-counter-opens.md) Freeze the new application and the compiler before reading any of the new code, reports or answer key.
