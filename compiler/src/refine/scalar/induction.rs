@@ -66,10 +66,17 @@ fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a F
     })
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Pass {
+    Plain,
+    Named,
+    Refined,
+}
+
 // Only validated primitive domains are assumed. Ignoring an alias's
 // refinement increases the set of values to check. Keep source spellings
 // until the independent replay reads a generated TypeScript field.
-fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, named: bool) {
+fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, pass: Pass) {
     // Keep the same record depth whether or not the path passes through
     // a variant. A plain saved.head.payment.operation should
     // be available whenever saved.tail.#Some.payment.operation would be.
@@ -77,26 +84,39 @@ fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, n
         return;
     }
     if !ty.args.is_empty() {
-        variants::slots(p, out, key, ty, depth, named);
+        variants::slots(p, out, key, ty, depth, pass);
     } else if aliases::kind(p, &ty.name).is_ok() {
         out.insert(key.into(), ty.name.clone());
-    } else if let Some(fields) = record(p, &ty.name) {
+    } else if let Some(fields) = match pass {
+        Pass::Refined => aliases::record(p, &ty.name).map(|r| r.base),
+        _ => record(p, &ty.name),
+    } {
         for f in fields {
-            component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1, named);
+            component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1, pass);
         }
-    } else if named {
-        variants::slots(p, out, key, ty, depth, named);
+    } else if pass != Pass::Plain {
+        variants::slots(p, out, key, ty, depth, pass);
     }
 }
 
-fn components(p: &Program, roots: Vec<(String, &TypeRef)>, depth: u8) -> Shape {
+fn plain_components(p: &Program, roots: &[(String, &TypeRef)], depth: u8) -> Shape {
     let mut out = Shape::new();
     // Spend only spare slots on named sums. A wide enum at the start
     // of a record must not displace a previously projected sibling.
-    for named in [false, true] {
-        for (key, ty) in &roots {
-            component(p, &mut out, key, ty, depth, named);
+    for pass in [Pass::Plain, Pass::Named] {
+        for (key, ty) in roots {
+            component(p, &mut out, key, ty, depth, pass);
         }
+    }
+    out
+}
+
+fn components(p: &Program, roots: Vec<(String, &TypeRef)>, depth: u8) -> Shape {
+    // Project refined records last. A wide record must not displace
+    // any existing fields, including the payloads of named variants.
+    let mut out = plain_components(p, &roots, depth);
+    for (key, ty) in roots {
+        component(p, &mut out, &key, ty, depth, Pass::Refined);
     }
     out
 }
@@ -585,6 +605,7 @@ struct Entry<'a> {
 impl Plan<'_> {
     fn handler(&mut self, context: &Shape, event: Option<Entry>, line: usize, d: &Decision) -> Check<()> {
         let mut inputs = context.clone();
+        let payload = event.as_ref().and_then(|e| e.payload);
         let mut route = Route::default();
         let mut bindings = vec![];
         for f in &self.p.machine.as_ref().unwrap().params {
@@ -619,7 +640,14 @@ impl Plan<'_> {
         }
         let mut routes = vec![];
         self.sites.clear();
-        let valid = self.validated(&inputs, &env);
+        let mut valid = self.validated(&inputs, &env);
+        if let Some(payload) = payload {
+            let mut tests = self.input_records(payload, &env);
+            if !tests.is_empty() {
+                tests.push(valid);
+                valid = and(&tests);
+            }
+        }
         let start = self.word_tests.len();
         self.walk(&mut routes, route, d)?;
         domain.extend_from_slice(&self.word_tests[start..]);

@@ -138,6 +138,40 @@ fn checked_result(p: &Program, expr: &Expr, target: &TypeRef) -> bool {
 }
 
 impl Plan<'_> {
+    // Only protocol-validated inputs justify a parent predicate. Keep it
+    // out of the primitive domain, guard every enclosing variant, and
+    // overapproximate when a member or a predicate cannot be projected.
+    pub(super) fn input_records(&mut self, payload: &VariantPayload, env: &Env) -> Vec<String> {
+        let mut rules = vec![];
+        let mut budget = 128;
+        let p = self.p;
+        let complete = match payload {
+            VariantPayload::Unit => return vec![],
+            VariantPayload::Single(t) => needed(p, t, "input", &mut budget, &mut rules),
+            VariantPayload::Fields(fs) => fs.iter().try_for_each(|f| {
+                needed(
+                    p,
+                    &f.ty,
+                    &format!("input.{}", f.name),
+                    &mut budget,
+                    &mut rules,
+                )
+            }),
+        };
+        if complete.is_none() {
+            return vec![];
+        }
+        rules
+            .into_iter()
+            .filter_map(|(key, rule)| {
+                let Rule::Record(row) = rule else { return None };
+                let active = variants::active(env, &key)?;
+                let test = row.check(&mut self.q, env, &key)?;
+                Some(format!("(=> {active} {test})"))
+            })
+            .collect()
+    }
+
     pub(super) fn carried(
         &mut self,
         env: &Env,

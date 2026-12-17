@@ -1,7 +1,7 @@
 //! Option and Result each use one bit. Named sums have a bit per tag,
 //! independent of declaration order. Only a selected arm exposes its
 //! payload. Never constrain the tags or refinements of an absent arm.
-use super::{clear, component, copy, declaration, Env, Kind, Plan, Shape, Value, SLOT_LIMIT};
+use super::{clear, component, copy, declaration, Env, Kind, Pass, Plan, Shape, Value, SLOT_LIMIT};
 use crate::ast::{
     Expr, Program, TransitionPayload, TypeDecl, TypeRef, VariantDecl, VariantPayload,
 };
@@ -14,39 +14,18 @@ pub(super) fn named<'a>(p: &'a Program, ty: &str) -> Option<&'a [VariantDecl]> {
     Some(variants)
 }
 
-pub(super) fn slots(
-    p: &Program,
-    out: &mut Shape,
-    key: &str,
-    ty: &TypeRef,
-    depth: u8,
-    include_named: bool,
-) {
+pub(super) fn slots(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, pass: Pass) {
     match (ty.name.as_str(), ty.args.as_slice()) {
         ("Option", [some]) => {
             out.insert(format!("{key}.#isSome"), "Bool".into());
-            component(
-                p,
-                out,
-                &format!("{key}.#Some"),
-                some,
-                depth + 1,
-                include_named,
-            );
+            component(p, out, &format!("{key}.#Some"), some, depth + 1, pass);
         }
         ("Result", [ok, err]) => {
             out.insert(format!("{key}.#isOk"), "Bool".into());
-            component(p, out, &format!("{key}.#Ok"), ok, depth + 1, include_named);
-            component(
-                p,
-                out,
-                &format!("{key}.#Err"),
-                err,
-                depth + 1,
-                include_named,
-            );
+            component(p, out, &format!("{key}.#Ok"), ok, depth + 1, pass);
+            component(p, out, &format!("{key}.#Err"), err, depth + 1, pass);
         }
-        (name, []) if include_named => {
+        (name, []) if pass != Pass::Plain => {
             let Some(arms) = named(p, name) else { return };
             // A partial list would exclude valid constructors. Reserve
             // all the tags together before considering any payload.
@@ -60,7 +39,7 @@ pub(super) fn slots(
                 let path = format!("{key}.#as_{}", arm.tag);
                 match &arm.payload {
                     VariantPayload::Unit => {}
-                    VariantPayload::Single(t) => component(p, out, &path, t, depth + 1, true),
+                    VariantPayload::Single(t) => component(p, out, &path, t, depth + 1, pass),
                     VariantPayload::Fields(fs) => {
                         for f in fs {
                             component(
@@ -69,7 +48,7 @@ pub(super) fn slots(
                                 &format!("{path}.{}", f.name),
                                 &f.ty,
                                 depth + 2,
-                                true,
+                                pass,
                             );
                         }
                     }
@@ -248,6 +227,27 @@ mod tests {
             names,
             ["input.keep", "input.other.#Some", "input.other.#isSome"]
         );
+    }
+
+    #[test]
+    fn refined_fields_only_use_slots_left_after_plain_fields_and_named_tags() {
+        let fields = (0..SLOT_LIMIT)
+            .map(|i| format!("value{i}: Nat"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let p = Parser::parse_source(&format!(
+            "module Wide\nversion 1\ntype Choice = East | West\n\
+             type Row {{ {fields} }}\ntype Valid = Row where self.value0 > 0\n\
+             event {{ Pick {{ first: Valid, keep: Int, other: Choice }} }}"
+        ))
+        .unwrap();
+        let shape = super::super::shape(&p, "input", &p.events[0].payload);
+        assert_eq!(shape.len(), SLOT_LIMIT);
+        assert_eq!(shape["input.keep"], "Int");
+        assert_eq!(shape["input.other.#is_East"], "Bool");
+        assert_eq!(shape["input.other.#is_West"], "Bool");
+        assert_eq!(shape["input.first.value0"], "Nat");
+        assert!(!shape.contains_key(&format!("input.first.value{}", SLOT_LIMIT - 1)));
     }
 
     #[test]

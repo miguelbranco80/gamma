@@ -4522,6 +4522,26 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Which fields does a validated event expose?
+
+The mix desk takes a sheet with a positive revision. Previously the
+decision model could see an ordinary saved sheet, but the refinement on
+the incoming sheet stopped it from seeing even the length. The [model](../../compiler/src/refine/scalar/induction.rs)
+now lists the fields of both. Existing scalar fields and constructor
+flags have priority within its fixed space.
+
+For a checked event the [input condition](../../compiler/src/refine/scalar/induction/validators.rs)
+can also use the record predicate. The comparison of revisions applies
+to a present sheet. A missing optional sheet has no such obligation.
+Unsupported predicates widen the set of possible inputs in this model.
+A separate calculation of exact numeric input ranges must account for
+the entire record before reporting that a member can vary independently.
+
+Run `cd compiler && cargo test --locked refined_fields_only_use_slots`
+to exercise the space limit. From the root, after rebuilding the compiler,
+run `node --test 04-bench/automatic/launch-intervals.test.mjs` to check the
+independent launch rules.
+
 ### What does a record alias change?
 
 Consider a pair of numbers and a note. Its type requires `low < high`.

@@ -45,7 +45,10 @@ fn layout<'a>(p: &Program, roots: impl Iterator<Item = (&'a str, &'a TypeRef)>) 
                     TypeDecl::Alias { name: n, base, .. } if n == name => Some(base),
                     _ => None,
                 }) {
-                    ensure(aliases::record(p, name).is_some(), "Unsupported record alias")?;
+                    ensure(
+                        aliases::record(p, name).is_some(),
+                        "Unsupported record alias",
+                    )?;
                     return add(p, out, key, base, d);
                 }
                 let fields = p

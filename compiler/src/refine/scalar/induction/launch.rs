@@ -1,7 +1,7 @@
 //! Exact declaration checks for launch and caller fields. The ordinary
 //! induction plan can omit a refinement to overapproximate its input set.
 //! Here the whole chain must translate, including evaluation failures.
-use super::{aliases, components, shape, Check, Kind, Query};
+use super::{aliases, components, plain_components, shape, Check, Kind, Query};
 use crate::{
     codegen_ts,
     decision::Module,
@@ -34,7 +34,12 @@ fn declarations(module: &Module, label: &str, all_inputs: bool) -> Check<String>
     // For input validation keep constructor markers on conditional leaves.
     // The independent wire inventory counts any omissions at a projection
     // limit and requires a valid complete value with that arm selected.
-    let mut fields = components(p, start.chain(init).collect(), 0);
+    let roots = start.chain(init).collect::<Vec<_>>();
+    let mut fields = if all_inputs {
+        components(p, roots, 0)
+    } else {
+        plain_components(p, &roots, 0)
+    };
     if all_inputs {
         for event in &p.events {
             fields.extend(shape(p, &format!("event.{}", event.tag), &event.payload));
