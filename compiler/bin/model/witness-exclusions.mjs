@@ -9,8 +9,8 @@ import { hash, requireThat } from "./load.mjs";
 
 try {
   const plan = JSON.parse(readFileSync(0, "utf8"));
-  checkDecisions(plan);
   plan.digest = hash(plan.source);
+  checkDecisions(plan);
   delete plan.source;
   const dir = process.argv[2];
   const result = induct(plan, dir, { statesOnly: true });

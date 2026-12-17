@@ -6,7 +6,7 @@ import { hash, same } from "./load.mjs";
 // The independent walk checks the inventory. A second check can
 // also detect edits *after* that walk, including to the field terms.
 // It cannot detect a wrong term already produced by the compiler.
-const effects=plan=>hash(JSON.stringify([plan.smt,plan.strings,plan.states,plan.handlers,plan.timers,plan.gaps]));
+const effects=plan=>hash(JSON.stringify([plan.digest,plan.smt,plan.strings,plan.states,plan.handlers,plan.timers,plan.gaps]));
 
 export class CoverageError extends Error {}
 function check(condition,message) {

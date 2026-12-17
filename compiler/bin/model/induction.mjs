@@ -34,8 +34,8 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
     exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
-  checkDecisions(plan,receipts);
   plan.digest = hash(plan.source);
+  checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   delete plan.source;
   return plan;

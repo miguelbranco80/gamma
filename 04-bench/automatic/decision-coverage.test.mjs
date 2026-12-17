@@ -130,6 +130,7 @@ test("a checked projection cannot silently lose a queued operation or change a f
       p=>initial(p).sends[0].fields["sent.id"]="17",
       p=>initial(p).sends[0].safeUntil="20",
       p=>initial(p).when="false",
+      p=>p.digest="different source",
       p=>p.smt+="; different projection",
       p=>p.strings.push("not the same table"),
     ]) {
