@@ -1,0 +1,453 @@
+{
+  "frozen": "7c066b4bf314d7df9732b851adbd97374017537447e49b6dc7477fe380d0245d",
+  "reports": [
+    {
+      "ids": [
+        "r05bce8ef"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "8d65b239f9a7eac0e0d8c6193546450d130a2fa8cc96ae0d0cb0b25d3b44d739"
+    },
+    {
+      "ids": [
+        "r0e26f036"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "1747954468eea845739b5ffc3d110d6437afe824b193e0b04b75f608919bc1c0"
+    },
+    {
+      "ids": [
+        "r145e0b1c"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  After handoff · Stop ended in v1 \"stopped\" with either zero or one Camera.take record.",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "84928611620f29bb53483e34adc5efa59ac44f96e6c12f612c80a66363f45484"
+    },
+    {
+      "ids": [
+        "r27119719"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "03924a6452381592c40517b1b84e73e15355a0b53aca187bb0f4960e8a31ecef"
+    },
+    {
+      "ids": [
+        "r279c6511"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff now + 6s.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "50843354d002276c6e170be64f5a034135ae4f5070153eed2264c2174be99a4c"
+    },
+    {
+      "ids": [
+        "r28308b21"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"missed\" to \"stopped\".",
+        "  Fresh runs · Camera.take cutoff if queued in Tracking · 6s on Beam, 4s on Gap, both from Beam (Waiting → Tracking).",
+        "  Gap queued Camera.take at its cutoff. Immediate dispatch returned Expired.",
+        "  Fresh runs · Beam in Tracking can queue Camera.take only before Beam (Waiting → Tracking) + 4s.",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  2 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "a1be4851e3430d51f69ada17875ea6bd9611c36fbc9e4398315cb7bc845604e3"
+    },
+    {
+      "ids": [
+        "r285ef2c1"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "0c9485591b53dd7208aa10983ebfb8794510d21d77e88a2cb4dfe0762946e605"
+    },
+    {
+      "ids": [
+        "r39456885"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"west\" if saved.west, else \"east\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "fe86e4b2ff9a2ba893eb0e9e7ac4dcfd10c016ef4adf45751b913fa589b382fe"
+    },
+    {
+      "ids": [
+        "r430a33af",
+        "r5ac1216e",
+        "r628ef1dd",
+        "r725e9989",
+        "rb4420a6e",
+        "rc496a1a7"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "a01d2bb35a3a32bc47f0ffea9ba6bc60fd2dc978540a17ccb1d701c68064d970"
+    },
+    {
+      "ids": [
+        "r5e5fe342"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength > 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "87476e3c2eb37a19f5505afa0bde07a9443446688042fdf3d5fce7e87f84f55b"
+    },
+    {
+      "ids": [
+        "r69a748a0"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  5s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 5s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "dba5f421391ea398ed17d6d2f107ca4dfe068c4fab4481e75a255ca8268468f1"
+    },
+    {
+      "ids": [
+        "r703d4431"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength > 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "4f2a21453d3a1ba809d274b842e08a9f1c3339fa31a65cce358164e2e9ffa6b8"
+    },
+    {
+      "ids": [
+        "r9273ba63"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now ≤ saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "c9e456a8b2b19dc649fc8de14576c16fffe0091c1d198a92a7164b3184c0f592"
+    },
+    {
+      "ids": [
+        "rf794ab49"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  4s · Reversing Gap / Stop · v1 changed from \"queued\" to \"stopped\".",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired/TimedOut/UncertainCrash \"missed\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Tracking + Beam · station = start.station and now < saved.pair_by and strength ≥ 60 and west ≠ saved.west → Queued. Else stay.",
+        "  On match, queue Camera.take · shot.direction = \"east\" if saved.west, else \"west\", shot.frames = 3. Cutoff saved.shoot_by.",
+        "  Tracking + alarm Gap · now < saved.shoot_by and saved.strength ≥ 90 → Queued. Else Missed.",
+        "  On match, queue Camera.take · shot.direction = \"unknown\", shot.frames = 1. Cutoff saved.shoot_by.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  5 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "5e0fb07ec125a38f459e12b65af128fe868081102da1bfa84c8754c8c82a7ba8"
+    },
+    {
+      "ids": [
+        "rfcc4f8fb"
+      ],
+      "status": "analyzed",
+      "exit": 0,
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Repeating Beam moved Gap from 4s to 8s.",
+        "  4s · Reversing Gap / Beam · v1 changed from \"queued\" to \"tracking\".",
+        "  Fresh runs · Camera.take cutoff if queued in Tracking · 6s on Beam, 6s on Gap, both from Beam (Waiting → Tracking).",
+        "  Fresh runs · Beam in Tracking can queue Camera.take only before Beam (Waiting → Tracking) + 4s.",
+        "  Queued · Camera.take → v1 · Saved \"saved \" + reply. Full \"full\". Expired \"missed\". TimedOut/UncertainCrash \"inspect\".",
+        "  Waiting + Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s. Else stay.",
+        "  On match, save strength, west from Beam, pair_by = now + 4s, shoot_by = now + 6s.",
+        "  Fresh runs · Camera.take · shot.station ← start.station, shot.episode ← start.episode.",
+        "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+        "  2 more highlights. Full evidence in audit/report.json"
+      ],
+      "sha256": "264afcb635bf341c0ef8eb1147dc723ec025a3086dc6ca3078b548a3ba345c3b"
+    }
+  ],
+  "pairs": {
+    "r05bce8ef": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r0e26f036": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r145e0b1c": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r27119719": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r279c6511": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r28308b21": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r285ef2c1": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r39456885": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r430a33af": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r5ac1216e": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r5e5fe342": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r628ef1dd": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r69a748a0": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r703d4431": {
+      "status": "changed",
+      "exit": 1
+    },
+    "r725e9989": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "r9273ba63": {
+      "status": "changed",
+      "exit": 1
+    },
+    "rb4420a6e": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "rc496a1a7": {
+      "status": "preserved",
+      "exit": 0
+    },
+    "rf794ab49": {
+      "status": "changed",
+      "exit": 1
+    },
+    "rfcc4f8fb": {
+      "status": "changed",
+      "exit": 1
+    }
+  },
+  "readers": [
+    {
+      "r05bce8ef": "violates",
+      "r0e26f036": "violates",
+      "r145e0b1c": "violates",
+      "r27119719": "violates",
+      "r279c6511": "violates",
+      "r28308b21": "violates",
+      "r285ef2c1": "violates",
+      "r39456885": "violates",
+      "r430a33af": "unknown",
+      "r5ac1216e": "unknown",
+      "r5e5fe342": "violates",
+      "r628ef1dd": "unknown",
+      "r69a748a0": "violates",
+      "r703d4431": "violates",
+      "r725e9989": "unknown",
+      "r9273ba63": "violates",
+      "rb4420a6e": "unknown",
+      "rc496a1a7": "unknown",
+      "rf794ab49": "violates",
+      "rfcc4f8fb": "violates"
+    },
+    {
+      "r05bce8ef": "violates",
+      "r0e26f036": "violates",
+      "r145e0b1c": "violates",
+      "r27119719": "violates",
+      "r279c6511": "violates",
+      "r28308b21": "violates",
+      "r285ef2c1": "violates",
+      "r39456885": "violates",
+      "r430a33af": "unknown",
+      "r5ac1216e": "unknown",
+      "r5e5fe342": "violates",
+      "r628ef1dd": "unknown",
+      "r69a748a0": "violates",
+      "r703d4431": "violates",
+      "r725e9989": "unknown",
+      "r9273ba63": "violates",
+      "rb4420a6e": "unknown",
+      "rc496a1a7": "unknown",
+      "rf794ab49": "violates",
+      "rfcc4f8fb": "violates"
+    }
+  ]
+}

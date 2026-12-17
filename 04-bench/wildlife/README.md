@@ -92,3 +92,17 @@ Two independent agent readers saw the brief and all 20 anonymous short reports, 
 All 20 single-file verdicts were `ANALYZED`. Sixteen reports were byte-identical, including the reversed direction, the wrong frame count and a missing station check. Even a five-second example did not tell the reader whether the alarm was due at four or five seconds. The short text gave the same cutoff line when a second reading renewed the deadline.
 
 The paired runs exposed all 14 Gamma differences. For example, a second reading at 3,999 ms changed the expiry from 6,000 to 9,999 ms. A difference alone cannot decide whether a release is intended. The adapter-only edit stored the station as the episode in ten scenarios. A program comparison with unchanged Gamma input has no evidence about that write.
+
+## Second reading at 830de3c
+
+[Score the second archive](830de3c.json) with `python3 -B 04-bench/wildlife/score.py 04-bench/wildlife/830de3c.json`. The two readers for this round were fresh agents. Each received only the original owner brief and 20 anonymous short reports. A violation needed a concrete conflict with a requirement. Satisfying the whole brief required enough evidence for every requirement. The third choice was unknown.
+
+| Same 20 changes | Reports flagged by each reader | Comparison with original |
+|---|---:|---|
+| 14 departures in Gamma | 14 | 14 changed |
+| 5 matching Gamma rewrites | 0 | 5 preserved |
+| 1 host-only departure | 0 | 1 preserved |
+
+The [first screen](../automatic/README.md#what-exactly-triggers-the-camera) now shows complete two-way decisions, including the values saved on the first reading, the strength thresholds and the camera request. The reports formed 15 distinct groups. Both readers left all six reports in the identical group open. Each identified all 14 departures in Gamma. Neither inferred a defect merely from reversing the order of an alarm and a stop. Every one-file verdict was still `ANALYZED`.
+
+We saw the camera edits while improving the verifier and the display. The applications, edit identities, reference and outputs were unchanged. This measures a second reading after tuning. It provides no estimate of human review time or transfer to new work. A separate [recipient observation](../delivery-audit/README.md#which-request-fields-reached-the-recipient) caught the host edit in ten rows.

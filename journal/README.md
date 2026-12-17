@@ -609,3 +609,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 537. [Can the first screen show both branches?](2026-12-17-compact-event-rules.md) retain the test, both exits and the consequential assignments together.
 538. [Where did the host put the episode?](2026-12-17-watch-the-camera-and-the-phone.md) learn observed copies on isolated stores and change an input that never varied.
 539. [Which optional record survived?](2026-12-17-when-a-record-is-present.md) verify presence separately from the contents of an optional payload.
+540. [What can a reader catch from one camera program?](2026-12-17-second-camera-reading.md) both readers found all 14 departures on a known example while keeping six answers open.
