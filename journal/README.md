@@ -793,3 +793,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 721. [What the new rule displaced](2026-12-17-what-the-new-rule-displaced.md) Give a changed lookup key and a repeating worker path room in the short review.
 722. [Why did the worker send revision 17?](2026-12-17-why-did-we-send-seventeen.md) Follow the last offer over arbitrary successful decisions and reproduce five ways to change it.
 723. [Before the next calculation](2026-12-17-before-the-next-calculation.md) Lock the compiler and anonymous inputs before inspecting an independent application.
+724. [Which order can be confirmed?](2026-12-17-which-order-can-be-confirmed.md) Check the terminal result against the actual earlier queue, including lookup retries.

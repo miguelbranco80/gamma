@@ -4,6 +4,7 @@ import {checkedActions} from "./caller-action-run.mjs";
 import {checkedChoices} from "./choice-law.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
 import {offeredRecordLines} from "./offered-record.mjs";
+import {receiptOriginLines} from "./receipt-origin-text.mjs";
 import {receiptCriterionLines} from "./receipt-criteria.mjs";
 import {replyContrastLines} from "./reply-contrasts-text.mjs";
 import {claimRuleLines} from "./claim-contrast.mjs";
@@ -142,7 +143,7 @@ export function decisionLines(report) {
     "On fresh commits · input is the event or reply. saved before, next after. Stays keep unlisted fields.",
     ...body,...quantityLines(e,d),...offeredRecordLines(e,d),
     ...matchRuleLines(e.matchContrast,d),...claimRuleLines(e.claimContrast,d),
-    ...receiptCriterionLines(e.remoteRules,d),
+    ...receiptCriterionLines(e.remoteRules,d),...receiptOriginLines(e,d),
     ...replyContrastLines(e.replyContrasts,d,e.remoteRules),...recordAgreementLines(e,d),
     ...contrastSections(e,d).flatMap(({examples})=>examples.map(s=>"SQLite · "+s)),
     ...caveats,...workExclusionLines(e,true),shortWorkerCalls(report),dispatch,

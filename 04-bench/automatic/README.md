@@ -833,13 +833,51 @@ the service returns, or that the lookup ever finishes.
 
 ### Which request does an accepted receipt match?
 
-Run `node --test 04-bench/automatic/receipt-origin-proof.test.mjs`.
-A terminal label from a [receipt condition](#what-makes-a-receipt-count)
-suggests a question. The [proof](../../compiler/bin/model/receipt-origin-proof.mjs)
-checks every entry to the result and remembers the write as it queued.
-A caller that can produce the same result prevents an exclusive claim
-about the two receipt handlers. Even a single omitted handler can
-change the answer.
+The fleet can receive revision 0, while the program stores 17.
+A check against the stored order will accept a receipt for 17. This
+holds even if every field is compared and the direct reply and
+recovery paths agree.
+
+```sh
+node --test 04-bench/automatic/receipt-origin-proof.test.mjs 04-bench/automatic/receipt-origin.test.mjs
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --decisions --out "$out/report"
+z3 "$out/report/current/receipt-origin-1.smt2"
+```
+
+The [receipt condition](#what-makes-a-receipt-count) suggests a
+terminal state and sometimes a distinguishing constant such as
+`Finished` with `status = "Held"`. The [new proof](../../compiler/bin/model/receipt-origin-proof.mjs)
+checks every entry into that result, starting at initialization.
+It asks three separate questions.
+
+1. Can a decision outside the listed handlers produce that result?
+2. On each listed route to the result, did exactly one request of the
+   named operation queue earlier, with none added by that decision?
+3. Which values of the received reply must equal fields of that request?
+
+A shared type, common name or relation to another field can suggest a
+comparison. [Remember the queued values](../../compiler/bin/model/receipt-origin-model.mjs)
+in the proof, even if a later decision overwrites the saved copy.
+The solver rechecks the surviving equalities across the whole program
+and tests the result on each route. A positive answer to the second
+question is required to credit an equality with a unique request.
+Other routes can remain open. Read `sent` on these lines as the
+original queued write, even when `input` is a lookup reply.
+
+[Search for different inputs](../../compiler/bin/model/receipt-origin-search.mjs)
+over at most nine decisions. Use the [fresh SQLite outbox](../../compiler/bin/model/receipt-origin-runs.mjs)
+to confirm or discard examples. The induction has no nine-step limit.
+`evidence.receiptOrigins` includes the proof, inputs, stored commands
+and limits. A disagreement between a proved equality and a replay
+fails review. A **difference between the two values in the program**
+is a fact for its owner to judge.
+
+The scope is successful decisions on fresh instances, including
+replayed callers. An accepted receipt can follow a lookup using a
+different key. An external system can also return matching data for
+an operation it never performed. This check establishes neither the
+caller-visible rendering of the result nor the behavior of that system.
 
 ### Can a recovered receipt change the answer?
 

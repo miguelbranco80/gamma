@@ -182,7 +182,7 @@ async function expiryPump(run,witness,pause,path,received,alarms,record) {
   record(path.length-1,last.input);
 }
 
-export async function replayRemote(p,path,claim,target) {
+export async function replayRemote(p,path,claim,target,observeRows) {
   check(same(eventBoundary(p).boundary,claim.boundary) && p.machine.inputs.replies.has(claim.event) &&
     (!claim.boundary?.deferred.length || same(claim.fifo?.possible,p.machine.source.states[claim.state].defer)) &&
     !p.machine.local && !p.machine.keyedReplies?.size,
@@ -247,6 +247,7 @@ export async function replayRemote(p,path,claim,target) {
         ...c.requests ? {requests} : c.queue && {request:requests[0]},...pause && {pause},
         ...witness.abandoned && {abandoned:witness.abandoned},reboots:witness.reboots};
       checkRemoteExample(claim,example);
+      observeRows?.(structuredClone(rows));
       return example;
     },{witness,pause});
   } catch (e) {

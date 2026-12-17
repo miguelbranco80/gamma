@@ -211,6 +211,21 @@ state just before the send misses this change. The other tests include
 a replacement on cancellation, a special job, a substitution only when
 three fit and a second write site that sends zero bikes on timeout.
 
+## Which revision can count as Held?
+
+For every successful entry to `Finished` with `status = "Held"`
+in the original, the program queued one `Fleet.hold` and the receipt
+matches its job, dock, van, quantity and revision. The [extra controls](../automatic/receipt-origin.test.mjs)
+change either the queued order, the saved copy, the copy kept on
+loss or the copy kept on a lookup timeout. Every program still tests
+the whole saved order. In the last one a lookup can confirm revision
+17 after the worker queued 0. It takes two timeouts to see it.
+
+Run `node --test 04-bench/automatic/receipt-origin.test.mjs`.
+The [proof](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+holds for `m11` as well. That program can poll with the van in place of the job.
+A receipt check can protect the final decision while the lookup itself is wrong.
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).

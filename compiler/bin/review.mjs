@@ -1,6 +1,7 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
 import { replyContrasts } from "./model/reply-contrasts.mjs";
+import { receiptOrigins } from "./model/receipt-origin.mjs";
 import { offeredOrders } from "./model/offered-record.mjs";
 import { quantities } from "./model/quantity.mjs";
 import { intervalMultiples } from "./model/interval-contrast-multiples.mjs";
@@ -257,6 +258,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (remote) report.evidence.remoteRules = remote;
       const contrast=await replyContrasts(compiler,file,facts.digest,remote);
       if (contrast) report.evidence.replyContrasts=contrast;
+      const origins=await receiptOrigins(compiler,file,facts.digest,report.evidence,out && dir);
+      if (origins) report.evidence.receiptOrigins=origins;
       const amounts=await quantities(compiler,file,facts.digest,report.evidence,out && dir);
       if (amounts) report.evidence.quantities=amounts;
       const followups = await followupAdmission(compiler,file,facts.digest,out && dir,remote,peer);
@@ -563,7 +566,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.replyContrasts,e.quantities,e.offeredRecords,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
+    e.launchIntervals,e.replyContrasts,e.receiptOrigins,e.quantities,e.offeredRecords,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
     ...singleContrasts.map(({key})=>e[key+"Contrast"])]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
