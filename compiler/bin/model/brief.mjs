@@ -14,6 +14,7 @@ import { shortHandle } from "./handle-contrast.mjs";
 import { shortRetry } from "./retry-contrast-text.mjs";
 import { shortOrdering } from "./ordering-contrast-text.mjs";
 import { shortStop } from "./stop-contrast-text.mjs";
+import {offeredRecordLines} from "./offered-record.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
@@ -885,6 +886,10 @@ export function brief(r,out) {
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
+    }
+    if (canShow && e.offeredRecords) {
+      const [change]=offeredRecordLines(e,digest,{changesOnly:true});
+      if (change && short(change)===change) add(change);
     }
     const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
     if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))

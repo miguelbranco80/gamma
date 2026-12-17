@@ -209,6 +209,15 @@ lookup can have different rules. The omitted field is absent from
 the test for the stated result. A separate field of the result may
 still use it.
 
+The [record check](../automatic/README.md#does-the-worker-send-the-original-offer)
+also found a named offer in all 28 depot programs. Each of their six
+fields was preserved at the queue. An [independent runner](audit-records.mjs)
+sent the inputs through 112 fresh SQLite instances, with 224 reads and
+672 field comparisons at the adapter. All agreed. In particular, a
+program can choose 24 crates for 21 free spaces and send 24 unchanged.
+The history here includes no buffered writes. The [crew trials](../exp12-transfer/README.md#what-happens-between-offer-and-handoff)
+supply those.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after

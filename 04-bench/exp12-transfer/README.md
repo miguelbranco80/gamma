@@ -196,6 +196,21 @@ The proof covers the choice on inspection. A queued scan can
 immediately act on the result. A real fleet can still reject the
 reservation.
 
+## What happens between offer and handoff?
+
+All 17 versions preserve all five fields when the hold queues. The
+offer itself differs. The [check](../automatic/README.md#does-the-worker-send-the-original-offer)
+can also find departures after the offer. Run
+`node --test 04-bench/automatic/offered-record.test.mjs` for additional
+edits kept separate from the original reading.
+
+One rejected scan overwrites just the revision. Two scans can arrive
+before inspection finishes. On replay the second scan sends revision
+17 after the inspector offered 4. Comparing the request with the saved
+state just before the send misses this change. The other tests include
+a replacement on cancellation, a special job, a substitution only when
+three fit and a second write site that sends zero bikes on timeout.
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).

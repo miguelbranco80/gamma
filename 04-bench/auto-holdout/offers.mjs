@@ -3,6 +3,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
+import {auditRecords} from "./audit-records.mjs";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
+import {matchContrast} from "../../compiler/bin/model/match-contrast.mjs";
+import {offeredOrders,checkedOfferedRecords} from "../../compiler/bin/model/offered-record.mjs";
+import {proveOfferedRecord} from "../../compiler/bin/model/offered-record-proof.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 import {quantities,checkedQuantities} from "../../compiler/bin/model/quantity.mjs";
 import {replyContrasts,checkedReplyContrasts} from "../../compiler/bin/model/reply-contrasts.mjs";
@@ -17,6 +23,7 @@ assert(dir,"Pass a directory produced by history.mjs plan and single");
 const manifest=JSON.parse(readFileSync(join(dir,"manifest.json")));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 
+const handoffs={};
 const receipts={programs:0,criteria:0,joined:0,omissions:0};
 const comparisons={programs:0,rows:0,stores:0,mixed:0,scalar:0};
 const total={analyzed:0,withReply:0,proposed:0,proved:0,stores:0};
@@ -70,6 +77,28 @@ for (const {id,app,sourceSHA256} of manifest) {
     assert.equal(c.proof.digest,row.proof.digest);
     assert.deepEqual(solve(c.script,limits).split("\n"),c.proof.expected);
   }
+  if (rows.length) {
+    e.eventRules=await eventRules(gamma,file,digest,undefined,{direct:true});
+    e.matchContrast=await matchContrast(gamma,file,digest,e);
+    e.offeredRecords=await offeredOrders(gamma,file,digest,e);
+    if (e.offeredRecords) {
+      const {status,error}=e.offeredRecords;
+      assert.ok(["analyzed","open"].includes(status),error);
+      const checked=checkedOfferedRecords(JSON.parse(JSON.stringify(e)),digest);
+      assert.deepEqual(checked,e.offeredRecords.rows);
+      const p=await enforcedProgram(gamma,file);
+      for (const {claim,proof} of checked) {
+        const plan=inductionPlan(gamma,file,digest);
+        const {fields,kept,sites,...proposal}=claim;
+        const rerun=proveOfferedRecord(plan,p,proposal);
+        assert.deepEqual(rerun.claim,claim);
+        assert.equal(rerun.proof.digest,proof.digest);
+        assert.deepEqual(solve(rerun.script,limits).split("\n"),proof.expected);
+      }
+      await auditRecords(e,p,e.offeredRecords,handoffs);
+      console.log(app,id,"handoff",status,checked.map(x=>x.claim.kept.length));
+    }
+  }
   console.log(app,id,r.status,JSON.stringify(rows.map(row=>row.claim)));
 }
-console.log(total,comparisons,receipts);
+console.log(total,comparisons,receipts,handoffs);

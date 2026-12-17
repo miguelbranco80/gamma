@@ -71,7 +71,7 @@ function observeValidation(machine) {
   return ()=>checkEarly(!pending.length,"SQLite committed without decision validation");
 }
 
-export async function eventTransaction(p,path,position,{validation=false,inspectCommit,recovery}={}) {
+export async function eventTransaction(p,path,position,{validation=false,inspectCommit,recovery,after}={}) {
   const actual=[];
   const machine={...p.machine,step(...args) {
     const out=p.machine.step(...args);
@@ -88,7 +88,7 @@ export async function eventTransaction(p,path,position,{validation=false,inspect
   }
   const fired=new Map();
   const run=await replayEarly({...p,machine},path,undefined,{onCommit,fired,
-    restartFile:recovery?.file,recovery,after:recovery?.after});
+    restartFile:recovery?.file,recovery,after:recovery?.after??after});
   const alarms=path[0].frame.timers.map((t,i)=>({...t,id:i+1,owner:"sample",status:"Active"}));
   let selected,batch,offset=0;
   function verify(i) {

@@ -312,6 +312,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Changing a single value](../04-bench/automatic/README.md#which-value-changes-the-call) can reveal that the same quantity reaches the adapter even after the maximum drops. Other examples compare changing two fields of one message, one at a time.
 
+[Following an offer](../04-bench/automatic/README.md#does-the-worker-send-the-original-offer) uses `evidence.offeredRecords`. For a named record with a verified quantity, `review --decisions` can show which fields of the last offer survive every queue of that operation. If a write differs in an actual SQLite run, the brief can show the offered value and the adapter's value.
+
 [Does the program choose the largest amount that fits?](../04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits) A review can now derive an exact offer rule on a read reply. It checks a larger alternative and a refusal as well as the offered amount. The rule applies before queued events run.
 
 [An offer can be impossible](../04-bench/automatic/README.md#can-any-quantity-fit) even when the program accepted the order. For example, a range of one to five contains no multiple of six. See the saved-state proof and the example changing one endpoint in the full report.

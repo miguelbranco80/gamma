@@ -4604,6 +4604,42 @@ Keeping the same record on one pair is an observation about that pair.
 This cannot tell whether the depot counted accurately, whether the
 quantity is right for the crew or how many crates actually moved.
 
+## Does the worker send the original offer?
+
+At inspection, record an order for four bikes at revision 12.
+While waiting for a correct scan, a rejected scan overwrites the
+revision. The worker can send exactly what it has saved at that point
+and still send revision 17.
+
+```sh
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --decisions
+node --test 04-bench/automatic/offered-record.test.mjs
+```
+
+When a verified quantity belongs to a named record also found in a
+write, [remember a copy](../../compiler/bin/model/offered-record-proof.mjs)
+in the proof. Start empty. On each decision of that particular read
+handler store the new offer or clear it on refusal. Keep it across all
+other steps. Check every place that queues the operation against this
+copy, including in the same decision, on re-entry and in caller replay.
+Require a possible queue, exclude a missing offer and test each field
+separately. The report only credits equality when the solver rules out
+a difference and an actual write reaches an adapter in a fresh store.
+
+An inconclusive field can come from an unreachable state. To look for
+a real difference [trace the path backwards](../../compiler/bin/model/offered-record-search.mjs)
+from the write. Try at most 36 paths of seven decisions and eight
+solver assignments. Look for an earlier offer and a different outgoing
+value. The solver omits the live queue. [Run the inputs](../../compiler/bin/model/offered-record-runs.mjs)
+on the actual SQLite worker and check the exact handoff. Examples
+also include two queued callers before the reply. Search limits and
+copies of the records are in `evidence.offeredRecords`.
+
+The proof covers successful decisions on fresh instances. Delivery
+remains separate. A worker can preserve an incorrect calculation
+perfectly. The [independent depot runs](../auto-holdout/README.md#will-it-offer-every-load-that-fits)
+include precisely that case.
+
 ## Can any quantity fit?
 
 Try the [depot](../auto-holdout/supply/app.gamma). The program starts
