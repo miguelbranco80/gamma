@@ -949,6 +949,37 @@ The [wire inventory](../../compiler/bin/model/input-range-schema.mjs) starts fro
 
 The [audit](input-ranges-audit.mjs) covered all 42 numeric fields in 50 launches and 65 caller event types, split into 29 launch fields and 13 caller fields. Five require a selected payload. It reran 30 archived solver checks and 168 validator probes. Compared with launch intervals and the timed opening this adds 20 paths across 12 programs. Dependent records, collections and omitted types stay open.
 
+### Can one field vary independently?
+
+For each valid record, hold its other fields fixed. Substitute a new
+number for one member. Can a single list of intervals tell you exactly
+which substitutions the whole validator accepts, for every valid starting
+record? This [check](../../compiler/bin/model/input-range-records.mjs)
+first needs a valid record. The final query uses arbitrary valid records.
+An example chosen by the solver also has to pass the generated protocol.
+
+A ticket can admit seats 2 through 9 except 5 and fees 1 through 3.
+A pair with `low <= high` has no single independent range for either
+number. A third member can still have one. The current proof accepts
+scalar members under a translated record predicate, including inherited
+predicates. A nested record inside that refined parent, an omitted check,
+an empty type or an inconclusive solver leaves the corresponding row open.
+
+The [tests](input-ranges.test.mjs) enumerate all 16 relations on two
+bits. Exactly the nine nonempty products of independent sets earn two
+ranges. One forbidden pair among thousands of combinations also suffices
+to prevent independent ranges. To rerun the broader check on the inputs
+at `dd53d5f` with the current compiler, run from the repository root.
+
+```sh
+node --test 04-bench/automatic/input-ranges.test.mjs
+node 04-bench/automatic/input-ranges-audit.mjs $(git grep -lE '^(machine|task) ' dd53d5f -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^dd53d5f://')
+```
+
+The audit found 81 numeric fields in 58 programs, 35 on launch and 46
+on callers. All 81 had independent ranges, checked with 46 solver scripts
+and 324 fresh protocol probes. The correlated controls above are separate.
+
 ### Can the recording open?
 
 A radio producer supplies a start, stop and budget. [Aircheck](../aircheck/desk.gamma) opens only for a positive duration with room for two extra seconds. A ten-second cut with a budget of twelve fits. With eleven, it goes straight to `Rejected`. Both choices follow from the code, including the call to `fits`. Deciding how much room the station *should* reserve still needs someone who knows the station.

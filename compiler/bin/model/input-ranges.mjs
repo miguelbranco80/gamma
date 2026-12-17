@@ -3,6 +3,7 @@
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkType,mismatch,projection,validationBuild} from "./input-range-checks.mjs";
+import {recordTrial} from "./input-range-records.mjs";
 import {inputInventory,replayInput} from "./input-range-schema.mjs";
 import {allowed} from "./launch-intervals.mjs";
 import {intervalSolver,limits,proveIntervals} from "./launch-interval-proof.mjs";
@@ -22,19 +23,26 @@ function totals(callers,rows) {
 
 // One theorem per declaration. It earns credit for an occurrence only
 // after an independent check of that entire wire path on a valid tuple.
-function proofs(plan,jobs,bindings,report,out) {
+function proofs(plan,jobs,bindings,report,out,seeds) {
   const run=intervalSolver(report.explored), proved=new Map();
-  const groups=Map.groupBy(jobs.filter(j=>!j.row.reason),j=>j.q);
+  // Preserve the budget for existing scalar checks before spending
+  // extra queries on whole-record validation.
+  const priority=j=>j.q.parent ? 1 : 0;
+  const eligible=jobs.filter(j=>!j.row.reason).sort((a,b)=>priority(a)-priority(b));
+  const groups=Map.groupBy(eligible,j=>j.q);
   let index=0;
   for (const [q,sites] of groups) {
-    const {name:type,base}=q, {assertion}=sites[0].row;
+    const {name:type,base,parent}=q, {assertion}=sites[0].row;
     try {
       requireThat(++index<=limits.types,"Input type limit");
       requireThat(q.smt,q.reason??"Missing input predicate");
       mismatch(sites.every(s=>s.row.assertion===assertion),"Inconsistent assertion for "+type);
-      const {script,intervals,proof}=proveIntervals(run,"; Input validation for "+plan.digest+" · "+type+"\n"+q.smt);
-      const checks=assertion && checkType(bindings,assertion,intervals,"input");
-      if (!assertion) {
+      const {input,smt,conflict}=parent ? recordTrial(run,q,seeds) : q;
+      const header="; Input validation for "+plan.digest+" · "+type+"\n";
+      const {script,intervals,proof}=proveIntervals(run,header+smt,conflict);
+      const validator=parent?.type ?? assertion;
+      const checks=validator && checkType(bindings,validator,intervals,"input",input);
+      if (!validator) {
         const min=["Int","Instant"].includes(base)?Number.MIN_SAFE_INTEGER:0;
         mismatch(same(intervals,[[min,Number.MAX_SAFE_INTEGER]]),"Different primitive domain for "+type);
       }
@@ -42,12 +50,14 @@ function proofs(plan,jobs,bindings,report,out) {
         proof.file="input-ranges-"+index+".smt2";
         writeFileSync(join(out,proof.file),script,{flag:"wx"});
       }
-      const declaration={type,base,intervals,proof,...checks && {assertion,checks}};
+      const declaration={type,base,intervals,proof,
+        ...assertion && {assertion},...parent && {parent},...checks && {checks}};
       report.declarations.push(declaration);
       proved.set(q,declaration);
     } catch (e) {
       if (e instanceof RequestMismatch) throw e;
-      for (const {row} of sites) row.reason=message(e);
+      const prefix=parent ? "Refined parent "+parent.type+" · " : "";
+      for (const {row} of sites) row.reason=prefix+message(e);
     }
   }
   return proved;
@@ -55,17 +65,17 @@ function proofs(plan,jobs,bindings,report,out) {
 
 export async function inputRanges(compiler,file,digest,out) {
   const report={status:"unverified",digest,limits,explored:{calls:0,sampleTraps:0},declarations:[],
-    scope:"Integer validation on complete launch arguments and declared caller events. Other fields must be valid. A marked payload is checked only when that arm is selected. A predicate failure or trap denies admission.",
+    scope:"Integer validation on complete launch arguments and declared caller events. Each range gives all replacements that preserve validity in every admitted input with that payload selected. A predicate failure or trap denies admission.",
     assumptions:"Trusts checked declarations, generated validators and Z3. Excludes alarms, replies, dispatch checks, handlers, storage and commit. Instant and Duration here are input values."};
   try {
     const plan=projection(compiler,file,digest,true);
     report.digest=plan.digest;
     const {p,fresh,machine}=await validationBuild(compiler,file,plan.digest,"input");
-    const {jobs,callers}=inputInventory(p,plan.checks);
-    const proved=proofs(plan,jobs,fresh.bindings,report,out);
+    const {jobs,callers}=inputInventory(p,plan),seeds=new Map();
+    const proved=proofs(plan,jobs,fresh.bindings,report,out,seeds);
     const integers=report.declarations.flatMap(r=>r.intervals.flat());
     const hints={integers:[...integers,...p.hints.integers],strings:[...plan.strings,...p.hints.strings]};
-    const sample={...p,hints,onSampleTrap(){report.explored.sampleTraps++;}};
+    const sample={...p,hints,recordExamples:seeds,onSampleTrap(){report.explored.sampleTraps++;}};
     for (const job of jobs) {
       const {row,q}=job;
       if (row.reason) continue;
@@ -97,7 +107,8 @@ export function checkedInputRanges(r,digest) {
     if (row.status==="open" && row.reason) continue;
     const d=proofs.get(row.proof);
     if (row.status!=="proved" || !d || d.type!==row.type || d.base!==row.base ||
-      d.assertion!==row.assertion || !same(d.intervals,row.intervals) || !row.example || !row.probes?.length ||
+      d.assertion!==row.assertion || !same(d.parent,row.parent) || !same(d.intervals,row.intervals) ||
+      !row.example || !row.probes?.length ||
       !same(d.proof.expected,["sat","unsat","unsat"])) return;
   }
   return r;

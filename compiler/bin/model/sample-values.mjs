@@ -78,7 +78,13 @@ export function examples(program, root, limit, references = []) {
     if (type === null) return [undefined];
     if (depth > 12 || ++visits > 512) return [];
     const child = (t, f = field) => generate(t, f, depth + 1);
-    if (typeof type === "string" && Object.hasOwn(layout.types, type)) return child(layout.types[type]);
+    if (typeof type === "string" && Object.hasOwn(layout.types, type)) {
+      // A whole valid record keeps correlated fields together. Check the
+      // suggested tuple against the real validator before using it.
+      const record = program.recordExamples?.get(type);
+      if (record && accepts(() => check(type, record, field))) return [record];
+      return child(layout.types[type]);
+    }
     const [kind, a, b] = typeof type === "string" ? [type] : type;
     let values;
     switch (kind) {

@@ -30,7 +30,7 @@ function first(run,smt,cursor,test) {
   return value;
 }
 
-export function proveIntervals(run,smt) {
+export function proveIntervals(run,smt,conflict) {
   const intervals = [];
   let cursor = -max;
   while (cursor<=max) {
@@ -39,7 +39,7 @@ export function proveIntervals(run,smt) {
     requireThat(intervals.length<limits.intervals,"Too many launch intervals");
     const next = first(run,smt,low,"(not admitted)");
     const high = next===undefined ? max : next-1;
-    requireThat(high>=low,"Conflicting launch endpoints");
+    requireThat(high>=low,conflict ?? "Conflicting launch endpoints");
     intervals.push([low,high]);
     if (next===undefined) break;
     cursor = next+1;
@@ -49,6 +49,6 @@ export function proveIntervals(run,smt) {
   const script = smt+"(define-fun listed () Bool "+union+")\n"+ask("admitted")+
     ask("(and admitted (not listed))")+ask("(and listed (not admitted))");
   const expected = ["sat","unsat","unsat"];
-  requireThat(run(script)===expected.join("\n"),"Incomplete launch interval proof");
+  requireThat(run(script)===expected.join("\n"),conflict ?? "Incomplete launch interval proof");
   return {intervals,script,proof:{expected,digest:hash(script)}};
 }

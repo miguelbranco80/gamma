@@ -2,6 +2,7 @@
 // the scalar projection must leave an open row even if another occurrence
 // of precisely the same alias has a successful proof.
 import {boundaries,mismatch,validate} from "./input-range-checks.mjs";
+import {recordQueries} from "./input-range-records.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
 import {examples} from "./sample-values.mjs";
 
@@ -9,8 +10,9 @@ const numbers=["Nat","Int","Instant","Duration","AttemptId"];
 const wire=path=>path.split(".").map((k,i)=>!i || i===1 && path.startsWith("event.") ||
   k.startsWith("#") ? k : wireKey(k)).join(".");
 
-export function inputInventory({layout,machine},checks) {
+export function inputInventory({layout,machine},{checks,records=[]}) {
   const {args,context,types,events}=layout, jobs=[], projected=new Map();
+  const query=recordQueries(records);
   const callers=[...machine.inputs.events];
   mismatch(same(new Set(Object.keys(events)),new Set(callers)) &&
     Object.keys(context).every(k=>Object.hasOwn(args,k) && same(args[k],context[k])),
@@ -41,23 +43,28 @@ export function inputInventory({layout,machine},checks) {
     if (typeof schema==="string") {
       if (schema==="String" || schema==="Bool") return;
       requireThat(numbers.includes(schema),"Unsupported input primitive "+schema);
-      const {q,field=key}=projected.get(key)??{};
+      const {q:scalar,field=key}=projected.get(key)??{};
       projected.delete(key);
-      mismatch(!q || q.name===type && q.base===schema,"Different input declaration at "+field);
-      if (!q) reason??="No exact scalar projection for this path";
+      mismatch(!scalar || scalar.name===type && scalar.base===schema,"Different input declaration at "+field);
+      const step=steps.at(-1);
+      const q=step?.parent && scalar ? query(step.parent,step.fields,step.name,scalar) : scalar;
+      if (!q) reason??=step?.parent ? "Refined parent "+step.parent : "No exact scalar projection for this path";
       const conditional=steps.some(s=>s.tag);
       const row={field,wire:key,event,type,base:schema,conditional,status:"open",
-        ...assertion && {assertion},...reason && {reason}};
+        ...assertion && {assertion},...q?.parent && {parent:q.parent},...reason && {reason}};
       jobs.push({row,steps,q});
       return;
     }
-    if (assertion) reason??="Refined parent "+assertion;
     const [kind,a,b]=schema;
+    // Only the direct members of a completely translated record can
+    // replace the scalar query. Never skip an enclosing refinement.
+    const parent=steps.at(-1)?.parent ?? (kind!=="record" && assertion);
+    if (parent) reason??="Refined parent "+parent;
     function child(value,suffix,step,problem=reason) {
       visit(value,event,key+"."+suffix,[...steps,step],problem,depth+1);
     }
     if (kind==="record") {
-      for (const [name,t] of Object.entries(a)) child(t,name,{name,fields:a});
+      for (const [name,t] of Object.entries(a)) child(t,name,{name,fields:a,parent:assertion});
     } else if (kind==="Option") child(a,"#Some",{tag:"Some"});
     else if (kind==="Result") {
       child(a,"#Ok",{tag:"Ok"});
@@ -85,8 +92,9 @@ export function inputInventory({layout,machine},checks) {
 // In particular, a valid None cannot witness that Some has any payload.
 export function replayInput(p,protocol,{row,steps},intervals) {
   let seed=intervals[0][0];
-  for (const {name,fields,tag} of steps.toReversed()) {
+  for (const {name,fields,tag,parent} of steps.toReversed()) {
     if (tag) seed={tag,value:seed};
+    else if (parent) seed={...p.recordExamples.get(parent),[name]:seed};
     else {
       const {[name]:_,...siblings}=fields;
       const [rest]=examples(p,["record",siblings],1);

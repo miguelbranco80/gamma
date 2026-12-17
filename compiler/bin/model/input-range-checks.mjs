@@ -2,7 +2,7 @@
 import {spawnSync} from "node:child_process";
 import {ArithmeticError,ProtocolError,RefinementError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
-import {compile,hash,requireThat} from "./load.mjs";
+import {compile,hash,requireThat,same} from "./load.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 
 export const mismatch = (ok,message)=>{ if (!ok) throw new RequestMismatch(message); };
@@ -45,12 +45,13 @@ export function boundaries(intervals) {
   }));
 }
 
-export function checkType(bindings,alias,intervals,scope="launch") {
+export function checkType(bindings,alias,intervals,scope="launch",input=value=>value) {
   const validateType = bindings["assert"+alias];
   requireThat(typeof validateType==="function","Missing generated assertion for "+alias);
   const changed=scope==="launch" ? "Launch assertion changed its input" : "Input assertion changed its input";
   return boundaries(intervals).map(({value,accepted})=>{
-    const result = validate(()=>mismatch(validateType(value)===value,changed));
+    const sample = input(value);
+    const result = validate(()=>mismatch(same(validateType(structuredClone(sample)),sample),changed));
     mismatch(result.accepted===accepted,"Generated "+alias+" and "+scope+" proof differ at "+value);
     return {value,...result};
   });

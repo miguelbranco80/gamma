@@ -87,12 +87,18 @@ impl Record<'_> {
     }
 
     pub(super) fn check(&self, q: &mut Query, fields: &Env, key: &str) -> Option<String> {
+        if self.predicates.iter().any(|(_, pred)| !simple(pred)) {
+            return None;
+        }
+        self.admission(q, fields, key)
+    }
+
+    // Exact input checks may follow scalar helpers. Keep any failed
+    // evaluation in the admission test, including eager call arguments.
+    pub(super) fn admission(&self, q: &mut Query, fields: &Env, key: &str) -> Option<String> {
         let local = copy(fields, key, "self");
         let mut checks = vec![];
         for (owner, pred) in self.predicates.iter().rev() {
-            if !simple(pred) {
-                return None;
-            }
             let test = q.expr(owner, &local, pred, 0).ok()?;
             if test.kind != Kind::Boolean {
                 return None;
