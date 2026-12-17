@@ -86,6 +86,12 @@ compiler/bin/gamma review 04-bench/automatic/crates.gamma --out gamma-reports/cr
 
 Every successful crates launch queues three requests. When either timeout or crash commits, the other requests stay in order and one new request goes to the back. Any `Loaded` answer retires all siblings. The next state starts over with one fewer request. There can never be more than three live at once in a fresh run. The total number of sends can keep growing.
 
+The [projection check](batch-control.test.mjs) accepts the compiler's
+map of arithmetic terms to local names. It checks the shape of the map
+and ignores the spellings when computing queue actions. The same test
+puts two possible exits under a named condition and changes one
+entry into a stay. This must still stop the proof.
+
 Look at `evidence.writeBatches.control` in `report.json`. For a [small class of programs](../automatic/README.md#which-requests-received-an-answer), [review](../../compiler/bin/model/batch-control.mjs) compares **all** exits from each handler. Their state, entry versus stay, and number of sends have to agree. A stay consumes one live slot and adds at most one. An entry drops all outstanding attempts before queuing up to four. This gives a finite graph even if data values vary without bound. For every reachable tag and queue length it tries each position and reply tag. A node may be idle without being terminal.
 
 Returns has three nodes and nine choices. Crates has four nodes and eighteen choices. Review checks each concrete decision in the sampled graph above against these rules, including the order of surviving commands. The [tests](batch-control.test.mjs) also run SQLite with repeated and distinct arguments. Deleting a branch only exercised on another input must break the proof.

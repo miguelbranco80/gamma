@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { batchControl } from "../../compiler/bin/model/batch-control.mjs";
 import { compile } from "../../compiler/bin/model/load.mjs";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { writeBatches } from "../../compiler/bin/model/write-batches.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { subjects } from "../auto-holdout/subjects.mjs";
@@ -185,6 +186,18 @@ test("reject stale input, label, sibling order, terminal and coverage mismatches
   assert.equal((await batchControl(gamma,p.file,p.batch)).status,"disagreement");
 });
 
+test("a named calculation cannot obscure or prune an ordered reply",async t=>{
+  const text=simple.replace("second: String","second: String, count: Nat")
+    .replace("Ok => enter Done","Ok => { let half = count / 2 if half == 1 { enter Done } else { enter Done } }");
+  const {file,batch,result}=await check(t,text);
+  const plan=inductionPlan(gamma,file,batch.digest);
+  const h=plan.handlers.find(x=>x.event==="Desk.put::Ok");
+  assert.deepEqual(Object.values(h.names),["half"]);
+  assert.equal(h.routes.length,2);
+  assert.equal(result.nodes[0].steps.filter(x=>x.reply==="Ok").length,2);
+  await check(t,text.replace("else { enter Done }","else { stay Open }"),"unsupported");
+});
+
 test("missing or unfamiliar projected controls cannot be explained away as ignores",async t=>{
   const {dir,file,batch} = await check(t,returns);
   // Keep the actual emitted source and its digest. Vary only the output
@@ -198,6 +211,11 @@ test("missing or unfamiliar projected controls cannot be explained away as ignor
     ["p.handlers.splice(1,1)","disagreement",/coverage/],
     ["p.states.pop()","open",/Incomplete state/],
     ["p.gaps.push('Unknown projection')","unsupported",/projection gap/],
+    ["delete p.handlers[0].names","open",/names/],
+    ["p.handlers[0].names=[]","open",/names/],
+    ["p.handlers[0].names={t1:{cancel:true}}","open",/names/],
+    ["p.handlers[0].names={route:'clock'}","open",/names/],
+    ["p.handlers[0].newEffects=[]","open",/newEffects/],
     ["p.handlers[0].routes[0].newEffects=[]","open",/newEffects/],
     ["p.handlers[0].routes[0].sends.push(p.handlers[0].routes[0].sends[0])","disagreement",/coverage/],
   ]) {

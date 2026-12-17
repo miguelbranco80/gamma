@@ -812,3 +812,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 740. [Can you beat these two numbers?](2026-12-17-beat-these-two-numbers.md) A proof for every competing integer pair, plus an independent concrete calculation, explains two quite different programs.
 741. [One signup, two answers](2026-12-17-one-signup-two-answers.md) A missing proof led to a person both seated and waiting. A stored result gives the reviewer something concrete to check.
 742. [How much time did the first call take?](2026-12-18-one-clock-for-all-the-searches.md) A pause between solver calls could make the depot lose the evidence for its second alternative.
+743. [An unfamiliar field in the ordered checker](2026-12-18-a-map-of-names-is-not-an-effect.md) Adding calculation names to the projection blocked every ordered-write example. Keep the exact schema check and validate the new data.

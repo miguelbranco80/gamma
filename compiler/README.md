@@ -182,7 +182,7 @@ The [inductive search](../04-bench/automatic/README.md#how-can-a-weaker-bound-su
 
 The full review can [exercise each literal result](../04-bench/automatic/README.md#did-we-actually-get-each-answer) of a computed terminal label. A proof about a possible saved state and a complete execution reaching it are separate results.
 
-For [shared calculations](../04-bench/automatic/README.md#why-did-this-publication-run-long), `--decisions` names intermediate results once. [Long expressions](../04-bench/automatic/README.md#when-should-an-explanation-keep-the-local-names) can use the same layout even if the inline version fits. Each displayed equation has its own comparison with the original term inside the event proof. The SQLite replay recomputes the results using integer arithmetic.
+For [shared calculations](../04-bench/automatic/README.md#why-did-this-publication-run-long), `--decisions` names intermediate results once. [Long expressions](../04-bench/automatic/README.md#when-should-an-explanation-keep-the-local-names) can use the same layout even if the inline version fits. Each displayed equation has its own comparison with the original term inside the event proof. The SQLite replay recomputes the results using integer arithmetic. The [ordered reply checker](../04-bench/parallel-replies/README.md) validates the names map separately. Names never decide which routes it examines.
 
 For a [conditional record update](../04-bench/automatic/README.md#which-version-did-the-update-keep), `--decisions` can show which version wins, any fields that stay behind and the comparison that selects the source. A reversed order of tests can produce the same line.
 
