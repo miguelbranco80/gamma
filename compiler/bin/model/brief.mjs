@@ -4,6 +4,7 @@ import { earlyInputLines } from "./early-inputs.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
+import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
@@ -612,6 +613,7 @@ export function brief(r,out) {
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
+  if (!pair) for (const line of influenceLines(e.readInfluence,value,true)) if (short(line)===line) add(line);
   if (pair) comparison(r,e,add);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     if (!pair) notable(e,r,add,()=>limit-lines.length);

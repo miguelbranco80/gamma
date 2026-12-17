@@ -506,6 +506,42 @@ This samples up to two event kinds directly after initialization, three submissi
 
 Run `node --test 04-bench/automatic/restart-reads.test.mjs`. An independent adapter returns answers in a different order. A store mutation changes the saved revision while leaving the visible tag intact.
 
+### Does a saved reply still change the next decision?
+
+The [print desk](../auto-holdout/dispatch/dispatch.gamma) asks two
+presses for quotes. Pier has answered. The caller revises the job to
+the same specification. Hill answers the new request at two cents.
+At the deadline, the new Pier quote is still outstanding.
+
+| Code at `Revise` | Old Pier quote of 1 cent | Old Pier quote of 2 cents |
+| --- | --- | --- |
+| Make a new round | Booking Hill | Booking Hill |
+| Keep the old quotes | Booking Pier | Booking Hill |
+
+The [experiment](read-influence.test.mjs) changes only
+`new_round(change.run, round.budget, now)` to
+`round with { run: change.run }`. Both old offers are still valid.
+Hill wins ties. The edited desk can book a different printer because
+of an earlier quote. Should a revision invalidate it? That is the
+desk's decision.
+
+Run `node --test 04-bench/automatic/read-influence.test.mjs`. In a
+single-file review, inspect `evidence.readInfluence.rows[].samples`.
+The [search](../../compiler/bin/model/read-influence.mjs) tries two
+values of one earlier reply field and two values of a fresh reply field.
+All four runs start from scratch on [SQLite](../../compiler/bin/model/read-influence-run.mjs).
+The same reads must be issued with the same bodies and active attempt
+IDs. On-time replies from retired calls must leave all six tables intact.
+A row can show a difference in the final view, return value, completion
+or queued writes. Matching examples leave other values open.
+
+The prefix includes up to five inputs and four pending reads. The search
+can try one further caller or alarm. It replays up to four groups with
+one worker and a single claim per read. It skips deferrals, local work,
+repeated earlier requests without a unique match, and clock schedules
+outside this experiment. A concrete example can stand even when the
+TLA+ model leaves cancellation on a `stay` path unverified.
+
 ### Can a caller keep resetting a timer?
 
 When a handler returns to the same state with `enter` it starts a new timer. A `stay` preserves the old one. For the [pickup service](../auto-holdout/field/pickup/app.gamma), edit `p08` rearms `Elapsed` on a wrong scan. Two identical scans at 30,000 and 59,999 ms move the original 60,000 ms date to 90,000 and then 119,999. Pumping the worker at the original date leaves the service in `Offered`. Without those scans it reaches `Lapsed`. Every further reentry still has to beat the original saved deadline. The last attainable due date is 119,999 for this start.

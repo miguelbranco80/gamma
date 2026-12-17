@@ -18,6 +18,7 @@ import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
 import { requestRecords } from "./model/request-records.mjs";
+import { readInfluence } from "./model/read-influence.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
 import { emptySlots } from "./model/empty-slots.mjs";
 import { requestDates } from "./model/request-dates.mjs";
@@ -194,6 +195,11 @@ async function inspect(name, file, observeWrite) {
       if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
       if (choices) report.evidence.choices = choices;
+      if (!facts.requests || facts.requests.some(c=>c.kind==="read" && (c.upperBound==null || c.upperBound>1))) {
+        const traces = choices?.rows.flatMap(r=>r.examples?.map(x=>x.runs[0].trace) ?? []);
+        const influence = await readInfluence(compiler,file,facts.digest,traces);
+        if (influence) report.evidence.readInfluence = influence;
+      }
       const empty = emptySlots(facts,report.evidence.replyWindows,choices);
       if (empty) report.evidence.emptySlots = empty;
     }
@@ -225,6 +231,10 @@ async function review(files, recover, peer) {
   const writes = writeSeeds();
   await inspect("current", candidate, writes.observe);
   if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
+  if (e.readInfluence?.status==="disagreement") {
+    report.error = e.readInfluence.error;
+    return "failed";
+  }
   try { checkViolation(e.currentContract, e.currentInduction?.digest); }
   catch (error) { report.error = error.message; return "failed"; }
   if (e.current.status === "counterexample") {

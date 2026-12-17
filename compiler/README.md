@@ -240,6 +240,8 @@ If a caller leaves an idle state and a timer is the only work left, [what happen
 
 [Does the previous answer still count?](../04-bench/automatic/README.md#can-a-caller-discard-an-answer-that-arrived-on-time) In `evidence.currentExecutions.restartReads` an ordinary caller keeps or replaces live reads. Review checks the earlier replies in SQLite with time still left. A separate source check covers replacement on every successful route of that handler.
 
+[Which quote determined the booking?](../04-bench/automatic/README.md#does-a-saved-reply-still-change-the-next-decision) In `evidence.readInfluence` four fresh SQLite runs vary one earlier and one new answer independently. The same requests must occur in each run. The short report can show an earlier answer changing a result. Equal examples leave other inputs open.
+
 [Does a second write reach the adapter?](../04-bench/automatic/README.md#did-the-retry-reach-the-adapter) Single-file review can replay timeout and worker replacement even if the program never asks for a receipt. It records a second handoff separately from a request that expires in SQLite. See `evidence.retryHandoffs`.
 
 After a lookup, can the caller [ask again](../04-bench/automatic/README.md#can-the-caller-still-check-again)? Review can show `Missing → Unconfirmed` followed by `CheckAgain → Album.find → Found → Ready (final)`. It checks real SQLite handoffs against simulated service replies. A later receipt is tried only for the same operation and arguments. See `evidence.afterRead` for histories and bounds.

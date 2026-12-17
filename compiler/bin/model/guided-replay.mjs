@@ -41,20 +41,20 @@ export function replySeeds(want, seeds) {
   return replyCombinations(seeds, kind => kind === want.event ? fields : undefined);
 }
 
-export async function commitStep(run, { input, steps }) {
+export async function commitStep(run, { input, steps }, check = requireThat) {
   const { event } = input;
   const result = await run.step(input);
-  requireThat(same(steps, result.steps) && run.state().tag === steps.at(-1).state,
+  check(same(steps, result.steps) && run.state().tag === steps.at(-1).state,
     "SQLite committed a different sequence of decisions");
   if (event?.attemptId) {
     const row = run.store.db.prepare("SELECT status, claim_gen, kind FROM outbox WHERE attempt_id=?").get(event.attemptId);
-    requireThat(row?.status === "Settled" && row.claim_gen === event.claimGen && row.kind === event.kind.split("::")[0],
+    check(row?.status === "Settled" && row.claim_gen === event.claimGen && row.kind === event.kind.split("::")[0],
       "SQLite did not settle the matching claim");
   }
   if (event?.timerId) {
     const { timerId } = result.delivered.event;
     const row = run.store.db.prepare("SELECT name, due_at_ms, status FROM timers WHERE timer_id=?").get(timerId);
-    requireThat(row?.status === "Fired" && row.name === event.kind && row.due_at_ms === event.payload.at,
+    check(row?.status === "Fired" && row.name === event.kind && row.due_at_ms === event.payload.at,
       "SQLite did not retire the matching timer");
   }
   result.steps[0].input = result.delivered;

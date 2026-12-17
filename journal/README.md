@@ -589,3 +589,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 517. [Can you spot the missing team from one file?](2026-12-17-the-same-nine-volunteers.md) two new readers caught ten departures on the same application. They still wanted to know whether a queue limit survives a restart.
 518. [Who lost the cent when the requests were identical?](2026-12-17-two-identical-payments.md) match overlapping calls against separately keyed commits. A retry can yield one debit or two.
 519. [Is a state called Returned a public result?](2026-12-17-a-state-called-returned.md) the comparison mistook a private name for a task. The compiler now supplies the difference.
+520. [Can a quote from before a revision win the booking?](2026-12-17-the-quote-before-the-revision.md) four separate runs vary an earlier and a new answer. A one-line change lets Pier win while its replacement quote is still outstanding.

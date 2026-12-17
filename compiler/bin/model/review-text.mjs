@@ -2,6 +2,7 @@ import { earlyInputLines } from "./early-inputs.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
+import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
@@ -775,6 +776,7 @@ export function printReview(r, out) {
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
+    for (const line of influenceLines(e.readInfluence,value)) console.log("  "+line);
     printExchanges(e.currentExchanges);
     for (const line of requestValueLines(e,{includeCondition:true})) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);
