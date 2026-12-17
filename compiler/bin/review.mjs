@@ -8,6 +8,7 @@ import { callerActions } from "./model/caller-action-run.mjs";
 import { messagePairs } from "./model/event-message.mjs";
 import { eventOpening } from "./model/event-opening.mjs";
 import { eventCoverage } from "./model/event-coverage.mjs";
+import { blockedAlarms } from "./model/blocked-alarm.mjs";
 import { checkedJointRefusals,eventMultiple } from "./model/event-multiple.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
@@ -209,7 +210,11 @@ async function inspect(name, file, observeWrite, peer) {
       const messages = await messagePairs(compiler,file,facts.digest,rules);
       if (messages) report.evidence.messagePairs = messages;
       const multiple = await eventMultiple(compiler,file,facts.digest,out && dir);
-      if (multiple) report.evidence.eventMultiple = multiple;
+      if (multiple) {
+        report.evidence.eventMultiple = multiple;
+        const alarms = await blockedAlarms(compiler,file,facts.digest,multiple,out && dir);
+        if (alarms) report.evidence.blockedAlarms = alarms;
+      }
       const handlers = await eventCoverage(compiler,file,facts.digest,report.evidence);
       if (handlers) report.evidence.eventCoverage = handlers;
       const tuples=await recordMatches(compiler,file,facts.digest,report.evidence,out && dir);
@@ -483,7 +488,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

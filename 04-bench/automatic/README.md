@@ -604,6 +604,22 @@ The same [Printer tests](event-multiple-payload.test.mjs) arm a timer for 3,000 
 
 The [prefix search](../../compiler/bin/model/source-prefix.mjs) for grouped sends prefers an on-time worker. It can now suggest any later integer millisecond inside the 30-day search window. The [replay](../../compiler/bin/model/source-inputs.mjs) keeps the original due time in the event. For a rejection at 2,999 ms the formula considering an isolated decision sees a possible failure. The worker cannot fire before 3,000 ms from this start. A failed search leaves the claim open.
 
+### Will waiting longer unblock the alarm?
+
+Run the [rare cancellation](#which-input-made-the-cancellation-roll-back) example above, then inspect `evidence.blockedAlarms` and run `node --test 04-bench/automatic/blocked-alarm.test.mjs`.
+
+A worker wakes after 30 seconds. The alarm tries to cancel two outstanding checks. One guard rejects the second cancellation. This leaves the original checks pending and the same alarm due. The runner still reports `RunnableNow`. Starting the worker later cannot change a rule that rejects this owner.
+
+The [solver](../../compiler/bin/model/blocked-alarm.mjs) fixes the actual state, context and fired timer but leaves the worker clock free from the rejection through the largest safe integer. It recomputes which requests run, with their type constraints and guards. The [second worker](../../compiler/bin/model/blocked-alarm-run.mjs) opens the original SQLite file under another boot ID.
+
+| Result | What the evidence says |
+| --- | --- |
+| `blocked` | No such time admits the group. A later retry left the file's logical contents unchanged and called no adapter. |
+| `later` | The actual timer committed at one later time. The example records which requests reached the adapter. |
+| `open` | The test could not conclude. In one Payout history the host had already claimed a sibling. Recovery can run first. |
+
+These are examples of individual saved checkpoints. They use ordinary pump order, nondecreasing clocks and no intervening input or upgrade. A caller or a pending reply could change the result. In the [window control](blocked-alarm.test.mjs) the only passing instant is 91 days after creation. Moving it before the due time rules out every retry.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.
