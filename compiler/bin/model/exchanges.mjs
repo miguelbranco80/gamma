@@ -12,6 +12,7 @@ import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSamples, routeSearch } from "./exchange-routes.mjs";
 import { proveTerms } from "./exchange-terms.mjs";
 import { tokenPairs } from "./token-pairs.mjs";
+import { hasTokenWrites, tokenWrites } from "./token-writes.mjs";
 import { requestComparisons } from "./request-comparisons.mjs";
 import { requestConditions } from "./request-conditions.mjs";
 import { variationSearch } from "./exchange-variations.mjs";
@@ -144,7 +145,15 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
     const prior = await program(compiler,file);
     requireThat(prior.info.digest === plan.digest, "Build changed during exchange analysis");
     const groups = withDecisionScopes(exchangeGroups(plan,prior,bounds,gaps),bounds,gaps);
-    if (!groups.length) return;
+    if (!groups.length) {
+      // An initial write can have no preceding caller or selected reply.
+      if (!hasTokenWrites(plan) || prior.machine.local?.role==="writer") return;
+      const p=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,prior),peerFile);
+      const writes=await tokenWrites(compiler,plan,undefined,p,out);
+      if (!writes) return;
+      return {status:writes.status,program:p.info,rows:[],tokenWrites:writes,
+        scope:writes.scope,limits:writes.limits,gaps:writes.gaps??[],error:writes.error};
+    }
     const cert = proveExchanges(plan,groups,bounds);
     if (cert) {
       if (out) writeFileSync(join(out,"exchanges.smt2"), cert.script);
@@ -193,6 +202,10 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       else {
         result.tokenPairs = await tokenPairs(plan,result.rows,p,out);
         if (result.tokenPairs?.status==="disagreement") result.status = "disagreement";
+        else {
+          result.tokenWrites = await tokenWrites(compiler,plan,result,p,out);
+          if (result.tokenWrites?.status==="disagreement") result.status = "disagreement";
+        }
       }
     }
   } catch (e) { result.error = e.message.slice(0,280); }

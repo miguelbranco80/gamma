@@ -12,6 +12,8 @@ const files=process.argv.length>2 ? process.argv.slice(2) :
     .filter(file=>/^(machine|task) /m.test(readFileSync(file,"utf8")));
 assert(files.length && new Set(files).size===files.length);
 const totals={files:files.length,nested:0,exchange:0,selected:0,rows:0,open:0,determined:0,varies:0,stores:0};
+const writes={programs:0,operations:0,stores:0,noPair:0,within:{},across:{}};
+function count(group,status) { group[status]=(group[status]??0)+1; }
 for (const file of files) {
   const plan=inductionPlan(gamma,file,undefined,{exchange:true});
   const candidates=new Set();
@@ -23,6 +25,21 @@ for (const file of files) {
   if (!x) continue;
   assert(["analyzed","no-replay"].includes(x.status),file+" "+x.error);
   totals.exchange++;
+  if (x.tokenWrites) {
+    const w=x.tokenWrites;
+    assert.equal(w.status,"analyzed",file+" "+w.error);
+    writes.programs++;
+    writes.stores+=w.explored.replays;
+    for (const r of w.rows) {
+      writes.operations++;
+      assert(candidates.has(r.operation));
+      if (!r.within && !r.across.length) writes.noPair++;
+      if (r.within) count(writes.within,r.within.status);
+      for (const a of r.across) count(writes.across,a.status);
+      console.log(file,r.operation,"within",r.within?.status??"no pair","across",
+        r.across.map(a=>a.field+" "+a.status).join(", ") || "no pair");
+    }
+  }
   const t=x.tokenPairs;
   if (!t) continue;
   assert.equal(t.status,"analyzed",t.error);
@@ -35,4 +52,4 @@ for (const file of files) {
     console.log(file,operation,event,field,status,reason??"");
   }
 }
-console.log(JSON.stringify(totals));
+console.log(JSON.stringify({...totals,writes}));

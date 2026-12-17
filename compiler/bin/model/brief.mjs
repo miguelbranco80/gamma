@@ -29,6 +29,7 @@ import { writerCompletionLines } from "./writer-completion.mjs";
 import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
 import { tokenPairLines } from "./token-pairs.mjs";
+import { tokenWriteLines } from "./token-writes.mjs";
 import { requestComparisonLines } from "./request-comparisons.mjs";
 import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
@@ -378,6 +379,7 @@ function notable(e,r,add,remaining,callerLines,detail=add) {
   // for a different operation must not displace a counter that stayed at one.
   if (e.afterRead?.status==="sampled")
     for (const line of retryCountLines(e.afterRead.retryCounts,true)) add(line);
+  for (const line of tokenWriteLines(e,{brief:true,omitDirect:true,changesOnly:true})) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);
@@ -549,7 +551,9 @@ export function issues(r,e,add,remaining) {
     if (pair.length===2 && pair.every(s=>short(s)===s)) pair.forEach(add);
   }
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
-    const pairs=tokenPairLines(e,{brief:true});
+    // A fresh-run comparison may cover a later write missed by the direct reply.
+    const all=tokenWriteLines(e,{brief:true,omitDirect:true,acrossOnly:true});
+    const pairs=all.length>=2 ? all.slice(0,2) : tokenPairLines(e,{brief:true});
     if (pairs.length===2 && pairs.every(s=>short(s)===s)) pairs.forEach(add);
   }
   if (r.files.length===1 && r.status==="analyzed" && e.fixedAlarm?.status==="moved")

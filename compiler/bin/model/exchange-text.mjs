@@ -7,7 +7,7 @@ function show(side, name) {
 }
 
 export function exchangeMessages(report, limit = 3) {
-  if (!report) return [];
+  if (!report || report.tokenWrites && !report.rows.length && report.status==="analyzed") return [];
   if (report.status === "unverified") return ["Exchange checks unavailable. " + report.error];
   if (report.status === "disagreement") return ["An exchange proof disagrees with SQLite. See --json."];
   const handoff = r => r.pairs?.find(p => p.before.continuation &&

@@ -2199,6 +2199,29 @@ Look at `evidence.currentExchanges.tokenPairs`. The [search](../../compiler/bin/
 
 In the first [52-program audit](token-audit.mjs), 14 programs had a projected nested write, 13 had exchange analysis and four supplied candidate pairs. Six of ten questions varied and four were open, both `permit` and `order.gross` on both payment tasks. Search failure never counts as a proof.
 
+### Does that hold on the fifth payment too?
+
+```sh
+node --test 04-bench/automatic/token-writes.test.mjs
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out retry-review
+node 04-bench/automatic/token-audit.mjs
+```
+
+The [write check](../../compiler/bin/model/token-writes.mjs) asks two questions in `evidence.currentExchanges.tokenWrites`. The answers can differ.
+
+| Payout version | In one run, does every write carry the same payload? | In different runs, does the same token require the same amount? |
+| --- | --- | --- |
+| Original | Yes | No. Two stores queue different amounts with the same token and key. |
+| Check the approval amount at entry | Yes | No. Change the order and approval together. |
+| Also carry the checked amount in the token | Yes | Yes. Matching `token.approved` alone suffices. |
+| Change the amount on the fifth write | No | No. The direct check on the first write still holds. |
+
+The [proof](../../compiler/bin/model/token-write-history.mjs) remembers the payload of an arbitrary earlier write and checks all decisions that could follow. It also compares sends within one decision. Across runs it can pick different starts, clocks and sites. It allows any number of retries. For a positive answer the entire payload must have a supported field projection and the check needs actual SQLite comparisons. A solver suggestion alone cannot establish a difference. A [rare edit](token-writes.test.mjs) changes 8765 to 8766 on retry. The checker reproduced it from the suggested start. Adding another condition the search missed left the question open.
+
+Across 53 programs, 15 contained a write with a nested record. Five fit the comparison and gave different scalar values with matching records. Only Payout supplied a pair of writes within one run. A shipping label can quite reasonably appear on different requests.
+
+The result concerns queued payloads on successful fresh decisions. Attempt IDs, timeouts, deadlines, migrated state, delivery, authority and the recipient's behavior are separate questions.
+
 ### Which payment fields actually fix the gross amount?
 
 The four open cases at `6e03a27` needed two different changes. Hold the starting order still and vary only the simulated answer. The bank request can change just its permit. Now keep the permit still and try changing gross without changing fee or net. There is no such pair in the checked handler, even across different orders and clocks.

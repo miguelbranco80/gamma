@@ -22,6 +22,7 @@ import { eventRuleLines } from "./event-rule-text.mjs";
 import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
 import { tokenPairLines } from "./token-pairs.mjs";
+import { tokenWriteLines } from "./token-writes.mjs";
 import { requestComparisonLines } from "./request-comparisons.mjs";
 import { recordLines } from "./event-records.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
@@ -834,6 +835,7 @@ export function printReview(r, out) {
     for (const line of influenceLines(e.readInfluence,value)) console.log("  "+line);
     for (const line of requestComparisonLines(e)) console.log("  "+line);
     for (const line of tokenPairLines(e)) console.log("  "+line);
+    for (const line of tokenWriteLines(e,{omitDirect:true})) console.log("  "+line);
     printExchanges(e.currentExchanges);
     for (const line of requestValueLines(e,{includeCondition:true})) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);
