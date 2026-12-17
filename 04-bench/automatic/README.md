@@ -113,6 +113,16 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### What does the retry counter count?
+
+In [payout](../exp2-payout/payout.gamma), replace `p.attempts + 1` with `1` and remove the contract. Gamma can still prove that the lookup handler only enters `RetryWait` when `attempts < 5`. The counter stays at one. Six identical adapter calls occur in 75 simulated seconds. In the original, at most five requests queue per fresh instance. All five time out in this example and five negative lookups lead to `NeedsReconciliation`.
+
+[Find a local threshold](../../compiler/bin/model/retry-counts.mjs) between two and sixteen without assuming the saved invariant. Otherwise a field known to stay at one would satisfy any larger limit. The three solver questions check whether continuing just below the threshold is possible in the handler, continuing at or above it is impossible, and stopping at the threshold is possible. Reachability of those inputs is a separate question.
+
+[Replay on SQLite](../../compiler/bin/model/retry-count-run.mjs) requires the same write, a timeout, an isolated read with a payload-free answer and the same timer before each retry. Check the payload, clock, timeout, deadline and new attempt at the adapter. The example establishes handoffs, with no claim about acceptance by a real recipient or indefinite repetition.
+
+Run `node --test 04-bench/automatic/retry-counts.test.mjs`. Look in `evidence.afterRead.retryCounts` and rerun `z3 DIR/current/retry-count-0.smt2` with the saved directory. A completed check returns `sat unsat sat`. The search tries at most six candidate questions per program.
+
 ### Did the retry reach the adapter?
 
 A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.

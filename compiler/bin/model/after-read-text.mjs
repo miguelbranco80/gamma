@@ -1,6 +1,7 @@
 // Keep the first lookup outcome and a later, hypothetical response
 // separate. These are replayed histories for a particular receipt.
 import { same } from "./load.mjs";
+import { retryCountLines } from "./retry-counts.mjs";
 
 function label(end) {
   const shown = Object.values(end.views);
@@ -74,5 +75,9 @@ function display(report,brief) {
   return [...new Set(lines)];
 }
 
-export const afterReadShort = report=>display(report,true).slice(0,3);
-export const afterReadFull = report=>display(report,false);
+export function afterReadShort(report) {
+  const lines = display(report,true);
+  const [count] = retryCountLines(report?.status==="sampled" && report.retryCounts,true);
+  return count ? [count,...lines.slice(0,1)] : lines.slice(0,3);
+}
+export const afterReadFull = report=>[...display(report,false),...retryCountLines(report?.status==="sampled" && report.retryCounts,false)];

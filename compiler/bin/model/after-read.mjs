@@ -8,6 +8,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep,decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
+import { retryCounts } from "./retry-counts.mjs";
 import { observingInputs } from "./receipt-run.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -133,7 +134,7 @@ export async function lossTrial(p,fresh,dir,seed,loss,lookup) {
   },{startMs:start.inputs[0].atMs,witness});
 }
 
-export async function afterRead(compiler,file,e) {
+export async function afterRead(compiler,file,e,out) {
   const digest = e.currentExecutions?.program?.digest;
   if (!digest) return;
   const seeds = new Map(),gaps = new Set();
@@ -185,8 +186,13 @@ export async function afterRead(compiler,file,e) {
         }
       }
     }
+    const counts = await retryCounts(compiler,file,e.currentInduction,p,fresh,result.rows,out);
+    if (counts) result.retryCounts = counts;
     result.status = result.rows.length ? "sampled" : "unreached";
-  } catch (err) { result.error=err.message.slice(0,160); }
+  } catch (err) {
+    if (err instanceof RequestMismatch) result.status = "disagreement";
+    result.error=err.message.slice(0,160);
+  }
   result.gaps = [...gaps];
   return result;
 }

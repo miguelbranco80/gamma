@@ -535,3 +535,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 463. [Did the update fail or the read?](2026-12-17-which-part-failed.md) retain the view name through replay and make the short comparison report what a caller could read.
 464. [One for compliance, a hundred for the bank](2026-12-17-one-for-compliance.md) show an amount split on the same simulated order with no owner predicate.
 465. [What did the refusal return?](2026-12-17-refusal-and-publication.md) check a decision table against the source and show it without requiring a policy.
+466. [Five checks, six requests](2026-12-17-five-checks-six-requests.md) derive a retry condition independently of the field’s invariant and count actual calls.

@@ -296,7 +296,7 @@ async function review(files, recover, peer) {
       report.error = retries.error;
       return "failed";
     }
-    const follow = await afterRead(compiler,candidate,e);
+    const follow = await afterRead(compiler,candidate,e,out && join(out,"current"));
     if (follow) e.afterRead = follow;
     if (follow?.status==="disagreement") {
       report.error = follow.error;
