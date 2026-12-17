@@ -22,6 +22,7 @@ import { timerAlignment } from "./model/timer-alignment.mjs";
 import { timerPaths } from "./model/timer-paths.mjs";
 import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
+import { replyRegions } from "./model/reply-regions.mjs";
 import { replyWindows } from "./model/reply-windows.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
@@ -163,6 +164,8 @@ async function inspect(name, file, observeWrite) {
     const domain = await guardsAtSource(compiler,file,report.evidence.currentExecutions?.program,out && dir);
     if (domain) report.evidence.guardDomain = domain;
     if (report.files.length===1) {
+      const regions = replyRegions(compiler,file,facts.digest,out && dir);
+      if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
       if (updates) report.evidence.numericUpdates = updates;
       const text = await textChoices(compiler,file,facts.digest,out && dir);

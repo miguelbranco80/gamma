@@ -105,3 +105,23 @@ The [automatic check](../automatic/README.md#how-many-whole-spaces-will-the-yard
 received none of these expectations. It inferred ceiling on the original
 and floor on R15. The failed refinement and the successful undercount
 are separate observations.
+
+## Lab results
+
+Run `node measurements.mjs fresh` after generating the cases.
+[The sweep](measurements.mjs) tries all 1,001 readings for each combination
+of seed or ordinary grain and a matching or different lot. It also replays
+the 88 applicable frozen lab scenarios. Each case compares the inferred
+table with the actual SQLite decision, then checks it against an independent
+SQL rule. The two comparisons answer different questions.
+
+| Version | Disagreed with the inferred table in 4,092 runs | Changed frozen decisions out of 88 | Changed decisions out of 4,004 readings |
+|---|---:|---:|---:|
+| Original, R06, R08 and R14, each | 0 | 0 | 0 |
+| R01 | 0 | 10 | 1 |
+| R10 | 0 | 4 | 1,001 |
+
+R01 changes only seed at exactly 120 with a matching lot. R10 accepts
+a different lot's result for ordinary grain at every reading. Some readings
+lead to drying, others to booking. The [source check](../automatic/README.md#which-lab-replies-can-lead-to-a-booking)
+receives no SQL expectations.

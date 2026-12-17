@@ -258,6 +258,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Choosing between two labels](../04-bench/automatic/README.md#what-decides-the-label-on-a-request) can depend on a flag and a size limit. Review can prove the rule for a request field on commit and show SQLite examples that change just one input at a time.
 
+[Reply decisions](../04-bench/automatic/README.md#which-lab-replies-can-lead-to-a-booking) describe which committed replies queue a request or end a workflow. `evidence.replyRegions` gives the full table and the solver check for gaps, overlaps and different outcomes.
+
 [Whole spaces](../04-bench/automatic/README.md#how-many-whole-spaces-will-the-yard-reserve) shows how a queued field rounds a fraction of one input. `evidence.rounding` includes the formula, the handlers it covers and SQLite examples. Check for input rejections separately.
 
 [Scaling two numbers](../04-bench/automatic/README.md#how-much-does-each-number-shrink) checks field pairing, the size limit, rounding and the smallest result after scaling. `evidence.scaling` includes solver questions and the actual requests reaching a simulated adapter.

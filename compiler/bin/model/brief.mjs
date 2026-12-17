@@ -3,6 +3,7 @@
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
+import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
@@ -287,6 +288,7 @@ function fieldLines(source) {
 
 function notable(e,r,add,remaining) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
+  for (const line of replyRegionLines(e.replyRegions,e.currentExecutions.program?.digest,remaining())) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);

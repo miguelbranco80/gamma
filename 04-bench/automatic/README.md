@@ -103,6 +103,19 @@ The short message favors a field that must differ, or a changing field alongside
 
 [Independent trials](answer-oracle.test.mjs) reverse simultaneous deliveries of the same method, change state through stay and re-entry and alter an earlier request in a script. Each actual handoff has to match its own attempt. These runs use one fresh worker with bounded steps and no migration or deferred remote replies.
 
+### Which lab replies can lead to a booking?
+
+```sh
+compiler/bin/gamma review 04-bench/grain/main.gamma --brief --out intake
+z3 intake/current/reply-regions-0.smt2
+```
+
+One mismatched lot going to Hold tells a dispatcher little about other lots. [This decision table](../../compiler/bin/model/reply-regions.mjs) describes every successful commit of a supported reply handler. For [North Yard](../grain/README.md#lab-results) it says a mismatch always stops at Hold. A match can queue a reservation up to 120 tenths for seed and 140 for other grain. A higher reading stops at Dry.
+
+The search tries a comparison between two strings, a Boolean flag and a single integer reading. It finds the first value on each branch and merges cases that give the same answer. A separate query asks whether any scalar input could match zero or several rows, miss every source branch or take a branch with a different result. The last answer must be `unsat`. The earlier `sat` answers check each case against the input types. They cannot establish reachability.
+
+Only the new request's operation or the terminal tag is covered. A rejected step, request contents, delivery and the public display require separate evidence. The [tests](reply-regions.test.mjs) change thresholds, skip a comparison and interfere with the proposed table. See `evidence.replyRegions` for the tables, proof files, search limits and open checks. A short review includes a table only when all its rows fit.
+
 ### Can a recovered receipt change the answer?
 
 Run `node --test 04-bench/automatic/receipt-paths.test.mjs` after building the compiler, with Node 24, Z3 and TLC. For a complete example, [prepare the locker programs](../auto-holdout/field/README.md#reproduce) and run `compiler/bin/gamma review "$out/pickup/p14.gamma"` from the root.

@@ -1,6 +1,7 @@
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
+import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
@@ -777,6 +778,11 @@ export function printReview(r, out) {
     for (const line of retryLines(e.retryHandoffs,e.afterRead)) console.log("  "+line);
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
+    const regions=replyRegionLines(e.replyRegions,e.currentInduction?.digest);
+    if (regions.length) {
+      console.log("  Proved reply decisions. Admission and reachability remain separate.");
+      for (const line of regions) console.log("    "+line);
+    }
     for (const line of choiceFull(e.choices)) console.log("  "+line);
     for (const line of recordFull(e.requestRecords)) console.log("  "+line);
     for (const line of updateFull(e.numericUpdates)) console.log("  "+line);
