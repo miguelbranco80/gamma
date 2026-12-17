@@ -16,6 +16,7 @@ export function remoteLines(report,digest) {
     if (rows.some(r=>r.claim?.fresh))
       lines.push("  Fresh only means created by this version, with no import, migration or earlier program.");
     if (rows.some(r=>r.claim?.boundary?.emits)) lines.push("  Emissions are sampled.");
+    if (rows.some(r=>r.claim?.peer)) lines.push("  Local handoffs use a compiled peer. SQLite examples simulate the host verifier.");
   }
   for (const [state,group] of Map.groupBy(rows,x=>x.state)) {
     lines.push("  "+state);

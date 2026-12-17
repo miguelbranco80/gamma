@@ -54,7 +54,7 @@ function timing(plan,path) {
   return and(terms);
 }
 
-export async function remoteExamples(plan,p,fresh,h,claim,search,gaps) {
+export async function remoteExamples(plan,p,fresh,h,claim,search,gaps,replay=replayRemote) {
   const {explored,cache,traces}=search, bounds=remoteBounds;
   const full=()=>explored.decisions>=bounds.decisions || explored.stores>=bounds.stores;
   const operation=h.event.split("::")[0];
@@ -98,7 +98,7 @@ export async function remoteExamples(plan,p,fresh,h,claim,search,gaps) {
       explored.stores++;
       try {
         const i=jobs.indexOf(job);
-        const sample=await replayRemote(fresh,more,claim,targets[i]);
+        const sample=await replay(fresh,more,claim,targets[i]);
         found.set(job.target,sample);
         // Reuse a successful prefix when another tag answers the same
         // operation. No previous sample is credited to a different tag.

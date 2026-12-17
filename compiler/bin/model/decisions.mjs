@@ -93,6 +93,7 @@ export function decisionLines(report) {
   if (all.some(c=>c.boundary?.deferred?.length))
     caveats.push("A deferred event can change the state, requests and alarms again before commit.");
   if (all.some(c=>c.boundary?.emits)) caveats.push("Host emissions are sampled only.");
+  if (all.some(c=>c.peer)) caveats.push("Local handoffs use a compiled peer. Examples simulate the host verifier.");
   if (all.some(c=>c.taskStop)) caveats.push("See the full review for work retired when a task stops.");
   if (replies.visible) caveats.push("Outcome only covers a reply’s destination and read result. It leaves other effects open.");
   if (gaps.length) {

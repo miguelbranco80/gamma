@@ -50,7 +50,7 @@ import { finalReads } from "./model/final-reads.mjs";
 import { readSafety } from "./model/read-safety.mjs";
 import { replyCoverage } from "./model/reply-coverage.mjs";
 import { replyVariants } from "./model/reply-variants.mjs";
-import { remoteRules } from "./model/remote-rules.mjs";
+import { checkedRemoteRules,remoteRules } from "./model/remote-rules.mjs";
 import { replyAssignments } from "./model/reply-assignments.mjs";
 import { replyTables } from "./model/reply-table-run.mjs";
 import { replyRegions } from "./model/reply-regions.mjs";
@@ -230,7 +230,7 @@ async function inspect(name, file, observeWrite, peer) {
       if (carry) report.evidence.displayCarry = carry;
       const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir,peer,rules);
       if (tables) report.evidence.replyTables = tables;
-      const remote = await remoteRules(compiler,file,facts.digest,out && dir,report.evidence);
+      const remote = await remoteRules(compiler,file,facts.digest,out && dir,report.evidence,peer);
       if (remote) report.evidence.remoteRules = remote;
       const saved = await replyAssignments(compiler,file,facts.digest,result.projection,tables,out && dir);
       if (saved) report.evidence.replyAssignments = saved;
@@ -489,6 +489,13 @@ async function review(files, recover, peer) {
       report.error = check.error;
       return "failed";
     }
+  }
+  const remotePeer=checkedRemoteRules(e.remoteRules,e.currentInduction?.digest)[0]?.claim.peer;
+  if (remotePeer && ([e.eventRules?.writer,e.replyTaskReads?.writer,e.replyCoverage?.writer,e.recovery?.local?.writer?.compiled]
+    .some(x=>x && x!==remotePeer.writer) || [e.startRules?.claim?.assignment?.caller,e.recovery?.local?.task?.compiled]
+    .some(x=>x && x!==remotePeer.task))) {
+    report.error = "The remote decision and the other checks used different paired builds.";
+    return "failed";
   }
   if (e.eventRules?.writer && [e.replyTaskReads?.writer,e.replyCoverage?.writer,e.recovery?.local?.writer?.compiled]
       .some(writer=>writer && writer!==e.eventRules.writer)) {

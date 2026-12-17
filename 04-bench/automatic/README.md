@@ -88,6 +88,21 @@ A [fresh-only rule](../../compiler/bin/model/remote-domain.mjs) uses an extra in
 
 The [first audit](remote-audit.mjs) checked 320 of 359 handlers on 53 programs, including 86 without a public view. All 320 archived solver files reproduced their answers. The 389 SQLite histories include 47 reopens and four recoveries of one abandoned write with siblings still running. Thirty-five handlers needed a local peer. Four could run an earlier deferred approval before commit. The audit also accepts a [decision audit](decision-audit.mjs) directory followed by `--saved`.
 
+### Who gets the receipt when another caller is waiting?
+
+A [Writer](../exp4-payments/writer.gamma) handles `Storage.watch::Confirmed` for a batch of up to two payments. When it accepts the first receipt, it answers `Ledger.record` for the first payment. With another entry waiting, the new watch must mention that second payment. Looking only at the new queue would tell us nothing about who received the receipt.
+
+```sh
+npm run build:compiler
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --decisions
+node --test 04-bench/automatic/remote-peer.test.mjs
+node 04-bench/automatic/remote-peer-audit.mjs
+```
+
+Look for `reply to Ledger.record`. `subject` is the original item and `answer` is the value passed back. The [field proof](../../compiler/bin/model/remote-peer-proof.mjs) checks both values and the position of the reply among outgoing calls. With the ordinary source the reply comes first. The test moves it after the new request and checks the new order. The [client and Writer](../../compiler/bin/model/remote-peer-writer.mjs) run together in SQLite. Checking includes the assigned callers, waiting items, actual local delivery and resumed state.
+
+The [audit](remote-peer-audit.mjs) covers 35 explicit remote handlers in two versions of the payment task, the ledger Writer, the publisher and its indexer. Across 39 histories it observed five new local calls, four nested answers and four reopens. This brought the full 53-source count to 355 of 359. Each pair needs compatible builds. The external service and host validator are simulated. A production verifier could veto the same receipt. The [separate control](remote-peer.test.mjs) does so and checks rollback.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

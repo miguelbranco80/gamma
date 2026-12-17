@@ -229,6 +229,7 @@ struct Route {
     tests: Vec<String>,
     sends: Vec<String>,
     local_replies: Vec<String>,
+    local_answers: Vec<String>,
 }
 
 impl Plan<'_> {
@@ -460,7 +461,20 @@ impl Plan<'_> {
                 }
                 // A Writer can advance to a second subject and send in
                 // the same decision. Keep the borrow guard on the reply.
-                Step::Reply { .. } => route.local_replies.push(guard.into()),
+                Step::Reply { key, line, subject, value } => {
+                    route.local_replies.push(guard.into());
+                    // Local sends queue a single argument. This opposite
+                    // direction resumes a caller in the Writer commit.
+                    // Keep its position among sends and both expressions.
+                    if matches!(self.projection, Projection::Events) {
+                        let subject = self.value("subject", &route.env, subject);
+                        let answer = self.value("answer", &route.env, value);
+                        route.local_answers.push(format!(
+                            r#"{{"operation":{},"line":{line},"before":{},"subject":{{{}}},"answer":{{{}}}}}"#,
+                            string(key), route.sends.len(), terms(&subject), terms(&answer)
+                        ));
+                    }
+                }
                 Step::Close { .. } | Step::Cancel { .. } | Step::Emit { .. } => {}
             }
         }
@@ -515,8 +529,13 @@ impl Plan<'_> {
                         updates.extend(self.returned_bits(names, &r.env, value, 0));
                     }
                     let observed = self.observation(&target.tag, &updates);
+                    let answers = if r.local_answers.is_empty() {
+                        String::new()
+                    } else {
+                        format!(r#","localAnswers":[{}]"#, r.local_answers.join(","))
+                    };
                     routes.push(format!(
-                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
+                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{observed}{variant}}}"#,
                         string(&target.tag),
                         string(&when),
                         terms(&updates),

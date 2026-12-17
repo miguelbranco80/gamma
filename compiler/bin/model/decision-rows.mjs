@@ -67,6 +67,13 @@ export function branches(name,claim) {
     const rows=arrow(lines.length?pad:name,when,to);
     if (c.arm) append(rows,"arm "+c.arm.event+" in "+duration(c.arm.delayMs));
     const push=(q,condition="")=>append(rows,"queue "+q.operation+" ("+q.kind+")"+condition);
+    // A Writer can answer one waiting caller and issue the next
+    // request in the same step. Preserve the source order of both.
+    const resume=()=>{
+      append(rows,"reply to "+c.reply.operation);
+      for (const value of assignmentText(c.reply)) append(rows,value);
+    };
+    if (c.reply?.before===0) resume();
     if (c.queue) push(c.queue);
     for (const value of fields(c)) append(rows,value);
     for (const q of c.requests??[]) {
@@ -74,6 +81,7 @@ export function branches(name,claim) {
       for (const value of fields(q)) append(rows,value);
       if (q.unknown?.length) append(rows,"open fields "+q.unknown.join(", "));
     }
+    if (c.reply?.before===1) resume();
     if (c.unknown.length) append(rows,"open fields "+c.unknown.join(", "));
     lines.push(...rows);
   }

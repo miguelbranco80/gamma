@@ -97,7 +97,7 @@ function describe(plan,h,r,read,timers,omitted,calculate) {
   const requests=r.sends.map(s=>{
     const list=many?[]:values;
     for (const [field,t] of Object.entries(s.shape)) suggest(field,t,s.fields[field],list);
-    suggest("timeout","Duration",s.timeout,list);
+    if (s.kind!=="local") suggest("timeout","Duration",s.timeout,list);
     if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil,list);
     return {...site(s),...many && {values:list}};
   });
@@ -121,7 +121,7 @@ function actual(r,s,k) {
 
 // Check the proposed public rules without trusting proposal order,
 // simplification, sample values or optimizer results.
-export function proveCases(plan,h,cells,omitted=new Map()) {
+export function proveCases(plan,h,cells,omitted=new Map(),local) {
   h=eventWords(plan,h);
   for (const c of cells) optionTests(h,c.condition);
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
@@ -137,7 +137,7 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     const alarm=r.entered && plan.entryTimers.find(x=>x.state===r.to);
     requireThat(state && c.terminal===state.terminal && c.arm?.event===(alarm || {}).event &&
       c.arm?.delayMs===(alarm || {}).delayMs,"Changed terminal or alarm");
-    const fields={...state.shape,...s?.shape,...s && {timeout:"Duration"},
+    const fields={...state.shape,...s?.shape,...s && s.kind!=="local" && {timeout:"Duration"},
       ...s?.safeUntil!==undefined && {safeUntil:"Instant"}};
     const roots=optionRoots({...state.slots,...s?.slots});
     const pick=c.selection && selection(state,h,r);
@@ -150,6 +150,10 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
     if (c.sites) for (const [j,s] of original.sends.entries())
       differences.push(c.sites.includes(j)?no(s.when):s.when);
+    if (r.localReplies.length || r.localAnswers || c.reply) {
+      requireThat(local,"Missing local answer proof");
+      differences.push(...local.errors(h,r,c));
+    }
     const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) : [];
     if (tests.length) {
       differences.push(no(once(tests)));
@@ -220,7 +224,7 @@ export function remoteRule(plan,p,h,refine,{standalone=false}={}) {
 }
 
 // Callers supply their independently checked handler and effects.
-export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivisors}) {
+export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivisors,local}) {
   const original=h;
   h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
@@ -235,7 +239,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
   const parts=conditional ? remoteSites(plan,h,check) :
     h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h), calculate=computed(plan,h,check,variableDivisors);
-  const scope=eventBoundary(p,h.from===null && h.event===null && p.machine.local?.role==="writer");
+  const scope=eventBoundary(p,(h.from===null && h.event===null || !!local) && p.machine.local?.role==="writer");
   const cells=parts.map(({to:index,condition,sites})=>{
     const original=h.routes[index], route=active(original,sites);
     const values=scope.boundary ? branchReads(h,route,read,check) : read;
@@ -263,5 +267,5 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
   const final=refine?.(plan,h,cells) ?? cells;
   const claim={state:h.from,event:h.event,timer,...timer && alarmSources(plan.timers,p.machine.source.states,h),
     line:h.line,cells:final,...scope};
-  return {claim,...proveCases(plan,original,final,omitted)};
+  return {claim,...proveCases(plan,original,final,omitted,local)};
 }
