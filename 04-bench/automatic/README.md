@@ -2451,6 +2451,31 @@ accept a different number even when smaller, or reset the saved
 number to zero. The tests supply a real second order in each case.
 None of these observations says whether reuse is allowed.
 
+### What works below the limit?
+
+In an idle `Ready` with `saved.latest < 9007199254740991`, one
+`Notice(number = saved.latest + 1)` queues a dispatch. That holds
+after deferred replay too, provided no request, timer or buffered
+input remains. Twenty of 23 related programs have both sides
+checked. In 19 the next number works. In `7f9c` a notice of one
+works only while the saved number is zero.
+
+```sh
+node --test 04-bench/automatic/caller-complement.test.mjs
+```
+
+The [positive proof](../../compiler/bin/model/caller-complement.mjs)
+uses the region outside one proved numeric wait. It needs one
+specific allowed input and effect for that entire region. For a
+neighboring number it checks overflow **before** assuming the input
+passed validation. Otherwise the validator itself could hide a
+counterexample. A separate SQLite history must demonstrate the call.
+
+This covers a single untimed call with sufficient storage, available
+IDs and no intervening action. It can also choose a constant such
+as the minimum allowed temperature. The environment can always
+decline to make the call. Nothing requires the crew to arrive.
+
 ### Which other orders are stuck for the same reason?
 
 In the two-way split, **every odd amount** has the same problem once idle in `NeedsReview`. The [second proof](../../compiler/bin/model/caller-classes.mjs) can replace an observation about one amount with a condition on one field. It tries exclusions, cutoffs and divisibility. It must include the original case and at least one additional value accepted by the generated validators. Each handler needs a possible assignment both inside and outside the original example. Every step from the wider class must keep it closed, even after updates.

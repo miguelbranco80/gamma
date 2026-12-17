@@ -5,10 +5,12 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { boundaryLimits, idleBoundaries } from "./caller-boundaries.mjs";
 import { classIncludes, classText, widenWait } from "./caller-classes.mjs";
+import { callerComplement,otherwiseText } from "./caller-complement.mjs";
 import { callerCycle,cycleLines,cycleMatches } from "./caller-cycles.mjs";
 import { fields,movingWait,relates,relationLines,relations,relationTerm } from "./caller-relations.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
+import { CoverageError } from "./decision-coverage.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -289,7 +291,7 @@ export function callerExits(p,work) {
   async function check(compiler,file,out) {
     const result = {status:"sampled",digest:p.info.digest,bounds:{...limits,boundaries:boundaryLimits},examined:0,flags:0,runs:0,rows:[],
       scope:"One fresh instance at a replayed, unfinished wait. An exit changes tag, queues a request or arms a timer. A closed wait admits no such exit under any sequence of caller inputs.",
-      limits:"Trusts the checked source projection, generated code, SQLite semantics and Z3. Data and emitted notifications may still change. Prefixes use simulated time and hypothetical replies. Other histories, upgrades and local peers are outside this check."};
+      limits:"Trusts the checked source projection, generated code, SQLite semantics and Z3. Data and emitted notifications may still change. Prefixes use simulated time and hypothetical replies. Samples do not cover all histories. Upgrades and local peers are outside this check."};
     const until = performance.now()+limits.ms;
     try {
       const plan = inductionPlan(compiler,file,p.info.digest);
@@ -454,6 +456,22 @@ export function callerExits(p,work) {
           }
         } catch (e) { skips.add(e.message.slice(0,120)); }
       }
+      // Try to prove one sufficient action everywhere outside the wait.
+      // A single exit in SQLite would leave other checkpoints open.
+      if (result.status==="sampled" && !result.cycle) for (const [i,row] of result.rows.entries()) {
+        if (!row.closed?.facts?.length || performance.now()>=until) continue;
+        try {
+          const claim=await callerComplement(compiler,file,probe,fresh,row,until,out,i);
+          if (claim) { row.otherwise=claim; break; }
+        } catch (e) {
+          if (e instanceof RequestMismatch || e instanceof CoverageError) {
+            result.status="disagreement";
+            result.disagreement={check:"caller complement",tag:row.tag,reason:e.message};
+            break;
+          }
+          skips.add("Caller complement · "+e.message.slice(0,100));
+        }
+      }
     } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
     result.skipped = [...skips];
     return result;
@@ -475,13 +493,15 @@ function another(row) {
   return "In another run"+changed+", "+trace.at(-1).event+" "+effect+".";
 }
 
-export function callerWaitText(row,example=false) {
+export function callerWaitText(row,example=false,digest=row.otherwise?.digest) {
   if (row.closed.relation) return relationLines(row).join(" ")+(example && row.exit?" "+another(row):"");
   const fixed = conditions(row);
   const detail = fixed && fixed.length<=96 ? " with "+fixed : "";
   const text = "SQLite reached idle state "+row.tag+detail+". From there, no sequence of caller inputs ("+
     row.closed.callers.join(", ")+") can leave this state, queue a request or set a timer." +
     (row.closed.wider ? " "+classText(row)+" Other matching values may never reach this wait." : "");
+  const rule=otherwiseText(row,digest);
+  if (rule) return text+" "+rule+" This includes waits after replay once no request, timer or deferred input remains.";
   return example && row.exit ? text+" "+another(row) : text;
 }
 
@@ -500,6 +520,8 @@ export function callerWaitLines(work) {
     "SQLite reached "+row.tag+" with no work pending";
   const lines = [title+". No series of calls can leave this state, queue a request or set a timer."];
   if (row.closed.wider) lines.push(classText(row));
-  if (row.exit) lines.push(another(row));
+  const rule=exits.digest===work.digest && otherwiseText(row,work.digest);
+  if (rule && rule.length<=126) lines.push(rule);
+  else if (row.exit) lines.push(another(row));
   return lines;
 }

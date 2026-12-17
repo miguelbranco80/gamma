@@ -257,8 +257,10 @@ export function printLiveWork(work,ranking,log = console.log) {
     for (const g of work.gaps) log("    " + g.tag +
       (g.callers.length ? " handles " + g.callers.join(", ") + "." : " has no proved next step."));
     for (const row of work.callerExits?.rows ?? []) {
-      if (row.closed) log("    "+callerWaitText(row,true));
-      if (work.callerExits.status==="sampled")
+      const exits=work.callerExits;
+      const digest=exits.status==="sampled" && exits.digest===work.digest && work.digest;
+      if (row.closed) log("    "+callerWaitText(row,true,digest));
+      if (exits.status==="sampled")
         for (const line of timerExitLines(row.exit?.completion)) log("    "+line);
     }
     if (work.callerExits?.status==="sampled" && work.callerExits.cycle)

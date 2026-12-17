@@ -20,7 +20,7 @@ const num=n=>n<0?"(- "+-n+")":String(n);
 const not=t=>"(not "+t+")";
 const run=script=>solve(script,{bytes:8<<20},3000).split("\n");
 
-function discharge(p,plan,h,index,requests,branch=false) {
+export function discharge(p,plan,h,index,requests,branch=false,region) {
   const r=h.routes[index], state=h.from, {event}=h, m=p.machine;
   requireThat(r && m.inputs.events.has(event) && !m.inputs.timers.has(event) &&
     m.source.states[state].on[event]===h.line && h.ambient?.bind===null && h.ambient.cancel===null &&
@@ -55,7 +55,7 @@ function discharge(p,plan,h,index,requests,branch=false) {
   // check. Never assume the successful exit or any guard has passed.
   const violation=or([...unsafeSites(h),...invalid,...h.routes.map(a=>a===r?not(a.when):a.when)]);
   const header=plan.smt+parts.map(x=>x.header).join("");
-  const values=callerValues(p,plan,h,branch);
+  const values=callerValues(p,plan,h,branch,region?.when);
   const all={min,max:max-(timer?.delayMs??0)}, clocks=[all];
   if (h.ambient.clock!==null) {
     // Any saved Instant admits a nondecreasing clock at least that
@@ -70,9 +70,17 @@ function discharge(p,plan,h,index,requests,branch=false) {
   function goal(choice,clock) {
     // In a partition only the per-exit consequences use r.when.
     // branchPolicy checks totality and all earlier sites independently.
-    const base=and([h.domain,h.valid,...branch?[r.when]:[],...callerPins(h,choice,strings),
+    const base=and([h.domain,h.valid,...region?[region.goal]:[],...branch?[r.when]:[],...callerPins(h,choice,strings),
       "(<= "+(clock.waitFor?h.vars[clock.waitFor]:num(clock.min))+" "+h.vars.now+" "+num(clock.max)+")"]);
-    return {base,failure:and([base,violation])};
+    // The input validator must never hide an overflowing assignment.
+    // Check the proposed neighbour before assuming any caller value.
+    const overflow=choice.filter(v=>v.shift).map(({field,from,shift})=>{
+      const x=h.vars[from], lo=h.shape[field]==="Nat"?"0":num(min);
+      const fits=t=>"(<= "+lo+" "+t+" "+max+")";
+      return and([region.goal,fits(x),not(fits("(+ "+x+" "+num(shift)+")"))]);
+    });
+    const bad=and([base,violation]);
+    return {base,failure:overflow.length?or([bad,...overflow]):bad};
   }
   // Query several synthesised policies at once. The released proof
   // below is regenerated separately using only the winning assignment.

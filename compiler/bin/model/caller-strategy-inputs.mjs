@@ -47,7 +47,7 @@ function freshChoice(h,field,t) {
   return [{field,avoid,choose:Array.from({length:avoid.length+1},(_,i)=>"sample-"+(i+1))}];
 }
 
-export function callerValues(p,plan,h,adaptive=false) {
+export function callerValues(p,plan,h,adaptive=false,when) {
   const {layout,machine}=p, input=layout.events[h.event];
   const roots={input,saved:layout.states[machine.version][h.from],start:["record",layout.context],now:"Instant"};
   layoutCheck(layout,h,roots,true);
@@ -66,16 +66,21 @@ export function callerValues(p,plan,h,adaptive=false) {
     const t=leaf(layout,roots,field);
     const copies=Object.entries(h.shape).filter(([k,v])=>v===type && k!=="now" && !datum(k) &&
       (t===type || same(t,leaf(layout,roots,k)))).map(([from])=>({field,from}));
+    // Only an unrefined caller field can try a neighbouring number.
+    // The solver checks its range independently of the caller domain.
+    const steps=when && when.op!=="==" && ["Nat","Int"].includes(t) && h.shape[when.key]===t?
+      [1,-1].map(shift=>({field,from:when.key,shift})):[];
     const seeds=examples(p,t,4);
     const extra=type==="String"?plan.strings:plan.constants;
-    const literals=distinct([...seeds,...extra]).filter(value=>{
+    const edges=when && ["Nat","Int"].includes(type)?[when.value,when.value+1,when.value-1]:[];
+    const literals=distinct([...edges,...seeds,...extra]).filter(value=>{
       try { check(t,value,field); return true; }
       catch (e) { if (fault(e)) return false; throw e; }
     }).slice(0,12).map(value=>({field,value}));
     const last=k=>k.split(".").at(-1);
     if (adaptive) copies.sort((a,b)=>Number(last(b.from)===last(field))-Number(last(a.from)===last(field)));
     const alternatives=adaptive?[...freshChoice(h,field,t),...copies,...literals.slice(0,2)]:
-      [...literals.slice(0,1),...copies,...literals.slice(1)];
+      [...steps,...literals.slice(0,1),...copies,...literals.slice(1)];
     choices=alternatives.flatMap(a=>choices.map(xs=>[...xs,a])).slice(0,96);
   }
   return choices;
@@ -86,7 +91,7 @@ export function callerPins(h,values,strings) {
     if (!strings.includes(s)) strings.push(s);
     return strings.indexOf(s);
   }
-  return values.map(({field,value,from,avoid,choose})=>{
+  return values.map(({field,value,from,avoid,choose,shift})=>{
     let term;
     if (avoid) {
       const names=choose.map(atom);
@@ -98,6 +103,7 @@ export function callerPins(h,values,strings) {
         return "(ite (and "+free.join(" ")+") "+id+" "+rest+")";
       },names.at(-1));
     } else term=from?h.vars[from]:typeof value==="string"?atom(value):num(value);
+    if (shift) term="(+ "+term+" "+num(shift)+")";
     return "(= "+h.vars[field]+" "+term+")";
   });
 }
@@ -110,9 +116,14 @@ export function callerInput({event:kind,values,clock},{state,context},atMs) {
   requireThat(Number.isSafeInteger(atMs) && atMs>=earliest(clock,{state,context}) &&
     atMs<=clock.max,"Outside caller clock interval");
   const read=key=>observed({start:context,saved:state.value},key);
-  const fields=Object.fromEntries(values.map(({field,value,from,avoid,choose})=>{
+  const fields=Object.fromEntries(values.map(({field,value,from,avoid,choose,shift})=>{
     if (avoid) value=choose.find(x=>avoid.every(a=>read(a.key)!==x));
-    return [field,from?read(from):value];
+    if (from) value=read(from);
+    if (shift) {
+      value+=shift;
+      requireThat(Number.isSafeInteger(value),"Outside caller numeric range");
+    }
+    return [field,value];
   }));
   const payload=substitute(undefined,fields,["input"]);
   return {atMs,event:{kind,...payload!==undefined && {payload}}};

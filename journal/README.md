@@ -744,3 +744,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 672. [The saved yard and the sent yard](2026-12-17-saved-yard-and-sent-yard.md) A one-file comparison finds two divergent orders. A change of price illustrates an intentional difference.
 673. [Can a cancellation pass its own guards?](2026-12-17-can-a-cancellation-pass.md) Separate accepting an incoming reply from checking the commands it produces.
 674. [When a guard makes an exit impossible](2026-12-17-when-a-guard-makes-an-exit-impossible.md) The same comparison can be defensive or reversed. A missing example alone cannot tell us.
+675. [Does any lower number work?](2026-12-17-does-any-lower-number-work.md) A sufficient call at every quiet Recall checkpoint below the ceiling. Check overflow before accepting the payload.

@@ -147,9 +147,9 @@ async function search(p,fresh,plan,chains,gaps,branch) {
   return {explored,examples};
 }
 
-export async function callerExamples(p,fresh,plan,chains,gaps) {
+export async function callerExamples(p,fresh,plan,chains,gaps,region) {
   const simple=new Map([...chains].filter(([,c])=>c.rules[0].effect.kind!=="choice"));
-  const {explored,examples}=await search(p,fresh,plan,simple,gaps);
+  const {explored,examples}=await search(p,fresh,plan,simple,gaps,region);
   for (const [tag,{rules:[rule]}] of chains) if (!simple.has(tag)) {
     const samples=[];
     for (const option of rule.effect.options) {
