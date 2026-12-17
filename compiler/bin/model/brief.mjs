@@ -52,6 +52,7 @@ import { shortEqualArguments } from "./outgoing-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
 import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
+import { retryCountLines } from "./retry-counts.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
 import { elapsedLines, eligibleLines, shortDispatchWindows } from "./issue-text.mjs";
@@ -369,6 +370,10 @@ function notable(e,r,add,remaining,callerLines,detail=add) {
   for (const line of eligibleLines(e.currentCutoffs,e.currentInduction,true)) add(line);
   for (const line of shortDispatchWindows(e.currentCutoffs)) add(line);
   for (const line of elapsedLines(e.currentCutoffs,e.currentInduction,true)) add(line);
+  // Keep the observed send count beside its cutoff. Redelivery examples
+  // for a different operation must not displace a counter that stayed at one.
+  if (e.afterRead?.status==="sampled")
+    for (const line of retryCountLines(e.afterRead.retryCounts,true)) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);

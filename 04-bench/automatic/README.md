@@ -673,6 +673,8 @@ The program must start by queuing a single remote request and waiting without ti
 
 In [payout](../exp2-payout/payout.gamma), replace `p.attempts + 1` with `1` and remove the contract. Gamma can still prove that the lookup handler only enters `RetryWait` when `attempts < 5`. The counter stays at one. Six identical adapter calls occur in 75 simulated seconds. In the original, at most five requests queue per fresh instance. All five time out in this example and five negative lookups lead to `NeedsReconciliation`.
 
+For a short report the [formatter](../../compiler/bin/model/brief.mjs) keeps this count beside the cutoff. The [original application tests](original-review.mjs) require the six sends to remain visible alongside other payment examples.
+
 [Find a local threshold](../../compiler/bin/model/retry-counts.mjs) between two and sixteen without assuming the saved invariant. Otherwise a field known to stay at one would satisfy any larger limit. The three solver questions check whether continuing just below the threshold is possible in the handler, continuing at or above it is impossible, and stopping at the threshold is possible. Reachability of those inputs is a separate question.
 
 [Replay on SQLite](../../compiler/bin/model/retry-count-run.mjs) requires the same write, a timeout, an isolated read with a payload-free answer and the same timer before each retry. Check the payload, clock, timeout, deadline and new attempt at the adapter. The example establishes handoffs, with no claim about acceptance by a real recipient or indefinite repetition.
