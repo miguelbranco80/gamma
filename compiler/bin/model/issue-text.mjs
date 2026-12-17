@@ -24,13 +24,14 @@ export function shortDispatchWindows(report) {
   return [];
 }
 
-export function elapsedLines(report,facts,brief=false) {
+export function elapsedLines(report,facts,brief=false,only) {
   const result = report?.elapsed, windows = report?.windows;
   if (report?.status!=="analyzed" || !result?.digest || result.digest!==report.program?.digest ||
       result.digest!==windows?.digest || !result.queueProof || result.queueProof!==report.proof?.digest) return [];
   const lines = [];
   for (const r of result.rows) {
     const {operation,upperBound,spacingMs,offsetMs} = r;
+    if (only!==undefined && only!==operation) continue;
     const window = windows.rows.find(w=>w.operation===operation);
     if (r.status!=="proved" || window?.status!=="proved" || r.windowProof!==window.proof?.digest ||
         window.offsetMs!==offsetMs || window.proof?.expected?.join(" ")!=="sat unsat" ||

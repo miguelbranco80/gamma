@@ -10,6 +10,7 @@ import { viewFailureLines } from "./view-replay.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
+import { limitReplay } from "./bound-replay-text.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
@@ -62,7 +63,8 @@ function difference(d) {
 function comparison(r,e,add) {
   const d = e.migrationHistory?.change ?? e.upgrade?.change ?? e.sourceReplay?.change ??
     e.proof?.change ?? e.search?.change ?? e.boundReplay?.trials?.find(t=>t.change)?.change;
-  if (d) {
+  const counts = r.status==="changed" && limitReplay(e,when);
+  if (d && d!==counts?.explained) {
     const old = d===e.migrationHistory?.change || d===e.upgrade?.change;
     const events = d.inputs ?? d.trace ?? d.suffix;
     const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
@@ -82,6 +84,7 @@ function comparison(r,e,add) {
       add("After · "+d.after.message);
     }
   }
+  if (counts) counts.lines.forEach(add);
   if (r.status==="changed" && e.currentInduction?.status==="proved" && e.previousInduction?.status==="proved") {
     const changed = r.changes?.filter(c=>c.kind==="request-limit").map(shortLimitChange).find(Boolean);
     if (changed) add(changed);

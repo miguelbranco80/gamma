@@ -1,11 +1,12 @@
 // Independent schedules and expected durable counts. The replay receives
 // the sources and the verifier reports only.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { boundReplay } from "../../compiler/bin/model/bound-replay.mjs";
 import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { stripped, invoke } from "./bare.mjs";
@@ -75,13 +76,34 @@ test("review distinguishes the targeted replay from the limited general sample",
   const { inspect } = setup(t);
   const first = inspect(payout);
   const second = inspect(payout.replace("p.attempts + 1", "1"));
-  const p = invoke(import.meta.dirname, gamma, ["review", first.file, second.file]);
+  const out = join(dirname(first.file),"comparison");
+  const p = invoke(import.meta.dirname, gamma, ["review", first.file, second.file,"--out",out]);
   assert.equal(p.status, 1, p.stdout + p.stderr);
   assert.match(p.stdout, /^CHANGED/);
   assert.match(p.stdout, /SQLite · Bank.bank_payout queued 6 by 75s, past the previous source limit of 5/);
   assert.match(p.stdout, /After 18 shared inputs .*Bank.bank_lookup::NotFound at 70s/);
   assert.match(p.stdout, /Previous NeedsReconciliation, candidate RetryWait · done true → false/);
   assert.doesNotMatch(p.stdout, /No differing execution/);
+  const r=JSON.parse(readFileSync(join(out,"report.json")));
+  const text=brief(r);
+  assert.match(text,/Bank.bank_payout · Previous code allowed at most 5 queued. Candidate queued 6 in SQLite by 75s/);
+  assert.match(text,/Bank.bank_lookup::NotFound at 70s.*previous run stopped in NeedsReconciliation.*candidate entered RetryWait/);
+  assert.match(text,/103,680 queued per fresh run.*if clocks never go back and timers never fire early/);
+  assert.match(text,/recipient's result is unknown/);
+  assert.doesNotMatch(text,/done changed from true/);
+  assert.ok(text.split("\n").length<=11);
+  const sample=r.evidence.boundReplay;
+  sample.trials.length=1;
+  const [pay]=sample.trials;
+  pay.status="exceeded";
+  delete pay.change;
+  assert.match(brief(r),/Candidate replay only/);
+  assert.doesNotMatch(brief(r),/previous run stopped/);
+  pay.count++;
+  assert.doesNotMatch(brief(r),/Candidate queued/);
+  pay.count--;
+  sample.programs[0].digest="stale";
+  assert.doesNotMatch(brief(r),/Candidate queued/);
 });
 
 test("a joint reply can explain a lost bound even after seven unrelated fields", async t => {

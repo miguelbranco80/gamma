@@ -1332,6 +1332,15 @@ The [replay](../../compiler/bin/model/replay-commands.mjs) compares every issued
 
 Run `node --test 04-bench/automatic/bound-replay.test.mjs`. The comparison needs just the two programs. The [tests](bound-replay.test.mjs) remove owner requirements, then either increase the retry threshold or reset the stored attempt count on every retry.
 
+Use `--brief` on the two files to see the previous ceiling and the observed count together. A shared input can end one run before the extra write in the other. For the broken counter you should see
+
+```text
+Bank.bank_payout · Previous code allowed at most 5 queued. Candidate queued 6 in SQLite by 75s.
+After Bank.bank_lookup::NotFound at 70s, the previous run stopped in NeedsReconciliation. The candidate entered RetryWait.
+```
+
+The [formatter](../../compiler/bin/model/bound-replay-text.mjs) also reports a surviving source or [clock limit](#does-the-deadline-limit-retries-if-the-counter-breaks) for that operation when available. A candidate-only replay cannot settle which shared input caused the difference. A model-only maximum is labelled separately.
+
 After both edits the [search](../../compiler/bin/model/bound-replay.mjs) found the same concrete difference. In two fresh SQLite instances, the fifth negative lookup, 70 simulated seconds after startup, puts the previous program in `NeedsReconciliation` and the candidate in `RetryWait`. This is the first visible change after 18 common inputs. The new program queues a sixth payment at 75 seconds and a sixth lookup at 85 seconds. The latter row is still pending when the search stops.
 
 The solver supplies an upper bound. The control graph supplies a promising event sequence. If it has a repeatable segment that issues requests, the search can unroll it. The [independent count](../../compiler/bin/model/bound-replay-store.mjs) includes settled and cancelled attempts in SQLite. A sample that exceeds an old number in just the new build is weaker than an observed change under the same inputs. A count above a reported bound for the **same** build stops the review. A model loop can be impossible to replay. This search tries four methods, at most 48 steps, 2,048 input candidates and eight candidate database runs per method. It excludes crashes and local peers. It cannot count what a remote recipient applied.
