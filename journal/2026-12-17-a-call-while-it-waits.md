@@ -27,3 +27,9 @@ also failed the check.
 This answers a question at the instant of delivery. Which saved yard
 goes into an order after several more inputs still needs a separate
 argument.
+
+A [lost-input test](../04-bench/automatic/early-input-review.test.mjs)
+subsequently caught a diagnostic regression. Both checks failed as
+intended but the broad inventory message hid the earlier, more
+specific explanation. The CLI now gives priority to the early delivery
+check. The test requires both disagreements in the saved report.

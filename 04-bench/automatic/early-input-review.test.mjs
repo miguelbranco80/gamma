@@ -23,7 +23,8 @@ test("the short review reads both histories and fails when SQLite drops the call
     assert.ifError(cmd.error);
     const report=JSON.parse(readFileSync(join(dir,out,"report.json")));
     assert.equal(cmd.stdout,brief(report,out)+"\n");
-    return {code:cmd.status,status:report.status,text:cmd.stdout,result:report.evidence.earlyInputs};
+    return {code:cmd.status,status:report.status,text:cmd.stdout,result:report.evidence.earlyInputs,
+      inventory:report.evidence.callerDeferrals};
   }
   const changed=app.replace("ignore Choose","defer Choose");
   const a=run(app,"a"), b=run(changed,"b");
@@ -53,6 +54,8 @@ test("the short review reads both histories and fails when SQLite drops the call
   assert.equal(c.code,1,c.text);
   assert.equal(c.status,"failed");
   assert.equal(c.result.status,"disagreement");
+  assert.equal(c.inventory.status,"disagreement");
+  assert.match(c.inventory.error,/Different SQLite requests, alarms or deferred inputs/);
   assert.match(c.text,/SQLite retained different timers or deferred inputs/);
   assert.doesNotMatch(c.text,/saved Choose/);
 });

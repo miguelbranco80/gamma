@@ -560,12 +560,10 @@ async function review(files, recover, peer) {
     report.error = "Recovery and the caller review used different Writer builds.";
     return "failed";
   }
-  for (const table of [e.callerActions,e.callerDeferrals]) if (table?.status==="disagreement") {
+  // A lost input can fail both the specific before/after replay and
+  // the broader dispatch inventory. Keep the narrower diagnosis first.
+  for (const table of [e.callerActions,e.earlyInputs,e.callerDeferrals]) if (table?.status==="disagreement") {
     report.error = table.error;
-    return "failed";
-  }
-  if (e.earlyInputs?.status==="disagreement") {
-    report.error = e.earlyInputs.error;
     return "failed";
   }
   if (e.displayCarry?.status==="disagreement") {
