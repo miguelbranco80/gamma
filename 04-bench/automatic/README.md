@@ -135,6 +135,12 @@ Find the shortest delay on **any** path from a write to the next. Each issue mus
 
 Inspect `evidence.currentCutoffs.elapsed`. Run `node --test 04-bench/automatic/elapsed-counts.test.mjs`. A file-backed shelf reservation reached three queues at 0, 5 and 10 ms. Allowing the exact cutoff gave a fourth at 15 ms which expired before the adapter ran. Rolling the clock back or shortening the stored delay also broke the strict limit. This bounds queued commands, including cancelled ones. It gives no bound on recipient actions.
 
+#### Can the six-day bound actually be reached?
+
+Run `node --test 04-bench/automatic/retry-clock.test.mjs`. With the counter reset, let each payment immediately report `UncertainCrash`, answer its lookup with `NotFound` at the same instant and fire the retry timer exactly on time. The ordinary generated machine queued 103,680 payments in 311,044 decisions. The last was five seconds before the cutoff. On the cutoff the machine entered `NeedsReconciliation` without another send. These are simulated inputs to executable decisions.
+
+A separate file-backed test reopens SQLite after each claim and changes the boot ID. Across 27 shorter runs it counted 1,437 queued payments including two that expired before handoff. The fastest runs reached the bound in all eight counter-reset versions. In the ninth version the window permitted twelve, but the counter stopped at five. Finally an independent path enumeration checked the spacing calculation on 118,283 small synthetic graphs.
+
 ### Did the retry reach the adapter?
 
 A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.

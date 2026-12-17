@@ -551,3 +551,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 479. [Which original input always gets an answer before completion?](2026-12-17-which-input-received-a-reply.md) trace copies in the live queue, keeping distinct launch arguments separate even when their values coincide.
 480. [Does anything else limit a broken retry counter?](2026-12-17-after-the-counter-breaks.md) use the first cutoff and minimum timer delays to bound new requests and demonstrate both timing assumptions.
 481. [Does a timer matter if our sample never reaches it?](2026-12-17-alarms-on-entry.md) compare the timer on every executable entry with its declaration before giving a path credit for elapsed time.
+482. [Can the example reach 103,680 payments?](2026-12-17-six-days-of-immediate-losses.md) run the entire decision sequence, reopen SQLite on smaller windows and cross-check the distance calculation.
