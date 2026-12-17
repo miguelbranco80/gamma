@@ -33,6 +33,8 @@ function describe(c) {
   const effects=[state+". "+work];
   if (c.arm) effects.push("Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".");
   const shown=c.values.map(assignment);
+  if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+
+    c.selection.inputs.join(" or "));
   for (const {field,kind,from} of c.options ?? []) {
     const target=field.replace(/^saved(?=\.|$)/,"next");
     shown.push(target+" = "+(kind==="none" ? "None" : kind==="copy" ? from : "Some("+from+")"));

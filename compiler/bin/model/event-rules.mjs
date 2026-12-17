@@ -7,7 +7,7 @@ import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 import { solve } from "./source-prefix.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
-import { checkOptions, optionErrors, optionRead, optionRoots, optionTests, readErrors, suggestOptions } from "./event-options.mjs";
+import { checkOptions, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
 
 const limits={bytes:2<<20,branches:8,values:48};
 const no=x=>"(not "+x+")";
@@ -98,9 +98,13 @@ export function proveCases(plan,h,cells) {
     const fields={...state.shape,...s?.shape,...s && {timeout:"Duration"},
       ...s?.safeUntil!==undefined && {safeUntil:"Instant"}};
     const roots=optionRoots({...state.slots,...s?.slots});
-    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown.filter(k=>!roots.includes(k)),...c.values.map(v=>v.field)])) &&
+    const pick=c.selection && selection(state,h,r);
+    requireThat(!c.selection || (pick && same(pick.claim,c.selection)),"Changed event selection");
+    const known=[...c.values.map(v=>v.field),...(pick?.fields ?? [])];
+    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
     const differences=[no(r.when),...optionErrors(state,h,r,c)];
+    if (pick) differences.push(pick.bad);
     for (const {field,type,value} of c.values) {
       const term=actual(r,field);
       requireThat(term,"Missing field on this exit");
@@ -132,6 +136,13 @@ export function eventRule(plan,p,h) {
   const read=suggestValues(plan,h);
   const cells=parts.map(({to:index,condition})=>({index,...condition && {condition},
     ...describe(plan,h,h.routes[index],read,timers)}));
+  for (const cell of cells) {
+    const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
+    if (!pick || !pick.fields.every(k=>cell.unknown.includes(k))) continue;
+    if (check([and([r.when,pick.bad])])[0]) continue;
+    cell.selection=pick.claim;
+    cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
+  }
   const claim={state:h.from,event:h.event,timer,line:h.line,cells};
   return {claim,...proveCases(plan,h,cells)};
 }

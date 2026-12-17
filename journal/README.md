@@ -611,3 +611,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 539. [Which optional record survived?](2026-12-17-when-a-record-is-present.md) verify presence separately from the contents of an optional payload.
 540. [What can a reader catch from one camera program?](2026-12-17-second-camera-reading.md) both readers found all 14 departures on a known example while keeping six answers open.
 541. [What if the final score earns an oral slot?](2026-12-17-which-case-wins.md) check ordered alternatives over sums, optional data and conditional expressions.
+542. [Did we send the offer we kept?](2026-12-17-keep-and-send-one-offer.md) check both records against one present offer across every field.

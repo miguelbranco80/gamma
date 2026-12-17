@@ -330,3 +330,76 @@ test("Offer keeps or replaces a cut, and Take reads its track only if present",a
     assert.equal(seen.size,4);
   } finally { db.close(); }
 });
+
+test("Select stores and queues the same whole offer, with no choice inferred from inactive fields",async t=>{
+  const app=held("dispatch/dispatch");
+  const {claim,handler,plan,machine}=await inspect(t,app);
+  const select=claim("Select"), book=select.cells.find(c=>c.queue);
+  assert.deepEqual(book.selection.inputs,["saved.hill","saved.pier"]);
+  assert.deepEqual(book.selection.outputs,["saved","sent.quote"]);
+  assert.equal(book.selection.leaves.length,7);
+  assert.deepEqual(book.unknown,["safeUntil"]);
+  const run={artwork:"tree",copies:2}, start={order:"print",due:20200};
+  const pier={press:"Pier",run,ticket:"p",cents:7,ready:16000,expires:15000};
+  const hill={...pier,press:"Hill",ticket:"h"};
+  const cheaper={...hill,cents:6}, earlier={...hill,ready:14000};
+  const cases=[
+    [],[pier,undefined,pier],[undefined,hill,hill],[pier,hill,pier],[pier,earlier,earlier],
+    [pier,cheaper,cheaper],[{...pier,expires:10100},hill,hill],[{...pier,ticket:""}],
+    [{...pier,ready:10100}],[{...pier,cents:11}],[{...pier,run:{...run,copies:3}}],
+    [pier,cheaper,undefined,true]
+  ];
+  let now, offers, n=0;
+  const calls=[], steps=[];
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"trial",nowMs:()=>now,
+    onTrace(e){if (e.eventKind==="Select") steps.push(e);}});
+  try {
+    const runner=createRunner(machine,db,{execSend({kind,payload}) {
+      calls.push({kind,payload});
+      if (kind==="Press.book") return {tag:"Gone"};
+      const value=offers[kind.split(".").at(-1)];
+      return value ? {tag:"Offered",value} : {tag:"Busy"};
+    }});
+    for (const [p,h,winner,delay] of cases) {
+      const id="choose-"+(++n);
+      now=100;
+      offers={pier:p,hill:h};
+      calls.length=steps.length=0;
+      runner.create(id,{...start,run,budget:10});
+      if (!delay) await runner.pump(id);
+      const saved=runner.getState(id).state.value;
+      now=10100;
+      const c=cell(select,{start,saved,now});
+      await runner.pump(id);
+      assert.equal(c.to,winner?"Booking":"NoOffer");
+      assert.equal(steps.length,1);
+      assert.equal(steps[0].stateTag,c.to);
+      const sends=calls.filter(x=>x.kind==="Press.book");
+      assert.deepEqual(sends.map(x=>x.payload),winner?[{order:"print",quote:winner}]:[]);
+      if (winner) {
+        assert.deepEqual(steps[0].stateValue,winner);
+        assert.ok(optionsMatch(c,{saved},{saved:steps[0].stateValue,sent:sends[0].payload}));
+      }
+      if (delay) {
+        const rows=db.db.prepare("SELECT status FROM outbox WHERE instance_id=?").all(id);
+        assert.deepEqual(rows.map(r=>r.status),["Cancelled","Cancelled"]);
+        assert.deepEqual(calls,[]);
+      }
+    }
+  } finally { db.close(); }
+  const output={saved:pier,sent:{quote:pier}}, saved={pier:some(pier),hill:some(hill)};
+  assert.ok(!optionsMatch(book,{saved:{pier:none,hill:none}},output));
+  assert.ok(!optionsMatch(book,{saved},{saved:pier,sent:{quote:hill}}));
+  const {ticket,...partial}=pier;
+  assert.ok(!optionsMatch(book,{saved:{pier:some(partial),hill:none}},{saved:partial,sent:{quote:partial}}));
+  const h=structuredClone(handler("Select"));
+  const fields=h.routes[book.index].sends[0].fields;
+  fields["sent.quote.ticket"]=h.vars["saved.hill.#Some.ticket"];
+  assert.throws(()=>proveCases(plan,h,select.cells),/conflicting/);
+  delete fields["sent.quote.ticket"];
+  assert.throws(()=>proveCases(plan,h,select.cells),/selection/);
+  const replacement=app.replace("enter Booking(winner)","enter Booking(winner with { cents: winner.cents + 1 })");
+  const changed=(await inspect(t,replacement)).claim("Select").cells.find(c=>c.queue);
+  assert.equal(changed.selection,undefined);
+  assert.ok(changed.unknown.includes("saved.cents") && changed.unknown.includes("sent.quote.cents"));
+});

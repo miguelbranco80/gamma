@@ -165,6 +165,8 @@ Run `node --test 04-bench/automatic/event-options.test.mjs` or inspect `compiler
 
 The [tests](event-options.test.mjs) distinguish saving an item, leaving it alone, clearing it and handing it off. A missing item, a narrower record and a changed SQLite payload cannot justify a copy. One wider record has an empty object as a field. Comparing only the scalar fields loses that property. In this case the verifier leaves the whole-record claim open. Nested options and other variants need separate evidence.
 
+The [print desk](../auto-holdout/dispatch/dispatch.gamma) can hold two offers. If `Select` queues a booking, does the next state keep the exact offer in the command? A single present offer has to match the entire new state and the entire request argument at the same time. Seven equalities picked independently from either offer could otherwise yield a price from one shop and a ticket from the other. The proof allows identical offers. It establishes the common value. It cannot identify a unique winner from that equality.
+
 ### Can the organiser still cancel?
 
 In [the cleanup program](../litter/cleanup.gamma), cancel while the desk is counting volunteers or while the organiser is choosing a route. If the input commits, it stops the plan. No write can have been queued for that instance. Choose the route first and it queues exactly one text. Further choices and cancellations are ignored.

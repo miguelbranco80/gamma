@@ -50,9 +50,10 @@ export function checkOptions(plan,{layout,machine},h) {
   layoutCheck(layout,h,{saved:states[h.from],input:layout.events[h.event],
     start:["record",layout.context],now:"Instant"},wrap);
   requireThat(Object.keys(h.slots).every(k=>h.vars[k]),"Missing optional input term");
+  const pair=optionRoots(h.slots).length===2;
   for (const r of h.routes) {
-    layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]});
-    for (const s of r.sends) layoutCheck(layout,s,{sent:layout.operations[s.operation].payload});
+    layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair);
+    for (const s of r.sends) layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair);
   }
 }
 
@@ -138,6 +139,13 @@ function complete(value,leaves) {
 }
 
 export function optionsMatch(c,vars,output) {
+  const pick=c.selection;
+  if (pick && (pick.inputs?.length!==2 || pick.outputs?.length!==2)) return false;
+  if (pick && !pick.inputs.some(k=>{
+    const x=observed(vars,k);
+    return x?.tag==="Some" && complete(x.value,pick.leaves) &&
+      pick.outputs.every(key=>same(observed(output,key),x.value));
+  })) return false;
   return (c.options ?? []).every(({field,kind,from,leaves})=>{
     const after=observed(output,field);
     if (kind==="none") return same(after,{tag:"None"});
@@ -147,4 +155,30 @@ export function optionsMatch(c,vars,output) {
     return kind==="copy" && same(after,before) && (same(before,{tag:"None"}) ||
       (before?.tag==="Some" && complete(before.value,leaves)));
   });
+}
+
+// One common witness for the entire state AND request argument.
+// Comparing each leaf separately would allow a mixture of two records.
+// Equal bids do not identify a unique winner or its provenance.
+export function selection(state,h,r) {
+  const inputs=optionRoots(h.slots), s=r.sends[0];
+  if (!s || inputs.length!==2 || !inputs.every(k=>k.startsWith("saved."))) return;
+  const leaves=below(h.slots,payload(inputs[0]));
+  if (!leaves.length || !leaves[0][0] || !same(leaves,below(h.slots,payload(inputs[1]))) ||
+      !same(leaves,below({...state.shape,...state.slots},"saved"))) return;
+  const args=new Set(Object.keys(s.shape).map(k=>k.split(".").slice(0,2).join(".")));
+  const matches=[...args].filter(k=>same(leaves,below({...s.shape,...s.slots},k)));
+  if (matches.length!==1) return;
+  const outputs=["saved",matches[0]], fields=outputs.flatMap(k=>leaves.map(([suffix])=>k+suffix));
+  if (fields.some(k=>!term(r,k))) return;
+  const some=inputs.map(k=>{
+    const tag=marker(k);
+    requireThat(h.slots[tag]==="Bool" && h.vars[tag],"Missing selection marker");
+    return and([h.vars[tag],...leaves.flatMap(([suffix])=>{
+      const x=h.vars[payload(k)+suffix];
+      requireThat(x,"Missing selection value");
+      return outputs.map(path=>"(= "+term(r,path+suffix)+" "+x+")");
+    })]);
+  });
+  return {claim:{inputs,outputs,leaves},fields,bad:"(not "+or(some)+")"};
 }
