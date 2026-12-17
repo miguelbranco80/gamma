@@ -186,6 +186,44 @@ test("a preserved edit, a stale program or an unavailable proof must not gain a 
   assert.notEqual(e.previousInduction.digest,(await compile(gamma,files[0])).digest);
 });
 
+test("a joint answer can require several independent writes before the question", async t => {
+  const code = `module Weights
+version 1
+type Mass = Nat where self <= 100
+type Bin { left: Mass, middle: Mass, right: Mass }
+event { Left(Mass) Middle(Mass) Right(Mass) Weigh }
+states v1 { Open(Bin) terminal Total(Nat) }
+machine Weights {
+  init() => enter Open(Bin { left: 0, middle: 0, right: 0 })
+  state Open(b) {
+    on Left(n) => stay Open(b with { left: n })
+    on Middle(n) => stay Open(b with { middle: n })
+    on Right(n) => stay Open(b with { right: n })
+    on Weigh => {
+      if b.left + b.middle == 137 && b.left - b.middle == 11 && b.right + b.middle == 100 {
+        enter Total(b.left + b.middle + b.right)
+      } else { stay Open(b) }
+    }
+  }
+}`;
+  const edited = code.replace("+ b.right)", "+ b.left)");
+  const { review } = setup(t, code, edited);
+  const { status, evidence } = JSON.parse(review("--json").stdout);
+  assert.equal(status, "changed");
+  const { change, explored, bounds } = evidence.sourceReplay;
+  assert.ok(explored.paths <= bounds.paths && explored.assignments <= bounds.assignments);
+  assert.deepEqual(change.inputs.slice(1).map(x => x.event), [
+    { kind: "Left", payload: 74 }, { kind: "Middle", payload: 63 },
+    { kind: "Right", payload: 37 }, { kind: "Weigh" },
+  ]);
+  assert.deepEqual([change.before, change.after], [174, 211]);
+  // Without the last writer the differing exit is unreachable.
+  const block = source => source.replace("stay Open(b with { right: n })", "stay Open(b)");
+  const blocked = await setup(t, block(code), block(edited)).run();
+  assert.equal(blocked.status, "no-replay", blocked.error);
+  assert.equal(blocked.explored.satisfiable, 0);
+});
+
 test("a later timer change needs a real wake and a common clock", async t => {
   const code = `module Inspection
 version 1

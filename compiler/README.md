@@ -584,6 +584,8 @@ Each lane gives `sat` then `unsat`. The first answer checks that inputs exist. T
 
 For two explicit v1 machines, `gamma review` can sometimes [prove equal views](../04-bench/automatic/view-split/README.md#what-if-the-view-hides-a-terminal-note) after a state split, a change to a hidden terminal field or [reentry into an idle state](../04-bench/automatic/view-split/README.md#does-entering-the-same-state-change-the-answer). Look for `freshDisplayEquivalence` in `evidence.displayProof`. The proof covers fresh decisions, declared views, completion status, terminal tags, ordered outputs and executable guards. Both versions can fail. Acknowledgments, raw worker state and stored values can differ. This leaves the release verdict unchanged. The split example still fails `compat` and cannot resume a saved row.
 
+Two-file review also tries [several independent submissions](../04-bench/automatic/README.md#what-if-three-submissions-have-to-agree) before a decision that reads them together. A difference needs a shared input sequence replayed on both builds.
+
 ## Finding a behavior change
 
 ```sh

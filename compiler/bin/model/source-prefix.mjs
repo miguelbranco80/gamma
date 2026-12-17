@@ -21,8 +21,15 @@ function* pathsTo(goal, incoming, bounds, gaps) {
   for (const path of pending) {
     const needed = path[0].h.from;
     if (needed === null) {
-      if (found++ >= bounds.perGoal) { gaps.add("perGoal"); return; }
-      yield path;
+      // After the first short prefix, optionally try one sequence of
+      // stays before the question. Charge it to the same path budget.
+      const attempts = [path];
+      if (!found && goal.stays?.length && path.length + goal.stays.length <= bounds.steps)
+        attempts.push([...path.slice(0,-1), ...goal.stays, goal]);
+      for (const attempt of attempts) {
+        if (found++ >= bounds.perGoal) { gaps.add("perGoal"); return; }
+        yield attempt;
+      }
       continue;
     }
     if (path.length >= bounds.steps) { gaps.add("steps"); continue; }

@@ -3,6 +3,7 @@
 // Keep two separate stores of saved values, even after tag changes.
 // Omitted terms can make a prefix infeasible. Only replay is evidence.
 import { and, or } from "./induction-logic.mjs";
+import { writers } from "./source-writers.mjs";
 import { activePayload } from "./prerequisites.mjs";
 import { requireThat } from "./load.mjs";
 
@@ -140,5 +141,8 @@ export function product(a,b,explored,gaps,bounds,{views=false}={}) {
     }
   }
   explored.targets = targets.length;
-  return { plan: { handlers, smt, strings, timers }, targets: targets.sort((x,y) => x.rank - y.rank) };
+  targets.sort((x,y) => x.rank - y.rank);
+  const plan = { handlers, smt, strings, timers };
+  writers(plan, targets.slice(0, bounds.goals));
+  return { plan, targets };
 }

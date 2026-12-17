@@ -798,3 +798,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 726. [Which three recordings?](2026-12-17-which-three-recordings.md) Compare fresh applications with an independent ranking of every feasible pair of fades.
 727. [One table for sixteen mixes](2026-12-17-one-table-for-sixteen-mixes.md) Compare the five reports with the producer's brief and all 160 sealed votes.
 728. [A range and a note](2026-12-17-a-range-and-a-note.md) A helper rewrite can rely on a relation between fields and still has to preserve the unused note.
+729. [Three loads before a reading](2026-12-17-three-loads-before-a-reading.md) A short search that tries setting each needed field reaches seven more radio changes.
