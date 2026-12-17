@@ -1601,7 +1601,7 @@ Run `compiler/bin/gamma review 04-bench/auto-holdout/fresh/warehouse/app.gamma -
 
 After ordinary, reply and timer cases, [one more search](../../compiler/bin/model/caller-crashes.mjs) targets operations that still lack a send interruption. It solves for startup and caller inputs together. A fresh store enforces every rule. Only a single pending command without a due timer or buffered input qualifies. Each selected worker must reproduce the exact claim and checkpoint before dying. A write needs room for both sides of the simulated recipient commit. See `discovery.callerPaths` and the corresponding `fromCaller` cases.
 
-The [frozen exercise](../auto-holdout/fresh/README.md) includes 13 warehouse variants. At `832867c` the worker interrupted this operation in just one, where a repeated badge was enough. Retesting the same sources reached all 13. Only `resend` repeated the write in the tested restart schedules. The machine cannot tell if an actual recipient deduplicates those requests.
+The [frozen exercise](../auto-holdout/fresh/README.md) includes 13 warehouse variants. At `832867c` the worker interrupted this operation in just one, where a repeated badge was enough. Retesting the same sources reached all 13. Only `resend` repeated the write in the tested restart schedules. Two spare slots can [interrupt the final caller](../auto-holdout/fresh/README.md#what-did-we-actually-interrupt) just before and after commit. The two rows in `discovery.callerPaths.commits` must match the same input history. This lets a restarted worker receive an ordinary answer as well. The machine cannot tell if an actual recipient deduplicates those requests.
 
 ### Can the worker reach the write?
 

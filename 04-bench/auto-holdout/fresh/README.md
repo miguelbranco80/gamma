@@ -27,6 +27,18 @@ For the [second-reading edit](warehouse/variants.mjs), the post copies the new c
 
 The [CI test](regressions.test.mjs) checks the proofs both ways and the execution comparison from old to new. The [conference replays](../../automatic/caller-values.test.mjs) reopen the SQLite store between events. The full `review` commands below also run the finite models and the checks on compatibility and model coverage.
 
+## What did we actually interrupt?
+
+The warehouse has four possible answers to a stock posting. Three are ordinary. A worker death after dispatch supplies `UncertainCrash`. The [counter](recovery.mjs) looks for each event in the recorded histories for each version. It counts an interruption only when the worker died on **both** sides of the simulated recipient commit.
+
+| Search on the same 13 files | Process kills | Versions with an interrupted post | Missing version and reply combinations out of 52 | Program repeated a write |
+| --- | ---: | ---: | ---: | --- |
+| `832867c` | 133 | 1 | 48 | None observed |
+| [Target the send](../../../journal/2026-12-17-a-real-second-counter.md) at `4f313c7` | 157 | 13 | 33 | `resend` |
+| [Also interrupt the count](../../../journal/2026-12-17-before-the-second-count-commits.md) | 181 | 13 | 0 | `resend` |
+
+The last pass still misses the `recount` notification in `page-lead`. It is a best-effort emit outside durable delivery. Seeing every answer at least once leaves other arguments, arrival orders and multiple failures open. The [independent oracle](warehouse/oracle.mjs) still supplies the business expectations.
+
 ## Reproduce
 
 Use Node 24, Rust, npm, Java, TLC and Z3 as in the [tool guide](../../../scripts/README.md#tools). Run from the repository root. The benchmark executable can also be selected through `GAMMA`. It must include its own JS files and runtime. The independent tests import the runtime in this checkout. The initial exercise used the runtime at `c476f67`.
@@ -40,6 +52,7 @@ export TLC_JAR="${TLC_JAR:-$PWD/tools/tla2tools.jar}"
 node "$bench/run.mjs" check
 node --test "$bench/regressions.test.mjs"
 node "$bench/run.mjs" single "$work"
+node "$bench/recovery.mjs" "$work"
 node "$bench/run.mjs" pair "$work"
 node "$bench/run.mjs" score "$work" > "$work/results.json"
 echo "$work"

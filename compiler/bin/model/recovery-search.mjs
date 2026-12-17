@@ -229,7 +229,8 @@ export async function experiment(compiler, file, report, peerFile) {
       row.recovery = await recover(p, dir, restart, gaps);
       if (row.cut === "input-committed" || row.cut === "assigned") {
         const before = row.cut === "assigned" ? "before-assignment" : "before-input-commit";
-        const rollback = report.cases.find(c => c.state === row.state && c.kind === row.kind && c.cut === before);
+        const rollback = report.cases.find(c => c.state === row.state && c.kind === row.kind && c.cut === before &&
+          c.fromCaller === row.fromCaller);
         requireThat(rollback?.recovery.redelivered === row.machineDigest,
           "Retry after rollback did not reproduce the committed rows for " + row.kind);
       }

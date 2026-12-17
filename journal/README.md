@@ -523,3 +523,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 451. [What if a guard fails while checking its own input?](2026-12-17-failing-inside-the-rule.md) find an accepted execution behind an earlier refusal.
 452. [How does adding one break the review?](2026-12-17-the-last-score-was-one.md) reconstruct an arithmetic failure from the short report.
 453. [Ten worker deaths without a single stock posting](2026-12-17-a-real-second-counter.md) exercise a write that requires agreement between two callers.
+454. [Can the second count survive a crash?](2026-12-17-before-the-second-count-commits.md) match a retry to the exact delivery that queued the post.

@@ -35,6 +35,23 @@ test("two counters agree and only the resend edit writes again after restart",t=
     assert.ok(r.crashes<=bounds.crashes);
     const [before,after] = a.added.map(s=>r.cases[s.caseIndex]);
     assert.equal(after.fromCaller,a.starts[0].id);
+    const [rollback,commit] = a.commits.map(t=>r.cases[t.caseIndex]);
+    assert.deepEqual(a.commits.map(t=>t.cut),["before-input-commit","input-committed"]);
+    assert.equal(rollback.fromCaller,after.fromCaller);
+    assert.equal(commit.fromCaller,after.fromCaller);
+    assert.equal(rollback.saved.work.length,0);
+    assert.equal(commit.saved.work.length,1);
+    assert.equal(rollback.recovery.redelivered,commit.machineDigest);
+    // The ordinary duplicate has the same state, event and event ID but
+    // it did not enqueue a post. Its digest must never satisfy this test.
+    const ordinary = r.cases.find(c=>!c.fromCaller && c.cut===commit.cut &&
+      c.kind===commit.kind && c.state===commit.state);
+    assert.notEqual(ordinary.machineDigest,commit.machineDigest);
+    for (const c of [rollback,commit]) {
+      const events = new Set(c.recovery.outcomes.flatMap(o=>o.trace.map(t=>t.event)));
+      for (const tag of ["Accepted","Rejected","TimedOut"]) assert.ok(events.has("Inventory.post::"+tag));
+      assert.deepEqual(c.recovery.checks[0].event,after.prefix.filter(t=>t.input).at(-1).input);
+    }
     assert.deepEqual(before.interrupted,after.interrupted);
     const counts = after.prefix.filter(t=>t.input).map(t=>t.input);
     assert.deepEqual(counts.map(c=>c.kind),["Count","Count"]);
@@ -99,6 +116,9 @@ test("a single read can use the last slot but a write requires both interruption
   const {cases,gaps} = await discover(t,inventory,{crashes:1});
   assert.deepEqual(cases,[]);
   assert.ok(gaps.has("Additional crash points beyond the limit"));
+  const spare = await discover(t,inventory,{crashes:3});
+  assert.deepEqual(spare.cases.map(c=>c.cut),["before-write","after-write"]);
+  assert.ok(spare.audit.gaps.includes("No room for both caller checkpoints"));
   assert.deepEqual((await discover(t,inventory,{depth:2})).cases,[]);
   const seen = [{cut:"before-write",kind:"Inventory.post"}];
   assert.deepEqual((await discover(t,inventory,{},seen)).cases,seen);

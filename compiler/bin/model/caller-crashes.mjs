@@ -34,9 +34,17 @@ function script(p,steps,gaps) {
 // chosen site with the same exact claim and saved rows.
 async function sites(p,{steps,target,digest},{args,path},gaps) {
   const stop = new Error("End of caller prefix"), found = [];
-  let index = 0, dispatching = false;
+  const commits = [];
+  let index = 0, dispatching = false, lastCaller = false;
   const run = session(p,{hit(cut,{kind,state,claim,sibling}) {
     index++;
+    if (lastCaller) {
+      requireThat(kind===path.at(-2).event.kind && cut===(commits.length ? "input-committed" : "before-input-commit"),
+        "Unexpected commit while delivering the final caller");
+      commits.push({args,path:path.slice(0,-1),index,cut,kind,state,fromCaller:digest,
+        checkpoint:hash(JSON.stringify(run.snapshot()))});
+      return;
+    }
     if (!dispatching) return;
     requireThat(kind===target.operation && claim?.claimGen===1 && !sibling &&
       ["before-write","after-write","read-in-flight"].includes(cut),"Unexpected handoff after caller inputs");
@@ -56,6 +64,7 @@ async function sites(p,{steps,target,digest},{args,path},gaps) {
             work[0].safeUntilMs!=null && work[0].safeUntilMs<=action.atMs) return;
         dispatching = true;
       }
+      lastCaller = i===path.length-2;
       await run.apply(action);
     }
   } catch (e) {
@@ -64,7 +73,8 @@ async function sites(p,{steps,target,digest},{args,path},gaps) {
       requireThat(read ? found.length===1 && found[0].cut==="read-in-flight" :
         found.length===2 && found[0].cut==="before-write" && found[1].cut==="after-write" &&
           same(found[0].claim,found[1].claim),"Incomplete caller handoff");
-      return found;
+      requireThat(commits.length===2,"Incomplete final caller delivery");
+      return {found,commits};
     }
     if (!(e instanceof ContractError || e instanceof Unsupported || fault(e))) throw e;
     gaps.add(e.message);
@@ -86,14 +96,15 @@ export async function callerCrashes(compiler,file,p,cases,bounds,gaps) {
   if (!targets.length) return;
   const limits = {...prefixLimits,steps:bounds.depth,frontier:256,perGoal:5,paths:24,assignments:12,exampleMagnitude:1};
   const audit = {missing:[...missing],limits,explored:{assignments:0},starts:[],added:[],skipped:0};
-  const notes = new Set();
+  const notes = new Set(), pairs = [];
   try {
     for (const proposal of proposals({...plan,handlers},targets,audit,notes,limits)) {
       const {operation} = proposal.target;
       if (!missing.has(operation)) continue;
       const scriptInput = script(p,proposal.steps,notes);
-      const found = scriptInput && await sites(p,proposal,scriptInput,notes);
-      if (!found) { audit.skipped++; continue; }
+      const points = scriptInput && await sites(p,proposal,scriptInput,notes);
+      if (!points) { audit.skipped++; continue; }
+      const {found,commits} = points;
       if (cases.length+found.length>bounds.crashes) {
         gaps.add("Additional crash points beyond the limit");
         continue;
@@ -103,12 +114,23 @@ export async function callerCrashes(compiler,file,p,cases,bounds,gaps) {
         audit.added.push({caseIndex:cases.length,operation,cut:site.cut});
         cases.push(site);
       }
+      pairs.push(commits);
       missing.delete(operation);
       if (!missing.size || cases.length===bounds.crashes) break;
     }
   } catch (e) {
     if (e.code!=="ENOENT" || e.path!=="z3") throw e;
     notes.add("Z3 unavailable for additional caller inputs");
+  }
+  // Prioritize the remote interruptions. Use two spare slots together so
+  // we can compare redelivery after rollback with this exact commit, even
+  // when an ordinary sample already tried the same event in that state.
+  for (const pair of pairs) {
+    if (cases.length+2>bounds.crashes) { notes.add("No room for both caller checkpoints"); break; }
+    for (const site of pair) {
+      (audit.commits ??= []).push({caseIndex:cases.length,event:site.kind,cut:site.cut});
+      cases.push(site);
+    }
   }
   audit.gaps = [...notes];
   return audit;
