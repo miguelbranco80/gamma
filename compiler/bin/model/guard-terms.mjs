@@ -2,6 +2,7 @@
 // supplies a private namespace and the shared literal numbering.
 import { and } from "./induction-logic.mjs";
 import { requireThat,wireKey } from "./load.mjs";
+import { rename } from "./source-prefix.mjs";
 import { atoms } from "./source-product.mjs";
 
 const primitive = t => t==="String" ? "string" : t==="Bool" ? "boolean" :
@@ -55,4 +56,15 @@ export function guardTerms(query,fields,strings,limit,local) {
   requireThat(base,"Missing exchange domain");
   if (base!=="true") tests.push(local(base));
   return {header:local(definitions.join("\n")+"\n"),condition:and(tests),linked,bind};
+}
+
+// Each send uses its own guard variables. A typed request and an
+// accepted request need exactly the same field and literal bindings.
+export function requestTerms(query,send,context,strings,limit,index) {
+  const local=term=>rename(term,"g"+index)
+    .replace(/\b(oldTyped|oldAccepts|newAccepts)\b/g,name=>name+"_"+index);
+  const fields=new Map([...cells("request",send.shape,send.fields),...context]);
+  const part=guardTerms(query,fields,strings,limit,local);
+  const typed=and([...part.bind(fields).tests,local("oldTyped")]);
+  return {...part,typed};
 }

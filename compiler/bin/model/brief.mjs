@@ -1,7 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { addEventRules } from "./event-brief.mjs";
-import { refusalLines as eventRefusals } from "./event-refusal.mjs";
+import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";

@@ -7,20 +7,14 @@ import { guardCoverage } from "./guard-evidence.mjs";
 import { guardPlan } from "./guard-provenance.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat } from "./load.mjs";
-import { rename } from "./source-prefix.mjs";
-import { cells,guardTerms } from "./guard-terms.mjs";
+import { cells,requestTerms } from "./guard-terms.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const equal = (x,y) => "(= "+x+" "+y+")";
 const limits = { arguments:24, instances:32, literals:128, bytes:1<<20 };
 
 function instance(query, send, context, strings, index) {
-  // The compiler uses a separate numbering of both terms and text
-  // literals for each guard. No names are shared with snapshot queries.
-  const local = term => rename(term,"g"+index)
-    .replace(/\b(oldTyped|oldAccepts|newAccepts)\b/g, name=>name+"_"+index);
-  const fields=new Map([...cells("request",send.shape,send.fields),...context]);
-  const part=guardTerms(query,fields,strings,limits.literals,local);
+  const part=requestTerms(query,send,context,strings,limits.literals,index);
   return {...part,condition:"(=> "+send.when+" "+part.condition+")"};
 }
 

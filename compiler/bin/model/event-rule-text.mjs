@@ -1,5 +1,5 @@
 import {labeledCases} from "./decision-formula-text.mjs";
-import {refusalLines} from "./event-refusal.mjs";
+import {checkedRefusals} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
@@ -87,4 +87,40 @@ export function eventRuleLines(report,digest) {
     }
   }
   return [...lines,...refusals];
+}
+
+function conflictLine(row,conflict,brief) {
+  const {index,line,condition,operation}=conflict;
+  const all=xs=>xs.map(t=>testText(t)).join(" and ");
+  const when=!condition ? "" : condition.all ? all(condition.all) :
+    condition.rule ? labeledCases([{condition}])[0][1].replace(/^if /,"") :
+    "not ("+condition.otherwise.map(xs=>"("+all(xs)+")").join(" or ")+")";
+  const head=row.state+" + "+row.event;
+  const rule="No typed "+operation+" request from this branch can pass its guards.";
+  const full=head+(when ? " when "+when : "")+" · send L"+line+" · "+rule;
+  if (!brief || full.length<=126 && full.replace(/\s+/g," ")===full) return full;
+  const short=head+" · exit "+(index+1)+", send L"+line+" · "+rule;
+  return short.length<=126 ? short : "A proved guard conflict at send L"+line+" needs review. See the full report.";
+}
+
+export function refusalLines(report,digest,brief=false) {
+  const lines=[];
+  for (const r of checkedRefusals(report,digest)) {
+    const {rule,inputs,conflict}=r.refusal;
+    if (brief && conflict) lines.push(conflictLine(r,conflict,true));
+    const {atMs,event}=inputs.at(-1);
+    const where=rule.name+" L"+rule.line+" blocked "+rule.operation;
+    const body=event.payload===undefined ? "" : " "+JSON.stringify(event.payload);
+    if (brief) {
+      const summary=x=>"One SQLite trial · "+r.state+" + "+r.event+x+" · "+where+". Rolled back.";
+      const full=summary(body);
+      lines.push(full.length<=126 && full.replace(/\s+/g," ")===full ? full : summary(""));
+    } else {
+      lines.push("Open · "+r.state+" · "+r.event+" L"+r.line+". In one SQLite trial, "+where+
+        ". State, input IDs, queues and timers were unchanged.");
+      lines.push("  Last input at "+atMs+" ms · "+r.event+body+".");
+      if (conflict) lines.push("  "+conflictLine(r,conflict,false));
+    }
+  }
+  return lines;
 }

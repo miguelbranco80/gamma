@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
+import {branchConflict} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
@@ -138,11 +139,18 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
   }
   const examples=[...found.values()], complete=found.size===targets.length, replays=[];
   if (claim.boundary) {
-    const missing=targets.find(t=>!found.has(t.target) && blocked.has(t.target));
-    if (missing && explored.stores<limits.stores) {
-      explored.stores++;
-      return {refusal:await confirmRefusal(fresh,blocked.get(missing.target))};
+    // Several exits can call the same operation. An unproved refusal
+    // on one exit must not hide a universal conflict on a later one.
+    const refused=new Map();
+    for (const {target} of targets) {
+      if (explored.stores>=limits.stores) break;
+      const index=claim.cells[target.i].index;
+      if (!found.has(target) && blocked.has(target) && !refused.has(index)) {
+        explored.stores++;
+        refused.set(index,await confirmRefusal(fresh,blocked.get(target)));
+      }
     }
+    if (refused.size) return {refused};
     requireThat(complete,"Missing committed examples under runtime guards or deferred work");
     if (claim.boundary.deferred.length) for (const [i,path] of paths.entries()) {
       const trial=deferredTrial(p,claim,path,paths,()=>{
@@ -176,13 +184,23 @@ export async function eventRules(compiler,file,digest,out) {
       const gaps=new Set();
       try {
         p??=await enforcedProgram(compiler,file);
-        const {claim,script,expected}=eventRule(plan,p,h);
+        const partition=eventRule(plan,p,h);
+        const {claim,script,expected}=partition;
         fresh??=await enforcedProgram(compiler,file,p);
         const histories=await confirm(plan,p,fresh,h,claim,explored,gaps);
-        if (histories.refusal) {
-          row.refusal=histories.refusal;
+        if (histories.refused) {
+          for (const [index,refusal] of histories.refused) {
+            try {
+              const conflict=branchConflict(compiler,file,p,plan,h,partition,index,refusal,out,rows.length);
+              if (conflict) refusal.conflict=conflict;
+            } catch (e) { gaps.add(e.message.slice(0,140)); }
+          }
+          const [first,...rest]=[...histories.refused.values()].sort((a,b)=>Number(!!b.conflict)-Number(!!a.conflict));
+          row.refusal=first;
+          if (rest.length) row.additionalRefusals=rest;
           row.refusalEvidence=refusalStamp(digest,row);
-          row.reason="A caller trial was rejected by "+row.refusal.rule.name;
+          row.reason=first.conflict ? "No typed request passes all guards on this exit" :
+            "A caller trial was rejected by "+first.rule.name;
         } else {
           const proof={digest:hash(script),expected};
           if (out) {

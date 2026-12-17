@@ -27,27 +27,13 @@ export async function confirmRefusal(fresh,{path,input,rule}) {
 }
 
 export function refusalStamp(digest,r) {
-  return hash(JSON.stringify([digest,r.state,r.event,r.line,r.refusal]));
+  return hash(JSON.stringify([digest,r.state,r.event,r.line,r.refusal,r.additionalRefusals]));
 }
 
-export function refusalLines(report,digest,brief=false) {
+export function checkedRefusals(report,digest) {
   if (!digest || report?.digest!==digest || report.status!=="analyzed") return [];
-  const lines=[];
-  for (const r of report.rows) {
-    if (r.status!=="open" || !r.refusal || r.refusalEvidence!==refusalStamp(digest,r)) continue;
-    const {rule,inputs}=r.refusal;
-    const {atMs,event}=inputs.at(-1);
-    const where=rule.name+" L"+rule.line+" blocked "+rule.operation;
-    const body=event.payload===undefined ? "" : " "+JSON.stringify(event.payload);
-    if (brief) {
-      const summary=x=>"One SQLite trial · "+r.state+" + "+r.event+x+" · "+where+". Rolled back.";
-      const full=summary(body);
-      lines.push(full.length<=126 && full.replace(/\s+/g," ")===full ? full : summary(""));
-    } else {
-      lines.push("Open · "+r.state+" · "+r.event+" L"+r.line+". In one SQLite trial, "+where+
-        ". State, input IDs, queues and timers were unchanged.");
-      lines.push("  Last input at "+atMs+" ms · "+r.event+body+".");
-    }
-  }
-  return lines;
+  return report.rows.filter(r=>r.status==="open" && r.refusal && r.refusalEvidence===refusalStamp(digest,r))
+    .flatMap(r=>[r.refusal,...(r.additionalRefusals??[])].map(refusal=>({
+      state:r.state,event:r.event,line:r.line,refusal
+    })));
 }

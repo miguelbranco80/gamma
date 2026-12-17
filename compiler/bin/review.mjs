@@ -3,6 +3,7 @@
 import { earlyInputs } from "./model/early-inputs.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
 import { eventRules } from "./model/event-replay.mjs";
+import { checkedRefusals } from "./model/event-refusal.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -550,6 +551,10 @@ async function review(files, recover, peer) {
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
+  // A branch can intentionally reject every request. Surface the
+  // contradiction for review without treating one refused sample as proof.
+  if (!both && checkedRefusals(e.eventRules,e.currentInduction?.digest).some(x=>x.refusal.conflict))
+    return "review";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
   const [from, to] = e.compatibility.versions;
