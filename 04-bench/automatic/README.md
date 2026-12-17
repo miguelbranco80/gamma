@@ -1209,12 +1209,22 @@ compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --brief 
 ```sh
 out=$(mktemp -d)
 compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --brief --out "$out/desk"
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --decisions
+node --test 04-bench/automatic/choice-review.test.mjs
 z3 "$out/desk/current/choice-0.smt2"
 node --test 04-bench/automatic/choice-law.test.mjs 04-bench/automatic/empty-slots.test.mjs
 node --test 04-bench/automatic/choice-matrix.test.mjs
 ```
 
 > Select · If pier and hill would each win alone, Press.book.quote takes lower cents, then earlier ready, then pier.
+
+The same rule appears next to `Select` in `--decisions`. This distinguishes
+two bookings that [used to have identical decision views](../auto-holdout/README.md#which-differences-survive-a-shorter-view).
+Both save and send one unchanged offer. Only one prioritizes the price.
+The [reader](../../compiler/bin/model/choice-replay.mjs) checks the
+joint and solo runs for every priority and tie before showing the rule.
+A separate `rule incomplete` means some other part of the handler still
+needs evidence.
 
 [Three copies of the decision](../../compiler/bin/model/choice-proof.mjs) see the same time, input and other saved data. Give one both offers and each of the others just one. Each offer has to be selected unchanged on its own. The first five answers are `sat`. Each side can win on each priority and different records can tie. The last answer is `unsat`. Within this condition there is no exception to the whole rule. Check `evidence.choices` for proof inputs, assumptions and [SQLite examples](../../compiler/bin/model/choice-replay.mjs). Those include a cheaper offer that would be ready later.
 

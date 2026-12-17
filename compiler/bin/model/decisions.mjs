@@ -1,5 +1,6 @@
 import {brief,issues} from "./brief.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
+import {checkedChoices} from "./choice-law.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
 import {replyRows} from "./decision-replies.mjs";
 import {calculationGroups} from "./event-calculation-text.mjs";
@@ -44,6 +45,11 @@ export function decisionLines(report) {
     for (const c of start.cells) add(c.to);
   } else gaps.push("Startup");
   for (const state of action?.live??[]) add(state);
+  const choices=checkedChoices(e.choices,d);
+  const showChoice=c=>{
+    for (const x of choices) if (x.state===c.state && x.event===c.event && x.line===c.line)
+      add(c.state,"  "+x.message);
+  };
   const printed=new Set();
   for (const g of calculationGroups(e.eventRules,d)) {
     const group=complete.filter(c=>c.state===g.state && (c.event===g.event || c.event===g.timer));
@@ -52,6 +58,7 @@ export function decisionLines(report) {
     group.forEach(c=>printed.add(c));
   }
   for (const c of complete) {
+    showChoice(c);
     if (!printed.has(c)) add(c.state,...branches("  "+eventLabel(c),c));
     for (const x of c.cells) if (!x.terminal) add(x.to);
   }
@@ -61,8 +68,12 @@ export function decisionLines(report) {
       if (ignored.length) add(state,"  "+ignored.map(x=>x.event).join(", ")+" → ignored");
     }
   } else gaps.push("implicit ignores and deferrals");
-  for (const row of coverage?.rows??[]) if (row.status!=="complete")
+  for (const row of coverage?.rows??[]) if (row.status!=="complete") {
+    // The ranking theorem has its own witnesses. It can survive a gap
+    // in a different exit, without granting credit for the whole rule.
+    showChoice(row);
     add(row.state,"  "+row.event+" → rule incomplete");
+  }
   if (!coverage) gaps.push("caller and alarm inventory");
   for (const [state,lines] of replies.byState) add(state,...lines);
   if (replies.gaps.length) {

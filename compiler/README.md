@@ -334,7 +334,7 @@ For [two computed quantities](../04-bench/automatic/README.md#when-do-two-calcul
 
 [Matching a saved record to a request](../04-bench/automatic/README.md#which-parts-of-the-saved-order-reach-the-booking) uses the existing induction and outgoing certificates. `evidence.requestRecords` groups direct equalities, including nested fields, and records differences seen in fresh SQLite runs. Each match is conditional on issuing the request from the named handler. Matching names only suggest comparisons.
 
-[Choices between saved records](../04-bench/automatic/README.md#which-offer-gets-chosen) show which field wins a disagreement and how ties break. `evidence.choices` checks what the handler does when each record qualifies alone. `evidence.emptySlots` can show why a fresh instance never gets both. A rule about a handler alone says nothing about how the records got there.
+[Choices between saved records](../04-bench/automatic/README.md#which-offer-gets-chosen) show which field wins a disagreement and how ties break. `evidence.choices` checks what the handler does when each record qualifies alone. `--decisions` includes the ranking and final tie next to the corresponding event. Other exits can remain incomplete. `evidence.emptySlots` can show why a fresh instance never gets both. A rule about a handler alone says nothing about how the records got there.
 
 When a stored instant agrees with an active alarm, [reply comparisons](../04-bench/automatic/README.md#which-reply-wins-at-the-alarm) can show whether an answer arriving exactly on time can still fill a slot. Single-file `review` checks the handler and demonstrates the live request on SQLite. See `evidence.replyWindows`.
 

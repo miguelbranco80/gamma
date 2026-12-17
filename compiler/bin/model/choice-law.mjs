@@ -1,9 +1,9 @@
 // Single-file analysis. No owner contract, examples or comparison version.
 import { choices, proveChoice } from "./choice-proof.mjs";
-import { examples } from "./choice-replay.mjs";
+import { checkChoiceExamples,examples } from "./choice-replay.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { inductionPlan } from "./induction.mjs";
-import { requireThat,wireKey } from "./load.mjs";
+import { hash,requireThat,wireKey } from "./load.mjs";
 import { RequestMismatch } from "./replay-commands.mjs";
 import { program } from "./upgrade-store.mjs";
 
@@ -41,7 +41,8 @@ export async function choiceLaws(compiler,file,digest,out) {
     report.error = e.message.slice(0,180);
     for (const row of report.rows) row.status = "open";
   }
-  return {...report,gaps:[...gaps]};
+  const result={...report,gaps:[...gaps]};
+  return {...result,evidence:hash(JSON.stringify(result))};
 }
 
 function priority({path,type,order}) {
@@ -98,4 +99,19 @@ export function choiceFull(result) {
     for (const x of cases.values()) lines.push("  SQLite · "+example(row,x));
   }
   return lines;
+}
+
+// A decision view can be regenerated from a saved report. Keep the rule
+// with the exact handler and compile that supplied the triples.
+export function checkedChoices(result,digest) {
+  if (!digest || result?.digest!==digest || result.status!=="analyzed") return [];
+  try {
+    const {evidence,...body}=result;
+    if (hash(JSON.stringify(body))!==evidence) return [];
+    return body.rows.filter(r=>r.status==="proved").map(row=>{
+      checkChoiceExamples(row);
+      const {state,event,line}=row;
+      return {state,event,line,message:message(row)};
+    });
+  } catch { return []; }
 }

@@ -727,3 +727,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 655. [Did the comparison catch the mistake the shop cares about?](2026-12-17-notice-zero.md) ten readers tried 22 edits. The compiler found every changed program, but one first example was outside the shop’s rules.
 656. [Which yard wins while the ticket is coming back?](2026-12-17-two-inputs-one-yard.md) two successful replies, both caller orders and repeated inputs. The shop can retain a move for the next dispatch.
 657. [Does the decision view show what the short review misses?](2026-12-17-can-a-shorter-view-hide-a-rule.md) 191 single programs, 26 mistakes hidden in short summaries and a counterexample in the opposite direction.
+658. [Which of two correct bookings wins?](2026-12-17-price-or-pickup.md) put the checked priorities and final tie beside the event that chooses a record.

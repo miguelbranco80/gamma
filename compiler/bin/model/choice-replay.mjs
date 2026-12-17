@@ -188,3 +188,26 @@ export async function examples(plan,p,fresh,q,bounds,stats,gaps) {
   gaps.add("Missing SQLite triples for "+row.event);
   if (row.guards) row.reason = "Could not confirm every case in SQLite with executable guards";
 }
+
+// Recheck each joint run against its two solo runs before adding a rule
+// to a handler. The order of discovery can differ from the order of goals.
+export function checkChoiceExamples(row) {
+  const remaining=new Set(goals(row));
+  const answers=[...Array(remaining.size).fill("sat"),"unsat"];
+  if (row.tie===null) answers.push("unsat");
+  requireThat(remaining.size && row.examples.length===remaining.size &&
+    same(answers,row.proof.expected) && row.proof.questions.length===answers.length &&
+    /^[0-9a-f]{64}$/.test(row.proof.digest),"Incomplete choice proof");
+  for (const x of row.examples) {
+    const {runs}=x;
+    requireThat(/^[0-9a-f]{64}$/.test(x.queryDigest) && runs.length===3 &&
+      runs.every(r=>r.before.tag===row.state && r.trace.at(-1).event.kind===row.event &&
+        r.requests.every(c=>c.kind===row.operation)),"Incomplete choice triple");
+    const test=[...remaining].find(goal=>{
+      const seen=compare(row,runs,goal);
+      return seen && x.kind===seen.kind && x.field===seen.field && x.selected===seen.selected &&
+        same(x.pair,seen.pair);
+    });
+    requireThat(test && remaining.delete(test),"Missing or repeated ranking example");
+  }
+}
