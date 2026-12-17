@@ -7,6 +7,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { afterInput } from "./after-input.mjs";
 import { earlierWrites } from "./earlier-writes.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
+import { insertions } from "./exchange-insertions.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSamples, routeSearch } from "./exchange-routes.mjs";
@@ -121,12 +122,13 @@ async function observe(p,g,stats,gaps,questions,variations) {
     if (q.record && !p.writerTrials) start++;
     if (a) {
       compareRecord?.(a);
+      if (q.from === "insertedInput") row.insertedInput = true;
       row.example ??= a;
       if (q.record) continue;
       if (q.sides.length === 1) break;
       const b = await replay(q.sides[1]);
       add(a,b,q);
-      if (disagreement.size || row.pairs?.length >= bounds.pairs ||
+      if (disagreement.size || row.pairs?.length >= bounds.pairs || (row.insertedInput && row.pairs) ||
           g.fields.every(k => ["exchange","sameKey"].includes(proved.get(k)) || varied.has(k))) break;
     }
     if (stats.assignments - start >= bounds.attempts) { gaps.add("attempts"); break; }
@@ -227,6 +229,17 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
         await observe(p,g,retry,gaps,questions,variations);
       }
       if (stats.replyPrefixes) result.limits += " A separate retry of remote reply inputs uses the same execution limits.";
+    }
+    // Retry only open suffix questions after the original searches.
+    if (!p.machine.local) {
+      for (const g of missing) {
+        if (!g.row.later || g.row.example || g.row.pairs) continue;
+        const questions = insertions(g,groups,bounds);
+        if (!questions.length) continue;
+        const retry = stats.insertions ??= { assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
+        await observe(p,g,retry,gaps,questions,variations);
+      }
+      if (stats.insertions) result.limits += " Inserting one input into a confirmed path uses a separate allowance with the same execution limits.";
     }
     if (variations) result.variations = variations.summary();
     result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups,reach?.retireOnly);

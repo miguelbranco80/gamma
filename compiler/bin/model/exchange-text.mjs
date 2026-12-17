@@ -17,10 +17,12 @@ export function exchangeMessages(report, limit = 3) {
   const rank = r => Number(!!r.earlierWrite?.example)*32 + Number(!!handoff(r))*24 +
     Number(batched && r.scope === "same-decision")*16 + Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
     Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
-  const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
+  const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) =>
+    Number(!!a.insertedInput) - Number(!!b.insertedInput) || rank(b)-rank(a));
   const excluded = report.afterInput?.status === "proved" ? report.afterInput.excluded : [];
+  const immediate = report.afterInput?.status === "proved" ? report.afterInput.immediate ?? [] : [];
   const single = report.afterInput?.status === "proved" ? report.afterInput.single ?? [] : [];
-  if (!rows.length && !excluded.length && !single.length) return ["No matching write confirmed for the exchange checks. See --json."];
+  if (!rows.length && !excluded.length && !immediate.length && !single.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
   if (batched) lines.push("  With two callers, the simulated host accepts an exact external answer for the queued item.");
@@ -36,6 +38,9 @@ export function exchangeMessages(report, limit = 3) {
       lines.push("    No new " + operation + " after " + receivedIn + " handles " + items.map(x => x.event).join(" or "));
     }
   }
+  for (const x of immediate.slice(0,limit))
+    lines.push("  Proved on a fresh instance · " + x.event + " in " + x.receivedIn +
+      " cannot queue " + x.operation + " in that decision. Later decisions are separate.");
   for (const row of rows.slice(0,limit)) {
     const scope = !row.later ? "this decision only" : row.direct ? "this decision or later" : "later";
     lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation + " · " + scope);
@@ -113,6 +118,12 @@ export function exchangeMessages(report, limit = 3) {
     }
     const open = row.fields.filter(f => f.status === "open").map(f => f.name);
     if (open.length || row.omitted.length) lines.push("    Open · " + [...open,...row.omitted].join(", "));
+  }
+  const extra = rows.slice(limit).filter(r => r.insertedInput);
+  for (const items of [...Map.groupBy(extra,r => JSON.stringify([r.operation,r.receivedIn])).values()].slice(0,limit)) {
+    const {operation,receivedIn} = items[0];
+    lines.push("  SQLite also reached " + operation + " after " +
+      items.slice(0,4).map(r => r.event).join(" or ") + " in " + receivedIn + ".");
   }
   if (report.rows.length > limit || rows.length < report.rows.length) lines.push("  More cases and search limits in --json.");
   return lines;

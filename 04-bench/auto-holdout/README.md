@@ -144,6 +144,31 @@ leaves open. The inventory checks all 460 archived runs. A separate
 [SQLite driver](case-replays.mjs) exercises six of the cases outside
 the ten comparisons, including the original alongside each edit.
 
+### Can the input lead to another write?
+
+Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after
+`plan` and `single`. This [source audit](later-writes.mjs) rebuilds
+the exchange questions for all 189 compiling sources. A second driver
+uses the public store, a manual clock and its own SQL checks to
+replay both sides of each [inserted input](../automatic/README.md#can-a-booking-follow-a-refusal)
+pair. It checks attempted and cancelled calls as well as the final write.
+The replies are simulated. Only the programs come from the archive.
+
+After allowing an additional input on a confirmed route, 466 of 467
+rows had examples. Of these, 443 showed different writes with the
+original exchange fixed. The remaining row has a proof excluding a
+write during the French reply itself. All 467 separately rule out
+an earlier queued write surviving. These two exclusions have different
+meanings. We had counted an earlier-write result toward later reachability
+in an initial reading. The complete recount at `74fbf44` was 374
+confirmed and 93 open, with zero later-write exclusions.
+
+The new examples included 331 pairs on 92 rows. Independent replay
+checked 662 starts, 980 replies, 662 timer firings and 1,994 handoffs,
+including 352 cancelled calls. This still left 767 open questions
+about individual fields. One changing field tells us little about
+another field in the same request.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

@@ -3,6 +3,7 @@
 // a low-level dispatch. No local answer is invented.
 import { ContractError } from "../../../runtime/src/index.ts";
 import { advance } from "./decision-model.mjs";
+import { extendedInputs } from "./exchange-insertions.mjs";
 import { requireThat, same } from "./load.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
@@ -43,19 +44,32 @@ async function confirm(p, trace, anchor, source, target) {
     // an expiry intervenes. The target does not receive a synthetic answer.
     await run.claim([{ kind: target.kind, attemptId: target.attemptId, claimGen: 1 }]);
     const write = claimed(run, saved, target, "Dispatched");
+    // An inserted decision can replace a whole set of sibling reads.
+    // Verify all intervening handoffs, including any subsequently
+    // cancelled attempts, against the issued command and durable row.
+    const others = run.calls.filter(x => x !== request && x !== write);
+    if (trace[0].pending) for (const c of others) {
+      const issued = trace.find(t => t.first <= c.attemptId && c.attemptId < t.limit);
+      const command = issued?.pending.find(x => x.attemptId === c.attemptId);
+      if (!command) throw new ClaimMismatch("Unexpected intervening exchange request");
+      const answered = inputs.some(i => i.event?.attemptId === c.attemptId);
+      const live = trace.at(-1).pending.some(x => x.attemptId === c.attemptId);
+      claimed(run,saved,command,answered ? "Settled" : live ? "Dispatched" : "Cancelled");
+    }
     return { inputs, anchor, ...(request && { request }), answer: inputs[anchor].event, write,
-      others: run.calls.filter(x => x !== request && x !== write) };
+      others };
   });
 }
 
 export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
-  const { steps, anchor, issue, inputs: fixed } = proposal;
-  const length = fixed?.length ?? steps.length;
+  const { steps, anchor, issue, inputs: fixed, extend } = proposal;
+  const length = extend ? extend.length + 1 : fixed?.length ?? steps.length;
   if (!length || length > bounds.steps) return;
   async function visit(previous, index, trace, source) {
     const step = steps?.[index];
     if (step && (previous?.state.tag ?? null) !== step.from) return;
-    const inputs = fixed ? [fixed[index]] : step.seed ? [{atMs:previous?.now ?? 0,...step.seed}] :
+    const inputs = extend ? extendedInputs(p,g.row,proposal,index,previous,gaps) :
+      fixed ? [fixed[index]] : step.seed ? [{atMs:previous?.now ?? 0,...step.seed}] :
       [...(step.text ?? []).flatMap(fields => inputsFor(p,{...step,fields},previous,gaps)),
         ...inputsFor(p, step, previous, gaps)];
     if (!fixed && !index && proposal.alternatives)
@@ -83,7 +97,8 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
         if (issue !== undefined && (request.attemptId < trace[issue].first || request.attemptId >= trace[issue].limit)) continue;
         selected = { index, request };
       }
-      const path = [...trace,{ input, next: next.state.tag, first: previous?.next ?? 1, limit: next.next }];
+      const path = [...trace,{ input, next: next.state.tag, first: previous?.next ?? 1, limit: next.next,
+        ...((extend || g.row.insertedInput) && {pending:next.pending}) }];
       if (index < length-1) {
         const result = await visit(next, index+1, path, selected);
         if (result) return result;

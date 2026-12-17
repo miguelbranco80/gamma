@@ -8,6 +8,7 @@ import { afterInput } from "../../compiler/bin/model/after-input.mjs";
 import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
 import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
 import { exchangeGroups } from "../../compiler/bin/model/exchange-proof.mjs";
+import { withDecisionScopes } from "../../compiler/bin/model/exchange-scopes.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { solve } from "../../compiler/bin/model/source-prefix.mjs";
@@ -102,5 +103,84 @@ test("counts matter, and an extra call or opaque assignment must weaken the resu
     else if (change === "limit") assert.equal(summary.status,"open");
     else assert.equal(summary.status,"proved",summary.error);
     assert.notEqual(row.reachability,"excluded",change);
+  }
+});
+
+const captions = stripped("04-bench/auto-holdout/field/subtitle/app.gamma");
+const reenter = captions.replace("stay Checking(w with { other: Some(en.at)", "enter Checking(w with { other: Some(en.at)");
+const french = "Catalog.locate.french::Found";
+const immediate = row => row.event === french && row.scope === "same-decision";
+
+// Deliberately try the retired reply. The same two answers can queue
+// work in the opposite order, or in either order with a stay.
+function attach(machine,englishFirst) {
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"captions",nowMs:()=>0});
+  try {
+    const id = "upload", claim = () => db.claimPendingOutbox(id,0,machine.protocol.command);
+    db.createInstance(machine,id,{cut:"final",english:"en",french:"fr"});
+    const [en,fr] = claim();
+    const answer = ({kind,attemptId,claimGen,payload}) => db.dispatchEvent(machine,id,{
+      kind:kind+"::Found",attemptId,claimGen,payload:{...payload,at:payload.file === "en" ? 21 : 12}
+    });
+    assert.ok(answer(englishFirst ? en : fr).accepted);
+    assert.deepEqual(claim(),[]);
+    const second = answer(englishFirst ? fr : en);
+    if (second.duplicate) {
+      assert.equal(db.db.prepare("SELECT status FROM outbox WHERE attempt_id=?").get(fr.attemptId).status,"Cancelled");
+      assert.deepEqual(claim(),[]);
+      return false;
+    }
+    assert.ok(second.accepted);
+    const [write] = claim();
+    assert.equal(write.kind,"Feed.attach");
+    assert.deepEqual(write.payload,{cut:"final",english:"en",french:"fr",shift:9});
+    return true;
+  } finally { db.close(); }
+}
+
+test("re-entry excludes one issuing decision but permits the same write later",async t => {
+  const {dir,file} = fixture(t,reenter);
+  const r = await exchanges(gamma,file,undefined,dir);
+  assert.equal(r.status,"analyzed",r.error);
+  const {proof,excluded,immediate:[q],operations} = r.afterInput;
+  assert.deepEqual(excluded,[]);
+  assert.equal(q.event,french);
+  assert.equal(r.rows.find(immediate).reachability,"excluded");
+  assert.ok(r.rows.find(x => x.event === french && x.later).pairs);
+  const text = exchangeMessages(r).join("\n");
+  assert.match(text,/french::Found in Checking cannot queue Feed.attach in that decision/);
+  assert.doesNotMatch(text,/No new Feed.attach after Checking/);
+  const script = readFileSync(join(dir,"after-input.smt2"),"utf8");
+  assert.equal(hash(script),proof.digest);
+  assert.deepEqual(solve(script,bounds).split("\n"),proof.expected);
+  const at = script.indexOf("; no Feed.attach during " + french);
+  assert.ok(at > 0 && q.queries.length);
+  const count = operations.indexOf("Catalog.locate.french");
+  const weaker = script.slice(0,at)+script.slice(at).replace("(> pending"+count+" 0)","true");
+  assert.equal(solve(weaker,bounds).split("\n")[q.queries[0]],"sat");
+  const {machine} = await prepare(file);
+  assert.equal(attach(machine,true),false);
+  assert.equal(attach(machine,false),true);
+  writeFileSync(file,captions);
+  const restored = await exchanges(gamma,file);
+  assert.ok(restored.rows.find(immediate).pairs);
+  assert.equal(attach((await prepare(file)).machine,true),true);
+});
+
+test("deferred, unknown, duplicated or unproved requests cannot establish the narrow exclusion",async t => {
+  const {file} = fixture(t,reenter);
+  for (const edit of ["defer","unknown","duplicate","size","conflict"]) {
+    const {plan,machine,groups} = await prepare(file);
+    const all = withDecisionScopes(groups,bounds,new Set());
+    const row = all.find(g => immediate(g.row)).row;
+    const init = plan.handlers[0].routes.find(r => r.sends.length);
+    if (edit === "defer") machine.source.states.Checking.defer.push(french);
+    if (edit === "unknown") delete init.updates["saved.other.#isSome"];
+    if (edit === "duplicate") init.sends.push(init.sends.find(s => s.operation === "Catalog.locate.french"));
+    if (edit === "conflict") row.example = {};
+    const {summary} = afterInput(plan,machine,all,edit === "size" ? {...bounds,bytes:16} : bounds);
+    assert.notEqual(row.reachability,"excluded",edit);
+    if (edit === "conflict") assert.equal(summary.status,"disagreement");
+    else assert.equal(summary.status,"open",edit);
   }
 });

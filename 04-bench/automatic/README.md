@@ -3194,6 +3194,37 @@ when the whole launch is fixed. Other fields can still vary.
 node --test 04-bench/automatic/exchange-reply-prefixes.test.mjs
 ```
 
+### Can a booking follow a refusal?
+
+Yes, even when both offers are required. One press replies `Busy`.
+Then `Revise` cancels the other request and asks both presses again.
+The new offers arrive on attempts 3 and 4. At the alarm the adapter
+sees the booking on attempt 5. This says nothing about whether the
+first refusal should prevent a later booking.
+
+For a missing example, [the search](../../compiler/bin/model/exchange-insertions.mjs)
+tries inserting an input immediately before or after another handled
+input in the same state. A confirmed run can supply a path for a
+further insertion. It rebuilds timers and attempts from live work
+and checks the resulting handoffs and stored rows in fresh SQLite
+runs. See `currentExchanges.explored.insertions`. The extra search
+tries at most four paths per row and shares a separate allowance of
+384 decisions and 48 replays across the rows. A miss stays open.
+
+The [subtitle edit](after-input.test.mjs) has a different answer for
+each scope. When English arrives first, re-entering `Checking` cancels
+the French lookup. When French arrives first it can leave the English
+lookup live. Only the English reply can queue `Feed.attach`, even
+though the French reply can precede that write. The [induction](../../compiler/bin/model/after-input.mjs)
+checks every issuing route against the live request counts and saved
+tags. In `currentExchanges.afterInput`, `immediate` applies only to
+that decision. `excluded` also applies to later decisions. The separate
+`earlierWrite` question asks whether a previously queued write survived.
+
+```sh
+node --test 04-bench/automatic/{exchange-reply-prefixes,after-input}.test.mjs
+```
+
 ### What can a Writer do with one answer?
 
 Run `compiler/bin/gamma review 04-bench/exp5-publish/indexer.gamma`. For a [local Writer](../../compiler/bin/model/writer-exchanges.mjs), launch a real caller, flush the committed queue and drive the assigned batch. Stop when the adapter sees the next write. The caller is still waiting. The [tests](writer-exchanges.test.mjs) rebuild each history independently and check the dispatch record, the queue and the caller.

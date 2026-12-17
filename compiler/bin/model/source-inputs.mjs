@@ -74,7 +74,7 @@ export function inputsFor(p, step, previous, gaps) {
   }
   const payload = (event, value) => value === undefined ? event : { ...event, payload: value };
   if (inputs.events.has(kind)) {
-    return samples(p.layout.events[kind], ["input"], [previous.context])
+    return samples(p.layout.events[kind], ["input"], [previous.context,...(step.references ?? [])])
       .map(value => ({ atMs: now, event: payload({ kind }, value) }));
   }
   if (!inputs.replies.has(kind)) return [];

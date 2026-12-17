@@ -62,7 +62,7 @@ function possible(plan,{bits},bounds) {
 // cancellations, ignored inputs, alarm order and caller restrictions.
 function discover(edges, anchors, {ops,consume}) {
   const outgoing = Map.groupBy(edges,e => key([e.h.from,e.i]));
-  const known = new Map(), todo = [], issued = new Map();
+  const known = new Map(), todo = [], issued = new Map(), direct = new Map();
   function visit(tag,mask,counts,seen) {
     const id = key([tag,mask,counts]);
     const old = known.get(id);
@@ -84,7 +84,11 @@ function discover(edges, anchors, {ops,consume}) {
     const retire = consume(h);
     if (cell.counts[retire] === 0) continue;
     const seen = new Set(cell.seen);
-    if (anchors.has(h)) seen.add(anchors.get(h));
+    if (anchors.has(h)) {
+      seen.add(anchors.get(h));
+      if (!direct.has(h)) direct.set(h,new Set());
+      for (const s of sends) if (s.kind === "write") direct.get(h).add(s.operation);
+    }
     for (const a of seen) {
       if (!issued.has(a)) issued.set(a,new Set());
       for (const s of sends) if (s.kind === "write") issued.get(a).add(s.operation);
@@ -95,14 +99,14 @@ function discover(edges, anchors, {ops,consume}) {
     });
     cell.links.set(edge,visit(r.to,j,next,seen));
   }
-  return { cells: [...known.values()], issued, moves, graph };
+  return { cells: [...known.values()], issued, direct, moves, graph };
 }
 
 // For any number of successful decisions, a marker can remain zero
 // or nondeterministically remember one handled occurrence forever.
 // Use actual nonnegative counts, not the discovery graph's saturation
 // rule. The invariant is downward closed under further retirement.
-function check(plan,anchors,{bits,ops,consume},cells,excluded,single,bounds) {
+function check(plan,anchors,{bits,ops,consume},cells,excluded,immediate,single,bounds) {
   let script = plan.smt;
   const define = (name,sort) => {
     script += "(declare-const " + name + " " + sort + ")\n";
@@ -136,6 +140,15 @@ function check(plan,anchors,{bits,ops,consume},cells,excluded,single,bounds) {
     const post = invariant(r.to,r.updates,next,after,writes);
     const violations = r.sends.filter(s => s.kind === "write").flatMap(s =>
       excluded.filter(x => x.operation === s.operation).map(x => and([eq(after,x.marker),s.when])));
+    // This handler may enable a later write. Only exclude sends made
+    // by this decision itself, on every route from the invariant.
+    for (const x of immediate) if (x.marker === anchors.get(h)) {
+      const sites = r.sends.filter(s => s.kind === "write" && s.operation === x.operation);
+      if (!sites.length) continue;
+      script += "; no " + x.operation + " during " + x.event + " in " + x.receivedIn + "\n";
+      (x.queries ??= []).push(expected.length);
+      violations.push(...sites.map(s => s.when));
+    }
     script += "; " + (init ? "start" : "handler") + " at " + h.line + " -> " + r.line + "\n";
     script += test(and([old,pre(h,r),mark,...(retire < 0 ? [] : ["(> " + pending[retire] + " 0)"]),
       or(["(not " + post + ")",...violations])]));
@@ -163,18 +176,22 @@ export function afterInput(plan,machine,groups,bounds) {
   const rows = groups.filter(g => g.row.scope !== "same-decision");
   const self = groups.filter(({h,row}) => row.source === "reply" && row.request === row.operation &&
     h.routes.some(r => !r.entered));
-  if (!self.length && !rows.some(g => !g.row.example && !g.row.pairs)) return;
+  if (!self.length && !groups.some(g => !g.row.example && !g.row.pairs)) return;
   const summary = { status:"open", limits,
     scope:"New writes queued during or after this handler on one fresh instance, with ordinary SQLite retirement. The single-operation limit counts Pending and Dispatched attempts together before retirement. No upgrade, delivery or intent claim." };
   try {
     const dims = dimensions(plan,machine);
     const anchors = new Map([...new Set(rows.map(g => g.h))].map((h,i) => [h,i+1]));
     const edges = possible(plan,dims,bounds);
-    const {cells,issued,moves,graph} = discover(edges,anchors,dims);
+    const {cells,issued,direct,moves,graph} = discover(edges,anchors,dims);
+    const describe = g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation});
     const excluded = rows.filter(g => {
       const may = issued.get(anchors.get(g.h));
       return may && !may.has(g.row.operation);
-    }).map(g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation}));
+    }).map(describe);
+    const matches = (x,h,row) => anchors.get(h) === x.marker && x.operation === row.operation;
+    const immediate = groups.filter(({h,row}) => row.scope === "same-decision" &&
+      direct.has(h) && !direct.get(h).has(row.operation) && !excluded.some(x => matches(x,h,row))).map(describe);
     Object.assign(summary,{ cells:cells.length, moves, operations:dims.ops, bits:Object.fromEntries(dims.bits) });
     // A handled reply retires one actual attempt on its exact route.
     // Omit deferred answers and operations outside the count budget.
@@ -185,22 +202,26 @@ export function afterInput(plan,machine,groups,bounds) {
       const counts = cells.filter(c => c.tag === state).map(c => c.counts[i]);
       if (counts.includes(1) && counts.every(n => n <= 1)) single.push({state,operation,maxLive:1});
     }
-    if (!excluded.length && !single.length) return {summary,graph};
-    const {script,proof} = check(plan,anchors,dims,cells,excluded,single,bounds);
+    if (!excluded.length && !immediate.length && !single.length) return {summary,graph};
+    const {script,proof} = check(plan,anchors,dims,cells,excluded,immediate,single,bounds);
+    if (immediate.length) summary.scope += " An immediate exclusion applies only to the selected decision.";
     let disagreement = false;
     for (const {h,row} of groups) {
-      if (!excluded.some(x => anchors.get(h) === x.marker && x.operation === row.operation)) continue;
+      const narrow = row.scope === "same-decision" && immediate.some(x => matches(x,h,row));
+      if (!narrow && !excluded.some(x => matches(x,h,row))) continue;
       const conflict = !!(row.example || row.pairs);
       disagreement ||= conflict;
       row.reachability = conflict ? "disagreement" : "excluded";
       if (!conflict) {
-        row.reason = "No new write to this operation can follow the handled input";
+        row.reason = narrow ? "This decision cannot queue a new write to this operation" :
+          "No new write to this operation can follow the handled input";
         row.fields = [];
       }
     }
     const retireOnly = new Set(disagreement ? [] : self.filter(({h,row}) => single.some(q =>
       q.operation === row.operation && q.state === h.from && dims.ops[dims.consume(h)] === q.operation)));
-    return {script,graph,retireOnly,summary:{...summary,proof,excluded,single,status:disagreement ? "disagreement" : "proved"}};
+    return {script,graph,retireOnly,summary:{...summary,proof,excluded,...(immediate.length && {immediate}),
+      single,status:disagreement ? "disagreement" : "proved"}};
   } catch (e) {
     return {summary:{...summary,error:e.message.slice(0,240)}};
   }

@@ -778,3 +778,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 706. [Which comparison does the program offer?](2026-12-17-which-comparison-does-the-program-offer.md) A row for every previously analyzed mistake, with what we could observe and what still needs an owner.
 707. [One scan at two times](2026-12-17-one-scan-at-two-times.md) Earlier delivery can legitimately change the outcome even on the same saved data.
 708. [One permit check at a time](2026-12-17-one-permit-check-at-a-time.md) Remove the test inside a result when the reader is already looking at that case.
+709. [A later write can belong to the next round](2026-12-17-writes-after-a-refusal.md) Check a new write separately from an old one surviving.
