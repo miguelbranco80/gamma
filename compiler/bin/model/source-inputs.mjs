@@ -100,3 +100,14 @@ export function valid(p, input) {
     throw e;
   }
 }
+
+// Only a replay that reopens a durable store with an outstanding write
+// may use this proposal. The runner must actually generate the event.
+export function rebootInputs(p,step,frame,gaps) {
+  if (!step.event?.endsWith("::UncertainCrash")) return inputsFor(p,step,frame,gaps);
+  if (frame.pending.length!==1) return [];
+  const [cmd] = frame.pending;
+  if (cmd.readonly || cmd.kind+"::UncertainCrash"!==step.event) return [];
+  const {attemptId} = cmd;
+  return [{atMs:frame.now,event:{kind:step.event,attemptId,claimGen:1,payload:{attemptId}}}];
+}

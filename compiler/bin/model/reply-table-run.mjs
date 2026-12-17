@@ -1,0 +1,173 @@
+// Keep the source proof separate from the execution evidence. Exercise
+// each end of every interval, each Boolean and each unconditional reply.
+import { mkdtempSync,rmSync,writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { ContractError,sameValue } from "../../../runtime/src/index.ts";
+import { enforcedProgram } from "./compare-rules.mjs";
+import { commitStep,decision } from "./guided-replay.mjs";
+import { holds } from "./induction-logic.mjs";
+import { inductionPlan } from "./induction.mjs";
+import { observed } from "./invariant-samples.mjs";
+import { hash,requireThat,same } from "./load.mjs";
+import { observingInputs } from "./receipt-run.mjs";
+import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
+import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
+import { scriptedRun } from "./scripted-run.mjs";
+import { fault,rebootInputs,valid } from "./source-inputs.mjs";
+import { prefixLimits,proposals } from "./source-prefix.mjs";
+
+const bounds={...prefixLimits,steps:8,paths:36,perGoal:4,goals:18,assignments:26,decisions:260,stores:32,rows:6};
+const crash=s=>s.input.event?.kind.endsWith("::UncertainCrash");
+const signature=(digest,row)=>hash(JSON.stringify([digest,row.claim,row.proof?.digest,row.samples]));
+const check=(ok,reason)=>{ if (!ok) throw new RequestMismatch(reason); };
+const reading=(p,state,{view,to})=>observed({display:p.views[view](state)},["display",...to].join("."));
+
+function targets({entries},hs) {
+  const goals=[];
+  for (const {event,cells} of entries) {
+    const h=hs.find(r=>r.event===event);
+    for (const cell of cells) {
+      const values=cell.lo===undefined ? [cell.flag] : new Set([cell.lo,cell.hi]);
+      for (const value of values) {
+        const goal=cell.lo===undefined ? membership(h,cell) : holds(h.vars,{a:cell.field,op:"==",b:value});
+        goals.push({h,goal,target:{event,cell,value}});
+      }
+    }
+  }
+  requireThat(goals.length<=bounds.goals,"Too many reply endpoints");
+  return goals;
+}
+
+// At the last step, compare the actual deciding input, before using the
+// example as evidence for a particular row. An outcome in the wrong row
+// is a disagreement even if another successful example would fit.
+function endpoint(input,{event,cell,value}) {
+  if (event!==input.event?.kind) return false;
+  return !cell.field || observed({input:input.event.payload},cell.field)===value;
+}
+
+export async function replayTable(fresh,path,claim,target) {
+  const dir=path.some(crash) && mkdtempSync(join(tmpdir(),"gamma-answers-"));
+  const witness={states:[],reboots:[],...(dir && {dbPath:join(dir,"run.db")})};
+  const received=[], machine=observingInputs(fresh.machine,received);
+  try {
+    return await scriptedRun({...fresh,machine},async run=>{
+      const issued=[], trace=[];
+      for (const step of path) {
+        const {input,frame}=step;
+        const from=trace.length ? run.state().tag : null;
+        const delivered=await commitStep(run,step);
+        check(sameValue(run.state(),frame.state) && sameValue(run.store.getContext("sample"),frame.context),
+          "SQLite stored a different state or launch context");
+        checkCommands(run,issued,step);
+        trace.push({from,atMs:input.atMs,...delivered});
+      }
+      check(received.length===path.length && received.every((r,i)=>sameValue(r,path[i].input)) &&
+        sameValue(witness.states,path.map(s=>s.frame.state)) && witness.reboots.length===path.filter(crash).length,
+        "Different committed inputs, states or worker replacements");
+      const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
+      const {cell}=target;
+      check(last.from===claim.state && endpoint(last,target) && state.tag===cell.state &&
+        machine.terminalTags.has(state.tag)===cell.terminal && shown===cell.value,
+        "The committed reply or public value disagrees with the decision table");
+      return {trace,reboots:witness.reboots,state:state.tag,shown};
+    },{witness});
+  } finally {
+    if (dir) rmSync(dir,{recursive:true,force:true});
+  }
+}
+
+async function samples(plan,p,fresh,job,claim,explored) {
+  const goals=targets(claim,job.hs), found=new Map(), gaps=new Set();
+  const search={explored:{assignments:0}};
+  const full=()=>explored.stores>=bounds.stores || explored.decisions>=bounds.decisions;
+  async function visit(steps,target,path=[],frame) {
+    const step=steps[path.length], last=path.length+1===steps.length;
+    if ((frame?.state.tag??null)!==step.from) return;
+    for (const input of rebootInputs(p,step,frame,gaps)) {
+      if (found.has(target) || full()) return;
+      if (!valid(p,input) || last && !endpoint(input,target)) continue;
+      explored.decisions++;
+      let next;
+      try { next=decision(p,frame,input); }
+      catch (e) {
+        if (!(fault(e) || e instanceof ContractError)) throw e;
+        gaps.add(e.name);
+        continue;
+      }
+      if (!next.frame || next.steps.length!==1 || next.steps[0].ignored || next.steps[0].deferred) continue;
+      const prefix=[...path,{input,...next}];
+      if (!last) {
+        if (next.frame.state.tag===step.to) await visit(steps,target,prefix,next.frame);
+        continue;
+      }
+      const {cell}=target, state=next.frame.state;
+      check(state.tag===cell.state && reading(p,state,claim.field)===cell.value,
+        "Generated reply differs from the proposed decision table");
+      explored.stores++;
+      try { found.set(target,await replayTable(fresh,prefix,claim,target)); }
+      catch (e) {
+        if (e instanceof RequestMismatch) throw e;
+        gaps.add(e.message.slice(0,100));
+      }
+    }
+  }
+  for (const {steps,target} of proposals(plan,goals,search,gaps,bounds)) {
+    if (!found.has(target)) await visit(steps,target);
+    if (found.size===goals.length || full()) break;
+  }
+  const open=goals.find(g=>!found.has(g.target));
+  requireThat(!open,"Missing guarded replay of "+open?.target.event+" · "+[...gaps].join(", "));
+  return goals.map(({target})=>found.get(target));
+}
+
+export async function replyTables(compiler,file,digest,projection,out) {
+  if (!projection?.viewConstants?.length) return;
+  const rows=[], explored={decisions:0,stores:0};
+  const report={status:"analyzed",rows,explored,bounds,
+    scope:"If a validated matching reply commits in this state and the field is read successfully, the table describes that immediate result.",
+    limits:"Checks all projected routes. Intervals do not imply that every value is valid or reachable. Examples use fresh SQLite instances, executable guards and simulated services. Excludes deferral, keyed replies and local peers."};
+  try {
+    const plan=inductionPlan(compiler,file,digest);
+    report.digest=plan.digest;
+    requireThat(same(plan.viewConstants,projection.viewConstants) && same(plan.viewCopies,projection.viewCopies),
+      "Changed source view metadata");
+    const p=await enforcedProgram(compiler,file);
+    requireThat(p.info.digest===plan.digest,"Different executable for reply analysis");
+    let fresh;
+    for (const job of tableJobs(plan,p)) {
+      if (rows.length>=bounds.rows) { report.truncated=true; break; }
+      const row={status:"open",state:job.state,operation:job.operation,field:job.field};
+      rows.push(row);
+      try {
+        const {claim,script,expected}=certifyTable(plan,p,job);
+        fresh??=await enforcedProgram(compiler,file,p);
+        const checks=await samples(plan,p,fresh,job,claim,explored);
+        const proof={digest:hash(script),expected};
+        if (out) {
+          proof.file="reply-table-"+(rows.length-1)+".smt2";
+          writeFileSync(join(out,proof.file),script,{flag:"wx"});
+        }
+        Object.assign(row,{status:"proved",claim,samples:checks,proof});
+        proof.evidence=signature(plan.digest,row);
+      } catch (e) {
+        if (e instanceof RequestMismatch) throw e;
+        row.reason=e.message.slice(0,185);
+      }
+    }
+    if (!rows.length) return;
+  } catch (e) {
+    report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
+    report.error=e.message.slice(0,200);
+    for (const r of rows) r.status="open";
+  }
+  return report;
+}
+
+export function checkedTables(report,digest) {
+  if (!digest || report?.digest!==digest || report.status!=="analyzed") return [];
+  return report.rows.filter(r=>r.status==="proved" && r.samples?.length && r.proof?.digest &&
+    r.proof.evidence===signature(digest,r) &&
+    same(r.proof.expected,[...r.claim.entries.flatMap(e=>e.cells.map(()=>"sat")),"unsat"])).map(r=>r.claim);
+}

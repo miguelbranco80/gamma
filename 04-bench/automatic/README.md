@@ -620,6 +620,24 @@ The [proof](../../compiler/bin/model/display-carry.mjs) starts at every entry in
 
 Inspect `evidence.displayCarry` and `current/display-carry-0.smt2` in the output of a one-file review. The result concerns successful reads after committed decisions in a fresh instance. Concurrent work, deferral, replacement requests and exits on cancellation are outside this proof. It places no requirement on which value the application ought to show or what the recipient saves.
 
+### What does the screen say after each reply?
+
+In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/litter/cleanup.gamma --out "$out/review"
+z3 "$out/review/current/reply-table-0.smt2"
+node --test 04-bench/automatic/reply-table.test.mjs
+node 04-bench/automatic/reply-table-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+For one operation, state and public field, the [source check](../../compiler/bin/model/reply-table.mjs) requires a handler for each declared reply. It tries unconditional outcomes, one Boolean, or a partition by one integer. The minimum and maximum on each route propose boundaries. They are discarded as assumptions. On every validated input, exactly one cell and one decision path must apply. They must agree on the destination. Each cell needs a `sat` answer. The last answer must be `unsat` for gaps, overlaps or conflicting exits.
+
+The compiler supplies the state flags and direct view literals. The [replay](../../compiler/bin/model/reply-table-run.mjs) exercises both ends of each interval, each Boolean and each unconditional case against a second build on SQLite. For a lost write reply it reopens the database to get the actual recovery event. `evidence.replyTables` keeps the inputs, observations and solver files. Try the signed temperature test with a single exception at zero.
+
+A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Calculated answers, deferral, local peers and keyed replies are outside this check. The solver checks the relation to a state. The literal for that state comes from the source projection and is checked on the execution samples.
+
 ### Which value did the ticket screen show?
 
 ```sh

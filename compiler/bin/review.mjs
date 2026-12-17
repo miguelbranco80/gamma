@@ -27,6 +27,7 @@ import { timerAlignment } from "./model/timer-alignment.mjs";
 import { timerPaths } from "./model/timer-paths.mjs";
 import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
+import { replyTables } from "./model/reply-table-run.mjs";
 import { replyRegions } from "./model/reply-regions.mjs";
 import { replyWindows } from "./model/reply-windows.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
@@ -175,6 +176,8 @@ async function inspect(name, file, observeWrite) {
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
       if (carry) report.evidence.displayCarry = carry;
+      const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir);
+      if (tables) report.evidence.replyTables = tables;
       const regions = replyRegions(compiler,file,facts.digest,out && dir);
       if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
@@ -386,6 +389,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.replyTables?.status==="disagreement") {
+    report.error = e.replyTables.error;
     return "failed";
   }
   if (e.earlyInputs?.status==="disagreement") {

@@ -222,3 +222,18 @@ The original ignores an early choice. In h05, `defer Choose` saves
 the input. When the desk replies, the same commit uses that choice
 and queues a text. At this point there is no phone call yet. Only
 the organiser can tell whether the app should remember the choice.
+
+## One volunteer
+
+The normal board shows **Choose route** for one through 120 volunteers.
+In h16 it shows **No volunteers** for one and starts offering a choice
+at two. In h07 a refusal gives **Text sent**. In h01 an uncertain reply
+sends another text request and returns to **Texting**. With the same
+prerequisites as the team count check, run
+`node --test ../automatic/reply-table.test.mjs` here.
+
+The [table](../automatic/README.md#what-does-the-screen-say-after-each-reply)
+covers successful reads after committed replies. It stays open for
+h05. An early choice can replay in the same transaction and leave
+the caller looking at a different screen. The separate experiment
+on early inputs shows that execution.

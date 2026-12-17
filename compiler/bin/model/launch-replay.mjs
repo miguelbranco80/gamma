@@ -14,7 +14,7 @@ import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat, same, wireKey } from "./load.mjs";
 import { checkCommands, RequestMismatch } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
-import { fault, inputsFor, valid } from "./source-inputs.mjs";
+import { fault, rebootInputs as inputs, valid } from "./source-inputs.mjs";
 import { prefixLimits, proposals, rename } from "./source-prefix.mjs";
 
 const bounds = {...prefixLimits,startMs:"symbolic",preferSmallStart:true,goals:20,paths:32,
@@ -83,15 +83,6 @@ function goals(plan,rows) {
   // A later issue can witness the first in the same script.
   const retry = x=>Number(x.h.event?.startsWith(x.target.operation+"::"));
   return targets.sort((a,b)=>retry(b)-retry(a));
-}
-
-function inputs(p,step,frame,gaps) {
-  if (!crash(step.event)) return inputsFor(p,step,frame,gaps);
-  if (frame.pending.length!==1) return [];
-  const [cmd] = frame.pending;
-  if (cmd.readonly || cmd.kind+"::UncertainCrash"!==step.event) return [];
-  const {attemptId} = cmd;
-  return [{atMs:frame.now,event:{kind:step.event,attemptId,claimGen:1,payload:{attemptId}}}];
 }
 
 async function replayLaunch(p,path) {

@@ -1,0 +1,143 @@
+// A decision table answers a conditional question. If this matching
+// reply commits and the view can be read, what will that field say?
+// Compute candidate intervals first. Throw the optimizer results away
+// as assumptions and prove the complete table from the checked branches.
+import { and, holds, numeric, or } from "./induction-logic.mjs";
+import { dependencies } from "./numeric-thresholds.mjs";
+import { requireThat, same } from "./load.mjs";
+import { solve } from "./source-prefix.mjs";
+
+const limits={bytes:4<<20,events:12,branches:12,cells:32,ms:3500};
+const push=x=>"(push 1)\n(assert "+x+")\n";
+const pop="(pop 1)\n";
+const query=x=>push(x)+"(check-sat)\n"+pop;
+const no=x=>"(not "+x+")";
+const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
+const admitted=h=>and([h.domain,h.valid]);
+const tests=(h,terms)=>terms.map(x=>query(and([admitted(h),x]))).join("");
+const input=k=>(k==="input" || k.startsWith("input.")) && !k.includes("#");
+
+function output(plan,m,field,state) {
+  const matches=r=>r.state===state && r.view===field.view && same(r.to,field.to);
+  const rows=plan.viewConstants.filter(matches);
+  const terminal=plan.states.find(s=>s.tag===state)?.terminal;
+  requireThat(terminal===m.terminalTags.has(state) && rows.length===1 && !plan.viewCopies.some(matches),
+    "Missing or conditional literal in "+state);
+  const [{value,line}]=rows;
+  requireThat(["string","boolean"].includes(typeof value) || Number.isSafeInteger(value),"Invalid answer in "+state);
+  return {state,terminal,value,line};
+}
+
+// Every admissible route has a finite integer minimum and maximum.
+// Endpoints suggest breakpoints even when one route has a hole (e.g.
+// a test for equality). A missed interior change fails the final query.
+function intervals(h,field,run) {
+  const x=h.vars[field];
+  let script="";
+  for (const r of h.routes) for (const direction of ["minimize","maximize"]) {
+    script+='(echo "bound")\n'+push(and([admitted(h),r.when]))+
+      "("+direction+" "+x+")\n(check-sat)\n(get-objectives)\n"+pop;
+  }
+  const answers=run(script).split("bound\n").slice(1);
+  requireThat(answers.length===2*h.routes.length,"Incomplete reply ranges");
+  const cuts=new Set();
+  for (const [i,s] of answers.entries()) {
+    if (/^unsat\b/.test(s)) continue;
+    const raw=s.trim().match(/^sat\s+\(objectives\s+\(x\d+ (\d+|\(- \d+\))\s*\)\s*\)$/)?.[1];
+    const n=Number(raw?.replace(/^\(- (\d+)\)$/,"-$1"));
+    requireThat(Number.isSafeInteger(n),"No finite reply boundary");
+    // MAX_SAFE_INTEGER + 1 is exact. It is a sentinel, never a payload.
+    cuts.add(n+i%2);
+  }
+  const sorted=[...cuts].sort((a,b)=>a-b);
+  return sorted.slice(1).map((stop,i)=>({field,lo:sorted[i],hi:stop-1}));
+}
+
+export function membership(h,c) {
+  if (!c.field) return "true";
+  if (typeof c.flag==="boolean") return c.flag ? h.vars[c.field] : no(h.vars[c.field]);
+  return and([holds(h.vars,{a:c.field,op:">=",b:c.lo}),holds(h.vars,{a:c.field,op:"<=",b:c.hi})]);
+}
+
+function propose(plan,h,run) {
+  if (new Set(h.routes.map(r=>r.to)).size===1) return [{to:h.routes[0].to}];
+  const fields=dependencies(plan.smt)(h,h.routes.map(r=>r.when)).filter(([k])=>input(k));
+  requireThat(fields.length===1,"Need one deciding reply field");
+  const [[field,type]]=fields;
+  requireThat(numeric(type) || type==="Bool","Unsupported reply field");
+  const parts=type==="Bool" ? [false,true].map(flag=>({field,flag})) : intervals(h,field,run);
+  requireThat(parts.length && parts.length<=limits.cells,"Missing or oversized reply ranges");
+  const checks=parts.flatMap(c=>h.routes.map(r=>and([r.when,membership(h,c)])));
+  const results=run(tests(h,checks)).split("\n");
+  requireThat(results.length===checks.length && results.every(x=>x==="sat" || x==="unsat"),
+    "Incomplete reply split");
+  const cells=[];
+  for (const [i,c] of parts.entries()) {
+    const possible=new Set(h.routes.filter((_,j)=>results[i*h.routes.length+j]==="sat").map(r=>r.to));
+    if (!possible.size) continue;
+    requireThat(possible.size===1,"A reply range has different destinations");
+    const [to]=possible, prior=cells.at(-1);
+    if (prior?.to===to && prior.hi!==undefined && prior.hi+1===c.lo) prior.hi=c.hi;
+    else cells.push({...c,to});
+  }
+  return cells;
+}
+
+export function* tableJobs(plan,p) {
+  const groups=Map.groupBy(plan.handlers.filter(h=>p.machine.inputs.replies.has(h.event)),
+    h=>JSON.stringify([h.from,h.event.split("::")[0]]));
+  for (const hs of groups.values()) {
+    const {from:state,event}=hs[0], operation=event.split("::")[0];
+    const destinations=new Set(hs.flatMap(h=>h.routes.map(r=>r.to)));
+    if (destinations.size<2) continue;
+    const literals=plan.viewConstants.filter(r=>destinations.has(r.state));
+    for (const rs of Map.groupBy(literals,r=>JSON.stringify([r.view,r.to])).values()) {
+      if (new Set(rs.map(r=>r.value)).size<2) continue;
+      const {view,to}=rs[0];
+      yield {state,operation,field:{view,to},hs};
+    }
+  }
+}
+
+export function certifyTable(plan,p,{state,operation,field,hs}) {
+  const m=p.machine, from=m.source.states[state], op=p.layout.operations[operation];
+  requireThat(!plan.gaps.length && !m.local && !m.keyedReplies?.size &&
+    Object.values(m.source.states).every(s=>!s.defer.length) && typeof p.views[field.view]==="function",
+    "Incomplete decisions, local peer, keyed reply, deferred replay or missing view");
+  requireThat(from && op && ["read","write"].includes(op.mode),"Unsupported reply operation");
+  const events=Object.keys(op.replies).map(tag=>operation+"::"+tag).sort();
+  requireThat(events.length && events.length<=limits.events &&
+    same(events,[...m.inputs.replies].filter(k=>k.startsWith(operation+"::")).sort()) &&
+    same(events,hs.map(h=>h.event).sort()) && hs.every(h=>h.from===state && from.on[h.event]===h.line &&
+      h.domain && h.valid && h.routes.length && h.routes.length<=limits.branches && h.routes.every(r=>r.when)),
+    "Missing, repeated or oversized reply handler");
+  const deadline=performance.now()+limits.ms;
+  function run(body) {
+    const left=Math.floor(deadline-performance.now());
+    requireThat(left>0,"Reply table time limit");
+    return solve(plan.smt+body,limits,left);
+  }
+  const entries=[], expected=[], conflicts=[];
+  let proof="; "+state+" "+operation+" "+[field.view,...field.to].join(".")+"\n";
+  for (const h of hs) {
+    const parts=propose(plan,h,run);
+    requireThat(parts.length && expected.length+parts.length<=limits.cells,"Missing or oversized table");
+    const cells=parts.map(({to,...part})=>({...part,...output(plan,m,field,to)}));
+    entries.push({event:h.event,line:h.line,cells});
+    const terms=cells.map(c=>membership(h,c));
+    proof+="; "+h.event+" at L"+h.line+" · "+Object.entries(h.vars).map(([k,v])=>k+"="+v).join(", ")+"\n";
+    for (const [i,c] of cells.entries()) {
+      proof+="; "+c.state+" at L"+c.line+"\n"+tests(h,[terms[i]]);
+      expected.push("sat");
+    }
+    // Include all exits from the decision inventory, even the ones that
+    // had no satisfiable proposal. Each validated input has one case and
+    // one destination. Eligibility for delivery is a separate question.
+    const wrong=h.routes.map(r=>and([r.when,no(or(terms.filter((_,i)=>cells[i].state===r.to)))]));
+    conflicts.push(and([admitted(h),or([no(once(terms)),no(once(h.routes.map(r=>r.when))),...wrong])]));
+  }
+  proof+="; Any uncovered input, overlapping cases or disagreeing exit?\n"+query(or(conflicts));
+  expected.push("unsat");
+  requireThat(run(proof)===expected.join("\n"),"Incomplete proof of public replies");
+  return {claim:{state,operation,field,entries},script:plan.smt+proof,expected};
+}

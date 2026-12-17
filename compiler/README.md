@@ -268,6 +268,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Initial wait and retry](../04-bench/automatic/README.md#what-can-happen-on-the-second-wait) compares the same input on both visits, even in a single state. `evidence.repeatEntry` includes SQLite histories before and after handoff.
 
+[Public answers by reply](../04-bench/automatic/README.md#what-does-the-screen-say-after-each-reply) links a service's cases to a visible field, including exact count boundaries. `evidence.replyTables` keeps the decision proof and every SQLite endpoint replay.
+
 [Reply decisions](../04-bench/automatic/README.md#which-lab-replies-can-lead-to-a-booking) describe which committed replies queue a request or end a workflow. `evidence.replyRegions` gives the full table and the solver check for gaps, overlaps and different outcomes.
 
 [Whole spaces](../04-bench/automatic/README.md#how-many-whole-spaces-will-the-yard-reserve) shows how a queued field rounds a fraction of one input. `evidence.rounding` includes the formula, the handlers it covers and SQLite examples. [Two route choices](../04-bench/litter/README.md#how-many-teams) can give two different formulas. A fresh-run explanation of the saved input requires every path into that state to copy the same reply field. Check for input rejections separately.
