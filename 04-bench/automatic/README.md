@@ -499,6 +499,19 @@ node --test 04-bench/automatic/event-{options,string}.test.mjs
 
 The independent [assay test](event-string.test.mjs) makes the same choice for two laboratory instruments. It also changes the helper, the persisted record and the outgoing request. A valid equation can faithfully describe a wrong choice. Compare the named counter with the quantity they actually reported.
 
+### Can the printed condition change the decision?
+
+A review may repeat every earlier test in every row. That makes it hard to see what the third counter must do. For a wide table, [the printer](../../compiler/bin/model/guard-labels.mjs) can use the failure of earlier rows to simplify later ones. Read `else if` from the top. An earlier test must have returned false before the next row applies. A missing payload or failed sum does not count as a false answer.
+
+For up to ten distinct tests, the checker considers every combination of true, false and unavailable. It compares each abbreviated row with the original, including which values must be available. If conditions overlap, the table is too large or the comparison fails, it keeps the full rows.
+
+The [independent reader](../depot/labels.mjs) parses the displayed comparisons for all seven depot cases. It checks the written conditions in order against the original guards in Z3. It treats missing fields and failed arithmetic separately from false results. Its vocabulary is deliberately limited to this exercise. It rejects familiar-looking edits such as allowing a difference of three to reach the lead.
+
+```sh
+node --test 04-bench/automatic/guard-labels.test.mjs
+node 04-bench/depot/labels.mjs --edits
+```
+
 ### Can the organiser still cancel?
 
 In [the cleanup program](../litter/cleanup.gamma), cancel while the desk is counting volunteers or while the organiser is choosing a route. If the input commits, it stops the plan. No write can have been queued for that instance. Choose the route first and it queues exactly one text. Further choices and cancellations are ignored.

@@ -1,5 +1,6 @@
-// Render full formulas unless each preceding test is visibly negated in
-// every remaining row. Keep the proved cells and their order intact.
+// Keep the proved cells intact. An ordered label may omit a test only
+// when every earlier case has to fail before this one can be selected.
+import {shorterGuards} from "./guard-labels.mjs";
 import {same} from "./load.mjs";
 
 const compare={"=":"=",distinct:"≠",">":">","<":"<",">=":"≥","<=":"≤"};
@@ -12,8 +13,9 @@ export function show(x,negated=false,inside="") {
   const [op,a,b,c]=x;
   const term=v=>show(v,false,"term");
   if (op==="field") {
-    if (a.endsWith(".#isSome")) return a.slice(0,-8)+(negated ? " is absent" : " is present");
-    return not+a.replace(".#Some",".value");
+    const marker=a.endsWith(".#isSome");
+    const text=marker ? a.slice(0,-8)+(negated ? " is absent" : " is present") : not+a.replace(".#Some",".value");
+    return (marker || negated) && inside==="comparison" ? "("+text+")" : text;
   }
   if (op==="word") return b.map(term).join(" + ");
   if (op==="not") return show(a,!negated,inside);
@@ -28,13 +30,21 @@ export function show(x,negated=false,inside="") {
     return inside && inside!==name ? "("+text+")" : text;
   }
   if (op==="ite") {
+    // Keep the test first. A payload can be read only in the branch
+    // where it is present, and either branch may contain a partial sum.
+    if (b===true && c===false) return show(a,negated,inside);
+    if (b===false && c===true) return show(a,!negated,inside);
+    if (b===false || b===true) return show([b?"or":"and",b?a:["not",a],c],negated,inside);
+    if (c===false || c===true) return show([c?"or":"and",c?["not",a]:a,b],negated,inside);
     // A checked selection of either compared operand.
     if (Array.isArray(a) && ["<","<=",">",">="].includes(a[0]) && same(a[1],b) && same(a[2],c))
       return (a[0][0]==="<"?"min":"max")+"("+term(b)+", "+term(c)+")";
     if (Array.isArray(a) && ["<","<=",">",">="].includes(a[0]) && same(a[1],c) && same(a[2],b))
       return (a[0][0]==="<"?"max":"min")+"("+term(c)+", "+term(b)+")";
-    if (Array.isArray(b) && Array.isArray(c) && compare[b[0]] && b[0]===c[0] && same(b[1],c[1]))
-      return term(b[1])+" "+(negated?inverse:compare)[b[0]]+" ("+show(b[2])+" if "+show(a)+", else "+show(c[2])+")";
+    if (Array.isArray(b) && Array.isArray(c) && compare[b[0]] && b[0]===c[0] && same(b[1],c[1])) {
+      const text=term(b[1])+" "+(negated?inverse:compare)[b[0]]+" ("+show(b[2])+" if "+show(a)+", else "+show(c[2])+")";
+      return inside==="term" || inside==="comparison" ? "("+text+")" : text;
+    }
     return not+"("+show(b)+" if "+show(a)+", else "+show(c)+")";
   }
   if (op==="/") return "trunc("+term(a)+" / "+term(b)+")";
@@ -52,7 +62,18 @@ const complement=(a,b)=>same(a,["not",b]) || same(b,["not",a]);
 // always check each cell in isolation, with its full list of conditions.
 export function labeledCases(cells) {
   if (!cells.some(c=>c.condition?.rule)) return cells.map(c=>[c]);
-  const complete=()=>cells.map(c=>[c,"if "+show(["and",...c.condition.rule])]);
+  function complete() {
+    const tests=cells.map(c=>["and",...c.condition.rule]);
+    const labels=tests.map(x=>"if "+show(x));
+    // Keep short, independently readable rows. Try to factor a wide
+    // table only when at least one of the guards already needs wrapping.
+    if (cells.length>1 && labels.some(x=>x.length>120)) {
+      const shorter=shorterGuards(tests);
+      if (shorter) return cells.map((c,i)=>[c,shorter[i]===true ? "otherwise" :
+        (i?"else if ":"if ")+show(shorter[i])]);
+    }
+    return cells.map((c,i)=>[c,labels[i]]);
+  }
   const remaining=cells.map(c=>({c,path:c.condition.rule}));
   const ordered=[];
   while (remaining.length>1) {

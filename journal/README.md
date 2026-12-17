@@ -688,3 +688,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 616. [Who counted the missing parts?](2026-12-17-three-counts-two-agree.md) 414 executions of a new stock-counting application, including a false witness and two host mistakes.
 617. [Which submission supplied the witness?](2026-12-17-a-badge-is-not-a-vote.md) two of fourteen faults with short reviews, thirteen with full reviews and fourteen behavior changes against an earlier version.
 618. [Can Gamma say which badge was sent?](2026-12-17-recover-the-second-count.md) derive a constructed optional record and a checked conditional text choice, including both real filing paths.
+619. [Can a shorter condition change the answer?](2026-12-17-read-the-third-count-in-order.md) 147 printed guards parsed independently, with missing payloads, unsafe arithmetic and five altered labels.

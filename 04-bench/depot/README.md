@@ -69,3 +69,9 @@ The [scorer](review.py) reconstructs every source. It checks hashes for the [sho
 The [new equations](../automatic/README.md#which-earlier-vote-did-the-request-use) distinguish the two versions the first readers could not separate. In the original, the witness is the first badge when the confirming quantity matches the first count. Otherwise it is the saved second badge. In `c185598fd797`, filing always credits the first badge.
 
 The second quantity and badge now have checked assignments. Trying equally short histories that fill a missing field first gave SQLite examples for all eight original cases of `Recount + Counted`, including both witness choices. The changed helper has seven cases. The audit of all twenty edits found 81 explicit handlers, 281 exits and 300 examples. The application has no new annotation. These results describe behavior. They do not establish that a person can understand it from the summary.
+
+## Read the third-count rule in order
+
+Two early tests reject the wrong revision and a repeated badge. In the remaining rows the [printer](../automatic/README.md#can-the-printed-condition-change-the-decision) can say `else if saved.second is absent and input.units ≠ saved.first.units`. The old text repeated the revision check and nested two `false if` expressions.
+
+Across 21 versions, the 147 printed guards shrank from 39,490 to 9,822 characters. That count concerns the seven conditions on `Recount + Counted` in each version. Run `node 04-bench/depot/labels.mjs --edits` to check the current printed cases. The check reads the resulting text and confirms each decision in Z3. Five deliberately altered labels must disagree. This checks meaning, leaving readability to a separate trial.
