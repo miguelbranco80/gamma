@@ -755,3 +755,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 683. [The screen can choose a string](2026-12-17-choosing-what-the-screen-says.md) A conditional text choice now appears in the read proof. Both stored tickets match and only one reaches the screen.
 684. [What if the other count arrived first?](2026-12-17-swap-the-two-counts.md) Reversing two caller submissions changes a write or public ending in four historical edits and in a correct camera program.
 685. [When equal keys hide a retry](2026-12-17-when-equal-keys-hide-a-retry.md) Which input separates the two handoffs?
+686. [The origin on a receipt](2026-12-17-the-origin-on-a-receipt.md) Hold the reference fixed and change one field inside the returned request.

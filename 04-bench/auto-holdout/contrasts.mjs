@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
+import {receiptContrast,receiptContrastLines} from "./receipt-selection.mjs";
 import {singleContrasts} from "../../compiler/bin/model/single-contrasts.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
@@ -13,6 +14,9 @@ const manifest=json(join(dir,"manifest.json"));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 const compiler=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const checks=Object.fromEntries(singleContrasts.map(({key,check,lines})=>[key,[check,lines]]));
+// Receipts already have their own live check. Recreate just those
+// historical prefixes here without a second production search.
+checks.receipt=[receiptContrast,receiptContrastLines];
 const rows=[];
 for (const {app,id,group,sourceSHA256,previousSHA256} of manifest) {
   const cwd=join(dir,"single",app,id), file=join(cwd,"app.gamma");

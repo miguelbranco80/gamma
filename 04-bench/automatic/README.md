@@ -556,6 +556,20 @@ Two [independent SQLite runs](../../compiler/bin/model/receipt-run.mjs) must agr
 
 The [locker](../auto-holdout/field/README.md#two-routes-for-a-single-receipt) says Opened on both paths. One version shows the slip number on a direct reply and the lease number after recovery. Changing only the slip changes only the first answer. Both routes use a simulated reply. A separate [recipient](receipt-paths.test.mjs) stores and retrieves a real receipt in a small desk application.
 
+For a receipt that wraps a whole request alongside another field,
+try changing one scalar inside that request too. For example, keep
+the reference and the rest of the move and change only its origin.
+Compare both routes again. The [nested receipt test](receipt-contrast.test.mjs)
+includes a separate SQLite recipient and a real change of worker.
+The first visible difference follows field declaration order.
+There is room for one additional record wrapper in this search,
+and the same eight candidate limit. A tried field can displace
+another. An untried field stays open.
+
+```sh
+node --test 04-bench/automatic/receipt-contrast.test.mjs
+```
+
 See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths.mjs) considers up to 18 prefixes of 12 inputs, 32 candidate reply tags per operation, eight payloads per type, 128 proposals and 12 replays. It varies a field independently when the same type could fill several slots. Clocks differ between paths. No claim that the recipient owes that answer, that the lookup uses the right business key, or that matching samples establish general equivalence.
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.

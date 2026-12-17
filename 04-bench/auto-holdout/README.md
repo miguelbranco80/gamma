@@ -112,6 +112,15 @@ request also varied. The replay held replies fixed. Another 73
 programs had an eligible timeout without such a pair. The
 remaining 104 supplied no eligible history.
 
+[Delivering a receipt directly and after a timeout](../automatic/README.md#can-a-recovered-receipt-change-the-answer)
+on 87 eligible programs gave four differences. Earlier reviews
+already showed all four. A second pair of runs now isolates one
+field for all four, up from three. The new one is `move.origin`.
+With it changed, only the direct reply sent the move to manual
+review. This [audit](receipt-selection.mjs) reuses archived
+prefixes and checks each new record and typed response. The five
+comparisons together gave examples on 34 of the 96 faulty edits.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

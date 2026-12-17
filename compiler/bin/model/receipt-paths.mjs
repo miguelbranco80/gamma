@@ -84,7 +84,17 @@ function proposals(p,type,args) {
     if (visited <= i) break;
     mixed.push(value);
   }
-  return distinct([...echo,...bound.slice(0,2),...mixed,...bound,...values]).slice(0,bounds.values);
+  // A receipt can wrap the entire request alongside a reference. Vary a
+  // single leaf of that request while retaining every surrounding field.
+  const nested = [], shape = typeof type === "string" ? p.layout.types[type] : type;
+  if (!echo.length && bound.length && shape?.[0] === "record") {
+    for (const [k,t] of Object.entries(shape[1])) {
+      for (const v of echoVariants(p,t,args,bounds.values).slice(1))
+        nested.push({ ...bound[0],[k]:v });
+      if (nested.length >= bounds.values) break;
+    }
+  }
+  return distinct([...echo,...bound.slice(0,2),...mixed,...bound,...nested,...values]).slice(0,bounds.values);
 }
 
 function route(p,inputs,stats,gaps,proof,loss) {

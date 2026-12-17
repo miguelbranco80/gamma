@@ -14,7 +14,8 @@ export function change(a,b,single = false,path = []) {
   if (sameValue(a,b)) return;
   if (a && b && typeof a === "object" && typeof b === "object") {
     const keys = Object.keys(a);
-    if (same(keys.sort(),Object.keys(b).sort())) {
+    // Compare the key sets without changing the displayed field order.
+    if (same(keys.toSorted(),Object.keys(b).sort())) {
       const different = keys.filter(k => !sameValue(a[k],b[k]));
       if (single && different.length !== 1) return;
       const [k] = different;
