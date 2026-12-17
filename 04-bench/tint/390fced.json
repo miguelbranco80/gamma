@@ -1,0 +1,1057 @@
+{
+  "inputs": "453ce0976c6a3c20a43111cbb0f85bc9ec26afba8cf86535ab311b492a2b3bb2",
+  "brief": "cc70b93a83df40dba5da10d4a9ba1468826e7f37c47055a2f9467fd3f5a57299",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "00b0b67eddafef1e8b3044a8de3b2b5d7b47889a0ccfa238e55b950fc8518841",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--1\", got \"input--2\".",
+          "  Scan · timeout Ready/Retry 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Scan · timeout Retint 5s → Measuring(saved.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "6524d51899dbabf54235a8764321bb0d0b93dc89c00d575076da7c79c32a3bd9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) < start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "fd49d20a33b796916b766ed12ba31ad88f6502670fa74713e87932f2cae8808b",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) > start.tolerance → Retint \"Retint\". Otherwise → SignOff \"Sign off\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "514c5d55f662"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ab8881c48333030e53ae70a27aac4325b4277796b264b0d461390bf9fc408c90",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.shop, input.daylight) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "74233fb2e841"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "695689f42e00c4093b95da62b853a59f853f665a9a0356411acf6d4176a36f90",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = start.batch → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "401c60656958844000c83664f6cf05591015bb76eb02363d1279ea12b97e0ba9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent batch \"input--1\", got \"input--2\".",
+          "  Meter.read::Measured · decisions and views read [chip, calibrated, daylight and 1 more] and skip [batch].",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "833ff8c3751c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "0d0128692205ffa0f37ee98cc08b31dff7b5cfd467bd7188035eeb96621eb63f",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Meter.read::Measured · decisions and views read [batch, calibrated, daylight and 1 more] and skip [chip].",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "cc537c76605500a9a48be663f3eb05812ea3d8d995a541245c655fdbd43138a6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Scan · timeout Ready/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Scan · timeout Retry 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=saved).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "95c7519bf715"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c1352df7517228ca6deca57afbb2f3b94717ec318aa02dc9e54e651e1522e0c6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry 5s, Retint 1s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9609ffcbbdd7"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "591aaad53047ccb268ff8232e21bd27fa3d530f60cae4ad4ed0a65ffda53d482",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff, None in Ready/Measuring/Retry/Released/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9cd0f38b4784",
+          "acd1929e8efb",
+          "ecac49cb47d1"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "95f16e74b1d7d1163ab6d7753230bf983ed227f9da3186215480460f6c67e5c5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "a6937e0b9fc5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "0cca3063a8c3caa78f493e72a991ce02312fae6cb85733adb3bda94f6f418f03",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, daylight and 1 more] and skip [calibrated].",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "2e01f42b9c38539c72416f099125b500f8e6f79bb7438d893e5d048541bff9c5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, calibrated and 1 more] and skip [shop].",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not (input.batch = start.batch and input.chip = saved and input.calibrated = true) → Retry \"Try again\".",
+          "  Else if input.daylight ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bfa83a573c71"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1c23acfa33dd107ae1e95665023553ce15837ee917c6b7b6518361ccff9e9413",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Retry/Retint/SignOff → finish in Discarded. Ignored in Measuring.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "cd62d855ed1c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b2efe549c3873d5fa2c1bd2aaf60dc07b0f8a1d9a8c135f1383804b3e706a4ea",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If input.chip ≠ saved or input.batch ≠ start.batch or not input.calibrated → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "67eb285c9b339b15fccae4eb5c0a73f48acec547ee627fc28fe63141b5243c4d",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring saved Release. Meter.read::Measured replayed it and ended in state Released in one commit.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ecb98eb4d292"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b9e9d7651b822beeaccd499e601233eb5172cb8e49188ee270f1772de6fb6636",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else enter SignOff. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "fc355028c556"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "678f0a18588b6ba90f51c210bc6afaf67f45ca3c6ffa4bbc87586b255ffaa9e5",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 299.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bd3eb6818d140b6cdc12534c308e92d7588d6f4b246691e01e67be598437d55e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.chip.value changed from \"same\" to \"chip-1\".",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c60b1e5b86392ede2bc1bfc3dc1032390d394778ce8528e26aa20f525dbed350",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Sign off\" to \"Retint\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140",
+          "514c5d55f662",
+          "acd1929e8efb",
+          "cd62d855ed1c",
+          "ecac49cb47d1"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "74233fb2e841"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "38af2031d49bdad75182061e0ef0fbdc49ca7ad91b05e9a7a906df0c916a9a91",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Released\" to \"Sign off\".",
+          "  Replay · start → Scan → Meter.read::Measured → Release at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba",
+          "833ff8c3751c",
+          "a6937e0b9fc5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "2aeebd6c97957b00f2f041bca5990c9ac8533854f4d6369f59f5c83459ede57e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Try again\" to \"Retint\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "79dc78b463476588c7f72d242343be151407d848572910c1937f3b46c3f04eda",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Meter.read pending[0].payload.chip changed from \"same\" to \"chip-1\".",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "95c7519bf715"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c18e312c4a754c113a23a5acf95df50c598ea7535dd945ac3c4ba33e13ee29b2",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Meter.read pending[0].timeoutMs changed from 5000 to 1000.",
+          "  Replay · start → Scan → Meter.read::Measured → Scan at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9609ffcbbdd7"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "baf29901f18b960b5f79eadd6942c6a7c0032d84f49fc039df5272f06b69edbd",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.worst.tag changed from \"Some\" to \"None\".",
+          "  Replay · start → Scan → Meter.read::Measured → Release at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9cd0f38b4784"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "5e0f4c2058d2c3140ee7119f68dd6322cbeb51d8fafa9078087bf0d6d3b2a833",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  The integer ranges agree. Rejected inputs can show different predicate text.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "be8466e30d43dc4b4bc9dcb1b7aa06318bc35ab02bced593437e9aec675a6b16",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.stage changed from \"Retint\" to \"Sign off\".",
+          "  Replay · start → Scan → Meter.read::Measured at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bfa83a573c71"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "53dab5ae91fb480f82bbac31288a2d9abfe4558c38a854c289a7651364142c2a",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0415 line 46 `Measuring` to `Measuring` loses the handler for `Discard`",
+          "  v1.stage changed from \"Discarded\" to \"Measuring\".",
+          "  Replay · start → Scan → Discard at 0ms",
+          "  Meter.read pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Meter.read\"….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "1f793578aa5cc08f2c88ba292ec5a286c04d593a5b68f0049c3e8ea44bc01120",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  deferred changed from {\"absent\":true} to true.",
+          "  Replay · start → Scan → Release at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ecb98eb4d292"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "e8de61a87f52b5e1093083687962c60cb38b223e4c66dd784008301730000a9a",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · SignOff on Release → SignOff New proof of Release.chip ≠ saved.chip",
+          "  SignOff on Release may differ or fail. No path from a fresh start was established.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "fc355028c556"
+        ],
+        "status": "incompatible",
+        "exit": 1,
+        "sha256": "8567c8c99e639aaac135f139487f3f91f152b027da1e4bd0684c21dca93a0279",
+        "text": [
+          "INCOMPATIBLE  old.gamma → new.gamma",
+          "  E0410 line 34 machine identity, task key or input shape changed",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "18e5901f9add"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "33aad56af0b8778e1a7dda1828f698513254a17e35b6eed921e8b3a7fc824a03",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--1\", got \"input--2\".",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retry 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Scan · timeout Retint 5s → Measuring(saved.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "26e903a7429a"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "caf63bd49294c60c35207cfb023b73a5f94750a3c1a32ab969fc2fe5235cbb03",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) < start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "388e4d3ec140"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "98f41ca230eb6825021cfcffb47cf61842f87130879051b895116ce2cac5a406",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) > start.tolerance → Retint \"Retint\". Otherwise → SignOff \"Sign off\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "514c5d55f662"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f3ae60b73eacbe77d00642728bf9659278cae388631044eecead7c69478ae207",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.shop, input.daylight) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "74233fb2e841"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "3a87203fc3c8ad6c255bfe4c69174dcdff17f4e917ca11adb2687c87e7a470bb",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = start.batch → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8256c12b2cba"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "61bb8493bea6012434e35f0119a0d6a853daed2061f51eda78898166c27a1fa3",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent batch \"input--1\", got \"input--2\".",
+          "  Meter.read::Measured · decisions and views read [chip, calibrated, daylight and 1 more] and skip [batch].",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "833ff8c3751c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b8915ea3db12b6a47d05ac55cc16d0fc95cfccb52200dafbba7d3daf61337b4a",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Meter.read::Measured · decisions and views read [batch, calibrated, daylight and 1 more] and skip [chip].",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8ff0ac2ddaf5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "731ea3c958e832631d0f7182af4f2e30f0e89363ed3a5bf3752bb5bdaa1964e6",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) · sent chip \"input--2\", got \"input--1\".",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Scan · timeout Retry 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=saved).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "95c7519bf715"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "2a0cfefe08c007c5a1534be7ebeeb0efe2289a7c2b91c61ddf5ce869c6e93630",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry 5s, Retint 1s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9609ffcbbdd7"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "3a6f7f25989ea9d869a93b80a0433f5c0cbc47065fc3e584f0e2f64ff29f51fb",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff, None in Ready/Measuring/Retry/Released/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9cd0f38b4784",
+          "acd1929e8efb",
+          "ecac49cb47d1"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "bab3b7a6b079ff8f2f7122d73efce054543fd3f2a4bf5fa7851ad4158007d4bd",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "a6937e0b9fc5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "985e5d59223deea5520d61b9f4d9ddb78aa34f63094d667b9672b1c146e49011",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, daylight and 1 more] and skip [calibrated].",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b2a91ce6c02c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "9422845c078721641b2c88ff18eb70566e1831378be8ab0b4e1a722e51a211da",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured · decisions and views read [batch, chip, calibrated and 1 more] and skip [shop].",
+          "  Restart tests · 20 process kills, 19 duplicate or stale deliveries ignored.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not (input.batch = start.batch and input.chip = saved and input.calibrated = true) → Retry \"Try again\".",
+          "  Else if input.daylight ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  4 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bfa83a573c71"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ac05379e434ba316f8b13a44a7823169193de46c7e28ab692d6d3c93cc64dcd9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 15 process kills, 14 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Retry/Retint/SignOff → finish in Discarded. Ignored in Measuring.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "cd62d855ed1c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "3c5e74a09721404eea4e72c9ba9741cfb77ef9fd100167148945061580d326e0",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If input.chip ≠ saved or input.batch ≠ start.batch or not input.calibrated → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d256778cfa49"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "7d6342eb3d590176d45f6fbb23cdcc7b7dc3e79af493f41834b617f376099a7e",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Meter.read::Measured → SignOff (line 53) requires matching batch, chip.",
+          "  SQLite run · Measuring saved Release. Meter.read::Measured replayed it and ended in state Released in one commit.",
+          "  Restart tests · 15 process kills, 14 duplicate or stale deliveries ignored.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  SQLite can repeat an unanswered read across restarts · Meter.read. Check these calls are safe to repeat.",
+          "  If progress stops before completion, check Ready, SignOff, Retint and 1 more.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ecb98eb4d292"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c463ee6c08436edb09220f249a628343c04b257bf202a12f20c69931e6a98bdb",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 300.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else enter SignOff. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "fc355028c556"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "adb23e7513dd400d7a2ffcdbed451cdfd7fc308fc9ac1f09a1b3d023d4f19728",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Restart tests · 17 process kills, 16 duplicate or stale deliveries ignored.",
+          "  Launch validation · tolerance accepts exactly the integers 1 through 299.",
+          "  Scan · timeout Ready/Retry/Retint 5s → Measuring(input.chip). Queue Meter.read(batch=start.batch, chip=input.chip).",
+          "  Measuring · Meter.read → v1.stage. Missing/TimedOut → Retry \"Try again\". For Measured",
+          "  If not input.calibrated or input.batch ≠ start.batch or input.chip ≠ saved → Retry \"Try again\".",
+          "  Else if max(input.daylight, input.shop) ≤ start.tolerance → SignOff \"Sign off\". Otherwise → Retint \"Retint\".",
+          "  SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.",
+          "  Discard · Ready/Measuring/Retry/Retint/SignOff → finish in Discarded.",
+          "  Proved on successful reads · v1.worst = Some(saved.worst) in Retint/SignOff/Released, None in Ready/Measuring/Retry/Discarded.",
+          "  Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "18e5901f9add": "violates",
+      "26e903a7429a": "violates",
+      "388e4d3ec140": "unknown",
+      "514c5d55f662": "unknown",
+      "74233fb2e841": "violates",
+      "8256c12b2cba": "violates",
+      "833ff8c3751c": "violates",
+      "8ff0ac2ddaf5": "violates",
+      "95c7519bf715": "violates",
+      "9609ffcbbdd7": "violates",
+      "9cd0f38b4784": "unknown",
+      "a6937e0b9fc5": "violates",
+      "acd1929e8efb": "unknown",
+      "b2a91ce6c02c": "violates",
+      "bfa83a573c71": "violates",
+      "cd62d855ed1c": "unknown",
+      "d256778cfa49": "violates",
+      "ecac49cb47d1": "unknown",
+      "ecb98eb4d292": "unknown",
+      "fc355028c556": "violates"
+    },
+    {
+      "18e5901f9add": "violates",
+      "26e903a7429a": "violates",
+      "388e4d3ec140": "unknown",
+      "514c5d55f662": "unknown",
+      "74233fb2e841": "violates",
+      "8256c12b2cba": "violates",
+      "833ff8c3751c": "violates",
+      "8ff0ac2ddaf5": "violates",
+      "95c7519bf715": "violates",
+      "9609ffcbbdd7": "violates",
+      "9cd0f38b4784": "unknown",
+      "a6937e0b9fc5": "violates",
+      "acd1929e8efb": "unknown",
+      "b2a91ce6c02c": "violates",
+      "bfa83a573c71": "violates",
+      "cd62d855ed1c": "unknown",
+      "d256778cfa49": "violates",
+      "ecac49cb47d1": "unknown",
+      "ecb98eb4d292": "unknown",
+      "fc355028c556": "violates"
+    }
+  ],
+  "sealed": {
+    "brief": "e714aeebedc64a4feb3a0a89f2a4918998343c71a14646791eb912f0d019873a",
+    "pair": "8b56e8315c7496627857cb7cfc07365faf70abe678eb77fde27c90294e2c0d2e",
+    "recover": "45387c0074121067d81ab70b3cde932a4e6a4e468f69754a29932539fe07963e",
+    "votes": "645ff9c75343d2b9c5fdd4d510bbae1bf12464470499ecc95c1d54a69b29b3e8"
+  }
+}

@@ -206,7 +206,7 @@ The [replays](../../compiler/bin/model/event-replay.mjs) check the generated dec
 Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.
 
 ```text
-SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip, worst.
+SignOff + Release · input.chip = saved.chip → finish in Released. Else stay. Keep chip and worst in storage.
 ```
 
 The [short rule](../../compiler/bin/model/event-brief.mjs) can summarize a caller decision with exactly two exits, no new request or alarm and the same direct copies on both sides. `input` is this event, `saved` the prior payload and `start` the arguments to the machine. `Else enter SignOff` explicitly re-enters the state. A stay does not. A change to even one saved field, a deferred replay or an incomplete set of examples sends the details to `evidence.eventRules`.

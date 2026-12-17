@@ -117,7 +117,7 @@ test("a release can leave every field intact and still accept a different code",
   for (const [source,right,other] of [[paint,"saved.chip","stay"],
       [change("74233fb2e841"),"start.batch","stay"],[change("ecb98eb4d292"),"saved.chip","enter SignOff"]]) {
     const {r,text}=inspect(t,source), e=r.evidence;
-    const line="SignOff + Release · input.chip = "+right+" → finish in Released. Else "+other+". Keep chip, worst.";
+    const line="SignOff + Release · input.chip = "+right+" → finish in Released. Else "+other+". Keep chip and worst in storage.";
     assert.ok(text.includes(line),text);
     const {file,dir}=fixture(t,source), {bindings}=await compile(gamma,file);
     const actual=await trace(bindings,join(dir,"board.db"),cases["wrong-release"]);
@@ -135,6 +135,6 @@ test("a release can leave every field intact and still accept a different code",
     const eventRulesResult=await eventRules(gamma,file,digest);
     assert.ok(eventRulesResult.rows.some(r=>r.event==="Release"));
     const shown=addEventRules({eventRules:eventRulesResult},digest,[],8);
-    assert(!shown.some(s=>s.includes("Keep chip, worst.")));
+    assert(!shown.some(s=>s.includes("in storage.")));
   }
 });

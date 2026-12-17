@@ -70,8 +70,9 @@ function retained(row) {
   if (!same(fields(a),fields(b))) return;
   const tests=a.condition.all.map(t=>testText(t));
   const outcome=c=>!c.entered ? "stay" : (c.terminal ? "finish in " : "enter ")+c.to;
-  const copies=fields(a).map(k=>k==="saved"?"the payload":k.slice(6)).join(", ");
-  const line=state+" + "+event+" · "+tests.join(" and ")+" → "+outcome(a)+". Else "+outcome(b)+". Keep "+copies+".";
+  const names=fields(a).map(k=>k==="saved"?"the payload":k.slice(6));
+  const copies=new Intl.ListFormat("en").format(names);
+  const line=state+" + "+event+" · "+tests.join(" and ")+" → "+outcome(a)+". Else "+outcome(b)+". Keep "+copies+" in storage.";
   if (fits(line)) return {lines:[line],state,event,to:a.to};
 }
 

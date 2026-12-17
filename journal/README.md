@@ -641,3 +641,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 569. [One release, two codes](2026-12-17-which-code-releases-the-batch.md) show the decisive comparison when both exits keep the record.
 570. [Which side gets the exact match?](2026-12-17-the-equality-on-the-board.md) keep every answer with its condition and reuse difficult reply examples.
 571. [What comes back from Returned?](2026-12-17-returned-is-not-a-receipt.md) check the saved answer even when several results share a state tag.
+572. [Can readers find the other six?](2026-12-17-a-second-look-at-the-meter.md) repeat the twenty anonymous reviews and separate storage from the board.

@@ -60,3 +60,20 @@ Consider two edits to `Measured` on a batch that passed calibration and both ide
 Both comparisons used to stop at `UNVERIFIED` because [handler selection](../../compiler/src/refine/scalar/reactions.rs) skipped the deeper edit under an unchanged first condition. Rechecking the [whole decision](../../compiler/src/refine/scalar/induction/expressions/replacement/commits.rs) now proves both. Across twenty comparisons six edits give `PRESERVED`. The eleven changes, two incompatibilities and one review remain. `ecb98eb4d292` really does change whether the machine reenters `SignOff`. It happens to leave all the shop's observations unchanged.
 
 Run `node --test 04-bench/automatic/refine-nested.test.mjs` from the root. The [shipping example](../automatic/refine-nested.test.mjs) checks the same reasoning on a parcel's dimensions and seal. On an actual mismatch it matters whether we save the old seal or the one on the answer. Other controls change a threshold, lose an optional zero, break a computation, emit a message or change a guard.
+
+## Second reading at 390fced
+
+The same sixty commands ran in a clean archive of `390fced`. Two fresh agents read just the original brief and the twenty anonymous one-file reports. Neither saw the earlier scores, other mode outputs, code, example outcomes or key. Their [votes and the reports](390fced.json) can be rescored with `python3 -B 04-bench/tint/review.py 04-bench/tint/390fced.json`.
+
+| Evidence | 13 edits that broke an example | 7 matching edits |
+| --- | --- | --- |
+| One file | 13 analyzed | 7 analyzed |
+| Each reader | 13 violations | 7 unknown |
+| Two files | 11 changed, 2 incompatible | 6 preserved, 1 review |
+| With recovery | 13 analyzed | 7 analyzed |
+
+Both readers could now identify all six previously hidden departures. The start range admitted one fewer order. The strict test for two lights rejected equality. The release test compared a chip to an order. The board could hide a result after release. The corrected batch had only one second to be read. Discard could leave a read outstanding. These were separate edits.
+
+There were 18 distinct one-file reports, 18 with recovery and 14 for pairs. None of the three modes gave identical output for a departure and a matching edit. Both readers still had questions about reopening, duplicate inputs, malformed answers and how board values were computed. Both found “Keep chip, worst” easy to confuse with showing the saved fields. The current label specifies storage.
+
+We used these cases to improve the [checks and their presentation](../automatic/README.md#does-the-exact-threshold-count). Treat this as a regression test with new readers. Only the first reading measures transfer to the unseen shop. The readers are agents. Neither run measures human review speed or establishes whether a matching version meets every requirement.
