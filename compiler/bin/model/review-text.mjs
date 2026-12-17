@@ -19,6 +19,7 @@ import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
 import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
+import { requestComparisonLines } from "./request-comparisons.mjs";
 import { recordLines } from "./event-records.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
@@ -823,6 +824,7 @@ export function printReview(r, out) {
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
     for (const line of influenceLines(e.readInfluence,value)) console.log("  "+line);
+    for (const line of requestComparisonLines(e)) console.log("  "+line);
     printExchanges(e.currentExchanges);
     for (const line of requestValueLines(e,{includeCondition:true})) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);

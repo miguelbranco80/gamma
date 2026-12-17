@@ -958,6 +958,26 @@ The [second line](../../compiler/bin/model/request-conditions.mjs) needs more. E
 
 Run `node --test 04-bench/automatic/request-conditions.test.mjs` to change a rare branch and a retry. Either change removes the claim. Run `node --test 04-bench/automatic/request-values.test.mjs`. It independently claims the requests for amounts 1 and 347. A print shop that always orders two proof sheets before a batch can give the same observation deliberately. The [owner rule](../verification-results.md#try-that-edit) blocks the payout mistake even if no simulation reaches the bank. Neither arithmetic transformations nor differently named fields are covered by this short comparison.
 
+### When do two calculations disagree?
+
+Change the fee in the second request of the [payment program](../exp4-payments/payout.gamma) from `gross / 100` to `(gross + 1) / 100`. Calculate the net from the new fee. Leave approval untouched. Run one-file review with no policy or examples. The [test](request-comparisons.test.mjs) does exactly that, including a rerun of each saved solver file.
+
+```sh
+npm run build:compiler
+node --test 04-bench/automatic/request-comparisons.test.mjs
+node 04-bench/automatic/request-comparison-audit.mjs
+```
+
+| Gross | Fee approved | Fee posted in request | Net approved | Net in second request |
+| ---: | ---: | ---: | ---: | ---: |
+| 99 | 0 | 1 | 99 | 98 |
+| 100 | 1 | 1 | 99 | 99 |
+| 199 | 1 | 2 | 198 | 197 |
+
+If both queue, the fee increases by one and the net decreases by one exactly when `gross mod 100 = 99`. The [search](../../compiler/bin/model/request-comparisons.mjs) also starts with a matching pair in a printing service. It finds differing quantities for runs of 136 and 273, then confirms agreement for 137. The [proof](../../compiler/bin/model/request-comparison-proof.mjs) covers every issue site of each method, including a retry. An edit affecting only the retry breaks it.
+
+Inspect `evidence.currentExchanges.requestComparisons`. A replay suggests which two fields to ask about. The solver varies all inputs independently on each side except one shared launch number. It checks a constant difference, an exception at one value or an exception at one remainder. The comparison covers up to four field pairs. The [audit](request-comparison-audit.mjs) selected two of 52 programs, both payment versions, and proved four equalities. An absent row says nothing. The check cannot infer whether a price change is allowed, force either call to happen or tell what an external account recorded.
+
 ### Did we send the same value twice?
 
 The [museum desk](../auto-holdout/museum/README.md) checks a work of art back in. An edit changes `Lab.lookup(accession, e.receipt, …)` to `Lab.lookup(accession, accession, …)`. Both strings are valid. In the single-file summary the two fields now appear together.

@@ -24,6 +24,7 @@ import { checkedInitial } from "./start-read.mjs";
 import { writerCompletionLines } from "./writer-completion.mjs";
 import { finalReadLines } from "./final-reads.mjs";
 import { fixedAlarmLines } from "./fixed-alarm.mjs";
+import { requestComparisonLines } from "./request-comparisons.mjs";
 import { recordLines } from "./event-records.mjs";
 import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
@@ -523,6 +524,10 @@ function issues(r,e,add,remaining) {
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
     for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
+  if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
+    const pair=requestComparisonLines(e,{brief:true});
+    if (pair.length===2 && pair.every(s=>short(s)===s)) pair.forEach(add);
+  }
   if (r.files.length===1 && r.status==="analyzed" && e.fixedAlarm?.status==="moved")
     for (const line of fixedAlarmLines(e.fixedAlarm,e.currentInduction?.digest))
       add(short(line)===line ? line : "SQLite saw a change to the original alarm or a saved date. See full review.");

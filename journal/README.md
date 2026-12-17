@@ -698,3 +698,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 626. [Does a pending request survive another message?](2026-12-17-the-next-caller-after-filing.md) follow conditional sends, alarm handoff and a worker restart to 141 simple caller decisions.
 627. [Do two failing calls really get different inputs?](2026-12-17-repeated-reads-and-first-errors.md) connect shared fields and follow validation into nested helpers without weakening the rejected-value check.
 628. [Can both cancellations always pass their guards?](2026-12-17-both-live-cancellations.md) prove admission from the executable launch and all routes back into Checking, then change one rare owner.
+629. [When does approval disagree with the request?](2026-12-17-the-extra-unit-in-the-fee.md) derive exact differences from two computations, even when the first observed amounts agree.

@@ -570,7 +570,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   if (e.currentExchanges?.status === "disagreement") {
-    report.error = "A claimed write field equality disagrees with SQLite.";
+    report.error = e.currentExchanges.requestComparisons?.error ?? "A claimed write field equality disagrees with SQLite.";
     return "failed";
   }
   if (e.guardDomain?.status === "disagreement") {

@@ -7,7 +7,7 @@ import { requireThat, same } from "./load.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 
-class ClaimMismatch extends Error {}
+export class ClaimMismatch extends Error {}
 
 // Check the generated command, the adapter's actual request and the
 // persistent row. Equal bodies alone could identify the previous try.
