@@ -42,6 +42,26 @@ export function outgoingMessages(outgoing) {
     .map(m => m.subjects.join(", ") + " · " + m.text);
 }
 
+// Report only operation-wide equalities. One matching example or one
+// handler is insufficient, and the equality can be intentional.
+export function shortEqualArguments(proof) {
+  const out = proof?.outgoing;
+  if (proof?.status !== "proved" || out?.status !== "analyzed" || !out.proof ||
+      typeof out.proof.requires !== "string" || out.proof.requires !== proof.proof?.digest) return [];
+  for (const row of out.rows) {
+    if (row.scope !== "operation") continue;
+    const plain = row.facts.filter(f => f.op === "==" && Object.keys(f).length===3 &&
+      !f.a.includes("#") && !f.b.includes("#"));
+    const pair = plain.find(f => f.a.startsWith("sent.") && f.b.startsWith("sent.") && f.a !== f.b);
+    if (!pair) continue;
+    const base = plain.find(f => (f.a === pair.a || f.a === pair.b) && f.b.startsWith("start."));
+    const fields = pair.b.slice(5) + " and " + pair.a.slice(5);
+    return [row.operation + " · when queued on fresh runs, " + fields +
+      (base ? " both equal " + base.b : " have the same value") + "."];
+  }
+  return [];
+}
+
 export function outgoingChanges(before, after) {
   if (before?.status !== "analyzed" || after?.status !== "analyzed") return [];
   const changes = [];

@@ -12,6 +12,7 @@ import { updateShort } from "./numeric-updates.mjs";
 import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
+import { shortEqualArguments } from "./outgoing-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
 import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
@@ -282,6 +283,7 @@ function notable(e,r,add) {
   for (const line of emptyShort(e.emptySlots)) add(line);
   for (const line of choiceShort(e.choices)) add(line);
   for (const line of recordShort(e.requestRecords)) add(line);
+  for (const line of shortEqualArguments(e.currentInduction)) if (short(line)===line) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);
   for (const line of afterReadShort(e.afterRead)) add(line);

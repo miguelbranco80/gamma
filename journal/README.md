@@ -527,3 +527,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 455. [Why did the pending work disappear?](2026-12-17-read-failure-after-the-decision.md) distinguish a failed public read from a rollback.
 456. [Every response arrives on time. Why does the alarm never ring?](2026-12-17-when-a-retry-restarts-the-alarm.md) check when an entire sequence of replies can repeat and renew the deadline.
 457. [Who has the painting?](2026-12-17-who-has-the-painting.md) test an unfamiliar loan desk before tuning the checker.
+458. [Why did the lab never see the receipt?](2026-12-17-sending-the-accession-twice.md) surface repeated command values without guessing the business rule.

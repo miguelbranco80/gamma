@@ -305,6 +305,16 @@ Run `node --test 04-bench/automatic/numeric-updates.test.mjs`. For the [desk com
 
 In the original desk an increase from two to three takes effect and the alarm keeps its deadline. A second policy keeps two. A mistake replaces the alarm even for an unchanged budget. At 1,000 ms it moves the deadline from 10,000 to 11,000 ms and cancels both requests. These rules concern successful decisions. A timer calculation can still fail near the clock limit.
 
+### Did we send the same value twice?
+
+The [museum desk](../auto-holdout/museum/README.md) checks a work of art back in. An edit changes `Lab.lookup(accession, e.receipt, …)` to `Lab.lookup(accession, accession, …)`. Both strings are valid. In the single-file summary the two fields now appear together.
+
+`Lab.lookup · when queued on fresh runs, accession and receipt both equal start.accession.`
+
+[The summary](../../compiler/bin/model/outgoing-text.mjs) needs a direct equality covering every site that can issue this operation. A matching example, a single handler or an offset equation is insufficient. The statement applies if the request is queued. Repeating a value can be intentional. Swapping two different identifiers or passing a third identifier can go unnoticed here.
+
+Run `node --test 04-bench/automatic/outgoing.test.mjs`. The [SQLite control](outgoing.test.mjs) supplies two different receipts. Both queued requests carry the same accession twice.
+
 ### Which parts of the saved order reach the booking?
 
 Run `node --test 04-bench/automatic/request-records.test.mjs`. Also try the command below. In `report.json`, `evidence.requestRecords.rows` links each record to fields and `traces`. In the same directory, run `z3 current/induction.smt2` and `z3 current/outgoing.smt2`. The first script checks the inductive facts (`sat` then `unsat`). The second asks for an exception to the reported equations (`unsat`).

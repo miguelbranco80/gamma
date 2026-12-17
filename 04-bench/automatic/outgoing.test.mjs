@@ -10,6 +10,7 @@ import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash, same } from "../../compiler/bin/model/load.mjs";
 import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { inductionChanges, printInduction } from "../../compiler/bin/model/induction-text.mjs";
+import { shortEqualArguments } from "../../compiler/bin/model/outgoing-text.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
 import { inspectFact } from "../../compiler/bin/model/invariant-samples.mjs";
 import { variants } from "../auto-holdout/fresh/warehouse/variants.mjs";
@@ -51,6 +52,7 @@ test("a task queues the same amount and destination at the bank and hands its po
     has(fs, eq(root + "fee", "start.gross", { divisor: 100 }));
   }
   has(facts(p, "Bank.post"), eq("sent.permit", "input"));
+  assert.deepEqual(shortEqualArguments(p), []);
   const printed = [];
   printInduction(p, line => printed.push(line));
   assert.match(printed.join("\n"), /Bank.post.*sent.order.fee \+ sent.order.net = start.gross/);
@@ -169,6 +171,55 @@ machine Wide(key: String) uses Lookup {
   assert.equal(lost(q,p).length, 1);
 });
 
+test("two equal request fields, including intentional equality, need an operation-wide proof", async t => {
+  const { file, prove } = setup(t);
+  const source = `module Routing
+version 1
+event { Pick { token: String } }
+external Desk { send readonly ask(a: String, b: String, timeout: Duration) -> Ready | TimedOut }
+states v1 { Idle Pending terminal Done }
+machine Routing(id: String) uses Desk {
+  init() => enter Idle
+  state Idle {
+    on Pick(p) => { send Desk.ask(id, p.token, timeout: 1s) enter Pending }
+  }
+  state Pending {
+    ignore Pick
+    on Desk.ask::{Ready | TimedOut} => enter Done
+  }
+}`;
+  const issue = async (text, expected) => {
+    const p = prove(text);
+    const { bindings: { routingMachine: m } } = await compile(gamma, file);
+    const db = store();
+    try {
+      for (const token of ["a","b"]) {
+        db.createInstance(m, token, { id: "a" });
+        db.dispatchEvent(m, token, { kind: "Pick", payload: { token } });
+        const [{ payload }] = db.claimPendingOutbox(token, 0, m.protocol.command);
+        assert.deepEqual(payload, { a: "a", b: expected(token) });
+      }
+    } finally { db.close(); }
+    return p;
+  };
+  assert.deepEqual(shortEqualArguments(await issue(source, token => token)), []);
+  const repeated = await issue(source.replace("id, p.token", "id, id"), () => "a");
+  assert.deepEqual(shortEqualArguments(repeated), ["Desk.ask · when queued on fresh runs, a and b both equal start.id."]);
+  assert.deepEqual(shortEqualArguments({ ...repeated, status: "contradicted" }), []);
+  const wrong = structuredClone(repeated);
+  wrong.outgoing.proof.requires = "another proof";
+  assert.deepEqual(shortEqualArguments(wrong),[]);
+  const arithmetic = structuredClone(repeated);
+  for (const row of arithmetic.outgoing.rows)
+    for (const f of row.facts) if (f.b.startsWith("sent.")) f.shift=1;
+  assert.deepEqual(shortEqualArguments(arithmetic),[]);
+  const same = prove(source.replace("id, p.token", "p.token, p.token"));
+  assert.deepEqual(shortEqualArguments(same), ["Desk.ask · when queued on fresh runs, a and b have the same value."]);
+  const mixed = prove(source.replace("ignore Pick", "on Pick(p) => { send Desk.ask(id, id, timeout: 1s) stay Pending }"));
+  has(facts(mixed, "Desk.ask"), eq("sent.b","sent.a"));
+  assert.deepEqual(shortEqualArguments(mixed), []);
+});
+
 test("signed quotient, product and offset equations agree with actual request bodies", async t => {
   const { file, prove } = setup(t);
   const p = prove(`module Arithmetic
@@ -179,6 +230,7 @@ machine Arithmetic(n: Int) uses Unit {
   init() => { send Unit.price(n / 10, n * 7, n - 2, timeout: 1s) enter Waiting }
   state Waiting { on Unit.price::{Ok | TimedOut} => enter Done }
 }`);
+  assert.deepEqual(shortEqualArguments(p), []);
   const rows = facts(p, "Unit.price");
   has(rows, eq("sent.part","start.n",{ divisor: 10 }));
   has(rows, eq("sent.cost","start.n",{ factor: 7 }));
@@ -225,4 +277,26 @@ test("tampering with the equation certificate or the displayed claim fails indep
     assert.equal(d.check, "induction");
     assert.notEqual(d.left + d.other, d.right);
   }
+});
+
+test("the lab receives the accession twice, whatever the receipt says", async t=>{
+  const { versions } = await import("../auto-holdout/museum/variants.mjs");
+  const { file } = setup(t);
+  writeFileSync(file,versions.get("H"));
+  const r = spawnSync(gamma,["review",file,"--brief"],{encoding:"utf8",timeout:90000});
+  assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,/Lab.lookup · when queued on fresh runs, accession and receipt both equal start.accession/);
+  const {bindings:{loanMachine:m}}=await compile(gamma,file);
+  const db=store();
+  try {
+    for (const receipt of ["R1","R2"]) {
+      db.createInstance(m,receipt,{accession:"C7",lender:"L",borrower:"B"});
+      db.dispatchEvent(m,receipt,{kind:"Decision",payload:{curator:true,conservator:true}});
+      db.dispatchEvent(m,receipt,{kind:"HandedOver"});
+      db.dispatchEvent(m,receipt,{kind:"CheckedIn",payload:{receipt}});
+      const [cmd]=db.claimPendingOutbox(receipt,0,m.protocol.command);
+      assert.equal(cmd.kind,"Lab.lookup");
+      assert.deepEqual(cmd.payload,{accession:"C7",receipt:"C7"});
+    }
+  } finally { db.close(); }
 });
