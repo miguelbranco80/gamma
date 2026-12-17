@@ -2,6 +2,7 @@ mod boolean_mutants;
 mod initial_mutants;
 mod ordered_mutants;
 mod input_mutants;
+mod payload_mutants;
 mod policy_mutants;
 use super::*;
 use crate::{
@@ -130,6 +131,7 @@ fn mutate_exported_relation() {
     counted_reads();
     boolean_mutants::audit();
     input_mutants::audit();
+    payload_mutants::audit();
     deferred_timers();
     branch_loss();
     reply_bits();

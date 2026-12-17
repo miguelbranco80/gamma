@@ -8,6 +8,7 @@ mod history;
 pub(crate) mod numbers;
 mod outbox;
 mod paths;
+pub(crate) mod payloads;
 pub(crate) use paths::Guard;
 use paths::PathFacts;
 mod relation;
@@ -224,7 +225,8 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool,
         memory.views = views::automatic(prog);
     }
     let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots, automatic.then_some(machine))?;
-    let initial = Bindings::initial(prog);
+    let mut initial = Bindings::initial(prog);
+    initial.payloads = std::rc::Rc::new(payloads::Payloads::new(prog, cur_sv, &enum_slots));
     let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
         vars: initial.reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
@@ -235,7 +237,14 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool,
         memory.replies.add_views(reply_inputs::infer(prog, machine, reaction, &views)?);
     }
     memory.replies.add_history();
-    let init_leaves = paths::collect(&machine.initial, PathFacts { vars: initial.clone(), ..PathFacts::default() }, &views)?;
+    let mut init_leaves = paths::collect(
+        &machine.initial,
+        PathFacts {
+            vars: initial.clone(),
+            ..PathFacts::default()
+        },
+        &views,
+    )?;
     if init_leaves.is_empty() {
         return Err(vec![Diagnostic {
             code: "E0803", line: machine.decl.init.line,
@@ -273,6 +282,9 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool,
         }
         groups.push((sb, handlers));
     }
+    let payload_states = initial
+        .payloads
+        .select(&mut init_leaves, &mut groups, &mut enum_slots);
     // All alternatives contribute to the slot capacity. Analyze clocks
     // first so the route table carries the final projection of each guard.
     let clock = clock::Clock::analyze(cur_sv, &init_leaves, &mut groups);
@@ -368,6 +380,15 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool,
             for field in fields {
                 slot_states.entry(format!("lin_{field}")).or_default().push(tag.clone());
             }
+        }
+        if !payload_states.is_empty() {
+            let owners: Vec<_> = payload_states.into_iter().collect();
+            let _ = writeln!(
+                tla,
+                "\\* Saved slot slot_{} in {{{}}} as payload",
+                initial.payloads.slot,
+                quote_set(&owners)
+            );
         }
         for (slot, tags) in slot_states {
             let _ = writeln!(tla, "\\* Saved slot {slot} in {{{}}}", quote_set(&tags));

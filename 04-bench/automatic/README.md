@@ -711,6 +711,20 @@ The payment model knows which check handles are still present. [Compare those ta
 
 Run `node --test 04-bench/automatic/saved-slots.test.mjs`. Moving a job to the other field, changing `Retry` to `Stop` or changing the destination after a cancellation all fail against the original model. Replacing the job ID alone passes this particular check. The [controls](saved-slots.test.mjs) also distinguish an absent job from a present job whose own constructor is called `None`. The corpus run compared 14,396 presence indicators and 13,485 saved constructors across three programs.
 
+### Does a saved enum stop a retry?
+
+```sh
+compiler/bin/gamma verify 04-bench/grain/main.gamma --automatic --out lab
+node --test 04-bench/automatic/saved-slots.test.mjs
+node 04-bench/automatic/enum-chains.mjs chain-models
+```
+
+In `Sampling(First)` the lab can time out and try once more. In `Sampling(Last)` a timeout ends the job. A model that forgets which value is saved invents an endless retry. For a state holding one enum whose constructors carry no data, the [compiler](../../compiler/src/codegen_tla/payloads.rs) keeps the constructor when it can affect a later branch. Copies can carry that information across states. Only one state is active at a time, so the model needs one extra column.
+
+[Check the writes](../../compiler/bin/model/saved-slots.mjs) on the archived transitions as well as the saved values on actual runs. Unknown writes keep every possible branch open and give no credit to the concrete comparison. A constructor named `NONE` is a real value in an active state. The sentinel `.unknown` cannot be a constructor name.
+
+[Seven chains and seven cycles](enum-chains.mjs) compare every timeout against the expected sequence and a SQLite run. The [grain measurements](../grain/README.md#saved-attempts) include a real cycle on a different service. This control model says nothing about the correctness of a booking amount.
+
 ### Does the saved answer still control a later decision?
 
 Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-replies.test.mjs`. In [the archive](saved-replies.test.mjs) a service returns two flags. The code saves one, then a caller asks to finish. The ordinary graph has the same six states, eight steps and one fairness group as the model with a policy observing this flag. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) follows a field through the saved value and later decision. It needs no contract to distinguish the two answers.

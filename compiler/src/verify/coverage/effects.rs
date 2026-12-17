@@ -4,7 +4,7 @@ mod booleans;
 use super::{Input, Problem, State, TlaOutput};
 use crate::ast::Program;
 use crate::codegen_tla::numbers::{Test, Update};
-use crate::codegen_tla::{Guard, Route};
+use crate::codegen_tla::{payloads::UNKNOWN, Guard, Route};
 use crate::projection::Tag;
 use std::collections::BTreeSet;
 
@@ -333,6 +333,10 @@ pub(super) fn alternatives(
             Guard::Clock(_, required, _) => s.past == Some(*required),
             Guard::Handle(f, required) => s.handles.get(f) == Some(required),
             Guard::Tag(f, tag, yes) => s.slots.get(f).is_some_and(|v| (v == tag) == *yes),
+            Guard::Payload(f, tag, yes, _) => s
+                .slots
+                .get(f)
+                .is_some_and(|v| v == UNKNOWN || (v == tag) == *yes),
             Guard::Number(t, _) => guard(m, s, t),
             Guard::Boolean(t, want, _) => booleans::evaluate(Some(s), t).is_none_or(|b| b == *want),
             Guard::Open(_) => true,
@@ -347,6 +351,9 @@ pub(super) fn alternatives(
         if expected {
             for g in &r.guards {
                 match g {
+                    Guard::Payload(f, _, _, line) if s.slots[f] == UNKNOWN => {
+                        open.insert(*line);
+                    }
                     Guard::Open(line) => {
                         open.insert(*line);
                     }

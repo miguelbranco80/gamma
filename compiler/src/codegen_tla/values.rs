@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Value {
     Saved,
+    Payload,
+    Variant(String),
     Flag(bool),
     Bit(Term),
     Field(String),
@@ -27,6 +29,7 @@ pub(super) enum Value {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Bindings {
+    pub payloads: std::rc::Rc<super::payloads::Payloads>,
     helpers: Helpers,
     names: BTreeMap<String, Value>,
     enums: BTreeSet<String>,
@@ -70,15 +73,20 @@ impl Bindings {
     ) -> Self {
         let mut vars = self.clone();
         if let Some(name) = &state.binding {
-            vars.bind(name, Value::Saved);
+            let saved = if vars.payloads.owns(&state.state_tag) {
+                Value::Payload
+            } else {
+                Value::Saved
+            };
+            vars.bind(name, saved);
         }
         for pattern in patterns {
             if let Some(name) = &pattern.binding {
                 vars.bind(name, Value::Unknown);
             }
         }
-        // Only inline fields have slot_* and lin_* variables. Another state
-        // can have a field with the same name but a different type.
+        // Only inline fields have named slots. Another state can have a
+        // field with the same name but a different type.
         let payload = schema
             .states
             .iter()
@@ -194,8 +202,8 @@ impl Bindings {
         }
     }
 
-    pub fn enum_slot(&self, expr: &Expr) -> Option<String> {
-        match self.eval(expr) {
+    pub fn enum_slot(&self, value: Value) -> Option<String> {
+        match value {
             Value::Field(f) if self.enums.contains(&f) => Some(f),
             _ => None,
         }
@@ -236,6 +244,11 @@ impl Bindings {
         }
         let mut eval = |e: &Expr| self.eval_in(e, names, calls, depth + 1);
         let value = match expr {
+            Expr::Variant {
+                tag,
+                payload: TransitionPayload::Unit,
+                ..
+            } => Variant(tag.clone()),
             Expr::BoolLit(b, _) => Flag(*b),
             Expr::IntLit(n, _) if *n >= 0 => Literal(*n as u64),
             Expr::RecordLit { fields, .. } => {

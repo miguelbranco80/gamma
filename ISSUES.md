@@ -89,6 +89,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [x] **An enum made a bounded wait look endless.** [Remember the entire saved constructor](04-bench/automatic/README.md#does-a-saved-enum-stop-a-retry) where it determines control. A Boolean and an enum now give the same two-request bound on [grain intake](04-bench/grain/README.md#saved-attempts). Constructors containing data and unknown expressions can still leave guards unresolved.
+
 - [x] **Reading the effect of a size or rounding change.** (`5e35a70`) [Cross products](04-bench/automatic/README.md#how-much-does-each-number-shrink) check the pair of integers on a request, including the half case and the smallest allowed result, without providing the intended formula.
 - [x] **An update can restart the timer even if the value stays put.** (`9fa7b61`) [Same-state numeric updates](04-bench/automatic/README.md#can-the-caller-raise-the-budget) distinguish ordinary changes, one-way changes and fixed limits. Check the live timer and outstanding requests when the caller supplies the same value.
 - [x] **A partial order check looked like the complete check.** (`ae06ae6`) [Group the fields of the saved run](04-bench/automatic/README.md#which-parts-of-the-saved-order-reach-the-booking). Require direct equations for every leaf before reporting a copy. Exercise partial matches, different starting IDs and a stale record on only one of two requests.

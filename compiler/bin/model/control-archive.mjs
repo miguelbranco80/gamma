@@ -201,6 +201,7 @@ function model(input) {
   const tags = quotedSet(get(/^States == (.+)$/gm));
   const terminal = quotedSet(get(/^TerminalStates == (.+)$/gm));
   const published = answers(input, tags, terminal, vars, quotedSet);
+  const saved = savedSlots(tla, vars, tags, published.slot, quotedSet);
   const sections = new Map();
   for (const match of tla.matchAll(/^(\w+(?:\(ev\))?) ==\n((?: .+\n)+)/gm)) {
     const [, name, body] = match;
@@ -294,13 +295,13 @@ function model(input) {
     const result = published.slot ? value(published.slot) : undefined;
     if (result !== undefined) assert.match(result, /^"\w+"$/, "unknown public result assignment");
     steps.set(label, { label, event, init, from, next: next?.slice(1, -1), reply, replyInputs,
-      variant: result?.slice(1, -1), ...update });
+      payloadWrite: saved.payload ? value(saved.payload) : undefined, variant: result?.slice(1, -1), ...update });
   }
   assert.equal(selected.size, inputs.size, "unused reply input");
   const callers = new Set(quotedSet(get(/^GlobalEvents == (.+)$/gm)));
   if (batch) batch.fair(steps,sections);
   return { vars, tags, terminal, steps, multi, domain, published, batch, checkQueue: inbox(input, callers, sections, steps),
-    roots, paths: initialLabels.length, inputs };
+    saved, roots, paths: initialLabels.length, inputs };
 }
 
 // Compare every initial column. Only outbox set order and the numeric
@@ -313,9 +314,8 @@ function snapshot(vars, fields, sends) {
 // Read the raw DOT lines, preserving parallel labels on the same endpoints.
 export function graph(input, limits) {
   const counts = summary(input, limits);
-  const { vars, tags, terminal, steps, multi, domain, published, batch, checkQueue, roots, paths, inputs: replyFields } = model(input);
+  const { vars, tags, terminal, steps, multi, domain, published, batch, checkQueue, saved, roots, paths, inputs: replyFields } = model(input);
   const numbers = counters(input, vars);
-  const saved = savedSlots(input.tla, vars, tags, published.slot, quotedSet);
   assert.equal(paths, counts.initialPaths, "TLA+ initial paths");
   assert.equal(roots.size, counts.initialStates, "TLA+ initial states");
   const nodes = new Map(), arcs = [], initial = [], stutters = [];
@@ -388,6 +388,7 @@ export function graph(input, limits) {
     if (label === "TerminalStutter") assert.ok(src === dst && terminal.includes(before.tag));
     assert.equal(step.next ?? before.tag, after.tag, label);
     assert.equal(step.variant ?? before.variant, after.variant, "result constructor at " + label);
+    saved.checkWrite(before, after, step);
     if (step.reply) assert.ok(before.pending.includes(step.reply), "reply without pending operation " + label);
     const kept = step.keep ? before.pending.slice() : [];
     if (batch && step.reply) {

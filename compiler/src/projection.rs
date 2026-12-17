@@ -138,13 +138,34 @@ pub fn optional_linear(ty: &TypeRef, linear: &BTreeSet<String>) -> bool {
 }
 
 pub fn enums(prog: &Program) -> BTreeMap<String, Vec<String>> {
+    enum_domains(prog, |_, _| true)
+}
+
+pub fn unit_enums(prog: &Program) -> BTreeMap<String, Vec<String>> {
+    enum_domains(prog, |linear, variants| {
+        !linear
+            && variants
+                .iter()
+                .all(|v| matches!(v.payload, VariantPayload::Unit))
+    })
+}
+
+fn enum_domains(
+    prog: &Program,
+    include: impl Fn(bool, &[VariantDecl]) -> bool,
+) -> BTreeMap<String, Vec<String>> {
     let mut types: BTreeMap<_, _> = prog
         .imported_modules
         .iter()
         .chain([prog])
         .flat_map(|m| &m.types)
         .filter_map(|ty| match ty {
-            TypeDecl::Enum { name, variants, .. } => Some((
+            TypeDecl::Enum {
+                name,
+                variants,
+                is_linear,
+                ..
+            } if include(*is_linear, variants) => Some((
                 name.clone(),
                 variants.iter().map(|v| v.tag.clone()).collect::<Vec<_>>(),
             )),

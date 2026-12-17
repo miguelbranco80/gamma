@@ -138,3 +138,25 @@ The original and the Boolean rewrite R16 agree. To repeat the comparison,
 run `node --test 04-bench/automatic/repeat-entry.test.mjs` from the root.
 The [owner scenarios](cases.sql) differ on 79 and 85 for R03 and on 93
 and 97 for R04.
+
+## Saved attempts
+
+After generating `fresh`, run `node saved-attempts.mjs fresh models` to build
+all 17 TLC graphs and [compare them with generated decisions](saved-attempts.mjs).
+The enum and Boolean versions give the same 22 labelled control transitions
+after mapping First to false and Last to true. The comparison keeps the
+source and destination tags, event and sends. It does not compare request data.
+
+| Across the original and 16 edits | Before tracking the enum | After |
+|---|---:|---:|
+| States | 160 | 158 |
+| Labelled edges | 437 | 390 |
+| Unresolved guard lines | 51 | 34 |
+| Programs with a finite bound for lab requests | 1 | 17 |
+| Programs with an active loop under the model's fairness assumptions | 16 | 1 |
+
+All 17 models now bound the lab at two requests. R07 still permits a
+reservation loop after an uncertain result. Across 12,468 sampled decisions
+we checked 424 saved constructors. R15 still has 12 failed samples from
+its rounding change. [Tracking the enum](../automatic/README.md#does-a-saved-enum-stop-a-retry)
+neither masks that failure nor proves that every run completes.

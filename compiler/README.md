@@ -840,6 +840,8 @@ A failed comparison gives `unverified` and `E0826`. Suppose the ordinary model u
 
 This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, attempt identity and the generated client still need separate execution and observation checks.
 
+A nonterminal state can also hold [one enum as its entire payload](../04-bench/automatic/README.md#does-a-saved-enum-stop-a-retry). If its constructors have no data, a later branch can distinguish known constructors including copies through other states. Unsupported assignments keep the possible branches open. The model omits this column when no branch uses it.
+
 A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
 
 ### Checking the answer

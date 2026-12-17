@@ -17,6 +17,7 @@ pub(crate) enum Guard {
     Boolean(super::booleans::Term, bool, usize),
     Handle(String, bool),
     Tag(String, String, bool),
+    Payload(String, String, bool, usize),
     // This test depends on data outside the model. Both paths are needed.
     Open(usize),
 }
@@ -32,7 +33,16 @@ impl Guard {
     }
 
     fn pattern(vars: &Bindings, scrutinee: &Expr, tag: &str) -> Self {
-        if let Some(slot) = vars.enum_slot(scrutinee) {
+        let value = vars.eval(scrutinee);
+        if value == Value::Payload {
+            return Self::Payload(
+                vars.payloads.slot.clone(),
+                tag.into(),
+                true,
+                scrutinee.line(),
+            );
+        }
+        if let Some(slot) = vars.enum_slot(value) {
             return Self::Tag(slot, tag.into(), true);
         }
         if let Some(field) = vars.optional_slot(scrutinee) {
@@ -50,6 +60,7 @@ impl Guard {
             Self::Clock(_, b, _)
             | Self::Boolean(_, b, _)
             | Self::Handle(_, b)
+            | Self::Payload(_, _, b, _)
             | Self::Tag(_, _, b) => *b = !*b,
             Self::Number(t, _) => t.negated = !t.negated,
             Self::Open(_) => {}
@@ -67,6 +78,11 @@ impl Guard {
             Self::Tag(f, tag, yes) => {
                 format!("slot_{f} {} \"{tag}\"", if *yes { "=" } else { "/=" })
             }
+            Self::Payload(f, tag, yes, _) => format!(
+                r#"(slot_{f} = "{}" \/ slot_{f} {} "{tag}")"#,
+                super::payloads::UNKNOWN,
+                if *yes { "=" } else { "/=" }
+            ),
             Self::Open(_) => return None,
         })
     }
@@ -221,6 +237,10 @@ impl Path {
                 } => {
                     path.facts.fields = Fields::payload(&path.facts.vars, payload);
                     path.facts.moved = path.facts.vars.transfers(payload);
+                    let mut enum_updates = tags.clone();
+                    let vars = &path.facts.vars;
+                    vars.payloads
+                        .write(vars, &target.tag, payload, &mut enum_updates);
                     views.commit(
                         payload,
                         &path.aliases,
@@ -230,7 +250,7 @@ impl Path {
                             entered: *entered,
                             facts: path.facts,
                             sent_ops: path.sends,
-                            enum_updates: tags.clone(),
+                            enum_updates,
                             opt_lin_updates: obligations.clone(),
                         },
                         leaves,

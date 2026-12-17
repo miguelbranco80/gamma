@@ -139,3 +139,149 @@ test("active state and constructor declarations must agree with the TLC snapshot
   reject(a => a.dot = a.dot.replaceAll('slot_next_step = \\"Retry\\"', 'slot_next_step = \\"Other\\"'),
     /unknown saved constructor/);
 });
+
+const assay = `module Assay version 1
+type Attempt = First | Last
+external Lab { send readonly test(timeout: Duration) -> Ready | TimedOut }
+states v1 { Sampling(Attempt) terminal Hold terminal Done }
+machine Assay uses Lab {
+  init() => { send Lab.test(timeout: 3s) enter Sampling(First) }
+  state Sampling(attempt) {
+    on Lab.test::Ready => enter Done
+    on Lab.test::TimedOut => match attempt {
+      First => { send Lab.test(timeout: 3s) enter Sampling(Last) }
+      Last => enter Hold
+    }
+  }
+}`;
+
+test("two timeouts end the assay with the same bound for a saved constructor or Boolean", async t => {
+  const flag = assay.replace("Sampling(Attempt)", "Sampling(Bool)")
+    .replace("Sampling(First)", "Sampling(false)").replace("Sampling(Last)", "Sampling(true)")
+    .replace("match attempt {\n      First =>", "if !attempt").replace("Last => enter Hold", "else { enter Hold");
+  const base = setup(t, assay);
+  for (const { input, probe } of [base, setup(t, flag)]) {
+    const { automatic, inputCoverage } = input.report;
+    assert.deepEqual(inputCoverage.openGuards, []);
+    assert.equal(automatic.requests[0].maxSends, 2);
+    assert.equal(automatic.fairActiveLoop, null);
+    const g = graph(input);
+    let at = g.starts[0].at;
+    for (const [tag, sends] of [["Sampling", ["Lab.test"]], ["Hold", []]]) {
+      const choices = g.edges.filter(e => e.src === at && e.event === "Lab.test::TimedOut");
+      assert.equal(choices.length, 1);
+      assert.deepEqual(choices[0].sends, sends);
+      at = choices[0].dst;
+      assert.equal(g.vertices[at].tag, tag);
+    }
+    const sample = await probe();
+    assert.equal(sample.status, "sampled", sample.error);
+  }
+
+  // Reset only the stored value. The immediate state name and command
+  // still match, but an additional request is now possible.
+  const forged = structuredClone(base.input);
+  forged.dot = forged.dot.replaceAll('slot_payload = \\"Last\\"', 'slot_payload = \\".unknown\\"');
+  assert.throws(() => graph(forged), /saved payload at/);
+  const reset = assay.replace("Sampling(Last)", "Sampling(First)");
+  const changed = await base.probe(reset);
+  assert.equal(changed.status, "disagreement", changed.error);
+  const d = changed.disagreement;
+  assert.deepEqual([d.replayed, d.field, d.actual, d.possible, d.trace.length],
+    [true, "saved", "First", ["Last"], 2]);
+  const loop = setup(t, reset).input.report.automatic;
+  assert.equal(loop.requests[0].maxSends, null);
+  assert.deepEqual(loop.fairActiveLoop.tags, ["Sampling"]);
+});
+
+test("only a persisted change to the attempt buys a third lab request", async t => {
+  const { file } = setup(t, assay);
+  const { bindings: { assayMachine: m } } = await compile(gamma, file);
+  for (const corrupt of [false, true]) {
+    const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "assay", nowMs: () => 0 });
+    const claim = () => db.claimPendingOutbox("x", 0, m.protocol.command);
+    const timeout = () => {
+      const requests = claim();
+      assert.equal(requests.length, 1);
+      const { kind, attemptId, claimGen } = requests[0];
+      assert.equal(kind, "Lab.test");
+      db.dispatchEvent(m, "x", { kind: kind + "::TimedOut", attemptId, claimGen });
+    };
+    try {
+      db.createInstance(m, "x", {});
+      assert.equal(db.getState("x").state.value.tag, "First");
+      timeout();
+      assert.equal(db.getState("x").state.value.tag, "Last");
+      if (corrupt) db.db.exec("UPDATE envelopes SET state_json=json_set(state_json, '$.value.tag', 'First')");
+      timeout();
+      assert.equal(db.getState("x").state.tag, corrupt ? "Sampling" : "Hold");
+      assert.equal(claim().length, Number(corrupt));
+    } finally { db.close(); }
+  }
+});
+
+test("a shadowing caller replaces the entire saved constructor and keeps both choices open", async t => {
+  const { input, probe } = setup(t, `module Replace version 1
+type Attempt = First | Last
+event { Change(Attempt) Step }
+states v1 { Open(Attempt) terminal Done }
+machine Replace {
+  init() => enter Open(First)
+  state Open(attempt) {
+    on Change(attempt) => stay Open(attempt)
+    on Step => match attempt { First => stay Open(Last) Last => enter Done }
+  }
+}`);
+  const g = graph(input);
+  assert.equal(input.report.inputCoverage.openGuards.length, 1);
+  for (const [src, v] of g.vertices.entries()) if (v.tag === "Open") {
+    const steps = g.edges.filter(e => e.src === src && e.event === "Step");
+    assert.equal(steps.length, v.slots.slot_payload === ".unknown" ? 2 : 1);
+  }
+  assert.ok(g.vertices.some(v => v.slots.slot_payload === ".unknown"));
+  const r = await probe();
+  assert.equal(r.status, "sampled", r.error);
+  assert.ok(r.explored.savedSlots.constructors < r.explored.decisions);
+  const changed = structuredClone(input);
+  changed.tla = changed.tla.replace(" as payload", "");
+  assert.throws(() => graph(changed), /saved payload domain/);
+});
+
+test("an inline field, copied payload and terminal view use distinct columns even for NONE", async t => {
+  const { input, probe } = setup(t, `module Shapes version 1
+type Attempt = First | Last | NONE
+type Round = Attempt
+event { Go }
+states v1 {
+  Start { payload: Attempt, viewResult: Attempt }
+  Carry(Round)
+  Waiting(Attempt)
+  terminal Complete(Attempt)
+}
+machine Shapes {
+  init() => enter Start { payload: NONE, viewResult: First }
+  state Start(s) { on Go => enter Carry(s.payload) }
+  state Carry(s) { on Go => { let alias = s enter Waiting(alias) } }
+  state Waiting(s) {
+    on Go => match s {
+      NONE => enter Complete(Last)
+      First => enter Complete(First)
+      Last => enter Complete(NONE)
+    }
+  }
+}
+view v1 -> String {
+  Start | Carry | Waiting => "pending"
+  Complete(c) => match c { NONE => "none" First => "first" Last => "last" }
+}`);
+  const g = graph(input);
+  assert.deepEqual(input.report.inputCoverage.openGuards, []);
+  assert.equal(g.vertices.length, 4);
+  const vertex = tag => g.vertices.find(v => v.tag === tag);
+  assert.deepEqual(vertex("Start").slots, { slot_payload: "NONE", slot_viewResult: "First" });
+  for (const tag of ["Carry", "Waiting"]) assert.deepEqual(vertex(tag).slots, { slot_payload_: "NONE" });
+  assert.equal(vertex("Complete").variant, "Last");
+  const r = await probe();
+  assert.equal(r.status, "sampled", r.error);
+  assert.equal(r.explored.savedSlots.constructors, 4);
+});
