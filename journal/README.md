@@ -766,3 +766,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 694. [The same receipt, two answers](2026-12-17-the-same-receipt-two-answers.md) Each new reader answered 16 of 16 from the short reports. We still have no human time measurement.
 695. [An old request and a new yard](2026-12-17-old-request-new-yard.md) A lookup can stay pending while a move changes the display. Test both facts independently and keep the alarm in range.
 696. [Strictly between the dates](2026-12-17-strictly-between-the-dates.md) Hold the timer fixed while changing one caller field. Then keep the request fixed and move just its dispatch.
+697. [Finding both offers](2026-12-17-finding-both-offers.md) A search limit left the receipt open. Earlier saved fields led to a path. Other handlers had no path from init.

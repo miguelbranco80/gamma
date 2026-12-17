@@ -12,7 +12,7 @@ import {committedAnswers,committedLines} from "./reply-committed-read.mjs";
 import {foldAnswers,foldAnswerLine} from "./reply-fold.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
-import {replyBoundary} from "./reply-fifo.mjs";
+import {freshReplyStates,replyBoundary} from "./reply-fifo.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {remoteCaller} from "./reply-table-local.mjs";
 import {checkedTaskReads} from "./reply-task-reads.mjs";
@@ -69,6 +69,7 @@ function assignmentAnswer(plan,field,row) {
 function answer(plan,p,row,handler,tables,saved) {
   const {field,state,event,operation,handling,mode}=row;
   const open=reason=>({method:"open",reason});
+  if (handling==="ignore") return {...open("ignored reply"),status:"ignored"};
   if (handling!=="on") return open(handling+" reply");
   if (field.unsupported) return open(field.unsupported);
   const matches=tables.filter(t=>t.operation===operation);
@@ -199,11 +200,20 @@ export function countReplies(plan,p,e) {
     }
     if (complete) totals.complete++;
   }
+  // A missing path can explain a missing witness. It never supplies a
+  // public answer, and ignoring an input is still a separate decision.
+  if (totals.open && !plan.gaps.length && !p.machine.local && !p.machine.keyedReplies?.size) {
+    const reached=freshReplyStates(plan,p);
+    for (const a of answers) if (a.method==="open" && !reached.has(a.state)) {
+      a.status??="disconnected";
+      a.reason=(a.status==="ignored"?"ignored reply, ":"")+"no path from init on fresh instances";
+    }
+  }
   const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,...(writers.size && {writer:[...writers][0]}),
     ...used.size && {commits:{remote:e.remoteRules.evidence,reads:e.readSafety.evidence,values:[...used.values()]}},
     ...folded.size && {folds:{remote:e.remoteRules.evidence,reads:e.readSafety.evidence,values:[...folded.values()]}},
-    scope:"Public fields after matching replies that commit, on successful reads. Composition uses the complete read of a fresh commit. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
-    limits:"Counts fields once each. Tables, assignments, variants, calculations and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
+    scope:"Public fields after matching replies that commit, on successful reads. Composition uses the complete read of a fresh commit. Fresh rows and path checks start at this build's init, allow deferred replay and exclude imported, restored, replaced or migrated state. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
+    limits:"Counts fields once each. Tables, assignments, variants, calculations and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. A source path alone cannot establish reachability. No claim about business intent or adapter behavior."};
   return {...result,evidence:stamp(result)};
 }
 
@@ -256,7 +266,8 @@ export function coverageLines(report,digest,e) {
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {
     const [r]=group;
-    lines.push("Open · "+r.state+" + "+r.event+" · "+group.map(a=>a.field).join(", ")+".");
+    lines.push("Open · "+r.state+" + "+r.event+" · "+group.map(a=>a.field).join(", ")+
+      (r.status?" · "+r.reason:"")+".");
   }
   return lines;
 }

@@ -6,11 +6,13 @@
 // cannot accept another matching reply. Migration checks each queued
 // kind against the live target's deferrals. No FIFO bound is needed.
 import { requireThat, same } from "./load.mjs";
+import { checkedExits } from "./decision-coverage.mjs";
 
-function inventory(plan,p,state,hs) {
+// Include every source exit, even impossible guards and replies with
+// no matching request. Only absence from this set excludes a fresh path.
+export function freshReplyStates(plan,p) {
   const {machine:m}=p, states=m.source.states;
   const live=Object.keys(states);
-  if (live.every(tag=>!states[tag].defer.length)) return;
   const tags=new Set(plan.states.map(s=>s.tag));
   const events=new Set([...m.inputs.events,...m.inputs.timers]);
   const timers=new Map(plan.timers.map(t=>[t.state,t.event]));
@@ -31,17 +33,20 @@ function inventory(plan,p,state,hs) {
     plan.states.every(s=>s.terminal===m.terminalTags.has(s.tag) && s.terminal!==Object.hasOwn(states,s.tag)) &&
     same(sorted([[null,null,m.source.init],...inventory]),sorted(plan.handlers.map(h=>[h.from,h.event,h.line]))) &&
     plan.handlers.every(h=>h.routes.length && h.routes.every(r=>tags.has(r.to) &&
-      typeof r.entered==="boolean" && (r.entered || r.to===h.from))) &&
-    hs.every(h=>same(h,plan.handlers.find(row=>row.from===state && row.event===h.event))),
+      typeof r.entered==="boolean" && (r.entered || r.to===h.from))),
     "Incomplete deferred input or transition inventory");
-
-  // Overapproximate all prefixes, including decisions executed by replay.
-  // A stay or terminal entry has no scan. On any other entry an explicit
-  // handler for a possible queued kind could change the immediate answer.
-  const byState=Map.groupBy(plan.handlers,h=>h.from);
+  const byState=Map.groupBy(checkedExits(plan),r=>r.from);
   const reached=new Set([null]);
-  for (const from of reached) for (const h of byState.get(from)??[])
-    for (const r of h.routes) reached.add(r.to);
+  for (const from of reached) for (const r of byState.get(from)??[]) reached.add(r.to);
+  return reached;
+}
+
+function inventory(plan,p,state,hs) {
+  const states=p.machine.source.states, live=Object.keys(states);
+  if (live.every(tag=>!states[tag].defer.length)) return;
+  const reached=freshReplyStates(plan,p);
+  requireThat(hs.every(h=>same(h,plan.handlers.find(row=>row.from===state && row.event===h.event))),
+    "Incomplete deferred input or transition inventory");
   requireThat(reached.has(state),"No path to the reply state");
   return {buffering:live.filter(tag=>reached.has(tag) && states[tag].defer.length),
     possible:[...states[state].defer]};

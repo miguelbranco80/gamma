@@ -2,6 +2,7 @@
 // decision. Use the exact route index, since two exits entering the
 // same state may update different values or send different commands.
 import { and, or } from "./induction-logic.mjs";
+import {checkedExits} from "./decision-coverage.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
@@ -53,11 +54,17 @@ function inventory(plan,p,h,reply=false,standalone=false) {
     input=op.replies[tag];
   } else requireThat(timer!==caller && (timer || plan.callers.includes(h.event)),"Unsupported event");
   requireThat(h.routes.length<=limits.branches,"Unsupported event");
+  // A timer can be declared on a state with no entry instruction.
+  // Check every declaration, but require an arm exactly at entries.
+  const declared=new Map(plan.timers.map(t=>[t.state,t]));
+  const entered=new Set(checkedExits(plan).filter(r=>r.entered).map(r=>r.to));
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
-  requireThat(timers.size===plan.entryTimers.length &&
-    plan.timers.length===timers.size && plan.timers.every(t=>same(t,timers.get(t.state))) &&
-    same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(timers.keys())) &&
-    plan.entryTimers.every(t=>states[t.state].timer===t.event && Number.isSafeInteger(t.delayMs) && t.delayMs>=0),
+  requireThat(declared.size===plan.timers.length && timers.size===plan.entryTimers.length &&
+    same(new Set(plan.timers.map(t=>t.event)),m.inputs.timers) &&
+    same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(declared.keys())) &&
+    same(sorted([...entered].filter(s=>declared.has(s))),sorted(timers.keys())) &&
+    plan.entryTimers.every(t=>same(t,declared.get(t.state))) &&
+    plan.timers.every(t=>states[t.state].timer===t.event && Number.isSafeInteger(t.delayMs) && t.delayMs>=0),
     "Different timer inventory");
   for (const r of h.routes) {
     const dest=plan.states.find(s=>s.tag===r.to);

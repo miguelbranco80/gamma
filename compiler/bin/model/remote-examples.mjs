@@ -3,6 +3,7 @@
 // Every target still has to commit on an ordinary build in a fresh store.
 import {calculationTerm} from "./event-calculations.mjs";
 import {guard} from "./event-rules.mjs";
+import {savedExamples} from "./event-witnesses.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {and} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
@@ -125,8 +126,13 @@ export async function remoteExamples(plan,p,fresh,h,claim,search,gaps,replay=rep
     if (done()) break;
   }
   if (!done()) {
-    const open=jobs.filter(x=>!found.has(x.target)), stats={explored:{assignments:0}};
-    for (const {steps,target} of proposals(plan,open,stats,gaps,bounds,path=>timing(plan,path))) {
+    const missing=()=>jobs.filter(x=>!found.has(x.target)), stats={explored:{assignments:0}};
+    const restrict=path=>timing(plan,path);
+    function* prefixes() {
+      yield* proposals(plan,missing(),stats,gaps,bounds,restrict);
+      if (!done()) yield* savedExamples(plan,missing(),bounds,explored,gaps,restrict);
+    }
+    for (const {steps,target} of prefixes()) {
       if (!found.has(target)) await visit(steps);
       if (!done() && !found.has(target) && p.key) {
         const actual=rebootInputs(p,steps[0],undefined,gaps)[0]?.init?.[p.key];

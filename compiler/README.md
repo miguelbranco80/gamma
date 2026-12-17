@@ -324,7 +324,7 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Initial wait and retry](../04-bench/automatic/README.md#what-can-happen-on-the-second-wait) compares the same input on both visits, even in a single state. `evidence.repeatEntry` includes SQLite histories before and after handoff.
 
-[One answer per field](../04-bench/automatic/README.md#can-two-checks-answer-the-same-question) appears in `evidence.replyCoverage`. The full review groups missing fields by reply. It separates fields checked through a decision and SQLite example from literal answers established directly in source. A complete count does not mean the behavior is correct.
+[One answer per field](../04-bench/automatic/README.md#can-two-checks-answer-the-same-question) appears in `evidence.replyCoverage`. The full review groups missing fields by reply. [Ignored deliveries and states with no path from init](../04-bench/automatic/README.md#why-could-the-review-miss-a-reachable-reply) stay visible in the open count. It separates fields checked through a decision and SQLite example from literal answers established directly in source. A complete count does not mean the behavior is correct.
 
 [The cursor at commit](../04-bench/automatic/README.md#which-frame-does-the-player-show) uses the final saved payload after buffered inputs. The decision view connects that calculation to the public answer. See `evidence.replyCoverage.folds` for the formula and matching histories.
 

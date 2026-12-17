@@ -16,7 +16,7 @@ export function checkDecisions(plan,receipts=false) {
   const {coverage,handlers} = plan;
   check(Array.isArray(handlers) && handlers.length && Array.isArray(coverage) &&
     handlers.length===coverage.length,"missing or extra handler");
-  const declared = new Map(), armed = new Map();
+  const declared = new Map(), armed = new Map(), exits=[];
   check(Array.isArray(plan.timers),"missing timer inventory");
   for (const t of plan.timers) {
     check(!declared.has(t.state),"ambiguous timer in "+t.state);
@@ -45,6 +45,7 @@ export function checkDecisions(plan,receipts=false) {
         const timer = r.entered ? declared.get(r.to) ?? null : null;
         check(same([r.to,r.entered,r.line,issued,r.localReplies.map(guarded),timer],shape),
           "entry, destination or effects at "+at);
+        exits.push({from:entry[0],event:entry[1],to:shape[0],entered:shape[1],line:shape[2]});
         if (timer) armed.set(r.to,{state:r.to,event:shape[5][0],delayMs:shape[5][1]});
       }
       commit++;
@@ -54,9 +55,19 @@ export function checkDecisions(plan,receipts=false) {
   // Only credit timers seen on actual entry instructions. Retain a
   // separate copy so later checks can detect a stale declaration.
   plan.entryTimers = [...armed.values()];
+  plan.exitInventory = exits;
   delete plan.coverage;
   for (const h of handlers) for (const r of h.routes) {
     delete r.commit;
     delete r.partition;
   }
+}
+
+// Absence of an entry or a path depends on every exit. Keeping just
+// handler names would miss a dropped branch in a surviving handler.
+export function checkedExits(plan) {
+  const exits=plan.handlers.flatMap(({from,event,routes})=>
+    routes.map(({to,entered,line})=>({from,event,to,entered,line})));
+  check(same(exits,plan.exitInventory),"changed transition inventory");
+  return exits;
 }

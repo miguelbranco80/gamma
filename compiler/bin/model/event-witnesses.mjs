@@ -20,7 +20,7 @@ function different(h,keys) {
   if (terms.length) return and([...tags.map(k=>h.vars[k]),or(terms)]);
 }
 
-export function* savedExamples(plan,missing,bounds,explored,gaps) {
+export function* savedExamples(plan,missing,bounds,explored,gaps,restrict) {
   const used=dependencies(plan.smt);
   const saved=(h,terms)=>used(h,terms).map(([k])=>k).filter(k=>k==="saved" || k.startsWith("saved."));
   // A preference must never take a missing target's usual share.
@@ -28,17 +28,21 @@ export function* savedExamples(plan,missing,bounds,explored,gaps) {
   const jobs=[];
   for (const job of missing) {
     const keys=saved(job.h,[job.goal]);
-    if (!keys.length) continue;
+    // Even an unconditional reply can need several updates to enable
+    // the earlier decision which sent its request.
+    if (!keys.length && !job.h.event?.includes("::")) continue;
     // Follow saved data backwards through copies, calculations and
-    // guards. Ignore irrelevant stays in this search only. This slice
-    // omits queue and timing dependencies and cannot rule out a path.
+    // guards. A stay may also issue a request used later without
+    // changing any saved value. Only replay checks actual pending work.
     function predecessors(path,candidates) {
+      const usedLater=s=>path.some(({h})=>h.event?.startsWith(s.operation+"::"));
       let needed=keys;
       for (let i=path.length-2;i>=0;i--) {
         const {h,r}=path[i];
-        needed=saved(h,[r.when,...needed.map(k=>r.updates[k]).filter(Boolean)]);
+        const guards=r.sends.filter(usedLater).map(s=>s.when);
+        needed=saved(h,[r.when,...guards,...needed.map(k=>r.updates[k]).filter(Boolean)]);
       }
-      return candidates.filter(({h,r})=>r.entered ||
+      return candidates.filter(({h,r})=>r.entered || r.sends.some(usedLater) ||
         needed.some(k=>r.updates[k] && r.updates[k]!==h.vars[k]));
     }
     const hint=different(job.h,keys);
@@ -55,7 +59,7 @@ export function* savedExamples(plan,missing,bounds,explored,gaps) {
   const perGoal=Math.max(bounds.perGoal,Math.floor(bounds.paths/jobs.length));
   // An inconclusive search leaves the original partial rule intact.
   // Validation, admission and replay happen outside this generator.
-  try { yield* proposals(plan,jobs,trial,gaps,{...bounds,perGoal}); }
+  try { yield* proposals(plan,jobs,trial,gaps,{...bounds,perGoal},restrict); }
   catch (e) { gaps.add(e.message.slice(0,100)); }
   finally {
     const stats=explored.saved??={paths:0,assignments:0};

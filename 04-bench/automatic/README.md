@@ -155,6 +155,39 @@ A [fresh-only rule](../../compiler/bin/model/remote-domain.mjs) uses an extra in
 
 The [first audit](remote-audit.mjs) checked 320 of 359 handlers on 53 programs, including 86 without a public view. All 320 archived solver files reproduced their answers. The 389 SQLite histories include 47 reopens and four recoveries of one abandoned write with siblings still running. Thirty-five handlers needed a local peer. Four could run an earlier deferred approval before commit. The audit also accepts a [decision audit](decision-audit.mjs) directory followed by `--saved`.
 
+### Why could the review miss a reachable reply?
+
+A [print desk](../auto-holdout/dispatch/README.md#reaching-the-booking)
+can be changed to require quotes from *both* shops. By the time
+a booking receipt arrives it can be hard to see that dependence.
+The original search used its 1,600 decisions without reaching all
+the receipt cases. A [second search](../../compiler/bin/model/event-witnesses.mjs)
+followed the saved fields backwards through the earlier conditions
+and reached all 11 handlers in 43 decisions. A stay can also send
+a request without changing the saved fields. Keep that candidate too.
+All proposed histories still have to reproduce the outstanding
+request, its settlement and the visible result in SQLite.
+
+A different problem has the same initial symptom. Some handlers
+cannot run from a fresh start. The review keeps the original count
+of questions and explains two kinds of missing answer in
+`evidence.replyCoverage.answers`.
+
+* `disconnected` means the handler state has no path from init
+  even allowing every source exit. A declared alarm in that state
+  need never be armed. This says nothing about an imported state.
+* `ignored` means the state ignores that reply. The runtime can
+  settle the attempt while the workflow remains stuck. The report
+  also says when the state has no path from init.
+
+Both remain open. A possible path alone establishes neither
+reachability nor an answer. A failed search alone establishes
+neither disconnection nor a defect.
+
+```sh
+node --test 04-bench/automatic/remote-witnesses.test.mjs
+```
+
 ### Who gets the receipt when another caller is waiting?
 
 A [Writer](../exp4-payments/writer.gamma) handles `Storage.watch::Confirmed` for a batch of up to two payments. When it accepts the first receipt, it answers `Ledger.record` for the first payment. With another entry waiting, the new watch must mention that second payment. Looking only at the new queue would tell us nothing about who received the receipt.
