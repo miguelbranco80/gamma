@@ -147,6 +147,12 @@ Run `node --test 04-bench/automatic/retry-clock.test.mjs`. With the counter rese
 
 A separate file-backed test reopens SQLite after each claim and changes the boot ID. Across 27 shorter runs it counted 1,437 queued payments including two that expired before handoff. The fastest runs reached the bound in all eight counter-reset versions. In the ninth version the window permitted twelve, but the counter stopped at five. Finally an independent path enumeration checked the spacing calculation on 118,283 small synthetic graphs.
 
+### Can the worker keep calling the adapter?
+
+[The ticket desk](handoff/README.md#how-many-attempts-can-leave-the-worker) retries even on `Expired`. No deadline guard stops the queue. The shared cutoff is 12 ms after the first issue and every retry needs at least 4 ms. Only the first three attempts can pass the runner's strict gate.
+
+Inspect `evidence.currentCutoffs.eligible` for the maximum count of distinct write attempts queued **before** the cutoff. This also bounds attempts reaching the standard adapter when pumping committed work with nondecreasing clocks across restarts, including the clock read at dispatch. Ties expire. `elapsed` separately counts all queues where the code supplies a guard. A stronger queue limit suppresses redundant output. Neither count constrains copies made by the adapter or the number of provider records.
+
 ### Did the retry reach the adapter?
 
 A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.

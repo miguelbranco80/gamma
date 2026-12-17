@@ -1,6 +1,6 @@
 // A stable cutoff alone does not stop a decision from queuing expired work.
-// Count only when the source forbids queuing past that date AND every path
-// between sends must cross a fresh timer. No timeout latency is assumed.
+// Separate all queued attempts from attempts still eligible at queue time.
+// Both need positive spacing. Neither credits any timeout latency.
 import { methodOf, same } from "./load.mjs";
 
 const positive = n=>Number.isSafeInteger(n) && n>0;
@@ -100,6 +100,9 @@ export function issueSpacing(plan,p,report,operation) {
   if (positive(spacingMs)) return {spacingMs,timers:[...timers],entryLowerMs:Object.fromEntries(ages),sites};
 }
 
+// For a deadline D milliseconds after the first queueing decision, the
+// kth retry cannot queue before k * spacing. The runner accepts only
+// strictly earlier work. This implication needs no source expiry guard.
 function count(plan,p,report,window) {
   const {operation,offsetMs} = window;
   if (window.status!=="proved" || !window.laterSites?.length || !positive(offsetMs) ||
@@ -108,27 +111,39 @@ function count(plan,p,report,window) {
   const spacing = issueSpacing(plan,p,report,operation);
   if (!spacing) return;
   const {spacingMs,timers,entryLowerMs,sites} = spacing;
+  const common = {operation,status:"proved",offsetMs,spacingMs,timers,entryLowerMs,windowProof:window.proof.digest};
+  const cap = inclusive=>Number(1n+BigInt(offsetMs-Number(!inclusive))/BigInt(spacingMs));
+  const eligible = {...common,upperBound:cap(false)};
+  if (!positive(eligible.upperBound)) return;
+
+  // The count of ALL writes, including ones that expire, additionally
+  // needs the guards in the program to forbid late queueing at every site.
   const checks = sites.map(s=>relation(report,s));
-  if (checks.some(c=>!c)) return;
-  const inclusive = checks.some(c=>c.inclusive);
-  const lastMs = offsetMs-Number(!inclusive);
-  const upperBound = Number(1n+BigInt(lastMs)/BigInt(spacingMs));
-  if (!positive(upperBound)) return;
-  return {operation,status:"proved",offsetMs,inclusive,spacingMs,upperBound,timers,entryLowerMs,checks,
-    windowProof:window.proof.digest};
+  if (checks.some(c=>!c)) return {eligible};
+  const inclusive = checks.some(c=>c.inclusive), upperBound = cap(inclusive);
+  if (!positive(upperBound)) return {eligible};
+  return {eligible,elapsed:{...common,inclusive,upperBound,checks}};
 }
 
-export function elapsedCounts(plan,p,report) {
+export function timedCounts(plan,p,report) {
   const digest = plan.digest;
-  if (!digest || digest!==report?.windows?.digest || !report.proof?.digest) return;
+  if (!digest || digest!==report?.windows?.digest || !report.proof?.digest) return {};
   // A missing referenced example is not a lack of sampling. An entry
   // check must never paper over a stale or incomplete replay.
   for (const group of report.sends) for (const field of group.relations)
     for (const {trace,atMs} of Object.values(field.examples))
-      if (report.traces[trace]?.at(-1)?.atMs!==atMs) return;
+      if (report.traces[trace]?.at(-1)?.atMs!==atMs) return {};
   const rows = report.windows.rows.map(w=>count(plan,p,report,w)).filter(Boolean);
-  if (rows.length) return {digest,rows,queueProof:report.proof.digest,
+  if (!rows.length) return {};
+  const clocks = "Assume nondecreasing decision clocks in integer milliseconds, including across restarts, and standard durable timer semantics. " +
+    "Only active timers firing at or after their due dates contribute a delay. ";
+  const result = {eligible:{digest,rows:rows.map(r=>r.eligible),
+    scope:"Distinct committed write attempts queued strictly before the shared cutoff per fresh instance in this build. " +
+      clocks+"This bounds attempts reaching the standard adapter when pumping after commit, with the dispatch clock at least the queue time for each attempt. " +
+      "Late queues may continue. No bound on copies made inside an adapter or on recipient effects."}};
+  const queued = rows.map(r=>r.elapsed).filter(Boolean);
+  if (queued.length) result.elapsed = {digest,rows:queued,queueProof:report.proof.digest,
     scope:"All writes queued per fresh instance in this build, including the first and later cancelled or expired attempts. " +
-      "Assume nondecreasing decision clocks in integer milliseconds, including across restarts, and standard durable timer semantics. " +
-      "Only active timers firing at or after their due dates contribute a delay. No delivery, intended limit or attainability inferred."};
+      clocks+"No delivery, intended limit or attainability inferred."};
+  return result;
 }

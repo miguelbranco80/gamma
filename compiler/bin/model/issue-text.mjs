@@ -24,24 +24,33 @@ export function shortDispatchWindows(report) {
   return [];
 }
 
-export function elapsedLines(report,facts,brief=false,only) {
-  const result = report?.elapsed, windows = report?.windows;
+// The queue and the handoff have different cutoffs at equality. Never
+// report a weaker conditional bound beside a stronger queue guarantee.
+function visibleBounds(report,facts,kind,only) {
+  const result = report?.[kind], windows = report?.windows;
   if (report?.status!=="analyzed" || !result?.digest || result.digest!==report.program?.digest ||
-      result.digest!==windows?.digest || !result.queueProof || result.queueProof!==report.proof?.digest) return [];
-  const lines = [];
-  for (const r of result.rows) {
+      result.digest!==windows?.digest) return [];
+  if (kind==="elapsed" && (!result.queueProof || result.queueProof!==report.proof?.digest)) return [];
+  return result.rows.filter(r=>{
     const {operation,upperBound,spacingMs,offsetMs} = r;
-    if (only!==undefined && only!==operation) continue;
+    if (only!==undefined && only!==operation) return false;
     const window = windows.rows.find(w=>w.operation===operation);
-    if (r.status!=="proved" || window?.status!=="proved" || r.windowProof!==window.proof?.digest ||
+    const inclusive = kind==="elapsed" && r.inclusive;
+    if (r.status!=="proved" || window?.status!=="proved" || !r.windowProof || r.windowProof!==window.proof?.digest ||
         window.offsetMs!==offsetMs || window.proof?.expected?.join(" ")!=="sat unsat" ||
         ![upperBound,spacingMs,offsetMs].every(n=>Number.isSafeInteger(n) && n>0) ||
-        BigInt(upperBound)!==1n+BigInt(offsetMs-Number(!r.inclusive))/BigInt(spacingMs)) continue;
-    // An existing unconditional bound may already say more.
-    if (facts?.status==="proved" && facts.digest===result.digest &&
+        typeof inclusive!=="boolean" ||
+        BigInt(upperBound)!==1n+BigInt(offsetMs-Number(!inclusive))/BigInt(spacingMs)) return false;
+    return !(facts?.status==="proved" && facts.digest===result.digest &&
         !facts.requests.some(q=>q.operation.startsWith(operation+".")) &&
-        facts.requests.some(q=>q.operation===operation && Number.isSafeInteger(q.upperBound) && q.upperBound<=upperBound))
-      continue;
+        facts.requests.some(q=>q.operation===operation && Number.isSafeInteger(q.upperBound) && q.upperBound<=upperBound));
+  });
+}
+
+export function elapsedLines(report,facts,brief=false,only) {
+  const lines = [];
+  for (const r of visibleBounds(report,facts,"elapsed",only)) {
+    const {operation,upperBound,spacingMs,offsetMs} = r;
     const line = operation+" · At most "+upperBound.toLocaleString("en-US")+" queued per fresh run, ≥"+span(spacingMs)+
       " apart, if clocks never go back and timers never fire early.";
     if (brief) {
@@ -50,6 +59,25 @@ export function elapsedLines(report,facts,brief=false,only) {
     }
     lines.push(line,"  Every retry must queue "+(r.inclusive?"at or before":"before")+" the cutoff, "+span(offsetMs)+
       " from the first queue. Counts include writes later cancelled or expired.");
+  }
+  return lines;
+}
+
+export function eligibleLines(report,facts,brief=false,only) {
+  const lines = [];
+  const queued = visibleBounds(report,facts,"elapsed",only);
+  for (const {operation,upperBound,spacingMs,offsetMs} of visibleBounds(report,facts,"eligible",only)) {
+    if (queued.some(q=>q.operation===operation && q.upperBound<=upperBound)) continue;
+    const line = operation+" · At most "+upperBound.toLocaleString("en-US")+
+      (upperBound===1?" attempt":" attempts")+" per run can reach the adapter if clocks never go back and timers never fire early.";
+    if (brief) {
+      if (line.length<=126) return [line];
+      continue;
+    }
+    lines.push(line,"  Queues are ≥"+span(spacingMs)+" apart. The runner expires a request at or after "+
+      span(offsetMs)+" from the first queue, even on an exact tie.",
+      "  Counts distinct attempts in a fresh instance, pumping after commit. The dispatch clock must be at least the queue time."+
+      " Adapter retries and recipient effects are separate.");
   }
   return lines;
 }

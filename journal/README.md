@@ -559,3 +559,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 487. [What changes when the previous file is available?](2026-12-17-replaying-eight-suites.md) rerun 460 reviews, check the paths behind eight failures and separate changes from faults.
 488. [What did the sixth payment change?](2026-12-17-six-queued.md) put the actual overrun next to the surviving deadline bound and show where the shared history ends.
 489. [Can a rolled-back reservation reach the provider?](2026-12-17-pump-before-commit.md) reproduce six calls with one committed hold, stop early pumping and deliver nested notifications only after commit.
+490. [What if the program retries after expiry?](2026-12-17-deadline-at-the-door.md) separate a bound on attempts eligible for dispatch from a bound on the entire queue.

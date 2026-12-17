@@ -6,7 +6,7 @@ import { mkdtempSync,readFileSync,rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
-import { elapsedCounts,issueSpacing } from "../../compiler/bin/model/elapsed-counts.mjs";
+import { timedCounts,issueSpacing } from "../../compiler/bin/model/elapsed-counts.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { elapsedLines } from "../../compiler/bin/model/issue-text.mjs";
 import { issueCutoffs } from "../../compiler/bin/model/issue-cutoff.mjs";
@@ -252,6 +252,6 @@ test("reject stale proofs, missing guards and inflated alarm delays",async t=>{
   ]) {
     const plan=structuredClone(f.plan), report=structuredClone(f.report);
     edit(plan,report);
-    assert.equal(elapsedCounts(plan,f.p,report),undefined,edit.toString());
+    assert.equal(timedCounts(plan,f.p,report).elapsed,undefined,edit.toString());
   }
 });

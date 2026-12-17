@@ -1,5 +1,7 @@
 # When can a reservation reach the adapter?
 
+## Can the worker see a rolled-back command?
+
 The [seat browser](browse.gamma) can preview availability or reserve the seat. A preview consumes an attempt ID without reserving anything. A [generated client](commit.test.mjs) runs against two SQLite files. The provider records each hold before replying, so rolling back the worker cannot erase the observation.
 
 Use Node 24, npm and Rust. From the root run
@@ -20,3 +22,38 @@ Begin five reservations one at a time inside transactions. Try starting the work
 Each worker has one committed hold. A private copy with one disabled check reproduces the earlier behavior. Deduplicating by attempt ID would miss the second case. This experiment assumes a single local owner and the stock runner. A host using raw SQL or calling its own adapter in the callback can still cause outside effects.
 
 The [store tests](../../../runtime/tests/transaction.test.ts) also cover synchronous notifications. A committed callback may fail after the data is durable. See [how transaction hooks run](../../../runtime/README.md#shared-stores-and-hooks).
+
+## How many attempts can leave the worker?
+
+The [ticket desk](ticket.gamma) deliberately retries even when the runner answers `Expired`. It sets one deadline 12 ms from the first queue. Every retry must cross a fresh four-millisecond timer.
+
+| Decision at | 0 ms | 4 ms | 8 ms | 12 ms | 16 ms |
+| --- | --- | --- | --- | --- | --- |
+| Queued hold | 1 | 2 | 3 | 4 | 5 |
+| Prompt worker, immediate negative answers | handed off | handed off | handed off | expired | expired |
+
+The program can keep queueing. At most **three distinct attempts** can reach the standard adapter. For a positive offset `D` and guaranteed spacing `S`, retry number `k` cannot queue sooner than `k × S` after the first issue. To pass the gate, `k × S < D`. Counting from zero gives `1 + floor((D - 1) / S)` in integer milliseconds. A launch can issue fewer. No minimum network latency is credited.
+
+[Review](../../../compiler/bin/model/elapsed-counts.mjs) checks the first cutoff, its preservation across all lanes and the minimum delay on every return path. Inspect `evidence.currentCutoffs.eligible`. The separate `elapsed` result counts all queues and needs a source guard against late ones. The assumptions cover one fresh instance in one build, a single SQLite recovery owner, committed commands, nondecreasing decision clocks across restarts, durable timers that never fire early, and a dispatch clock at least as late as that attempt's queue time. The runner uses that clock to expire ties before the adapter call. The proof concerns that check, with no guarantee about the instant a provider sees a message.
+
+### Reproduce
+
+In addition to the tools above, install Z3 and [TLC](../../../scripts/README.md#tools). Use a new output directory for each run.
+
+```sh
+app=04-bench/automatic/handoff
+out=$(mktemp -d)
+compiler/bin/gamma review "$app/ticket.gamma" --brief --out "$out/review"
+node "$app/exercise.mjs" "$out/cases"
+node "$app/sweep.mjs" "$out/grid"
+```
+
+[The 23 scenarios](exercise.mjs) use the ordinary generated client and a [separate provider](service.mjs). See `summary.json`, the per-build `analysis.json` files and the SQLite files in each case.
+
+* An immediate negative reply permits handoffs at 0, 4 and 8 ms. Spending the full 3 ms on each timeout permits two in the tested schedule, at 0 and 7. A first pump at 12 ms permits none.
+* The process can exit after claiming the first request or after recording its effect. Reopening at zero then gives two or three total handoffs respectively. The store recovers the missing answer in both runs.
+* Eight queued requests led to three handoffs. Changing the provider yielded zero, one, three or six stored holds. A delayed provider can still record an earlier handoff after the deadline.
+* Adding a strict source guard caps queues at three. Allowing equality caps them at four. Refreshing the cutoff or skipping the alarm removes the handoff proof.
+* Rewinding **only** the dispatch clock let all eight attempts through in the deliberately skewed run. A one-line [runner mutation](commit.test.mjs) permitting equality gives four calls. Both controls violate an explicit premise.
+
+The separate [sweep](sweep.mjs) compiles 96 deadline and timer combinations. Across 2,016 fresh SQLite schedules, each reached every integer from zero through the derived maximum. The test obtains the actual endpoints before asking the verifier for its answer.

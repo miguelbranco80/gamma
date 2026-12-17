@@ -1,0 +1,34 @@
+module Ticket
+version 1
+
+external BoxOffice {
+  send hold(seat: String, timeout: Duration, safe_until: Instant)
+    -> Held | Occupied | TimedOut | UncertainCrash | Expired
+}
+
+states v1 {
+  Requesting(Instant)
+  Waiting(Instant)
+  terminal Reserved
+  terminal Closed
+}
+
+machine Ticket(seat: String) uses BoxOffice {
+  init() => {
+    let closes = now + 12ms
+    send BoxOffice.hold(seat, timeout: 3ms, safe_until: closes)
+    enter Requesting(closes)
+  }
+  state Requesting(closes) {
+    on BoxOffice.hold::Held => { enter Reserved }
+    on BoxOffice.hold::{Occupied | TimedOut | UncertainCrash | Expired} => {
+      enter Waiting(closes)
+    }
+  }
+  state Waiting(closes) after 4ms => TryAgain {
+    on TryAgain => {
+      send BoxOffice.hold(seat, timeout: 3ms, safe_until: closes)
+      enter Requesting(closes)
+    }
+  }
+}

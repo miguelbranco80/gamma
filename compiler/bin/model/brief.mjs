@@ -23,7 +23,7 @@ import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
-import { elapsedLines, shortDispatchWindows } from "./issue-text.mjs";
+import { elapsedLines, eligibleLines, shortDispatchWindows } from "./issue-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
@@ -309,6 +309,7 @@ function notable(e,r,add,remaining) {
     add("After a lost reply, "+l.write+" used "+x.from+" "+value(x.example.sent)+". "+l.read+" used "+x.to+" "+value(x.example.asked)+".");
   }
   for (const line of ticketLookupLines(e.ticketLookups)) add(line);
+  for (const line of eligibleLines(e.currentCutoffs,e.currentInduction,true)) add(line);
   for (const line of shortDispatchWindows(e.currentCutoffs)) add(line);
   for (const line of elapsedLines(e.currentCutoffs,e.currentInduction,true)) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];

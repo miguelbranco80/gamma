@@ -170,6 +170,8 @@ With Z3 on PATH, [source induction](../04-bench/automatic/README.md#what-stays-t
 
 [A saved number and an actual retry](../04-bench/automatic/README.md#what-does-the-retry-counter-count) can tell different stories. `evidence.afterRead.retryCounts` compares a handler’s numerical condition with the bound inferred from the rest of the program and records the writes, clocks and saved values from a fresh SQLite execution.
 
+[Eligible attempts](../04-bench/automatic/handoff/README.md#how-many-attempts-can-leave-the-worker) can be bounded even if late requests keep getting queued. See `evidence.currentCutoffs.eligible`. The strict handoff gate needs a dispatch clock no earlier than the queue time. The bound concerns distinct write attempts, with the standard runner pumping after commit. The adapter can make further calls.
+
 [A deadline and a minimum retry delay](../04-bench/automatic/README.md#does-the-deadline-limit-retries-if-the-counter-breaks) can still bound the number of queues after a broken counter. See `evidence.currentCutoffs.elapsed` for the timer paths, inclusive or strict deadline and required clock behavior. The short report prefers a stronger unconditional bound when available.
 
 [Repetition checks](../04-bench/automatic/README.md#can-the-handler-keep-running) use saved integers and control flow to exclude routes that cannot recur forever. For example, the payout retry increments its counter only while the old value is at most four. Inspect `evidence.currentInduction.ranking` for the scope, assumptions, remaining routes and proof digest. When exported, run `z3 inspection/current/ranking.smt2` after the named induction certificate and expect `unsat`. Even a proof that handlers stop committing permits an endless wait.

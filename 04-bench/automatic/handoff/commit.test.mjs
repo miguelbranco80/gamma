@@ -13,7 +13,7 @@ const root=resolve(import.meta.dirname,"../../..");
 const compiler=join(root,"compiler/bin/gamma");
 const file=join(import.meta.dirname,"browse.gamma");
 
-async function exercise(t,{preview,mutant,quiet=false}) {
+function example(t,source,mutant) {
   const dir=mkdtempSync(join(tmpdir(),"browse-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   let runtime;
@@ -22,12 +22,17 @@ async function exercise(t,{preview,mutant,quiet=false}) {
     cpSync(join(root,"runtime/src"),copy,{recursive:true});
     const runner=join(copy,"runner.ts");
     const source=readFileSync(runner,"utf8");
-    const condition="if (store.db.isTransaction) throw";
+    const [condition,replacement]=mutant;
     assert.equal(source.split(condition).length,2);
-    writeFileSync(runner,source.replace(condition,"if (false) throw"));
+    writeFileSync(runner,source.replace(condition,replacement));
     runtime=pathToFileURL(join(copy,"index.ts")).href;
   }
-  const {bindings:{createBrowse}}=await compile(compiler,file,runtime);
+  return {dir,build:compile(compiler,source,runtime)};
+}
+
+async function exercise(t,{preview,mutant,quiet=false}) {
+  const {dir,build}=example(t,file,mutant && ["if (store.db.isTransaction) throw","if (false) throw"]);
+  const {bindings:{createBrowse}}=await build;
   const provider=new DatabaseSync(join(dir,"provider.sqlite"));
   provider.exec("CREATE TABLE holds(id INTEGER, generation INTEGER, cutoff INTEGER, seat TEXT)");
   const log=provider.prepare("INSERT INTO holds VALUES(?,?,?,?)");
@@ -77,4 +82,25 @@ test("five rolled-back reservations reach no adapter, with or without intervenin
 test("disabling the pre-commit check restores six real provider calls for one committed reservation",async t=>{
   assert.deepEqual(await exercise(t,{mutant:true}),[1,1,1,1,1,1]);
   assert.deepEqual(await exercise(t,{mutant:true,preview:true,quiet:true}),[1,2,3,4,5,6]);
+});
+
+test("changing a single cutoff comparison lets the fourth attempt through",async t=>{
+  for (const [mutation,expected] of [
+    [null,[0,4,8]],
+    [["sendNow >= claim.safeUntilMs","sendNow > claim.safeUntilMs"],[0,4,8,12]],
+  ]) {
+    const {build}=example(t,join(import.meta.dirname,"ticket.gamma"),mutation);
+    const {bindings:{createTicket}}=await build;
+    const handoffs=[];
+    let now=0;
+    const client=createTicket({
+      db:":memory:",bootId:"one",nowMs:()=>now,
+      externals:{BoxOffice:{hold:async()=>{ handoffs.push(now); return {tag:"Occupied"}; }}},
+    });
+    try {
+      client.create("seat",{seat:"C7"});
+      for (now=0;now<=20;now+=4) await client.runner.pump("seat");
+      assert.deepEqual(handoffs,expected);
+    } finally { await client.close(); }
+  }
 });

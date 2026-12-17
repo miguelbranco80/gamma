@@ -6,7 +6,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { replayIssues } from "./issue-replay.mjs";
-import { elapsedCounts } from "./elapsed-counts.mjs";
+import { timedCounts } from "./elapsed-counts.mjs";
 import { dispatchWindows } from "./dispatch-windows.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { prefixLimits, solve } from "./source-prefix.mjs";
@@ -122,8 +122,7 @@ export async function issueCutoffs(compiler,file,digest,out) {
       result.status = result.traces.length ? "analyzed" : "no-replay";
       if (result.status === "analyzed") {
         result.windows = dispatchWindows(plan,result,out);
-        const elapsed = elapsedCounts(plan,p,result);
-        if (elapsed) result.elapsed = elapsed;
+        Object.assign(result,timedCounts(plan,p,result));
       }
     }
   } catch (e) { result.error = e.message.slice(0,280); }
