@@ -1,5 +1,6 @@
 // One occurrence of an executable request or reply check. The caller
 // supplies a private namespace and the shared literal numbering.
+import { guardWords } from "./guard-words.mjs";
 import { and } from "./induction-logic.mjs";
 import { requireThat,wireKey } from "./load.mjs";
 import { rename } from "./source-prefix.mjs";
@@ -49,7 +50,7 @@ export function guardTerms(query,fields,strings,limit,local,joined=false) {
       continue;
     }
     // Drop the compiler's cancellation axioms. Weakening the comparison
-    // leaves a successful real append possible in the length model.
+    // leaves a successful real append possible in the word model.
     if (joined && line.startsWith("(assert (=> (and (fitsText ")) continue;
     const assertion=/^\(assert (.+)\)$/.exec(line);
     if (assertion) {
@@ -64,31 +65,15 @@ export function guardTerms(query,fields,strings,limit,local,joined=false) {
   requireThat(base,"Missing exchange domain");
   if (joined) requireThat(base==="true","Expected a direct request domain");
   if (base!=="true") tests.push(local(base));
-  if (joined) definitions.push(textLengths(query,translate));
+  if (joined) definitions.push(guardWords(query,translate));
   return {header:local(definitions.join("\n")+"\n"),condition:and(tests),linked,bind};
-}
-
-// A successful JavaScript append preserves every UTF-16 code unit.
-// Look up the shared length only after translating a private atom to
-// the same numbering used to link request fields and context.
-// Do not assume an append succeeds, or infer equality from equal lengths.
-function textLengths({joins,smt},translate) {
-  let text="(define-fun textLength ((atom Int)) Int (jointLength "+translate("atom","String")+"))\n";
-  for (const [out,x,y] of joins) {
-    requireThat(/^t\d+$/.test(out) && [x,y].every(t=>/^[tx]?\d+$/.test(t)) &&
-      smt.includes("(define-fun "+out+" () Int (appendText "+x+" "+y+"))\n"),"Unbound guard append");
-    text+="(assert (=> (fitsText "+x+" "+y+") (and "+
-      "(<= 0 (textLength "+x+")) (<= 0 (textLength "+y+")) "+
-      "(= (textLength "+out+") (+ (textLength "+x+") (textLength "+y+"))))))\n";
-  }
-  return text;
 }
 
 // Each send uses its own guard variables. A typed request and an
 // accepted request need exactly the same field and literal bindings.
 export function requestTerms(query,send,context,strings,limit,index,joined=false) {
   const local=term=>rename(term,"g"+index)
-    .replace(/\b(oldTyped|oldAccepts|newAccepts|appendText|fitsText|textLength)\b/g,name=>name+"_"+index);
+    .replace(/\b(oldTyped|oldAccepts|newAccepts|appendText|fitsText|textLength|textWord|wordAtom)\b/g,name=>name+"_"+index);
   const fields=new Map([...cells("request",send.shape,send.fields),...context]);
   const part=guardTerms(query,fields,strings,limit,local,joined);
   const typed=and([...part.bind(fields).tests,local("oldTyped")]);

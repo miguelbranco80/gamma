@@ -3,6 +3,7 @@
 // Never use a sampled input, successful commit or prefix as a premise.
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
+import {wordTable} from "./guard-words.mjs";
 import {guardCoverage} from "./guard-evidence.mjs";
 import {guardPlan} from "./guard-provenance.mjs";
 import {cells,requestTerms} from "./guard-terms.mjs";
@@ -28,12 +29,12 @@ export function singleCandidates(plan,checks) {
   return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
 }
 
-export function linkedRequest(checks,s,context,strings,index,allowJoins=false) {
+export function linkedRequest(checks,s,context,strings,index) {
   const check=checks.find(v=>v.operation===s.operation && v.reply===null);
   const q=check?.query;
-  const joined=allowJoins && !!q?.joins?.length;
+  const joined=!!q?.joins?.length;
   requireThat(q && !q.queue && s.kind===(check.readonly?"read":"write") &&
-    (joined || !q.joins?.length && same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
+    (joined || same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
     "Unsupported caller guard context");
   requireThat(q.variables.every((v,i)=>v.id==="x"+i) &&
     new Set(q.variables.map(v=>v.field)).size===q.variables.length,"Ambiguous caller guard fields");
@@ -56,13 +57,16 @@ export function admissionQuery(p,plan,h,partition,index,checks) {
   requireThat(h.from===claim.state && h.event===claim.event && h.line===claim.line &&
     p.info.digest===plan.digest,"Different request guard build");
   guardCoverage([p,p],checks);
-  const part=linkedRequest(checks,s,cells("context",plan.context,h.vars),plan.strings,0);
+  const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),
+    ...(checks.find(c=>c.operation===s.operation && c.reply===null)?.query?.strings??[])])];
+  const part=linkedRequest(checks,s,cells("context",plan.context,h.vars),strings,0);
 
   // The partition already checks the condition against the exact source
   // index, even if another exit goes to the same state and operation.
   const base=and([h.domain,h.valid,r.when,s.when]);
   const text=script+"; "+h.from+" + "+h.event+" exit "+(index+1)+" · "+operation+" L"+s.line+"\n"+
-    "; Separate guard variables for "+part.linked.join(", ")+"\n"+part.header+
+    "; Separate guard variables for "+part.linked.join(", ")+"\n"+
+    (part.joined ? wordTable(strings) : "")+part.header+
     "; Is the exit possible, is a typed request possible, can its guards pass?\n"+
     query(base)+query(and([base,part.typed]))+query(and([base,part.condition]));
   const answers=solve(text,{bytes:4<<20}).split("\n");

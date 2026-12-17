@@ -7,6 +7,7 @@ import {checkEarly} from "./early-input-run.mjs";
 import {linkedRequest} from "./event-admission.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
 import {guardCoverage} from "./guard-evidence.mjs";
+import {wordTable} from "./guard-words.mjs";
 import {cells} from "./guard-terms.mjs";
 import {and} from "./induction-logic.mjs";
 import {observed} from "./invariant-samples.mjs";
@@ -58,7 +59,7 @@ export function jointAdmission(p,plan,h,checks) {
   guardCoverage([p,p],checks);
   const context=cells("context",plan.context,h.vars);
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
-  const parts=group.map((s,i)=>linkedRequest(checks,s,context,strings,i,true));
+  const parts=group.map((s,i)=>linkedRequest(checks,s,context,strings,i));
   requireThat(context.size===Object.keys(plan.context).length && parts.every((part,i)=>
     new Set(part.linked).size===context.size+Object.keys(group[i].shape).length),
     "Expected every request and context field");
@@ -68,9 +69,8 @@ export function jointAdmission(p,plan,h,checks) {
   const base=and([h.domain,h.valid,active]);
   const typed=and([base,...parts.map(s=>s.typed)]);
   const accepted=parts.map(s=>s.condition);
-  const lengths=parts.some(s=>s.joined) ? "(declare-fun jointLength (Int) Int)\n"+
-    strings.map((s,i)=>"(assert (= (jointLength "+i+") "+s.length+"))\n").join("") : "";
-  const text=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+lengths+
+  const words=parts.some(s=>s.joined) ? wordTable(strings) : "";
+  const text=plan.smt+"; "+h.from+" + "+h.event+" L"+h.line+"\n"+words+
     parts.map((s,i)=>"; "+group[i].operation+" L"+group[i].line+" · "+s.linked.join(", ")+"\n"+s.header).join("")+
     "; Active together? Typed together? Each guard separately? All together?\n"+
     ask(base)+ask(typed)+accepted.map(g=>ask(and([typed,g]))).join("")+ask(and([typed,...accepted]));

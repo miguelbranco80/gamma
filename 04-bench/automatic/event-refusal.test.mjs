@@ -223,8 +223,23 @@ test("one failed request can coexist with an admitted one, including when admiss
   }
 });
 
-test("an unsupported guard expression leaves the original refusal intact",async t=>{
+test("the caller supplies the wrong word even though the two lane names have equal length",async t=>{
   const source=rail.replaceAll("Int","String").replace("if n > 0",'if n == "west"')
+    .replace("=> n < 0",'=> n + "-lane" == "east-lane"');
+  const {report,lines,dir}=await trial(t,source);
+  assert.equal(report.rows[0].refusal.rule.name,"direction");
+  const {proof}=report.rows[0].refusal.conflict;
+  const script=readFileSync(join(dir,proof.file),"utf8");
+  assert.equal(hash(script),proof.digest);
+  assert.deepEqual(proof.expected.slice(-3),["sat","sat","unsat"]);
+  assert.match(lines[0],/one SQLite trial/);
+  assert.match(lines.join("\n"),/No typed/);
+  const repaired=await trial(t,source.replace("east-lane","west-lane"));
+  assert.equal(checkedRules(repaired.report,repaired.digest).length,1);
+});
+
+test("a possible but untried word leaves the original refusal intact",async t=>{
+  const source=rail.replaceAll("Int","String").replace("if n > 0",'if n != "west"')
     .replace("=> n < 0",'=> n + "-lane" == "east-lane"');
   const {report,lines}=await trial(t,source);
   assert.equal(report.rows[0].refusal.rule.name,"direction");

@@ -105,11 +105,29 @@ test("shared lengths use UTF-16, nonnegative operands and the other guard's lite
   }
 });
 
+test("successful appends agree on the spelling of a shared argument",async t=>{
+  for (const [left,right,owner,word] of [
+    ['x == "a" + "b"','y == "cd"',"B","ab"],
+    ['x == owner + "🐢"','y == owner + "🐣"',"B","B🐢"],
+    ['x == "é" + owner','y == "e" + owner',"A","éA"],
+    ['x == owner + owner','y == "xy"',"z","zz"],
+    ['x == owner + "2"','y != owner + "2"',"z","z2"],
+    ['x == "ab" + "c"','y != "a" + "bc"',"","abc"],
+  ]) {
+    const p=await pair(t,left,right,{reverse:true});
+    p.conflict();
+    assert.match(p.dispatch(owner,word),/right_ok/);
+  }
+});
+
 test("reordered atoms, empty suffixes and unequal strings of equal length can pass together",async t=>{
   for (const [left,right,owner,word] of [
     ['x == owner + "🐢"','y == ("a" + "bc") + "🐢"',"abc","abc🐢"],
     ['x == owner + ""','owner == y + ""',"",""],
     ['x == owner + "a"','y != owner + "b"',"B","Ba"],
+    ['x == "a" + "bc"','y == "ab" + "c"',"","abc"],
+    ['x == owner + "a"','y == "a" + owner',"aa","aaa"],
+    ['x == owner + owner','y == "🐢🐢"',"🐢","🐢🐢"],
     ['x == "z" || x == owner + "🐢"','y == "z"',"B","z"],
   ]) for (const reverse of [false,true]) {
     const p=await pair(t,left,right,{reverse});
