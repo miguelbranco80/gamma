@@ -10,7 +10,7 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
-[Equipment recalls](exp9-field-recalls/README.md) follows a compressor between yards while orders are in flight. One worker exits after a crew saves a ticket in a second database.
+[Equipment recalls](exp9-field-recalls/README.md) follows a compressor between yards while orders are in flight. One worker exits after a crew saves a ticket in a second database. [Ten blind readers](exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2) tried the source and four compiler views.
 
 [The bird census](field-trial/README.md) checks 736 histories. Can a correct receipt hide the wrong pair of observers in the atlas?
 

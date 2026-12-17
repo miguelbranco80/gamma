@@ -75,3 +75,94 @@ directly in other histories. It assumes one shop database and stable
 serials. The crew’s unique key prevents duplicate rows even if the
 original request arrives late. Six histories cannot establish equivalence
 for every input or guarantee a reply from a crew that stays offline.
+
+## What a reader could tell at `b61e3e2`
+
+The [review trial](reading.mjs) ran 23 single programs, 22 comparisons
+against the original and 23 recovery checks before scoring. The compiler
+saw files called `app.gamma` and, for comparisons, `before.gamma`.
+It saw none of the six histories or the shop's rules.
+
+All 23 single files received `ANALYZED`, including all 15 mistakes.
+All 23 recovery checks sampled executions. The comparisons replayed
+13 changes and four incompatible upgrades, covering all 15 mistakes and
+both intentional changes of policy. Three refactors proved equivalent
+on fresh starts. A constructor helper and a renamed state parameter
+remained unverified. Both crew-only errors share the original Gamma file
+and are outside this comparison.
+
+**A replay can answer the wrong question.** The shop only uses positive
+numbers. The first difference for `a43e`, changing `>` to `>=`,
+came from notice zero. The `rounds` history catches it with a repeated
+positive notice. In `48bf` and `65c1`, notice 100 was already in flight
+when the comparison observed a change in deferral of another 100.
+Losing a *newer* recall is what hurts the shop. See the
+[stored traces and votes](readers-b61e3e2.json).
+
+Two fresh agent sessions per row received the rules, the same assumptions
+about the runtime and crew, and 22 opaque files each. They could group
+identical evidence. Only the last row was told it had a known good
+reference. The decisions and short views were rendered from the saved
+reports. Full text was captured from the command. Scores count correct
+classifications for one reader. Both readers in each row gave the same
+answers on every edit. Neither issued a wrong classification.
+
+| Evidence | Total lines | Distinct texts | Mistakes / 15 | Policy changes / 2 | Refactors / 5 | Unknown / 22 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gamma source | 1,636 | 22 | 15 | 2 | 5 | 0 |
+| `--brief` | 241 | 9 | 4 | 0 | 0 | 18 |
+| `--decisions` | 671 | 14 | 9 | 1 | 0 | 12 |
+| Full single review | 3,249 | 20 | 14 | 1 | 0 | 7 |
+| Reference comparison `--brief` | 119 | 19 | 11 | 2 | 3 | 6 |
+
+Fourteen edits with different expected judgments had identical briefs.
+Nine shared one decision view. That view omitted both successful replies
+and the fate of events arriving while the shop waited. A reader with
+just that text cannot tell whether the shop saved the ticket.
+Even the much longer full review left the refactors unresolved.
+
+The agents could read across candidates. They shared a model family,
+had a stated business brief, and had no time limit or access to the key.
+This measures their judgments on a single program. It gives no human
+review times. The shop histories remain the independent oracle.
+
+### Recheck or repeat the trial
+
+From the root with Node 24, rescore the saved judgments without a compiler.
+
+```sh
+d=04-bench/exp9-field-recalls
+node "$d/reading.mjs" score "$d/readers-b61e3e2.json"
+```
+
+To reconstruct the evidence, install the [review tools](../../scripts/README.md#tools)
+including Z3 and export `TLC_JAR` with its absolute location. Use a
+fresh directory. `GAMMA_ROOT` selects a complete checkout or archive
+and defaults to the current tree. Keep the current trial script.
+
+```sh
+d=04-bench/exp9-field-recalls
+scratch=$(mktemp -d)
+mkdir "$scratch/version"
+git archive b61e3e2 | tar -x -C "$scratch/version"
+(cd "$scratch/version" && npm ci && npm run build:compiler)
+export GAMMA_ROOT="$scratch/version"
+trial="$scratch/trial"
+node "$d/reading.mjs" collect "$trial"
+node "$d/reading.mjs" prepare "$trial"
+node "$d/reading.mjs" compare "$trial" "$d/readers-b61e3e2.json"
+```
+
+`compare` checks exit codes, source, reports, rendering, traces, text
+hashes and packet instructions. `score` checks the frozen input digest,
+reader assignments, votes and identical-text consistency. It cannot
+regenerate a reader's judgment.
+
+For a new trial give each independent reader a fresh copy of one
+`reader-*` directory before adding any votes. Ask them to read only
+`TASK.md`, `OWNER.md` and the 22 inputs, without running any programs.
+Collect their answers as `votes1.json` and `votes2.json` in the packet
+directory. Each file maps every ID to an object with `vote` and a short
+`reason`. Use `node "$d/reading.mjs" freeze "$trial" REVISION results.json`
+with the compiler's short commit hash. Optional view names after the
+output restrict scoring to completed reader groups.
