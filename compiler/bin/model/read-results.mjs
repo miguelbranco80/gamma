@@ -3,7 +3,7 @@
 import {checkedReads,readInventory} from "./read-safety.mjs";
 import {checkedCoverage} from "./reply-coverage.mjs";
 
-export function readResults(reads,coverage,digest) {
+export function readResults(reads,coverage,digest,e) {
   if (!readInventory(reads,digest)) return;
   const closed=checkedReads(reads,digest), names=new Set(closed.map(row=>row.view));
   const open=reads.versions.filter(r=>!names.has(r.view)).map(r=>{
@@ -11,7 +11,7 @@ export function readResults(reads,coverage,digest) {
     return {view:r.view,state:arm?.state,line:arm?.line,reason:arm?.reason??r.reason};
   });
   const result={views:closed.map(r=>r.view),states:reads.states.length,open};
-  const c=checkedCoverage(coverage,digest);
+  const c=checkedCoverage(coverage,digest,e);
   if (c?.totals.rows) {
     const answers=c.answers.filter(a=>a.method!=="open");
     const hits=answers.filter(a=>names.has(a.field.split(".")[0]));
@@ -22,8 +22,8 @@ export function readResults(reads,coverage,digest) {
   return result;
 }
 
-export function readResultLines(reads,coverage,digest) {
-  const r=readResults(reads,coverage,digest);
+export function readResultLines(reads,coverage,digest,e) {
+  const r=readResults(reads,coverage,digest,e);
   if (!r) return [];
   const lines=[];
   if (r.views.length) lines.push("Whole reads · valid results for "+r.views.join(", ")+" across all "+r.states+

@@ -67,7 +67,7 @@ function details({view,fields,table,matched,cards,assignment}) {
 export function calculationResults(e,digest,start,active,examples) {
   const {operation}=active.queue, state=active.to;
   const [version,extra]=checkedAnswers(e.readSafety,digest);
-  const coverage=checkedCoverage(e.replyCoverage,digest);
+  const coverage=checkedCoverage(e.replyCoverage,digest,e);
   const tables=checkedTables(e.replyTables,digest);
   const [assignment,other]=checkedAssignments(e.replyAssignments,digest);
   if (!version || extra || e.readSafety.versions.length!==1 || !coverage || coverage.totals.open ||

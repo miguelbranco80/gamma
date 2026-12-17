@@ -855,8 +855,8 @@ export function printReview(r, out) {
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of tableLines(e.replyTables,e.currentInduction?.digest)) console.log("  "+line);
-    for (const line of coverageLines(e.replyCoverage,e.currentInduction?.digest)) console.log("  "+line);
-    for (const line of readResultLines(e.readSafety,e.replyCoverage,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of coverageLines(e.replyCoverage,e.currentInduction?.digest,e)) console.log("  "+line);
+    for (const line of readResultLines(e.readSafety,e.replyCoverage,e.currentInduction?.digest,e)) console.log("  "+line);
     for (const line of answerLines(e.readSafety,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of finalReadLines(e,e.currentInduction?.digest)) console.log("  "+line);
     const callerReads=taskReadLines(e.replyTaskReads,e.currentInduction?.digest);

@@ -762,3 +762,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 690. [The cursor the listener sees](2026-12-17-the-cursor-the-listener-sees.md) Join the queue calculation to a public read of the final committed state.
 691. [Reversing the winner test](2026-12-17-reversing-the-winner.md) Check the full alarm decision and pure helpers private to a changed branch.
 692. [A vote on one screen](2026-12-17-a-vote-on-one-screen.md) What fits when we keep the decision and drop repetitive examples?
+693. [A ticket nobody sees](2026-12-17-a-ticket-nobody-sees.md) Combine a checked decision with the read of its final record. A second order can hide the first receipt.

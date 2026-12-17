@@ -456,6 +456,50 @@ node 04-bench/exp10-cue-meter/trial.mjs export "$dir/sources"
 node 04-bench/automatic/reply-coverage-audit.mjs "$dir"/sources/*.gamma
 ```
 
+### What does a caller see when a reply commits?
+
+A [radio booking](../exp11-encore/original.gamma) returns a record.
+On a matching receipt the board shows `Booked` and `Some(pick)`.
+With another song on the receipt, it shows `Investigate` and `None`.
+An optional value counts as one field, including everything inside it.
+
+In [equipment recall](../exp9-field-recalls/main.gamma) the receipt can
+save a ticket that nobody ever sees. A qualifying earlier notice can
+start a new job in the same transaction. The answer then says `Sending
+to ` followed by the yard at that notice. A move *after* the notice
+can still be waiting. The ticket and the yard are different answers
+to the same question. A check of the first state alone would miss one.
+
+[Composition](../../compiler/bin/model/reply-committed-read.mjs) needs a
+complete decision including the saved fields and a checked public read
+for every possible destination. For an ordinary reply it checks that
+no deferred handler can run. Otherwise it requires a proof of the
+values after replay. Knowing just the state name is insufficient.
+Each stored example must also match the formula and the generated
+reader. No extra specification is needed. A different display can be
+equally well explained.
+
+`evidence.replyCoverage.commits` ties the two proofs together. In
+the full report `At commit` uses `saved` for that final state's
+payload. In the decision listing use the rule on the receiving state
+to see the same read. These are conditional statements about a
+matching reply committing on a fresh instance. They do not ensure
+that a reply arrives, that a particular state is reachable, or that
+the business wanted this answer.
+
+On 56 source files at `dee0938`, 41 declared at least one view.
+The audit accounted for 531 of 531 field and reply questions across
+300 reads. The composition step explained the last nine. This counts
+the programs as checked in. Some edits of these programs still leave
+questions open.
+
+```sh
+node --test 04-bench/automatic/reply-committed-read.test.mjs
+node 04-bench/automatic/reply-coverage-audit.mjs $(git grep -lE '^(machine|task) ' dee0938 -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^dee0938://')
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma
+compiler/bin/gamma review 04-bench/exp11-encore/original.gamma
+```
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

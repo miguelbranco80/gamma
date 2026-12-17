@@ -8,6 +8,7 @@ import {observed} from "./invariant-samples.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {checkedAnswers} from "./read-answers.mjs";
 import {checkedRemoteRules} from "./remote-rules.mjs";
+import {committedAnswers,committedLines} from "./reply-committed-read.mjs";
 import {foldAnswers,foldAnswerLine} from "./reply-fold.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
@@ -163,9 +164,15 @@ export function countReplies(plan,p,e) {
     table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,helper:0,local:0,open:0};
   const folded=new Map(), reads=checkedAnswers(e.readSafety,digest);
   const id=(row,view)=>JSON.stringify([row.state,row.event,view]);
-  if (reads.length && e.remoteRules?.rows?.some(r=>r.commit?.fold))
-    for (const row of checkedRemoteRules(e.remoteRules,digest)) for (const a of foldAnswers(p,row,reads))
-      folded.set(id(row,a.view),{from:row.state,event:row.event,...a});
+  const commitments=new Map(), used=new Map();
+  if (reads.length) for (const row of checkedRemoteRules(e.remoteRules,digest)) {
+    if (row.commit?.fold) {
+      for (const a of foldAnswers(p,row,reads)) folded.set(id(row,a.view),{from:row.state,event:row.event,...a});
+    } else {
+      const h=handlers.get(key(row));
+      for (const a of committedAnswers(plan,p,h,row,reads)) commitments.set(id(row,a.view),a);
+    }
+  }
   const answers=[];
   for (const cells of groups.values()) {
     let complete=true;
@@ -176,8 +183,12 @@ export function countReplies(plan,p,e) {
         a.method="fresh";
         delete a.reason;
       }
-      const composed=folded.get(id(r,r.field.view));
-      if (a.method==="open" && composed && r.handling==="on" && r.mode!=="local") {
+      const q=id(r,r.field.view), composed=folded.get(q)??commitments.get(q);
+      // A whole read covers the tag and payload of a named variant,
+      // even though the scalar table check cannot project that value.
+      if (a.method==="open" && composed && r.handling==="on" && r.mode!=="local" &&
+          (!r.field.unsupported || r.field.unsupported==="named variant")) {
+        if (commitments.has(q)) used.set(q,composed);
         a.method="composed";
         totals.composed??=0;
         delete a.reason;
@@ -189,6 +200,7 @@ export function countReplies(plan,p,e) {
     if (complete) totals.complete++;
   }
   const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,...(writers.size && {writer:[...writers][0]}),
+    ...used.size && {commits:{remote:e.remoteRules.evidence,reads:e.readSafety.evidence,values:[...used.values()]}},
     ...folded.size && {folds:{remote:e.remoteRules.evidence,reads:e.readSafety.evidence,values:[...folded.values()]}},
     scope:"Public fields after matching replies that commit, on successful reads. Composition uses the complete read of a fresh commit. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
     limits:"Counts fields once each. Tables, assignments, variants, calculations and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
@@ -209,23 +221,37 @@ export async function replyCoverage(compiler,file,digest,e) {
   }
 }
 
-export function checkedCoverage(report,digest) {
-  if (digest && report?.digest===digest && report.status==="counted" && report.evidence===stamp(report)) return report;
+// When rendering a full report, tie composed answers back to the two
+// contributing proofs. Reject a stale sibling even when the summary
+// itself survived a round trip through JSON.
+export function checkedCoverage(report,digest,e) {
+  if (!digest || report?.digest!==digest || report.status!=="counted" || report.evidence!==stamp(report)) return;
+  if (e && report.totals.composed) {
+    if (!checkedAnswers(e.readSafety,digest).length || !checkedRemoteRules(e.remoteRules,digest).length) return;
+    for (const part of [report.commits,report.folds]) if (part &&
+      (part.remote!==e.remoteRules.evidence || part.reads!==e.readSafety.evidence)) return;
+  }
+  return report;
 }
 
-export function coverageLines(report,digest) {
+export function coverageLines(report,digest,e) {
   if (!digest || report?.digest!==digest) return [];
   if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
-  if (!checkedCoverage(report,digest)) return [];
+  if (!checkedCoverage(report,digest,e)) return [];
   const {table,assignment,constant,partition,variant,fresh,task,helper,local,open,rows}=report.totals;
   if (!rows) return [];
   const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+
     assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+
     (fresh?fresh+" on fresh instances after deferred replay, ":"")+
     (task?task+" at the task before local delivery, ":"")+
-    (report.totals.composed?report.totals.composed+" after checked replay, ":"")+
+    (report.totals.composed?report.totals.composed+" by composing a decision and read, ":"")+
     (helper?helper+" by calculation, ":"")+
     (local?local+" on local delivery, ":"")+(constant+partition)+" by source literals, "+open+" open."];
+  if (report.commits) {
+    lines.push("Fresh commits · saved in each display formula is the final payload after any caller replay.");
+    for (const a of report.commits.values)
+      for (const line of committedLines(a)) lines.push(a.from+" + "+a.event+" · "+line);
+  }
   for (const a of report.folds?.values??[]) lines.push(a.from+" + "+a.event+" · "+foldAnswerLine(a));
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {

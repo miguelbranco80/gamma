@@ -48,7 +48,7 @@ export function replyRows(e,digest,answers) {
     if (!byEvent.has(k)) byEvent.set(k,[]);
     byEvent.get(k).push({entry,field:t.field,caller:t.callerCommit});
   }
-  const covered=checkedCoverage(e.replyCoverage,digest);
+  const covered=checkedCoverage(e.replyCoverage,digest,e);
   const remote=checkedRemoteCoverage(e.remoteRules,digest);
   const proved=remote?.rows.filter(x=>x.status==="proved")??[];
   const beforeReplay=new Set();
