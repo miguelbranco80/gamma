@@ -1,0 +1,50 @@
+{
+  "revision": "555687e",
+  "procedure": "c57aeaa72b672dbdf72a7401f7471a150d924085d7119a3985333a34a0364cbf",
+  "cases": {
+    "base": {
+      "source": "ee20f39b8bcbaedf2f99e620ab7016cca9c7fdea5cb1e3e406d03b90ae4dd106",
+      "observations": "2d22c35d75fd8bd475b88be8aac5f84af9fd528743b828dd8866d76d26d03a0a"
+    },
+    "A": {
+      "source": "bdacbf8ab3f5e29e60585bb3b60b19e068ba2a2e33859d6c483f8830eb40b23d",
+      "observations": "2d22c35d75fd8bd475b88be8aac5f84af9fd528743b828dd8866d76d26d03a0a"
+    },
+    "B": {
+      "source": "249b0fde31a9e87fc8dfda262021fecbdbd9f8b7b83de7d05cffda6ceee0f346",
+      "observations": "2d22c35d75fd8bd475b88be8aac5f84af9fd528743b828dd8866d76d26d03a0a"
+    },
+    "C": {
+      "source": "1941a8b5c179935da3a2f5605f87bce1ddadcf6606ed1fa6930eac510286c78d",
+      "observations": "771ca944e9335c3887832c0dab5556a48e425d419b70447c5d96c4501f2824a4"
+    },
+    "D": {
+      "source": "91f5cc11ac8b4c470bbcf5e3bf3b55a27b3fc817078681e36cdc26a1ef5bfe16",
+      "observations": "f6252f97c047fb8e41dd8c98b65b7feb23e1c8d763aeca380518c0df45aa6853"
+    },
+    "E": {
+      "source": "8a411e84005fb0b8fae5ae7b184be1074beda765c73c320b8ce8787f19bc37ab",
+      "observations": "1f9c224479332da6727e3dd1d253c64d117b57d3499a9f6ced2770f569c1d5e3"
+    },
+    "F": {
+      "source": "a175e7fc42df22c2f16116524d5dd1b3d5863ca1fc3bcdc0d414a56970616300",
+      "observations": "40793bdac0ccafa28e41a0d6d179cd6db4df129c84234ac76135ebe31ad11dc8"
+    },
+    "G": {
+      "source": "100546c09373337e1ce1d3612a13e7dafb8b8c96ce1b8293c78ef0b9eda37416",
+      "observations": "b8d28f3f10b0a64614df1fa1e15742b232615851f87a6178fca7039e48b42595"
+    },
+    "H": {
+      "source": "33736b18d6e2bb38534f10b2d9dc8363cc350772873c1e06965e1cab90f4a0ad",
+      "observations": "71a88961efc21f727f5f05687b6b9813b6c144405c37e3cf06edaad62ff60403"
+    },
+    "I": {
+      "source": "1b48abdd3f73451afdedf187d44646fe4fbeb9f6921de657afc4e3295de8d377",
+      "observations": "3421daf6d4743da16de3d8e3250546ee3f0e5af53e9429c98482d18c9f634b4e"
+    },
+    "host": {
+      "source": "ee20f39b8bcbaedf2f99e620ab7016cca9c7fdea5cb1e3e406d03b90ae4dd106",
+      "observations": "d8f0434bd4661e563d68b391c5db7c59a915414ac55f6fb03086e78576c59e02"
+    }
+  }
+}

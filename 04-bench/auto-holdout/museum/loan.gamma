@@ -1,0 +1,103 @@
+module Loan
+version 1
+
+type Humidity = Nat where self <= 100
+type Slip { custodian: String, peak: Humidity }
+type Report { sound: Bool, sealIntact: Bool }
+type Card { phase: String, custodian: String, excess: Nat }
+
+fn limit() -> Humidity { 60 }
+
+fn maximum(old: Humidity, sample: Humidity) -> Humidity {
+  if sample > old { sample } else { old }
+}
+
+fn card(phase: String, slip: Slip) -> Card {
+  let excess = if slip.peak > limit() { slip.peak - limit() } else { 0 }
+  Card { phase: phase, custodian: slip.custodian, excess: excess }
+}
+
+event {
+  Decision { curator: Bool, conservator: Bool }
+  HandedOver
+  Reading { humidity: Humidity }
+  CheckedIn { receipt: String }
+}
+
+external Desk {
+  emit remind(accession: String, recipient: String)
+}
+
+external Lab {
+  send readonly lookup(accession: String, receipt: String, timeout: Duration) -> Found(Report) | Missing | TimedOut
+}
+
+states v1 {
+  Proposed(Slip)
+  Cleared(Slip)
+  Away(Slip)
+  Inspecting(Slip)
+  terminal Declined(Slip)
+  terminal Stored(Slip)
+  terminal Referred(Slip)
+}
+
+machine Loan(accession: String, lender: String, borrower: String) uses Desk, Lab {
+  init() => { enter Proposed(Slip { custodian: lender, peak: 0 }) }
+
+  state Proposed(s) {
+    on Decision(d) => {
+      if d.curator && d.conservator { enter Cleared(s) }
+      else { enter Declined(s) }
+    }
+    ignore HandedOver
+    ignore Reading
+    ignore CheckedIn
+  }
+
+  state Cleared(s) {
+    ignore Decision
+    on HandedOver => { enter Away(s with { custodian: borrower }) }
+    ignore Reading
+    ignore CheckedIn
+  }
+
+  state Away(s) after 14d => Reminder {
+    ignore Decision
+    ignore HandedOver
+    on Reading(r) => {
+      let peak = maximum(s.peak, r.humidity)
+      stay Away(s with { peak: peak })
+    }
+    on Reminder => {
+      emit Desk.remind(accession, s.custodian)
+      stay Away(s)
+    }
+    on CheckedIn(e) => {
+      send Lab.lookup(accession, e.receipt, timeout: 5s)
+      enter Inspecting(s with { custodian: lender })
+    }
+  }
+
+  state Inspecting(s) {
+    ignore Decision
+    ignore HandedOver
+    ignore Reading
+    ignore CheckedIn
+    on Lab.lookup::Found(r) => {
+      if r.sound && r.sealIntact && s.peak <= limit() { enter Stored(s) }
+      else { enter Referred(s) }
+    }
+    on Lab.lookup::{Missing | TimedOut} => { enter Referred(s) }
+  }
+}
+
+view v1 -> Card {
+  Proposed(s) => card("requested", s)
+  Cleared(s) => card("approved", s)
+  Away(s) => card("on loan", s)
+  Inspecting(s) => card("at intake", s)
+  Declined(s) => card("declined", s)
+  Stored(s) => card("stored", s)
+  Referred(s) => card("staff review", s)
+}

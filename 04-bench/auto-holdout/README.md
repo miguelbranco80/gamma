@@ -10,6 +10,8 @@ The [frozen corpus](freeze.json) was built and run against `5a59ac6` before eval
 
 [The community radio desk](radio/README.md) is an independent 17-program test of selection, scoring, public feedback, upgrades and a playout console. It records one-file, restart and release comparisons separately.
 
+[The museum loan desk](museum/README.md) tests approvals, custody, humidity, reminder dates and receipt routing. A host-only edit changes six outcomes with the same fifteen Gamma requests.
+
 ## Reproduce
 
 Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.
