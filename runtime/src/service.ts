@@ -1,7 +1,5 @@
 // High-level bindings for compiled, keyed tasks. Host and CLI share this code.
 import { randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { MachineClientOptions } from "./client.ts";
 import { snapshotValue } from "./protocol.ts";
@@ -38,12 +36,7 @@ export class RequestConflictError extends Error {
   }
 }
 
-export class RecoveryOwnerError extends Error {
-  constructor() {
-    super("Another recovery owner is active for this database");
-    this.name = "RecoveryOwnerError";
-  }
-}
+export { RecoveryOwnerError } from "./sqlite-store.ts";
 
 interface Driver {
   readonly name: string;
@@ -53,21 +46,6 @@ interface Driver {
 }
 
 type Scalar = "string" | "boolean" | "integer" | "natural";
-
-// The process keeps a write lock in a separate SQLite file. A crash releases
-// the OS lock. Main-database transactions remain short and can be inspected.
-function ownership(db: string): DatabaseSync | undefined {
-  if (db === ":memory:") return;
-  const lock = new DatabaseSync(realpathSync(db) + ".owner.sqlite");
-  try {
-    lock.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE");
-    return lock;
-  } catch (error) {
-    lock.close();
-    if (error instanceof Error && "errcode" in error && error.errcode === 5) throw new RecoveryOwnerError();
-    throw error;
-  }
-}
 
 function textId(id: string): void {
   if (typeof id !== "string" || !id.length) throw new TypeError("A nonempty scope and request ID are required");
@@ -134,31 +112,23 @@ export function openTaskService<
       else console.error("Gamma recovery:", error);
     } catch { /* observers do not decide transitions */ }
   };
+  let client: ReturnType<typeof task.create>;
+  let writer: Driver | undefined;
   const store = new SqliteGammaStore({
-    dbPath: options.db, bootId: randomUUID(), onTraceError: problem,
+    dbPath: options.db, bootId: randomUUID(), exclusiveRecovery: true, onTraceError: problem,
     verifyContext: options.verifyContext,
     enforceClockOrder: options.enforceClockOrder,
     onTrace: options.onTrace && (({ stateValue: _, ...event }) => options.onTrace?.(event)),
+  }, store => {
+    if (store.db.prepare(`SELECT 1 FROM envelopes LEFT JOIN machine_owners ON id = instance_id
+        WHERE machine_name IS NULL LIMIT 1`).get()) throw new Error("Identify legacy instance owners before opening a service");
+    writer = connect?.(store);
+    if (store.db.prepare(`SELECT 1 FROM machine_owners WHERE machine_name NOT IN (?, ?) LIMIT 1`)
+        .get(task.machine.name, writer?.name ?? task.machine.name)) throw new Error("Database belongs to another service");
+    store.upgrade(task.machine);
+    validateTickets(store, task.machine.name, task.key, !!writer);
+    client = task.create({ db: store, externals: options.externals });
   });
-  let lock: DatabaseSync | undefined;
-  let writer: Driver | undefined;
-  try {
-    lock = ownership(options.db);
-    store.withTransaction(() => {
-      if (store.db.prepare(`SELECT 1 FROM envelopes LEFT JOIN machine_owners ON id = instance_id
-          WHERE machine_name IS NULL LIMIT 1`).get()) throw new Error("Identify legacy instance owners before opening a service");
-      writer = connect?.(store);
-      if (store.db.prepare(`SELECT 1 FROM machine_owners WHERE machine_name NOT IN (?, ?) LIMIT 1`)
-          .get(task.machine.name, writer?.name ?? task.machine.name)) throw new Error("Database belongs to another service");
-      store.upgrade(task.machine);
-      validateTickets(store, task.machine.name, task.key, !!writer);
-    });
-  } catch (error) {
-    store.close();
-    lock?.close();
-    throw error;
-  }
-  const client = task.create({ db: store, externals: options.externals });
   const drivers: Driver[] = [{
     name: task.machine.name,
     pump: id => client.runner.pump(id),
@@ -286,7 +256,6 @@ export function openTaskService<
         await Promise.allSettled([...drivers.map(d => d.close()), ...active]);
       } finally {
         store.close();
-        lock?.close();
       }
     },
   });

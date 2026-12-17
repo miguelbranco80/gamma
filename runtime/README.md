@@ -27,7 +27,7 @@ The store checks [delivery counters](tests/protocol.test.ts) before handing off 
 
 Just before calling an adapter or delivering `Expired`, the runner checks that this boot still owns this exact dispatched attempt, route and generation. An earlier expiry, synchronous adapter or clock callback can cancel a sibling before it starts. The [runner tests](tests/siblings.test.ts) cover those cases. Already started calls may still complete at the recipient. In [two issue orders](../04-bench/automatic/recovery.test.mjs) the same final state accompanies zero writes in one run and one write in the other. If approval is a prerequisite for a write, queue the write only after approval.
 
-Reservations disappear on restart. Use a fresh boot ID and a single recovery owner. Another store cannot see this process's active calls. Opening the same database under a new boot while the old worker runs can reclaim its work immediately. In a [four-process test](../04-bench/automatic/handoff/README.md#what-if-four-workers-recover-the-same-file), live workers lost replies this way. A program retry then sent a second text under a new attempt ID. The [ticket service](#ticket-services) enforces exclusive opening for cooperating processes. Neither a timeout nor a lease prevents a remote write from finishing.
+Reservations disappear on restart. Use a fresh boot ID and a [single recovery owner](#choosing-one-recovery-owner). Another store cannot see this process's active calls. Opening the same database under a new boot while the old worker runs can reclaim its work immediately. In a [four-process test](../04-bench/automatic/handoff/README.md#what-if-four-workers-recover-the-same-file), live workers lost replies this way. A program retry then sent a second text under a new attempt ID. Neither a timeout nor a lease prevents a remote write from finishing.
 
 From the repo root on Node 24 run `node --test runtime/tests/live.test.ts` for the two-job, reentrant and shared-runner cases.
 
@@ -65,6 +65,22 @@ Save this as `counter.mjs` and run `node counter.mjs` twice. Both calls print `B
 - Event methods return `{ accepted, duplicate, deferred, version, state, emits }` synchronously. An ignored event can be accepted and advance the version. Check the actual outcome in the view. A valid event can also leave the state name unchanged.
 - For machines with sends or timers, call `client.start()` once to drive background work. To control progress yourself, use `await client.runner.pump(id)` for one sweep or `await client.runner.pumpUntilQuiescent(id, 32)` for up to 32 sweeps. Check `client.get(id).wake` afterwards. A future timer, pending reply or the round limit can leave work outstanding.
 - Close the client with `await client.close()`. When you supplied a store, close it separately after all clients finish. A keyed task also has a higher-level [ticket service](#ticket-services).
+
+### Choosing one recovery owner
+
+If two workers can start on the same file, stop the old workers and let outstanding calls finish before enabling `exclusiveRecovery`. For a generated client use a path and set the option at open.
+
+```js
+const client = createPickup({ db: "pickup.sqlite", exclusiveRecovery: true, externals: {} });
+```
+
+For several clients in one process, open **one** `new SqliteGammaStore({ dbPath, bootId, exclusiveRecovery: true })` and pass it as `db` to each client. Only the store takes the lock. Use a fresh `bootId` on restart. Await each client's `close()`, then call `store.close()`. A client opened with a path closes its own store.
+
+The first successful exclusive open records the requirement in the database. Later opens with this runtime acquire the same lock even if the option is absent or false. A connection already open without the lock must reopen before committing work or starting another adapter once it sees the marker. [Unmarked files](tests/recovery-owner.test.ts) retain the old default. Each `:memory:` store is private.
+
+SQLite holds a write lock in `<database>.owner.sqlite` until close or process exit. Keep that file in place. Use one local path, one runtime version and a filesystem with SQLite locking. Competing opens can raise `RecoveryOwnerError` or a SQLite busy error. Raw SQL, older clients, hard links and copies can bypass this agreement.
+
+A [shutdown test](../04-bench/automatic/handoff/recovery-owner.test.mjs) saves the replacement's text first, then the old adapter's text after `await client.close()`. An adapter can ignore cancellation and a remote operation can finish later. Reconcile an uncertain write or use a recipient that deduplicates retries.
 
 ### Background scheduling
 
@@ -193,7 +209,7 @@ A deferred timer keeps its original ID and due time. Both upgrade and replay req
 
 `openTaskService` backs the generated binding for a public task. `service.for(scope)` accepts a scope established by a trusted application. It derives the operation from the scope and request ID. Identical submissions reopen a ticket. A changed body gives `RequestConflictError`. The caller can read a declared view or request cancellation at the allowed wait. The server owns authentication. Keep the service handle, database and adapters private.
 
-A service takes one SQLite write lock in `<database>.owner.sqlite` until close or process exit. Keep this file beside the database, with the same access controls. All service owners must use the same path and locking protocol. This excludes competing service processes on one local filesystem. Raw runners bypass the lock. Use a dedicated database and keep each startup migration in one transaction.
+A service always uses the [store's recovery lock](#choosing-one-recovery-owner), also shared by its Writer. Use a dedicated database. The service records the requirement in the same transaction as startup checks and migrations. A failed transaction leaves the previous requirement in place.
 
 If a second process tries to open the same service, it may see `RecoveryOwnerError` or a SQLite busy error during startup. Prefer one long-lived service. A short-lived command can back off and retry **opening** a few times, then report busy. Keep that retry separate from any external write.
 

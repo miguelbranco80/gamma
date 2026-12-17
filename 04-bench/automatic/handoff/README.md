@@ -69,6 +69,24 @@ Run `node 04-bench/automatic/handoff/owners.mjs --retry` to try [h01](../../litt
 
 Repeating the four-owner experiment gave 224 saved messages. Of the 96 boards, 79 had more than one. The [repeatable test](write-starts.test.mjs) holds the first answer until the second worker has pumped. With the same boot ID before expiry it leaves the call alone. Changing the boot ID or reaching the lease limit lets it retire the live command. A second message then arrives before the first answer can return. Only the controlled schedules run in CI.
 
+### What does exclusive recovery prevent?
+
+[Enable one owner](../../../runtime/README.md#choosing-one-recovery-owner) with `exclusiveRecovery: true`. After building, run `node --test runtime/tests/recovery-owner.test.ts 04-bench/automatic/handoff/recovery-owner.test.mjs`.
+
+To race four workers, run `node 04-bench/automatic/handoff/owners.mjs --exclusive` and repeat with `--retry` as well. Only setup requests ownership. All contenders omit the option. One opens and three report busy. With 12 claims already recorded and no recipient saves yet, one worker saved 84 texts in the original program and 96 with the retry edit. Neither run saved a repeat.
+
+The [first worker](recovery-owner.test.mjs) saves a text in the phone database and pauses before answering. A second process tries to open the same worker file with a different boot ID. It can only recover after the first process closes or exits.
+
+| First worker | Program | Attempt IDs saved by the phone | Board |
+|---|---|---|---|
+| Answers and closes | Retry on uncertainty | 2 | Text sent |
+| Exits without an answer | Original | 2 | Check phone |
+| Exits without an answer | Retry on uncertainty | 2, 3 | Text sent |
+
+Disable either the SQLite lock or the durable requirement in a private runtime copy and the rival can trigger attempt 3 while attempt 2 is still running. Skipping the final ownership check lets a connection opened before activation start an adapter after the requirement changed.
+
+Even with the lock, an adapter that ignores shutdown can finish after `close()`. The last test holds attempt 2 before the phone saves it, then starts a new worker. With the retry edit the phone saves **3, then 2**. One active owner cannot tell a replacement whether an earlier request reached the recipient.
+
 ## How many attempts can leave the worker?
 
 The [ticket desk](ticket.gamma) deliberately retries even when the runner answers `Expired`. It sets one deadline 12 ms from the first queue. Every retry must cross a fresh four-millisecond timer.

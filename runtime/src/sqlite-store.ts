@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
@@ -105,9 +106,33 @@ export class ClockRegressionError extends Error {
   }
 }
 
+export class RecoveryOwnerError extends Error {
+  constructor(message = "Another recovery owner is active for this database") {
+    super(message);
+    this.name = "RecoveryOwnerError";
+  }
+}
+
+// The process keeps a write lock in a separate SQLite file. A crash releases
+// the OS lock. Main-database transactions remain short and can be inspected.
+function ownership(db: string): DatabaseSync | undefined {
+  if (db === ":memory:") return;
+  const lock = new DatabaseSync(realpathSync(db) + ".owner.sqlite");
+  try {
+    lock.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE");
+    return lock;
+  } catch (error) {
+    lock.close();
+    if (error instanceof Error && "errcode" in error && error.errcode === 5) throw new RecoveryOwnerError();
+    throw error;
+  }
+}
+
 export interface SqliteStoreOptions {
   /** Path to SQLite database file (or ":memory:" for in-memory tests). */
   readonly dbPath: string;
+  /** Require a recovery lock on this database, including future opens. */
+  readonly exclusiveRecovery?: boolean;
   /** Unique ID for the current worker process boot (changes on restart). */
   readonly bootId: string;
   /** Clock in safe integer milliseconds, injectable for deterministic tests. */
@@ -141,6 +166,8 @@ export interface DueTimer {
 
 export class SqliteGammaStore {
   readonly db: DatabaseSync;
+  readonly #owner?: DatabaseSync;
+  readonly #needsOwner: StatementSync;
   readonly bootId: string;
   readonly nowMs: () => number;
   readonly leaseDurationMs: number;
@@ -159,8 +186,13 @@ export class SqliteGammaStore {
   private trace: TraceStep[] = [];
   #notifications: Array<() => void> = [];
 
-  constructor(opts: SqliteStoreOptions) {
+  // A ticket service installs its ownership requirement and validates the
+  // database in one transaction. A rejected startup must leave no marker.
+  constructor(opts: SqliteStoreOptions, setup?: (store: SqliteGammaStore) => void) {
     this.bootId = opts.bootId;
+    if (opts.exclusiveRecovery !== undefined && typeof opts.exclusiveRecovery !== "boolean") {
+      throw new TypeError("Expected a boolean exclusiveRecovery");
+    }
     if (opts.enforceClockOrder !== undefined && typeof opts.enforceClockOrder !== "boolean") {
       throw new TypeError("Expected a boolean enforceClockOrder");
     }
@@ -179,17 +211,33 @@ export class SqliteGammaStore {
     }
     this.#verifyContext = opts.verifyContext;
     this.db = new DatabaseSync(opts.dbPath);
-    this.initPragmasAndSchema();
-    this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
-    this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
-    this.#advanceClock = this.db.prepare(`UPDATE envelopes SET last_decision_ms = ?
-      WHERE id = ? AND last_decision_ms <= ?`);
-    this.#nextAttempt = this.db.prepare(`SELECT next_attempt_id, last_decision_ms, EXISTS (
-        SELECT 1 FROM outbox WHERE instance_id = envelopes.id AND attempt_id >= next_attempt_id
-      ) AS reused FROM envelopes WHERE id = ?`);
-    this.#currentClaim = this.db.prepare(`SELECT last_decision_ms FROM outbox JOIN envelopes ON id = instance_id
-      WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'
-        AND claim_gen = ? AND boot_id = ? AND kind = ?`);
+    try {
+      if (opts.exclusiveRecovery) this.#owner = ownership(opts.dbPath);
+      this.initPragmasAndSchema();
+      this.#needsOwner = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'exclusiveRecovery'");
+      if (!this.#owner && this.#needsOwner.get()) this.#owner = ownership(opts.dbPath);
+      this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
+      this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
+      this.#advanceClock = this.db.prepare(`UPDATE envelopes SET last_decision_ms = ?
+        WHERE id = ? AND last_decision_ms <= ?`);
+      this.#nextAttempt = this.db.prepare(`SELECT next_attempt_id, last_decision_ms, EXISTS (
+          SELECT 1 FROM outbox WHERE instance_id = envelopes.id AND attempt_id >= next_attempt_id
+        ) AS reused FROM envelopes WHERE id = ?`);
+      this.#currentClaim = this.db.prepare(`SELECT last_decision_ms FROM outbox JOIN envelopes ON id = instance_id
+        WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'
+          AND claim_gen = ? AND boot_id = ? AND kind = ?`);
+      const activate = () => {
+        if (this.#owner && !this.#needsOwner.get()) {
+          this.db.exec("INSERT INTO runtime_requirements (feature) VALUES ('exclusiveRecovery')");
+        }
+        return setup?.(this);
+      };
+      if (setup) this.withTransaction(activate);
+      else activate();
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
   // A NULL clock has no proven history. Never guess it from a lease, a
@@ -205,7 +253,14 @@ export class SqliteGammaStore {
     return true;
   }
 
+  #checkOwner(): void {
+    if (!this.#owner && this.#needsOwner.get()) {
+      throw new RecoveryOwnerError("Reopen this connection to acquire the required recovery lock");
+    }
+  }
+
   #checkConfiguration(): void {
+    this.#checkOwner();
     if (!this.#verifyContext && this.#needsVerifier.get()) {
       throw new Error("This database requires verifyContext");
     }
@@ -405,6 +460,7 @@ export class SqliteGammaStore {
 
   close(): void {
     this.db.close();
+    this.#owner?.close();
   }
 
   /** Runner notifications are best effort. A savepoint can still roll back. */
@@ -1234,6 +1290,8 @@ export class SqliteGammaStore {
   }
 
   #current(claim: OutboxClaim) {
+    // Another worker could require ownership after the claim committed.
+    this.#checkOwner();
     return this.#currentClaim.get(claim.instanceId, claim.attemptId, claim.claimGen, this.bootId, claim.kind);
   }
 

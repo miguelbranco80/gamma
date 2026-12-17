@@ -22,6 +22,8 @@ import {
 export interface MachineClientOptions<Externals> {
   /** SQLite database file path (`"./state.sqlite"` or `":memory:"`), OR a pre-opened `SqliteGammaStore`. */
   readonly db: string | SqliteGammaStore;
+  /** With a path, reserve recovery until close. Configure a borrowed store directly. */
+  readonly exclusiveRecovery?: SqliteStoreOptions["exclusiveRecovery"];
   /** Unique process boot ID for crash recovery (auto-generated when `db` is a path and omitted). */
   readonly bootId?: string;
   /** Optional clock override (ms) for deterministic tests. */
@@ -75,10 +77,14 @@ export function createManagedMachine<
   if (!ownsStore && opts.enforceClockOrder !== undefined) {
     throw new TypeError("Configure enforceClockOrder on the shared store");
   }
+  if (!ownsStore && opts.exclusiveRecovery !== undefined) {
+    throw new TypeError("Configure exclusiveRecovery on the shared store");
+  }
   const store =
     typeof opts.db === "string"
       ? new SqliteGammaStore({
           dbPath: opts.db,
+          exclusiveRecovery: opts.exclusiveRecovery,
           bootId: opts.bootId ?? `boot-${crypto.randomUUID().slice(0, 8)}`,
           nowMs: opts.nowMs,
           enforceClockOrder: opts.enforceClockOrder,

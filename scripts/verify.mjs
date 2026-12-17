@@ -609,7 +609,8 @@ const checks = {
     gate("Lean proof of worker claim and retirement counts", process.execPath,
       "04-bench/automatic/handoff/claims.mjs");
     gate("Committed requests at the adapter boundary", process.execPath, "--test",
-      "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs");
+      "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs",
+      "04-bench/automatic/handoff/recovery-owner.test.mjs");
     gate("Ordered deadline checks across a worker restart", process.execPath, "--test",
       "04-bench/automatic/handoff/clock.test.mjs");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");

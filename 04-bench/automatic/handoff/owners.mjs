@@ -1,5 +1,5 @@
-// Deliberately exceed the supported single recovery owner. Each child
-// opens its own client and SQLite connections before the barrier lifts.
+// By default, exceed the supported single recovery owner. With --exclusive
+// only setup requests a lock. Every contender tries a default open.
 // The exact interleaving varies. The test never needs a particular winner.
 import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
@@ -27,9 +27,10 @@ async function open(dir,slot,variant) {
   const finish = phone.prepare("INSERT INTO returns VALUES(?,?)");
   const save = phone.prepare("INSERT INTO messages VALUES(?,?,?,?,?)");
   const entry = phone.prepare("INSERT INTO calls VALUES(?,?,?,?)");
-  const client = createCleanup({
+  const start = () => createCleanup({
     db:join(dir,"worker.sqlite"),
-    bootId:slot<0 ? "setup" : variant==="distinct" ? String(slot) : "shared",
+    exclusiveRecovery:slot<0 && variant==="exclusive" ? true : undefined,
+    bootId:slot<0 ? "setup" : ["distinct","exclusive"].includes(variant) ? String(slot) : "shared",
     leaseDurationMs:variant==="expiry" ? 1 : 90000,
     onTrace(step) {
       if (step.eventKind.startsWith("Phone.text::")) commit.run(step.instanceId,step.eventKind,slot);
@@ -46,6 +47,8 @@ async function open(dir,slot,variant) {
       }},
     },
   });
+  let client;
+  try { client = start(); } catch (error) { phone.close(); throw error; }
   return {
     client,phone,
     board:id=>cleanupViews.v1(client.get(id).state),
@@ -85,6 +88,13 @@ async function compete(dir,variant,workers) {
       peers.push({proc,exited});
       const [ready] = await Promise.race([once(proc,"message"),exited]);
       assert.equal(ready,"ready");
+    }
+    if (variant==="exclusive") {
+      const opens = peers.map(({proc,exited})=>Promise.race([once(proc,"message"),exited]));
+      for (const {proc} of peers) proc.send("open");
+      const results = (await Promise.all(opens)).map(([status])=>status);
+      assert.deepEqual([...results].sort(),["active","busy","busy","busy"]);
+      console.log(JSON.stringify({results}));
     }
     for (const {proc} of peers) proc.send("go");
     for (const {exited} of peers) assert.deepEqual(await exited,[0,null]);
@@ -145,7 +155,10 @@ async function observe(dir,variant,workers,retry) {
         }
       }
     }
-    if (workers===1) assert.equal(result.sent,ids.length-(retry ? 0 : result.preclaimed));
+    if (workers===1 || variant==="exclusive") {
+      assert.equal(result.sent,ids.length-(retry ? 0 : result.preclaimed));
+      assert.equal(result.repeated,0);
+    }
     // Only the original program has exactly one text reply per instance.
     if (retry) {
       delete result.late;
@@ -157,20 +170,38 @@ async function observe(dir,variant,workers,retry) {
 
 if (process.send) {
   const [dir,slot,variant] = process.argv.slice(2);
-  const app = await open(dir,Number(slot),variant);
+  async function barrier(status) {
+    const next = Promise.race([once(process,"message"),once(process,"disconnect")]);
+    process.send(status);
+    return (await next)[0];
+  }
+  let app;
   try {
-    const start = Promise.race([once(process,"message"),once(process,"disconnect")]);
-    process.send("ready");
-    const [signal] = await start;
-    if (signal==="go") for (const id of ids) await app.client.runner.pump(id);
+    const exclusive = variant==="exclusive";
+    if (exclusive) assert.equal(await barrier("ready"),"open");
+    for (let i=0;;i++) {
+      try { app = await open(dir,Number(slot),variant); break; }
+      catch (error) {
+        if (!exclusive) throw error;
+        if (error.name==="RecoveryOwnerError") break;
+        // Concurrent WAL startup can report SQLITE_BUSY (including 261)
+        // before a default open sees the marker. Retry only that open.
+        if (error.code!=="ERR_SQLITE_ERROR" || (error.errcode&255)!==5 || i===3) throw error;
+        await delay(20);
+      }
+    }
+    const status = exclusive ? app ? "active" : "busy" : "ready";
+    if (await barrier(status)==="go" && app) for (const id of ids) await app.client.runner.pump(id);
   } finally {
-    await app.close();
+    await app?.close();
     if (process.connected) process.disconnect();
   }
 } else {
-  assert.ok(process.argv.length===2 || (process.argv.length===3 && process.argv[2]==="--retry"));
-  const retry = process.argv[2]==="--retry";
-  for (const [variant,workers] of [["single",1],["shared",4],["expiry",4],["distinct",4]]) {
+  const flags = process.argv.slice(2);
+  assert.ok(flags.every(flag=>["--retry","--exclusive"].includes(flag)));
+  const retry = flags.includes("--retry");
+  const cases = flags.includes("--exclusive") ? [["exclusive",4]] : [["single",1],["shared",4],["expiry",4],["distinct",4]];
+  for (const [variant,workers] of cases) {
     const dir = mkdtempSync(join(tmpdir(),"gamma-independent-"));
     try {
       await seed(dir,variant,retry);
