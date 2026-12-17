@@ -1,4 +1,5 @@
 import { earlyInputLines } from "./early-inputs.mjs";
+import { launchIntervalLines } from "./launch-intervals.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
@@ -852,6 +853,13 @@ export function printReview(r, out) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
     printRecurrence(e.recurrence);
     printTimeoutLoops(e.timeoutLoops);
+    const intervals=launchIntervalLines(e);
+    for (const line of intervals) console.log("  "+line);
+    if (intervals.length) console.log("  Other arguments must be valid. Startup, guards and commit can still fail.");
+    const ranges=e.launchIntervals;
+    if (ranges?.status==="unverified") console.log("  Launch validation left open · "+ranges.error);
+    else for (const row of ranges?.rows??[]) if (row.status==="open")
+      console.log("  Launch validation left open · "+row.name+". "+row.reason);
     for (const line of startRuleLines(e)) console.log("  "+line);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of optionLines(e.displayOptions,e.currentInduction?.digest)) console.log("  "+line);

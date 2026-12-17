@@ -142,6 +142,22 @@ Run `node --test 04-bench/automatic/early-inputs.test.mjs 04-bench/automatic/ear
 
 The [search](../../compiler/bin/model/early-inputs.mjs) looks for adjacent decisions on a fresh execution. A caller event ignored or deferred in one state has a handler in the next. Both orderings must be legal. The [paired runs](../../compiler/bin/model/early-input-run.mjs) keep the same prefix and handoff, check the order of decisions and compare the SQLite inbox, timers, emitted values, requests and public reads. The outcome can be a pending write with no adapter call yet. Look for `evidence.earlyInputs`. A missing example leaves the question open. A disagreement with the generated decisions fails the review. This search samples ordinary callers and replies. Enabling the input by a timer or worker replacement remains outside it.
 
+### Which integers can I give the program?
+
+Run at the checkout root with the usual verification tools and a fresh output directory.
+
+```sh
+node --test 04-bench/automatic/launch-intervals.test.mjs
+compiler/bin/gamma review 04-bench/tint/tint.gamma --brief --out launch
+z3 launch/current/launch-intervals-1.smt2
+```
+
+The [paint counter](../tint/README.md) accepts tolerance 1 through 300. Replacing `<= 300` with `< 301` preserves this set. Replacing it with `< 300` drops one order. The review needs no examples or contract to find each set. The owner decides whether 300 should count.
+
+See `evidence.launchIntervals` for selected integer arguments at creation, including required members of plain records. A [compiler query](../../compiler/src/refine/scalar/induction/launch.rs) checks the base type and the chain of predicates, including arithmetic failures. [Search](../../compiler/bin/model/launch-interval-proof.mjs) proposes up to six intervals per type. The saved query checks that some integer passes, that none passing lie outside the list and that none listed are refused. Expect `sat`, `unsat`, `unsat`. The [independent replay](../../compiler/bin/model/launch-intervals.mjs) tests endpoints and neighbors against the generated assertion and the whole argument validator on a valid tuple. A disagreement fails review.
+
+These are launch **argument** checks. All other fields must be valid. Initialization, guards, storage and subsequent commands can still fail. A restricted parent record, optional payload, unsupported test, empty type or exhausted budget can leave a range open or absent. A short report selects at most one full row.
+
 ### Can the recording open?
 
 A radio producer supplies a start, stop and budget. [Aircheck](../aircheck/desk.gamma) opens only for a positive duration with room for two extra seconds. A ten-second cut with a budget of twelve fits. With eleven, it goes straight to `Rejected`. Both choices follow from the code, including the call to `fits`. Deciding how much room the station *should* reserve still needs someone who knows the station.

@@ -1,6 +1,7 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
 import { earlyInputs } from "./model/early-inputs.mjs";
+import { launchIntervals } from "./model/launch-intervals.mjs";
 import { displayOptions } from "./model/display-options.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
 import { eventRules } from "./model/event-replay.mjs";
@@ -189,6 +190,8 @@ async function inspect(name, file, observeWrite) {
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules);
       if (actions) report.evidence.callerActions = actions;
       if (rules) report.evidence.eventRules = rules;
+      const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
+      if (intervals) report.evidence.launchIntervals = intervals;
       const options = displayOptions(compiler,file,facts.digest,result.projection);
       if (options) report.evidence.displayOptions = options;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
@@ -432,6 +435,10 @@ async function review(files, recover, peer) {
   }
   if (e.eventRules?.status==="disagreement") {
     report.error = e.eventRules.error;
+    return "failed";
+  }
+  if (e.launchIntervals?.status==="disagreement") {
+    report.error = e.launchIntervals.error;
     return "failed";
   }
   if (e.callerActions?.status==="disagreement") {

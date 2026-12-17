@@ -636,3 +636,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 564. [Can we still discard while the meter runs?](2026-12-17-a-pending-read-is-still-work.md) check read-only caller actions and reuse a rare branch's inputs for a fresh replay.
 565. [Why did the outer test matter?](2026-12-17-two-unchanged-paint-decisions.md) send changed nested decisions to the existing whole-handler proof.
 566. [Where did the zero go?](2026-12-17-saved-zero-empty-board.md) check the public constructor even when storage does not change.
+567. [Will the counter take 300?](2026-12-17-one-order-outside.md) prove exact integer ranges and separate them from startup.

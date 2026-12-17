@@ -270,6 +270,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Public fields after replies](../04-bench/automatic/README.md#which-value-did-the-ticket-screen-show) compare direct reads of terminal data with the reply, starting inputs and prior state. `evidence.displayFields` contains two SQLite examples and a check of every assignment for the reported transition.
 
+[Integer ranges at creation](../04-bench/automatic/README.md#which-integers-can-i-give-the-program) give exact admitted sets for selected required fields under `evidence.launchIntervals`. With `--out` rerun the `current/launch-intervals-*.smt2` files individually. A successful argument check can still lead to a failed start.
+
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.
 
 [Branching starts](../04-bench/automatic/README.md#can-the-recording-open) have a separate table at `evidence.startRules`. For each successful case it records the condition, state and requests in order, using all supplied arguments including any available only at creation. Each case requires a fresh SQLite example. With `--out` the solver script is `current/start-rule.smt2`. A [short decision sequence](../04-bench/automatic/README.md#who-can-sign-or-withdraw) can put creation, caller permissions and the fields of a command together in `--brief`.
