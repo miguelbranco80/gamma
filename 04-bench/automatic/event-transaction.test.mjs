@@ -298,3 +298,57 @@ test("a missing retired timer must fail even when the active set is right",async
     assert.deepEqual(rows,[]);
   } finally { proto.dispatchEvent=dispatch; }
 });
+
+const proposal=read("exp7-pi/proposal.gamma");
+const expression='"after:" + items.first + "," + items.second';
+async function delayed({p,rows:[{claim,examples}]},first,second) {
+  const inputs=structuredClone(examples[0].inputs);
+  inputs.find(i=>i.event?.kind==="Tools.review::Checked").event.payload={first,second};
+  const path=[];
+  for (const input of inputs) path.push(decideEarly(p,path.at(-1)?.frame,input));
+  const e=await replayEvent(p,path,claim);
+  assert.deepEqual(e.state,{tag:"Recording",value:{first,second}});
+  assert.equal(e.request.kind,"Tools.finish");
+  return e.request.payload.text;
+}
+
+test("the timer sends exactly the helper's append, even when a separator hides different inputs",async t=>{
+  const original=await fixture(t,proposal);
+  const {plan,file,rows,text}=original;
+  assert.match(text,/sent\.text = "after:" \+ saved\.first \+ "," \+ saved\.second/);
+  assert.deepEqual(rows[0].claim.cells[0].unknown,[]);
+  const source=p=>p.handlers.find(h=>h.event==="Elapsed").routes[0].sends[0];
+  assert.equal(source(inductionPlan(bin,file)).fields["sent.text"],undefined);
+  const cells=structuredClone(rows[0].claim.cells);
+  cells[0].values.find(v=>v.field==="sent.text").value.word[2][2]=";";
+  assert.throws(()=>proveCases(plan,eventJobs(plan)[0],cells),/Unregistered appended/);
+  assert.equal(await delayed(original,"a,b","c"),"after:a,b,c");
+  assert.equal(await delayed(original,"a","b,c"),"after:a,b,c");
+  assert.equal(await delayed(original,"𐌰",""),"after:𐌰,");
+  const reversed=await fixture(t,proposal.replace(expression,'"after:" + items.second + "," + items.first'));
+  assert.match(reversed.text,/sent\.text = "after:" \+ saved\.second \+ "," \+ saved\.first/);
+  assert.equal(await delayed(reversed,"a,b","c"),"after:c,a,b");
+});
+
+test("a choice between appends cannot borrow a formula from either arm",async t=>{
+  const changed=proposal.replace(expression,'if items.first == "" { "no:" + items.second } else { '+expression+' }');
+  const result=await fixture(t,changed);
+  assert.deepEqual(result.rows[0].claim.cells[0].unknown,["sent.text"]);
+  assert.doesNotMatch(result.text,/sent\.text =/);
+  assert.equal(await delayed(result,"","b"),"no:b");
+  assert.equal(await delayed(result,"a","b"),"after:a,b");
+});
+
+test("changing a helper result in the outbox invalidates the timer account",async t=>{
+  const proto=SqliteGammaStore.prototype,original=proto.persistTransitionInTx;
+  let changed=0;
+  t.mock.method(proto,"persistTransitionInTx",function(...args){
+    original.apply(this,args);
+    changed+=this.db.prepare("UPDATE outbox SET payload_json=json_set(payload_json,'$.text','other') "+
+      "WHERE kind='Tools.finish'").run().changes;
+  });
+  const {rows,report}=await fixture(t,proposal);
+  assert.ok(changed);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.deepEqual(rows,[]);
+});

@@ -68,18 +68,29 @@ impl Plan<'_> {
 
     // An opaque concatenation in a guard need not hide a result's
     // other fields. Give each join a fresh arbitrary value while
-    // evaluating the expression. Never export that value as a saved
-    // string, even indirectly through a conditional or an alias.
+    // evaluating the expression. Only event rules use an exact append
+    // as a candidate equation for a committed result.
     pub(super) fn result_fields(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
+        let first_join = self.q.text_joins.len();
         let previous = self.text.replace(super::text::Text::default());
         let value = self.checked(env, expr);
         let text = std::mem::replace(&mut self.text, previous).unwrap();
         let mut fields = value.map(|v| v.at(dest)).unwrap_or_default();
         if text.has_joins() {
-            // Preserve the existing opaque treatment of a scalar result.
-            // Only a structured result exposes independent projections.
-            fields.remove(dest);
-            fields.retain(|_, v| v.kind != Kind::Text || !text.joined(&v.term));
+            // An event equation may refer to the exact append returned by
+            // this expression. The consumer still needs a complete tree of
+            // literals and handler inputs. An opaque choice between joins
+            // or a join elsewhere in the body supplies no such equation.
+            let exact = |v: &Value| {
+                matches!(self.projection, super::Projection::Events)
+                    && v.kind == Kind::Text
+                    && self.q.text_joins[first_join..]
+                        .iter()
+                        .any(|[out, _, _]| out == &v.term)
+            };
+            fields.retain(|name, v| {
+                exact(v) || (name != dest && (v.kind != Kind::Text || !text.joined(&v.term)))
+            });
         }
         fields
     }

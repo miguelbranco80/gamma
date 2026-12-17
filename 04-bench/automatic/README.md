@@ -232,6 +232,12 @@ A race has two possible attempts. Each miss costs 2,500 milliseconds. Can the de
 
 Across 50 sources at `c317185` the [audit](event-rules-audit.mjs) counted 28 branching decisions and nine more with one request. All 37 had proved conditions and 88 checked examples in total. One field still lacked an equation, the Pi tool's message. Eleven further single-request callers fell outside the selection. Read the two counts separately when assessing coverage.
 
+### Can two different pairs send the same message?
+
+Run `node --test 04-bench/automatic/event-transaction.test.mjs`. In [Proposal](../exp7-pi/proposal.gamma), the alarm queues `Tools.finish` with `"after:" + saved.first + "," + saved.second`. Changing the pair from `("a,b", "c")` to `("a", "b,c")` gives `after:a,b,c` both ways. Read the request alongside the saved pair.
+
+For a committed event, [the compiler](../../compiler/src/refine/scalar/induction/expressions.rs) exposes the specific append returned by a helper. The [consumer](../../compiler/bin/model/event-words.mjs) must trace every part in order to a literal or a handler field. A choice between two joins stays open. Changing a separator in the proposed formula or altering the queued text invalidates the evidence. With this change all 37 selected decisions above have equations for every projected field and no reported omissions. The example shows why the equation alone cannot guarantee unique identifiers.
+
 ### What if the next decision happens before commit?
 
 In [payout](../exp2-payout/payout.gamma) submit two approvals before the checks finish. An invalid signature leaves the machine waiting. The next approval can pass, so the transaction commits in `Paying`. Reverse the approvals and the second is ignored. The final payment looks identical. The events which caused it are different.
