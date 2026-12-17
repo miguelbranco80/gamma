@@ -21,7 +21,7 @@ function band(c) {
   return name+range+" ";
 }
 
-function answer(c) {
+export function answer(c) {
   if (!c.text) return JSON.stringify(c.value);
   const {prefix,suffix,source}=c.text;
   const from=source.startsWith("start.") ? source : "reply"+source.slice(5);

@@ -18,7 +18,7 @@ def digest(raw):
 
 
 def capture(mode, output, here, inputs, base, cases):
-    assert mode in (*modes, "full")
+    assert mode in (*modes, "full", "decisions")
     brief = digest((here / "BRIEF.md").read_bytes())
     output.mkdir()
     packet = output / "packet"
@@ -31,7 +31,7 @@ def capture(mode, output, here, inputs, base, cases):
                 (Path(tmp) / name).write_bytes(raw)
             command = [gamma, "review", *files]
             if mode != "full":
-                command.append("--brief")
+                command.append("--decisions" if mode == "decisions" else "--brief")
             command.extend(["--out", "audit"])
             if mode == "recover":
                 command.append("--recover")

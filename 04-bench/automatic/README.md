@@ -49,6 +49,24 @@ In the first report, the approval and the bank receive the same order, the permi
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
 
+### Which decision produced that answer?
+
+From the repository root with the [review tools](../../scripts/README.md#tools), try the parts counter.
+
+```sh
+compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma --decisions
+node --test 04-bench/automatic/decisions.test.mjs
+node 04-bench/automatic/decision-audit.mjs "$(mktemp -d)/reviews"
+```
+
+Start at `Recount`. A repeated badge leaves the count alone. If a third count agrees with the second one, look at `sent.witness`. The request must name the second counter as witness. A test changes that field to always use the first counter. It then compares each rule with what SQLite queued for counts 41, 43 and 43. A separate adapter returns an unrelated ticket. The same correct decision copies the wrong ticket onto the screen.
+
+The [decision view](../../compiler/bin/model/decisions.mjs) puts the public read next to its state. `start` means the opening arguments, `input` the current event or reply, `saved` the old state payload, `next` its replacement and `sent` the queued request. Read an `else if` chain in order. Independent `if` rows carry their own full conditions. An ignored caller needs separate evidence. A reply marked `Outcome only` can establish a destination or read while leaving other effects open.
+
+This mode shows one file on fresh committed steps and successful reads. Guards can reject an entire step. Replayed inputs can change the result again within one transaction. A queue entry does not guarantee delivery. For a migration, recovery trial, failed review, detailed assumptions or all uncovered cases, use the ordinary report. Add `--out NEW_DIR` to retain the evidence.
+
+On 52 existing programs at `5d383be`, the [audit](decision-audit.mjs) compared the original reports and the new formatter against the same JSON. It checked the generated program digest again on reload. The full reviews totalled 6,164 lines, the new view 1,582 (median 27) and `--brief` 492. The checked evidence included 52 starts, 124 complete caller or alarm rules and 39 read versions. Some programs have no public read. A total for explicit handlers excludes ignores, deferrals and service replies. Run the audit on a new directory or append `--saved` to rerender an existing one.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

@@ -929,5 +929,5 @@ export function printReview(r, out) {
   }
   printSamples(r, e, false);
   console.log("  Business requirements and actual recipients need separate checks.");
-  if (out) console.log("  Evidence", out);
+  if (out) console.log("  Evidence in "+out+"/report.json");
 }

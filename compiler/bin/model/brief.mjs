@@ -518,7 +518,7 @@ function expressionReplay(f,room) {
   return ["See the full review for the "+trace.length+" replay steps."];
 }
 
-function issues(r,e,add,remaining) {
+export function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (e.writerCompletion?.status==="blocked" && e.startRules)
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());

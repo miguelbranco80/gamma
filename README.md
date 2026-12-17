@@ -163,6 +163,8 @@ Guard   blocked the wrong ID before payment · blocked the retry after 1 debit
 
 TLC, the TLA+ model checker, found a path back to `Paying` with a second payment queued. You can [read the generated TLA+](04-bench/exp2-payout/intro/README.md#from-a-handler-to-tla) and [replay the failure](04-bench/exp2-payout/intro/README.md#inspect-the-counterexample). `BOUNDED` means the checks passed within the [model's limits](compiler/README.md#assumptions-and-bounds).
 
+To read a state machine through the decisions Gamma checked, try `compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma --decisions`. In `Recount`, three different people report 41, 43 and 43. [Whose name goes on the report?](04-bench/automatic/README.md#which-decision-produced-that-answer)
+
 ## What we broke
 
 - **Same model, different behavior.** In the [larger payout experiment](04-bench/safety-attribution.md), the mock bank paid 100 after compliance checked 1. All 20 tests at the time passed. The TLA+ models were byte-for-byte identical. We'd modeled whether the check passed and left out what it checked. [We now check the amount at every compliance request](04-bench/verification-results.md).

@@ -40,8 +40,7 @@ function describe(c) {
   return [...effects,...assignmentLines(c)];
 }
 
-export function assignmentLines(c) {
-  const effects=[];
+export function assignmentText(c) {
   const shown=c.values.map(assignment);
   for (const {field,tag,from} of c.tags ?? [])
     shown.push(field.replace(/^saved/,"next")+" = "+tag+(from?"("+from+")":""));
@@ -56,6 +55,11 @@ export function assignmentLines(c) {
     }
     shown.push(target+" = "+(kind==="none" ? "None" : kind==="copy" ? from : "Some("+from+")"));
   }
+  return shown;
+}
+
+export function assignmentLines(c) {
+  const effects=[],shown=assignmentText(c);
   // Keep an assignment intact, including spaces inside a literal.
   // Put the outgoing fields on their own line after the state.
   let row="";

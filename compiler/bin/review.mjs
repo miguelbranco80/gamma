@@ -97,6 +97,7 @@ import { retainedValues } from "./model/validator-history.mjs";
 import { guardsAtSource } from "./model/guard-at-source.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
+import { decisions } from "./model/decisions.mjs";
 import { brief } from "./model/brief.mjs";
 import { displayProof } from "./model/display-proof.mjs";
 import { printReview } from "./model/review-text.mjs";
@@ -659,11 +660,13 @@ async function review(files, recover, peer) {
 
 try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    brief: { type: "boolean" }, json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
+    decisions: { type: "boolean" }, brief: { type: "boolean" }, json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
     peer: { type: "string" },
   } });
   requireThat([1, 2].includes(positionals.length), "Expected gamma review <program.gamma> or gamma review <before.gamma> <after.gamma>");
   report.files = positionals;
+  requireThat(!values.decisions || positionals.length===1 && !values.recover && !values.brief,
+    "Use --decisions with one file. Omit --brief and --recover.");
   requireThat(values.peer === undefined || values.recover, "Use --recover with --peer to select a local recovery partner.");
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
@@ -682,6 +685,7 @@ if (out) {
   catch (error) { report.error = error.message; report.status = "unverified"; out = undefined; }
 }
 if (args.includes("--json")) console.log(JSON.stringify(report, null, 2));
+else if (args.includes("--decisions")) console.log(decisions(report,out));
 else if (args.includes("--brief")) console.log(brief(report,out));
 else printReview(report, out);
 process.exitCode = exit[report.status] ?? 2;
