@@ -30,6 +30,7 @@ import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
+import { workerCallLines } from "./worker-calls.mjs";
 import { elapsedLines, eligibleLines, printIssueCutoffs } from "./issue-text.mjs";
 import { updateFull } from "./numeric-updates.mjs";
 import { textChoiceFull } from "./text-choice.mjs";
@@ -782,6 +783,7 @@ export function printReview(r, out) {
     printExchanges(e.currentExchanges);
     for (const line of requestValueLines(e,{includeCondition:true})) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);
+    for (const line of workerCallLines(r)) console.log("  "+line);
     for (const line of elapsedLines(e.currentCutoffs,e.currentInduction)) console.log("  "+line);
     for (const line of eligibleLines(e.currentCutoffs,e.currentInduction)) console.log("  "+line);
     for (const line of receiptActionLines(e)) console.log("  "+line);

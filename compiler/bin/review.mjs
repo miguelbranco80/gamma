@@ -41,6 +41,7 @@ import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { checkViolation } from "./model/invariant-replay.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
+import { workerCalls } from "./model/worker-calls.mjs";
 import { sourceFacts, recheckRequestLimits } from "./model/induction.mjs";
 import { ticketRecovery } from "./model/ticket-answers.mjs";
 import { recoveryEquations } from "./model/outgoing-recovery.mjs";
@@ -566,6 +567,8 @@ try {
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
   report.status = await review(positionals, values.recover, values.peer);
+  const starts = workerCalls(report);
+  if (starts) report.evidence.workerCalls = starts;
 } catch (error) { report.error = error.message; }
 finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 if (out) {

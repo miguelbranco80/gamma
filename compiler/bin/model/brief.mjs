@@ -26,6 +26,7 @@ import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
 import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
+import { shortWorkerCalls } from "./worker-calls.mjs";
 import { roundShort } from "./round-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
 import { shortEqualArguments } from "./outgoing-text.mjs";
@@ -425,7 +426,9 @@ function facts(e,r,add) {
   const related = new Set(r.lossLookups?.map(l=>l.write));
   const writes = f.requests.filter(b=>b.kind==="write" && Number.isSafeInteger(b.upperBound))
     .sort((a,b)=>Number(related.has(b.operation))-Number(related.has(a.operation)) || b.upperBound-a.upperBound);
-  if (writes.length) add("Proved queue limits per fresh instance · "+first(writes.slice(0,2).map(b=>b.operation+" ≤ "+b.upperBound))+".");
+  const starts = shortWorkerCalls(r);
+  if (starts && short(starts)===starts) add(starts);
+  else if (writes.length) add("Proved queue limits per fresh instance · "+first(writes.slice(0,2).map(b=>b.operation+" ≤ "+b.upperBound))+".");
   const work = x.liveWork;
   if (work?.status==="proved" && work.rows.length && !callerWaitLines(work).length) {
     if (work.gaps.length) {

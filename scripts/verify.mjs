@@ -603,8 +603,10 @@ const checks = {
     gate("Process recovery", "npm", "run", "test:app");
     gate("Write attempts strictly before the adapter cutoff", process.execPath,
       "04-bench/automatic/handoff/exercise.mjs", path.join(out, "handoff"));
+    gate("Lean proof of worker claim and retirement counts", process.execPath,
+      "04-bench/automatic/handoff/claims.mjs");
     gate("Committed requests at the adapter boundary", process.execPath, "--test",
-      "04-bench/automatic/handoff/commit.test.mjs");
+      "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
     gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",
       path.join(out, "managed-restarts.json"));

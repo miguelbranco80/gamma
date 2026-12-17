@@ -23,6 +23,40 @@ Each worker has one committed hold. A private copy with one disabled check repro
 
 The [store tests](../../../runtime/tests/transaction.test.ts) also cover synchronous notifications. A committed callback may fail after the data is durable. See [how transaction hooks run](../../../runtime/README.md#shared-stores-and-hooks).
 
+## Can a restart send the same text twice?
+
+The [cleanup organiser](../../litter/BRIEF.md) wants to avoid sending a second text when the first reply goes missing. The program queues at most one `Phone.text`. Across restarts of **one fresh SQLite history** the supplied worker starts the write adapter at most once. The phone service may still receive duplicates.
+
+Use Node 24, Rust, Z3, TLC and Lean 4.22.0 as in the [tool guide](../../../scripts/README.md#tools). After the build above, run from the root
+
+```sh
+compiler/bin/gamma review 04-bench/litter/cleanup.gamma --brief
+node 04-bench/automatic/handoff/claims.mjs
+node --test 04-bench/automatic/handoff/write-starts.test.mjs
+node 04-bench/automatic/handoff/write-limits.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+The [last command](write-limits.mjs) audits one fresh instance per tracked example. In 46 programs the report found 40 program and write-method pairs. It bounded 27 by one call each and `Bank.bank_payout` by five. The other 12 have no total from this check. A method may have a tighter limit if it also has a deadline.
+
+The [tests](write-starts.test.mjs) exit a child process without closing either database. Each run starts with the same nine people. The [adapter](cleanup-worker.mjs) records entry and message separately. These are totals after reopening.
+
+| Exit just after | Adapter calls | Messages saved | Board |
+|---|---:|---:|---|
+| Queue | 1 | 1 | Text sent |
+| Claim | 0 | 0 | Check phone |
+| Adapter entry | 1 | 0 | Check phone |
+| Message save | 1 | 1 | Check phone |
+
+**Check phone** can mean either zero or one saved message. Changing the handler to retry after a lost reply queues another attempt and saves two messages. Declaring the operation `readonly` also allows two messages, this time for one attempt. The worker can retry an unanswered read. Restoring only the worker to an earlier snapshot duplicates even the original write's attempt and generation.
+
+### Why does the bound transfer?
+
+A [SQLite claim](../../../runtime/src/sqlite-store.ts) moves a row out of `Pending` in a transaction. Only a read can return. The [runner](../../../runtime/src/runner.ts) invokes each returned write at most once. A missing write reply leads to `UncertainCrash` on recovery. The program chooses whether to queue new work. Reply acceptance needs a matching retirement. Six claims of one read in the tests authorize only one follow-up write.
+
+[Lean](Claims.lean) counts committed changes to one operation. Each successful claim creates one possible call. Dropping the call or starting it consumes that opportunity. A cancellation or reply can retire a row while a worker is still running. The proof even allows that worker to start late. It gives an upper bound without a clock or progress premise. The [audit](claims.mjs) checks six declarations for axioms and rejects four changes to the rules.
+
+[Review](../../../compiler/bin/model/worker-calls.mjs) combines these rules with source induction. Named lanes share an adapter, so their bounds add. An open lane leaves the total open. This relies on the generated program and supplied worker following the model. Lean checks the abstract rules in CI. SQLite tests exercise the implementation. Use one recovery owner and no migration, manual queue edits, store replacement or fork. Nothing here checks a provider's deduplication.
+
 ## How many attempts can leave the worker?
 
 The [ticket desk](ticket.gamma) deliberately retries even when the runner answers `Expired`. It sets one deadline 12 ms from the first queue. Every retry must cross a fresh four-millisecond timer.

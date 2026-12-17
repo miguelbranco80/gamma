@@ -159,6 +159,10 @@ In [payout](../exp2-payout/payout.gamma), replace `p.attempts + 1` with `1` and 
 
 Run `node --test 04-bench/automatic/retry-counts.test.mjs`. Look in `evidence.afterRead.retryCounts` and rerun `z3 DIR/current/retry-count-0.smt2` with the saved directory. A completed check returns `sat unsat sat`. The search tries at most six candidate questions per program.
 
+### Can the worker start the same write twice?
+
+A [cleanup text](handoff/README.md#can-a-restart-send-the-same-text-twice) can reach its adapter zero times or once after a crash. For one fresh instance on a continuous SQLite history, `evidence.workerCalls` applies the same rule to every declared write. The [proof](handoff/Claims.lean) also counts accepted replies. Reclaiming one read six times can still authorize just one follow-up write. A transport can create two messages in one call.
+
 ### Can a rolled-back request reach an adapter?
 
 [Try a seat reservation](handoff/README.md) with a provider recording each call in a separate SQLite database. Both worker entry points now reject an enclosing transaction. Removing that guard lets the provider see six reservations with only one committed in the worker.

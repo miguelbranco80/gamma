@@ -19,6 +19,8 @@ A managed client races each send against its declared timeout even if the adapte
 
 ### When is a claim recoverable?
 
+For the supplied worker, [one queued write starts at most one adapter call](../04-bench/automatic/handoff/README.md#can-a-restart-send-the-same-text-twice) on a continuous SQLite history. Declaring an operation `readonly` authorizes another call after a lost reply. Only use it when repeating that operation is safe.
+
 Runners sharing one `SqliteGammaStore` [reserve the whole group](src/execution.ts) before calling any adapter. Each reservation identifies one instance, attempt and generation. While a call is live, neither `wake()` nor a manual `pump()` treats its lease as abandoned. Other eligible work remains visible. `Blocked` can therefore mean a local call is the only outstanding work. The runner releases each reservation after reply handling or rejection. A failed call without a recorded answer can then be recovered at lease expiry. A raw runner needs a bounded transport lifetime.
 
 The store checks [delivery counters](tests/protocol.test.ts) before handing off work. Each saved attempt needs a positive safe integer and a generation of at least zero, or at least one once dispatched. The next ID must exceed every saved attempt for that instance. Gaps are allowed. One invalid pending row blocks the whole group. This concerns the store's delivery metadata. An application field of type `AttemptId` may still be zero.

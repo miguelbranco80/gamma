@@ -324,6 +324,8 @@ When ordinary comparison sees no difference and the decision proof is inconclusi
 
 **One file with an outbound write.** [Compare two test recipients](../04-bench/automatic/README.md#can-a-caller-finish-while-a-write-is-unresolved). One keeps no record, the other keeps one. Under `evidence.writeOutcomes` look for a caller that can finish with the same answer either way. A distinct trial compares an ordinary reply with the loss of a reply to a recorded write. Real providers can impose further constraints.
 
+[How many times can the adapter start?](../04-bench/automatic/handoff/README.md#can-a-restart-send-the-same-text-twice) An analysed one-file review can include `evidence.workerCalls`. See `writes` for limits by method across all lanes, `routes` for each write lane and `reads` for calls the worker can retry. These limits require one fresh instance, the same generated program and an uninterrupted SQLite history across restarts. Restoring the store or copying the message in transit can produce additional deliveries.
+
 [The first dispatch window](../04-bench/automatic/README.md#when-does-the-dispatch-window-start) can be inferred without supplying a duration. `evidence.currentCutoffs.windows` checks whether each later `safe_until` still equals the clock at the first queueing decision plus that duration, including across lanes.
 
 To independently check an [elapsed-time queue limit](../04-bench/automatic/bounds/README.md#what-if-the-deadline-is-the-only-limit), use `node 04-bench/automatic/bounds/elapsed.mjs PROGRAM REVIEW_JSON NEW_DIR`. It recompiles the supplied file, asks Z3 about all issue dates and checks the retry bound with Lean on the resulting entry graph.
