@@ -750,3 +750,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 678. [Closing the view while an upload continues](2026-12-17-close-the-view.md) The same answer before and after handoff can meet a local promise. Six earlier edits now have a matched early stop.
 679. [What did the task give its Writer?](2026-12-17-check-the-outgoing-subject.md) All 18 ordinary reply handlers with directly guarded follow-ups now have an admission proof, including six linked handlers.
 680. [Who owns the request after the first answer?](2026-12-17-after-answering-the-first-caller.md) Checking the remaining queue adds six handlers. An ordinary-looking second payment can still invalidate both updates.
+681. [The crew ticket was saved. Was it shown?](2026-12-17-the-ticket-was-saved.md) With the owner's rules, fresh decision readers classified 21 of 22 equipment edits, up from ten. The short report still left 16 open.

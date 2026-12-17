@@ -126,6 +126,42 @@ had a stated business brief, and had no time limit or access to the key.
 This measures their judgments on a single program. It gives no human
 review times. The shop histories remain the independent oracle.
 
+## Reading the same 22 edits again
+
+After working on the failures we repeated the 68 commands at
+`adfbc78`. Eight fresh agent readers each saw one of the four
+report formats, the same [owner brief](OWNER.md) and the original
+assumptions. They had no answer key. We kept the original source
+score because the programs were unchanged. See the
+[frozen reports' hashes and individual judgments](readers-adfbc78.json).
+
+| Evidence | Earlier correct | Now correct | Unknown | Lines across 22 | Distinct texts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `--brief` | 4 | 6 | 16 | 242 | 11 |
+| `--decisions` | 10 | 21 | 1 | 1,113 | 18 |
+| Full single review | 15 | 21 | 1 | 4,158 | 20 |
+| Reference comparison `--brief` | 16 | 22 | 0 | 125 | 18 |
+
+The two readers in every group agreed on every judgment. No reader
+gave a wrong answer. Both decision readers identified all 15 mistakes,
+one of the two deliberate policy changes and all five refactors. They
+could now see [whose yard goes to the crew](../automatic/README.md#which-yard-gets-the-next-order)
+after the first order finishes. Both left `de46` open. Gamma showed
+the crew ticket being saved and omitted the formula for the Ready
+screen. Neither full report reader could resolve it either.
+
+All 23 single programs still returned `ANALYZED`. The comparisons
+replayed all 17 departures from the owner brief and proved all five
+refactors equivalent on fresh starts. The previous release and the
+owner's requirements were separate sources of evidence. Only the
+paired readers had the release. All had the requirements.
+
+This is a regression on a familiar application, with longer decision
+reports. The source already scored 22. The experiment measures
+whether the explanation omits useful facts. It cannot isolate which
+change helped, show an advantage over reading Gamma, or measure
+human review time.
+
 ### Recheck or repeat the trial
 
 From the root with Node 24, rescore the saved judgments without a compiler.
@@ -133,6 +169,7 @@ From the root with Node 24, rescore the saved judgments without a compiler.
 ```sh
 d=04-bench/exp9-field-recalls
 node "$d/reading.mjs" score "$d/readers-b61e3e2.json"
+node "$d/reading.mjs" score "$d/readers-adfbc78.json"
 ```
 
 To reconstruct the evidence, install the [review tools](../../scripts/README.md#tools)
@@ -152,6 +189,9 @@ node "$d/reading.mjs" collect "$trial"
 node "$d/reading.mjs" prepare "$trial"
 node "$d/reading.mjs" compare "$trial" "$d/readers-b61e3e2.json"
 ```
+
+For the second run replace both occurrences of `b61e3e2` above with
+`adfbc78` and start with another empty directory.
 
 `compare` checks exit codes, source, reports, rendering, traces, text
 hashes and packet instructions. `score` checks the frozen input digest,

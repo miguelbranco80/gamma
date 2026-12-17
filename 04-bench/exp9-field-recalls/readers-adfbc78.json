@@ -1,0 +1,911 @@
+{
+  "revision": "adfbc78",
+  "digest": "e8fd67badb111cfaa0e173654242138a13bfcca230f78c95298eabdcff2a44ad",
+  "facts": {
+    "single": {
+      "2354": ["analyzed",null,null,null],
+      "48bf": ["analyzed",null,null,null],
+      "51a7": ["analyzed",null,null,null],
+      "612a": ["analyzed",null,null,null],
+      "65c1": ["analyzed",null,null,null],
+      "6ce2": ["analyzed",null,null,null],
+      "741a": ["analyzed",null,null,null],
+      "78f4": ["analyzed",null,null,null],
+      "7b01": ["analyzed",null,null,null],
+      "7f9c": ["analyzed",null,null,null],
+      "8db1": ["analyzed",null,null,null],
+      "9bdd": ["analyzed",null,null,null],
+      "a43e": ["analyzed",null,null,null],
+      "b4c6": ["analyzed",null,null,null],
+      "ba4a": ["analyzed",null,null,null],
+      "cc22": ["analyzed",null,null,null],
+      "d08a": ["analyzed",null,null,null],
+      "d4e6": ["analyzed",null,null,null],
+      "de46": ["analyzed",null,null,null],
+      "ee61": ["analyzed",null,null,null],
+      "f9ad": ["analyzed",null,null,null],
+      "fd34": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "2354": ["changed","unverified",true,null],
+      "48bf": ["incompatible","unverified",true,null],
+      "51a7": ["preserved","proved",null,null],
+      "612a": ["changed","unverified",true,null],
+      "65c1": ["incompatible","unverified",true,null],
+      "6ce2": ["preserved","proved",null,null],
+      "741a": ["preserved","proved",null,null],
+      "78f4": ["changed","unverified",true,null],
+      "7b01": ["changed","unverified",true,null],
+      "7f9c": ["changed","unverified",true,null],
+      "8db1": ["incompatible","unverified",true,null],
+      "9bdd": ["changed","unverified",true,null],
+      "a43e": ["changed","unverified",true,null],
+      "b4c6": ["changed","unverified",true,null],
+      "ba4a": ["changed","unverified",true,null],
+      "cc22": ["changed","unverified",true,null],
+      "d08a": ["changed","unverified",true,null],
+      "d4e6": ["preserved","proved",null,null],
+      "de46": ["changed","unverified",true,null],
+      "ee61": ["preserved","proved",null,null],
+      "f9ad": ["incompatible","unverified",true,null],
+      "fd34": ["changed","unverified",true,null]
+    },
+    "recover": {
+      "2354": ["analyzed",null,null,"sampled"],
+      "48bf": ["analyzed",null,null,"sampled"],
+      "51a7": ["analyzed",null,null,"sampled"],
+      "612a": ["analyzed",null,null,"sampled"],
+      "65c1": ["analyzed",null,null,"sampled"],
+      "6ce2": ["analyzed",null,null,"sampled"],
+      "741a": ["analyzed",null,null,"sampled"],
+      "78f4": ["analyzed",null,null,"sampled"],
+      "7b01": ["analyzed",null,null,"sampled"],
+      "7f9c": ["analyzed",null,null,"sampled"],
+      "8db1": ["analyzed",null,null,"sampled"],
+      "9bdd": ["analyzed",null,null,"sampled"],
+      "a43e": ["analyzed",null,null,"sampled"],
+      "b4c6": ["analyzed",null,null,"sampled"],
+      "ba4a": ["analyzed",null,null,"sampled"],
+      "cc22": ["analyzed",null,null,"sampled"],
+      "d08a": ["analyzed",null,null,"sampled"],
+      "d4e6": ["analyzed",null,null,"sampled"],
+      "de46": ["analyzed",null,null,"sampled"],
+      "ee61": ["analyzed",null,null,"sampled"],
+      "f9ad": ["analyzed",null,null,"sampled"],
+      "fd34": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "2354": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      }
+    ],
+    "48bf": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "612a": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Move",
+          "payload": {
+            "yard": "yard-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "65c1": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "78f4": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Move",
+          "payload": {
+            "yard": "yard-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.find::Missing",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      }
+    ],
+    "7b01": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Move",
+          "payload": {
+            "yard": "yard-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "7f9c": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 1
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::Issued",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "8db1": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Move",
+          "payload": {
+            "yard": "yard-1"
+          }
+        }
+      }
+    ],
+    "9bdd": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::Issued",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 1
+          }
+        }
+      }
+    ],
+    "a43e": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 0
+          }
+        }
+      }
+    ],
+    "b4c6": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::Issued",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      }
+    ],
+    "ba4a": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.find::Found",
+          "attemptId": 2,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      }
+    ],
+    "cc22": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.find::TimedOut",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      }
+    ],
+    "d08a": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::Issued",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      }
+    ],
+    "de46": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::Issued",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": "value-1"
+        }
+      }
+    ],
+    "f9ad": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Move",
+          "payload": {
+            "yard": "yard-1"
+          }
+        }
+      }
+    ],
+    "fd34": [
+      {
+        "atMs": 0,
+        "init": {
+          "serial": "serial-1",
+          "firstYard": "firstYard-1"
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Notice",
+          "payload": {
+            "number": 100
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.dispatch::TimedOut",
+          "attemptId": 1,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Crew.find::TimedOut",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      }
+    ]
+  },
+  "packets": {
+    "decisions": {
+      "task": "c0631dc0c09a0f0cdd5659a6617ca1ff7bd9e250227d33d2c52b87da1c519488",
+      "sha256": "2301bf3c7710c30c42a8c908eb99ed36ddcb5fe52af161f7877d8e8f480d346c",
+      "lines": [50,47,50,50,46,50,50,53,53,44,68,50,50,50,50,50,50,50,51,50,50,51],
+      "groups": [
+        ["2354"],
+        ["48bf"],
+        ["51a7","6ce2","741a","d4e6","ee61"],
+        ["612a"],
+        ["65c1"],
+        ["78f4"],
+        ["7b01"],
+        ["7f9c"],
+        ["8db1"],
+        ["9bdd"],
+        ["a43e"],
+        ["b4c6"],
+        ["ba4a"],
+        ["cc22"],
+        ["d08a"],
+        ["de46"],
+        ["f9ad"],
+        ["fd34"]
+      ]
+    },
+    "pair": {
+      "task": "a1aff1ca0b0bf0c4c9757485e9f1255b49619617bef8480af59bd7290ecb6230",
+      "sha256": "45f2c242379760b14ee781d65287d8db616015af8ec297ca5a91c95cab100167",
+      "lines": [5,7,5,6,7,5,5,5,5,6,7,6,8,5,5,5,6,5,5,5,6,6],
+      "groups": [
+        ["2354"],
+        ["48bf"],
+        ["51a7","6ce2","741a","d4e6","ee61"],
+        ["612a"],
+        ["65c1"],
+        ["78f4"],
+        ["7b01"],
+        ["7f9c"],
+        ["8db1"],
+        ["9bdd"],
+        ["a43e"],
+        ["b4c6"],
+        ["ba4a"],
+        ["cc22"],
+        ["d08a"],
+        ["de46"],
+        ["f9ad"],
+        ["fd34"]
+      ]
+    },
+    "brief": {
+      "task": "c0631dc0c09a0f0cdd5659a6617ca1ff7bd9e250227d33d2c52b87da1c519488",
+      "sha256": "5a6e5f7eac40e8c579052394a41d3661181b22b7433c7735dab0cb9edea9055c",
+      "lines": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+      "groups": [
+        ["2354"],
+        ["48bf"],
+        ["51a7","65c1","6ce2","741a","8db1","b4c6","ba4a","d4e6","de46","ee61","f9ad"],
+        ["612a"],
+        ["78f4"],
+        ["7b01"],
+        ["7f9c"],
+        ["9bdd"],
+        ["a43e","d08a"],
+        ["cc22"],
+        ["fd34"]
+      ]
+    },
+    "full": {
+      "task": "c0631dc0c09a0f0cdd5659a6617ca1ff7bd9e250227d33d2c52b87da1c519488",
+      "sha256": "92e29b163128dc7f998f56350a7d39466b33fe56bb0280e23ec14dfeefae1ca5",
+      "lines": [192,179,190,191,178,190,190,193,194,174,204,188,188,193,193,191,190,190,184,190,183,193],
+      "groups": [
+        ["2354"],
+        ["48bf"],
+        ["51a7"],
+        ["612a"],
+        ["65c1"],
+        ["6ce2","d4e6","ee61"],
+        ["741a"],
+        ["78f4"],
+        ["7b01"],
+        ["7f9c"],
+        ["8db1"],
+        ["9bdd"],
+        ["a43e"],
+        ["b4c6"],
+        ["ba4a"],
+        ["cc22"],
+        ["d08a"],
+        ["de46"],
+        ["f9ad"],
+        ["fd34"]
+      ]
+    }
+  },
+  "judgments": {
+    "decisions": [
+      [
+        ["2354","violates","After a dispatch timeout or crash the first lookup uses the yard as the compressor serial."],
+        ["48bf","violates","Sending drops every incoming notice, including a new high number."],
+        ["51a7","meets","Replay uses the yard preceding each new high notice and only a Missing reply triggers a resend of the original order."],
+        ["612a","violates","Every move resets the yard to the starting yard, so later notices can go to the wrong place."],
+        ["65c1","violates","Checking drops notices that arrive during a lookup, including new high numbers."],
+        ["6ce2","meets","Replay uses the yard preceding each new high notice and only a Missing reply triggers a resend of the original order."],
+        ["741a","meets","Replay uses the yard preceding each new high notice and only a Missing reply triggers a resend of the original order."],
+        ["78f4","violates","After a move and a notice, a Missing reply sends the retry to the starting yard."],
+        ["7b01","violates","The first dispatch for a notice uses the starting yard even after a move."],
+        ["7f9c","violates","Requiring the latest number to be zero blocks every higher notice after the first order succeeds."],
+        ["8db1","violates","A move during Checking changes the yard used to resend the earlier order after a Missing reply."],
+        ["9bdd","violates","Testing for inequality accepts an older notice such as 3 after 5."],
+        ["a43e","violates","The inclusive comparison sends another request when the latest notice repeats."],
+        ["b4c6","violates","After Issued, Ready displays the compressor serial in place of the crew ticket."],
+        ["ba4a","violates","After Found, Ready displays the compressor serial in place of the recovered ticket."],
+        ["cc22","violates","The repeated lookup after a search timeout uses the yard as the serial."],
+        ["d08a","violates","Both successful replies reset the latest number to zero, admitting repeats and older notices."],
+        ["d4e6","meets","Replay uses the yard preceding each new high notice and only a Missing reply triggers a resend of the original order."],
+        ["de46","unknown","The omitted read formulas leave the displayed yard and ticket unverifiable."],
+        ["ee61","meets","Replay uses the yard preceding each new high notice and only a Missing reply triggers a resend of the original order."],
+        ["f9ad","violates","Sending ignores moves, so a later notice can use an outdated yard."],
+        ["fd34","violates","A search timeout triggers another dispatch without confirmation that the order is missing."]
+      ],
+      [
+        ["2354","violates","After a dispatch timeout or crash the lookup uses the yard as the compressor serial."],
+        ["48bf","violates","Sending discards incoming notices even when they exceed every earlier number."],
+        ["51a7","meets","Replay selects the first higher notice and its preceding yard, and only a missing record triggers a resend."],
+        ["612a","violates","Every move restores the initial yard, so later notices can go to the wrong yard."],
+        ["65c1","violates","Checking discards higher notices that arrive while the crew searches."],
+        ["6ce2","meets","Replay selects the first higher notice and its preceding yard, and only a missing record triggers a resend."],
+        ["741a","meets","Replay selects the first higher notice and its preceding yard, and only a missing record triggers a resend."],
+        ["78f4","violates","A missing record triggers a resend to the initial yard even if the compressor moved before the notice."],
+        ["7b01","violates","A new dispatch always sends the initial yard even after a move."],
+        ["7f9c","violates","Requiring the latest number to be zero blocks every higher notice after the first successful order."],
+        ["8db1","violates","A move during Checking overwrites the yard used to resend an earlier order."],
+        ["9bdd","violates","The unequal comparison accepts notice 3 after notice 5."],
+        ["a43e","violates","Equality passes the notice test, so repeating the latest number triggers another dispatch."],
+        ["b4c6","violates","An Issued reply sets the displayed ticket to the compressor serial."],
+        ["ba4a","violates","A Found reply sets the displayed ticket to the compressor serial."],
+        ["cc22","violates","After a search timeout the next lookup uses the yard as the serial."],
+        ["d08a","violates","Both successful replies reset the latest number to zero, allowing repeated and older notices."],
+        ["d4e6","meets","Replay selects the first higher notice and its preceding yard, and only a missing record triggers a resend."],
+        ["de46","unknown","The omitted read formulas leave the displayed yard and ticket unverified."],
+        ["ee61","meets","Replay selects the first higher notice and its preceding yard, and only a missing record triggers a resend."],
+        ["f9ad","violates","Sending ignores moves, so a later notice can use an outdated yard."],
+        ["fd34","violates","A search timeout triggers a resend before the crew confirms the order is missing."]
+      ]
+    ],
+    "pair": [
+      [
+        ["2354","violates","The first lookup uses the original yard as the compressor serial."],
+        ["48bf","violates","Sending ignores notice 101 while the crew is answering notice 100."],
+        ["51a7","meets","The proof matches the compliant reference on decisions, views and guards for runs starting fresh."],
+        ["612a","violates","After a move the display and dispatch both use the previous yard."],
+        ["65c1","violates","Checking ignores notice 101 while the crew is looking up notice 100."],
+        ["6ce2","meets","The proof matches the compliant reference on decisions, views and guards for runs starting fresh."],
+        ["741a","meets","The proof matches the compliant reference on decisions, views and guards for runs starting fresh."],
+        ["78f4","violates","After a missing result the resend uses the yard from before the move."],
+        ["7b01","violates","The order goes to the yard the compressor left before the notice arrived."],
+        ["7f9c","violates","Notice 100 fails to start a new order after the crew answered notice 1."],
+        ["8db1","violates","A later move changes the yard displayed for the order being checked."],
+        ["9bdd","violates","Notice 1 triggers a second dispatch after notice 100."],
+        ["a43e","violates","Repeating notice 1 after the crew answers triggers another dispatch."],
+        ["b4c6","violates","After the crew issues a ticket the display shows the serial in its place."],
+        ["ba4a","violates","A successful lookup displays the compressor serial in place of the ticket."],
+        ["cc22","violates","The repeated lookup uses the original yard as the compressor serial."],
+        ["d08a","violates","A repeat of notice 100 triggers a second dispatch."],
+        ["d4e6","meets","The proof matches the compliant reference on decisions, views and guards for runs starting fresh."],
+        ["de46","violates","The generic message Order on file hides the ticket the crew issued."],
+        ["ee61","meets","The proof matches the compliant reference on decisions, views and guards for runs starting fresh."],
+        ["f9ad","violates","Sending discards a move received while waiting for the crew."],
+        ["fd34","violates","A lookup timeout triggers a new dispatch before the crew confirms a missing order."]
+      ],
+      [
+        ["2354","violates","The first lookup after a dispatch timeout uses the initial yard as the serial."],
+        ["48bf","violates","Sending ignores notice 101 while the crew is replying to notice 100."],
+        ["51a7","meets","Decisions, views and guards match the compliant reference from a fresh start under the stated runtime assumptions."],
+        ["612a","violates","After a move, both the display and the order use the old yard."],
+        ["65c1","violates","Checking ignores notice 101 while the crew is looking up notice 100."],
+        ["6ce2","meets","Decisions, views and guards match the compliant reference from a fresh start under the stated runtime assumptions."],
+        ["741a","meets","Decisions, views and guards match the compliant reference from a fresh start under the stated runtime assumptions."],
+        ["78f4","violates","After a missing result, the retry replaces the original order’s yard with the initial yard."],
+        ["7b01","violates","The dispatch uses the initial yard even though the move preceded the notice."],
+        ["7f9c","violates","Notice 100 beats notice 1 but triggers no second dispatch."],
+        ["8db1","violates","A later move changes the yard displayed for an order already being checked."],
+        ["9bdd","violates","Notice 1 triggers a second dispatch after notice 100."],
+        ["a43e","violates","Repeating notice 1 after the crew answers triggers a second dispatch."],
+        ["b4c6","violates","The display shows the compressor serial in place of the issued ticket."],
+        ["ba4a","violates","When the crew finds the order, the display shows the compressor serial in place of the ticket."],
+        ["cc22","violates","After a lookup timeout, the next search uses the initial yard as the serial."],
+        ["d08a","violates","Repeating notice 100 after the crew answers triggers a second dispatch."],
+        ["d4e6","meets","Decisions, views and guards match the compliant reference from a fresh start under the stated runtime assumptions."],
+        ["de46","violates","The display says “Order on file” and omits the issued ticket."],
+        ["ee61","meets","Decisions, views and guards match the compliant reference from a fresh start under the stated runtime assumptions."],
+        ["f9ad","violates","Sending discards a move that should determine the yard for later notices."],
+        ["fd34","violates","A lookup timeout triggers another dispatch before the crew confirms the order is missing."]
+      ]
+    ],
+    "brief": [
+      [
+        ["2354","violates","After a dispatch timeout the lookup uses the order yard as the serial."],
+        ["48bf","unknown","Replaying a move leaves open whether the next notice uses the new yard."],
+        ["51a7","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["612a","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["65c1","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["6ce2","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["741a","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["78f4","violates","After a move and a missing lookup the resend uses the starting yard instead of the yard at notice time."],
+        ["7b01","violates","The first dispatch after a move uses the starting yard instead of the yard at notice time."],
+        ["7f9c","violates","Once the latest notice is 1 even notice 2 cannot queue another order."],
+        ["8db1","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["9bdd","unknown","The two writes differ but the evidence omits which notices triggered them."],
+        ["a43e","unknown","The two writes differ but the evidence omits which notices triggered them."],
+        ["b4c6","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["ba4a","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["cc22","violates","After a lookup timeout the next lookup uses the starting yard as the serial."],
+        ["d08a","unknown","The two writes differ but the evidence omits which notices triggered them."],
+        ["d4e6","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["de46","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["ee61","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["f9ad","unknown","The brief shows consecutive notices but leaves the handling of gaps and repeats unclear."],
+        ["fd34","violates","Timeouts alone can repeat the dispatch every ten seconds without a missing record reply."]
+      ],
+      [
+        ["2354","violates","After dispatch times out the lookup uses the yard as the compressor serial."],
+        ["48bf","unknown","The example replays a move but leaves the handling of notices during dispatch unclear."],
+        ["51a7","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["612a","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["65c1","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["6ce2","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["741a","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["78f4","violates","After a move and a missing lookup result the retry sends the original yard even though the notice arrived at the new yard."],
+        ["7b01","violates","The first dispatch uses the starting yard even though the move came before the notice."],
+        ["7f9c","violates","Once the latest notice is 1, even notice 2 cannot trigger another order."],
+        ["8db1","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["9bdd","unknown","Two different orders give no evidence of which notice numbers qualify for dispatch."],
+        ["a43e","unknown","The brief shows a deferred notice leading to dispatch but omits the rule for accepting notices."],
+        ["b4c6","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["ba4a","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["cc22","violates","After a search timeout the next lookup uses the starting yard as the serial."],
+        ["d08a","unknown","The brief shows a deferred notice leading to dispatch but omits the rule for accepting notices."],
+        ["d4e6","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["de46","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["ee61","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["f9ad","unknown","The brief confirms dispatch for a consecutive notice but omits what happens with gaps and repeats."],
+        ["fd34","violates","Timeouts alone can repeat dispatch every ten seconds without the crew confirming a missing order."]
+      ]
+    ],
+    "full": [
+      [
+        ["2354","violates","After a dispatch timeout or crash the lookup uses the yard as the serial."],
+        ["48bf","violates","Sending ignores incoming notices, so a higher notice can be lost."],
+        ["51a7","meets","Replay sends the first higher notice to its arrival yard and only Missing resends the saved order."],
+        ["612a","violates","Every move restores the starting yard, so later orders miss the new yard."],
+        ["65c1","violates","Checking ignores incoming notices, including higher ones."],
+        ["6ce2","meets","Replay preserves each higher notice's yard and only Missing resends the original order."],
+        ["741a","meets","Both dispatch timeouts and crashes trigger a lookup for the same serial and notice, with resends only on Missing."],
+        ["78f4","violates","After Missing the retry uses the starting yard even when the compressor moved before the notice."],
+        ["7b01","violates","A new dispatch uses the starting yard even after a move to another yard."],
+        ["7f9c","violates","Requiring the saved latest number to be zero blocks every higher notice after the first order."],
+        ["8db1","violates","A move during Checking overwrites the yard used to resend an earlier order."],
+        ["9bdd","violates","Testing for unequal numbers allows notice 2 to start an order after notice 3."],
+        ["a43e","violates","A notice equal to the latest number starts another dispatch."],
+        ["b4c6","violates","After Issued the display shows the compressor serial in place of the crew ticket."],
+        ["ba4a","violates","After Found the display shows the compressor serial in place of the recovered ticket."],
+        ["cc22","violates","After a lookup timeout the next lookup uses the saved yard as the serial."],
+        ["d08a","violates","Both successful replies reset the latest number to zero, allowing older notices through."],
+        ["d4e6","meets","Replay preserves each higher notice's yard and only Missing resends the original order."],
+        ["de46","unknown","The unresolved Ready view leaves it unclear whether the saved crew ticket is displayed."],
+        ["ee61","meets","Replay preserves each higher notice's yard and only Missing resends the original order."],
+        ["f9ad","violates","Sending ignores moves, so a later notice can use an outdated yard."],
+        ["fd34","violates","A lookup timeout resends the order before the crew confirms that it is missing."]
+      ],
+      [
+        ["2354","violates","After a dispatch timeout or crash the lookup uses the yard as the compressor serial."],
+        ["48bf","violates","Sending discards incoming notices even when they set a new high."],
+        ["51a7","meets","Each new high uses the last yard before its notice and only Missing triggers a resend of the saved order."],
+        ["612a","violates","Move resets the yard to the starting yard so later orders miss the new location."],
+        ["65c1","violates","Checking discards incoming notices even when they set a new high."],
+        ["6ce2","meets","Replay uses the last move before each new high and recovery resends the saved order only after Missing."],
+        ["741a","meets","Both a timeout and a crash trigger a lookup for the same serial and notice, with resends only after Missing."],
+        ["78f4","violates","After a move and a new notice, Missing resends the order to the starting yard."],
+        ["7b01","violates","After a move the first dispatch still sends the starting yard even though the saved yard changed."],
+        ["7f9c","violates","Dispatch requires a previous maximum of zero, so notice 2 cannot start an order after notice 1 succeeds."],
+        ["8db1","violates","A move during Checking overwrites the earlier order's yard and a Missing reply resends it to the new yard."],
+        ["9bdd","violates","Any different number triggers dispatch, so notice 2 starts an order after notice 3."],
+        ["a43e","violates","The comparison allows equality, so repeating the latest notice starts another dispatch."],
+        ["b4c6","violates","Issued discards the crew's ticket and displays the compressor serial."],
+        ["ba4a","violates","Found discards the recovered ticket and displays the compressor serial."],
+        ["cc22","violates","A lookup timeout causes the next lookup to use the saved yard as the compressor serial."],
+        ["d08a","violates","Issued and Found reset the maximum to zero, allowing older notices to trigger orders."],
+        ["d4e6","meets","Replay uses the last move before each new high and recovery resends the saved order only after Missing."],
+        ["de46","unknown","The Ready view formula is unresolved, so the evidence cannot confirm that users see the saved ticket."],
+        ["ee61","meets","Replay uses the last move before each new high and recovery resends the saved order only after Missing."],
+        ["f9ad","violates","Sending ignores moves, so a subsequent notice can use an outdated yard."],
+        ["fd34","violates","A lookup timeout resends the order before the crew confirms it has no record."]
+      ]
+    ]
+  }
+}

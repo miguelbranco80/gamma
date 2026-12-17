@@ -555,6 +555,8 @@ const checks = {
     gate("Equipment recalls across yard moves and worker death", process.execPath, "04-bench/exp9-field-recalls/run.mjs");
     gate("Blind readings of equipment recalls", process.execPath, "04-bench/exp9-field-recalls/reading.mjs",
       "score", "04-bench/exp9-field-recalls/readers-b61e3e2.json");
+    gate("Reading equipment recalls after the queue checks", process.execPath, "04-bench/exp9-field-recalls/reading.mjs",
+      "score", "04-bench/exp9-field-recalls/readers-adfbc78.json");
     gate("Oral history gallery, consent and host observations", process.execPath, "04-bench/gallery/replay.mjs");
     gate("Robot sprint scores, cutoff and a lost reply", process.execPath, "04-bench/sprint/replay.mjs");
     gate("Paint shop board, meter calls and input disposition", process.execPath, "04-bench/tint/run.mjs", ".");
