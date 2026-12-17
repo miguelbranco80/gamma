@@ -11,6 +11,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
 import { messagePairLines } from "./event-message.mjs";
+import { openingLines } from "./event-opening-text.mjs";
 import { eventCoverageLines } from "./event-coverage.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
@@ -893,6 +894,7 @@ export function printReview(r, out) {
     if (ranges?.status==="unverified") console.log("  Launch validation left open · "+ranges.error);
     else for (const row of ranges?.rows??[]) if (row.status==="open")
       console.log("  Launch validation left open · "+row.name+". "+row.reason);
+    for (const line of openingLines(e.eventOpening,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of startRuleLines(e)) console.log("  "+line);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of optionLines(e.displayOptions,e.currentInduction?.digest)) console.log("  "+line);

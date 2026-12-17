@@ -268,6 +268,19 @@ Run `node --test 04-bench/automatic/event-calculations.test.mjs 04-bench/automat
 
 An apparent zero such as `(x + 1) − 1 − x` can fail at the largest integer. An absent optional price cannot be read even to subtract it from itself. Both errors defeat a proposed equation. The controls also change an outbox row and the equation for only the sent length. On the 48 programs this settled nine of the ten open caller assignments and the two open startup assignments. A proved formula explains what is stored if the decision commits. It cannot establish that every input commits.
 
+### When does the wait end?
+
+```sh
+compiler/bin/gamma review 04-bench/sprint/packet/baseline.gamma --out /tmp/desk-opening
+node --test 04-bench/automatic/event-opening.test.mjs
+```
+
+Read `evidence.eventOpening`. A committed start stores an instant 90 seconds ahead. The alarm also comes due after 90 seconds. Change `after 90s` to `after 86s` and the two dates part company. In `event-opening.smt2` the [check](../../compiler/bin/model/event-opening.mjs) compares the saved expression and alarm overflow condition with their own offsets. The source and decision inventory supplies the alarm declaration. A fresh SQLite trace starts at 37 ms and checks both dates and the empty outbox.
+
+[Required fields](../../compiler/bin/model/event-opening-inputs.mjs) are checked on both the opening and the caller. For shared refined integers the proof reuses the same checked declaration, rebuilds both integer domains, then asks whether either differs. The generated validators see each field missing in turn and each endpoint and its neighbours. All other fields must be valid. An independent auction admits −2 through 0 and 2 through 5. A list, a dependent record and a constraint found only on the caller remain open.
+
+The check needs one caller, a single direct opening without requests, a saved instant, an entry alarm and numeric inputs on both sides. On the [50 programs](#what-if-the-handler-makes-no-choice) through `7c2652e`, only the race met all those conditions. A validation result cannot promise that a step commits or that a host delivers an alarm on time.
+
 ### Which score leaves the desk?
 
 ```sh

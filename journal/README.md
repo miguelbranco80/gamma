@@ -668,3 +668,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 596. [Can a correct field still leave a customer without an answer?](2026-12-17-a-phase-is-not-a-card.md) check every operation and validator needed to read the whole view and match the result to reply coverage.
 597. [How many handlers did the checker skip?](2026-12-17-count-before-search.md) start each review from the program's handler list and separate proved rules, complete fields and concrete examples.
 598. [Which comparison was hidden behind one more?](2026-12-17-the-fourth-comparison.md) name every required field that fits the short report and keep the full mapping in the detailed one.
+599. [Do the clock in the state and the alarm agree?](2026-12-17-two-dates-at-the-start.md) check both start dates and the accepted integers on both sides of a timed choice.
