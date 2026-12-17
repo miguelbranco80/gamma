@@ -351,3 +351,21 @@ test("one replayed rollback takes priority over the passing examples",t=>{
   assert.match(job.stdout,/Checking \+ CheckTimedOut rolled back at compliance_target/);
   assert.match(job.stdout,/Checking \+ Cancel rolled back at compliance_target/);
 });
+
+test("the source audit separates joint admission, observed refusal and missing evidence",t=>{
+  function audit(source) {
+    const {file,dir}=fixture(t,source);
+    writeFileSync(join(dir,"approval.gamma"),read("approval"));
+    const result=execFileSync(process.execPath,[join(import.meta.dirname,"event-rules-audit.mjs"),file],
+      {encoding:"utf8"}).split("\n");
+    const line=result.find(x=>x.startsWith('{"singleExits"'));
+    const {admitted,refused,open,conflicts}=JSON.parse(line).singleExits;
+    return {admitted,refused,open,conflicts};
+  }
+  assert.deepEqual(audit(payout),{admitted:1,refused:0,open:0,conflicts:0});
+  const change=payout.replace('job == req + ":compliance"','job == req + ":compliance" && owner != "rare-☕"');
+  assert.deepEqual(audit(change),{admitted:0,refused:1,open:0,conflicts:0});
+  const nested=parcel.replaceAll('"📦:" + batch','("📦:" + batch) + "!"');
+  const regrouped=nested.replace('x == ("📦:" + batch) + "!"','x == "📦:" + (batch + "!")');
+  assert.deepEqual(audit(regrouped),{admitted:0,refused:0,open:1,conflicts:0});
+});

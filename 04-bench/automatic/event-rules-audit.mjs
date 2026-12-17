@@ -15,7 +15,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 
 const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
-const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,open:0,conflicts:0};
+const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,admitted:0,refused:0,open:0,conflicts:0};
 const extra={forks:0,noSend:0,oneSend:0,multiple:0,submitted:0,timers:0,proved:0,cases:0};
 const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
 // Compare the ordered active list and every excluded site with a
@@ -116,7 +116,46 @@ for (const file of process.argv.slice(2)) {
       auditConflict(x,p.coverage,dir);
       activations++;
     }
+    const multi=await eventMultiple(bin,file,digest,dir);
+    if (multi) assert.equal(multi.status,"analyzed",file+" "+multi.error);
+    const checked=multi?checkedMultiple(JSON.parse(JSON.stringify(multi)),digest):[];
     for (const row of actual) {
+      const match=checked.find(r=>r.state===row.state && r.event===row.event && r.line===row.line);
+      // The refusal search stays open when the projection allows a
+      // command. Require an independent positive proof and a joint run
+      // before counting admission of every site on a single exit.
+      if (match?.admission?.status==="proved") {
+        const {proof,sites,fields}=match.admission;
+        const path=join(dir,proof.file);
+        assert.equal(row.status,"open");
+        assert.deepEqual(sites.map(({operation,line})=>({operation,line})),row.sends);
+        assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
+        const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
+        assert.deepEqual(answers,proof.expected);
+        const runs=[...match.examples,...(match.replays??[])];
+        assert.deepEqual(answers,[...(fields.length?["sat","unsat"]:[]),"sat","unsat",...runs.map(()=>"sat")]);
+        const joint=runs.find(x=>x.requests?.length===sites.length);
+        if (joint) {
+          assert.deepEqual(joint.requests.map(x=>x.kind),row.sends.map(x=>x.operation));
+          singles.admitted++;
+          console.log(file,row.state,row.event,"admission proved and all sites issued together");
+          continue;
+        }
+      }
+      if (row.status==="open" && match?.admission?.status==="refused") {
+        const {refusals}=match.admission;
+        assert.ok(refusals.length);
+        for (const x of refusals) {
+          const active=row.sends.filter((_,i)=>(1<<i)&x.mask);
+          const attempted=x.commands.map(c=>c.kind);
+          assert.ok(attempted.length);
+          assert.deepEqual(attempted,active.slice(0,attempted.length).map(s=>s.operation));
+          assert.equal(x.rule.operation,attempted.at(-1));
+        }
+        singles.refused++;
+        console.log(file,row.state,row.event,"observed refusal on selected arguments");
+        continue;
+      }
       if (row.status==="open") {
         singles.open++;
         console.log(file,row.state,row.event,"single open",row.reason);
@@ -128,8 +167,6 @@ for (const file of process.argv.slice(2)) {
       for (const x of matches) if (!x.refusal.conflict.activation) auditConflict(x,p.coverage,dir);
       singles.conflicts++;
     }
-    const multi=await eventMultiple(bin,file,digest,dir);
-    if (multi) assert.equal(multi.status,"analyzed",file+" "+multi.error);
     const e={eventRules:run,eventMultiple:multi};
     e.eventCoverage=countEvents(inductionPlan(bin,file,digest,{events:true}),await enforcedProgram(bin,file),e);
     const covered=checkedEvents(JSON.parse(JSON.stringify(e)),digest);
@@ -149,7 +186,7 @@ for (const file of process.argv.slice(2)) {
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
     if (run) assert.equal(run.status,"analyzed",file+" "+run.error);
     const rows=run ? checkedRules(JSON.parse(JSON.stringify(run)),digest,{direct:true}) : [];
-    if (multi) rows.push(...checkedMultiple(JSON.parse(JSON.stringify(multi)),digest));
+    rows.push(...checked);
     assert.equal(covered.totals.proved,rows.length);
     assert.equal(covered.totals.complete,rows.filter(r=>r.complete && r.claim.cells.every(c=>!c.unknown.length)).length);
     for (const [state,event,line,,,exits] of jobs) {
@@ -240,7 +277,7 @@ for (const file of process.argv.slice(2)) {
 }
 assert.equal(extra.forks+extra.noSend+extra.oneSend+extra.multiple,totals.candidates);
 assert.equal(totals.proved+totals.open,totals.candidates);
-assert.equal(singles.conflicts+singles.open,singles.guarded);
+assert.equal(singles.conflicts+singles.open+singles.admitted+singles.refused,singles.guarded);
 if (labels) console.log(JSON.stringify({labels}));
 if (activations) console.log(JSON.stringify({activations}));
 console.log(JSON.stringify({singleExits:singles}));

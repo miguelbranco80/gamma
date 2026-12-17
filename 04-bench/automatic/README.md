@@ -1348,6 +1348,15 @@ The [controls](event-multiple-admission.test.mjs) exercise the three combination
 
 Both positive results concern these handlers on a fresh run. Another sender of the same operation can have a different answer. Other evaluation errors, later decisions in the transaction, database failures or upgrades can invalidate a larger claim. The proof stops before delivery.
 
+The [caller audit](event-rules-audit.mjs) counts a guarded exit once.
+`singleExits` in the underlying report searches for a conflict and can
+stay open when approval is possible. The audit also checks the positive
+proof from `eventMultiple`, reruns the solver and requires an actual
+joint issue of all the sites in order. Payout's `Cancel` qualifies.
+`refused` counts a witnessed refusal on particular arguments.
+`conflicts` covers an impossible combination. `open` preserves the
+uncertainty when neither side supplies sufficient evidence.
+
 ### Which reply exits are impossible?
 
 A ticket desk checks that the serial number in a reply matches
