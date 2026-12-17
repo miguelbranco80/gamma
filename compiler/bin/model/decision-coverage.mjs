@@ -16,6 +16,12 @@ export function checkDecisions(plan,receipts=false) {
   const {coverage,handlers} = plan;
   check(Array.isArray(handlers) && handlers.length && Array.isArray(coverage) &&
     handlers.length===coverage.length,"missing or extra handler");
+  const declared = new Map(), armed = new Map();
+  check(Array.isArray(plan.timers),"missing timer inventory");
+  for (const t of plan.timers) {
+    check(!declared.has(t.state),"ambiguous timer in "+t.state);
+    declared.set(t.state,[t.event,t.delayMs]);
+  }
   let commit=0;
   for (const [index,h] of handlers.entries()) {
     const entry = coverage[index];
@@ -36,15 +42,18 @@ export function checkDecisions(plan,receipts=false) {
           typeof r.variant?.tag==="string" && same(r.partition,[i,parts])),"missing or repeated exit at "+at);
         check(Array.isArray(r.sends) && Array.isArray(r.localReplies),"missing effects at "+at);
         const issued = r.sends.map(s=>[s.operation,s.kind,s.line,guarded(s.when)]);
-        check(same([r.to,r.entered,r.line,issued,r.localReplies.map(guarded)],shape),
+        const timer = r.entered ? declared.get(r.to) ?? null : null;
+        check(same([r.to,r.entered,r.line,issued,r.localReplies.map(guarded),timer],shape),
           "entry, destination or effects at "+at);
+        if (timer) armed.set(r.to,{state:r.to,event:shape[5][0],delayMs:shape[5][1]});
       }
       commit++;
     }
     check(offset===h.routes.length,"extra exit at "+at);
   }
-  // Keep the existing scalar reader interface. Discard the inventory
-  // only after consuming it in full.
+  // Only credit timers seen on actual entry instructions. Retain a
+  // separate copy so later checks can detect a stale declaration.
+  plan.entryTimers = [...armed.values()];
   delete plan.coverage;
   for (const h of handlers) for (const r of h.routes) {
     delete r.commit;

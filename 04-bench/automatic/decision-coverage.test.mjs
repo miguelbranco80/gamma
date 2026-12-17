@@ -92,3 +92,29 @@ test("several receipt alternatives can account for one source commit, each exact
   assert.deepEqual(parts(original).map(r=>r.variant.tag),["Missing","Chosen"]);
   assert.deepEqual(parts(inductionPlan(bin,file,undefined,{receipts:true})),parts(original));
 });
+
+test("every entry must arm its declared timer, and a stay must leave it alone",t=>{
+  const alarm = source.replace("state Open {","state Open after 7ms => Wake {\n    on Wake => enter Open");
+  const dir = mkdtempSync(join(tmpdir(),"gamma-arms-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,"app.gamma");
+  writeFileSync(file,alarm);
+  const plan = raw(file);
+  const [init,again] = plan.coverage;
+  assert.deepEqual(init[5][0][5],["Wake",7]);
+  assert.deepEqual(again[5][0][5],["Wake",7]);
+  for (const mutate of [
+    p=>p.timers[0].delayMs++,
+    p=>p.timers.pop(),
+    p=>p.timers.push({...p.timers[0]}),
+    p=>p.coverage[0][5][0][5]=null,
+    p=>p.coverage[1][5][0][5][0]="Another",
+    p=>p.coverage.find(h=>h[1]==="Rack.put::TimedOut")[5][0][5]=["Wake",7],
+  ]) {
+    const broken=structuredClone(plan);
+    mutate(broken);
+    assert.throws(()=>checkDecisions(broken),CoverageError,mutate.toString());
+  }
+  checkDecisions(plan);
+  assert.deepEqual(plan.entryTimers,[{state:"Open",event:"Wake",delayMs:7}]);
+});

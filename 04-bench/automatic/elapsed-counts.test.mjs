@@ -156,16 +156,38 @@ test("elapsed spacing survives a reset of the separate payout counter",async t=>
   }
 });
 
+test("a short window can be proved before any example queues a second payment",async t=>{
+  for (const [seconds,inclusive,bound] of [[15,false,3],[20,true,5]]) {
+    const src = stripped(payout+"payout.gamma").replace("now + 6d","now + "+seconds+"s")
+      .replace("p.attempts + 1","1").replace("on RetryNow =>\n      if now >= p.safe_until",
+        "on RetryNow =>\n      if now "+(inclusive?">":">=")+" p.safe_until");
+    const {report,row:r,plan,p}=await fixture(t,src);
+    assert.deepEqual([r.spacingMs,r.offsetMs,r.inclusive,r.upperBound],[5000,seconds*1000,inclusive,bound]);
+    // It is fine for a future search to reach that timer. Also test
+    // without sampling, using just the instructions that arm it.
+    const untimed={...report,traces:report.traces.filter(xs=>!xs.some(x=>x.event?.kind==="RetryNow"))};
+    const spacing=issueSpacing(plan,p,untimed,"Bank.bank_payout");
+    assert.equal(spacing.spacingMs,5000);
+    assert.deepEqual(spacing.timers,[{state:"RetryWait",event:"RetryNow",delayMs:5000,basis:"entry"}]);
+    assert.equal(issueSpacing({...plan,entryTimers:[]},p,untimed,"Bank.bank_payout"),undefined);
+  }
+});
+
 test("add serial alarm delays but count stays and shortcuts conservatively",async t=>{
   const two=shelf.replace("Calling(Instant) Waiting","Calling(Instant) Cooling(Instant) Waiting")
     .replace("=> enter Waiting(end)","=> enter Cooling(end)")
     .replace("  state Waiting","  state Cooling(end) after 2ms => Cooled { on Cooled => enter Waiting(end) }\n  state Waiting");
   const f=await fixture(t,two);
   assert.deepEqual([f.row.spacingMs,f.row.entryLowerMs.Waiting],[7,2]);
-  // Remove the witness for the second alarm. The first still contributes.
+  // Unobserved entries have their own evidence. Remove both forms
+  // for one alarm and only the independent 2ms of cooling can count.
   const partial=structuredClone(f.report);
   partial.traces=partial.traces.map(xs=>xs.filter(x=>x.event?.kind!=="RetryNow"));
-  const gap=issueSpacing(f.plan,f.p,partial,"Shelf.reserve");
+  const both=issueSpacing(f.plan,f.p,partial,"Shelf.reserve");
+  assert.equal(both.spacingMs,7);
+  assert.equal(both.timers.find(t=>t.event==="RetryNow").basis,"entry");
+  const missing={...f.plan,entryTimers:f.plan.entryTimers.filter(t=>t.event!=="RetryNow")};
+  const gap=issueSpacing(missing,f.p,partial,"Shelf.reserve");
   assert.equal(gap.spacingMs,2);
   assert.deepEqual(gap.timers.map(t=>t.event),["Cooled"]);
 
@@ -226,6 +248,7 @@ test("reject stale proofs, missing guards and inflated alarm delays",async t=>{
     (p,r)=>r.sends.at(-1).relations[0].possible.push("after"),
     (p,r)=>r.traces.pop(),(p,r)=>r.traces.at(-1).at(-1).event.payload.at--,
     p=>p.timers[0].delayMs++,p=>p.timers[0].absolute=true,p=>p.callers.push("RetryNow"),
+    p=>p.entryTimers[0].delayMs++,p=>p.entryTimers.pop(),
   ]) {
     const plan=structuredClone(f.plan), report=structuredClone(f.report);
     edit(plan,report);

@@ -5,9 +5,9 @@ import { methodOf, same } from "./load.mjs";
 
 const positive = n=>Number.isSafeInteger(n) && n>0;
 
-// No credit for a timer which might be an earlier firing replayed from
-// the FIFO. Cross-check each credited delay with one real firing. The
-// delivered due date comes from SQLite (guided-replay.commitStep).
+// An entry must arm this exact timer in the executable decisions. An
+// earlier firing replayed from the FIFO could defeat that delay. Keep
+// observed SQLite dates as a separate check when a trace has a firing.
 function clocks(plan,m,traces) {
   const states = Object.entries(m.source.states);
   const alarms = new Map();
@@ -17,11 +17,16 @@ function clocks(plan,m,traces) {
         plan.callers.includes(event) || states.some(([,s])=>s.defer.includes(event)) ||
         !same(states.filter(([,s])=>s.timer===event).map(([tag])=>tag),[state]) ||
         plan.timers.filter(d=>d.state===state || d.event===event).length!==1) continue;
+    if (!plan.entryTimers?.some(a=>same(a,t))) continue;
+    let observed = false;
     for (const [trace,steps] of traces.entries()) {
+      if (!steps.some(x=>x.event?.kind===event)) continue;
+      observed = true;
       const index = steps.findIndex(({event:e,atMs},i)=>i>0 && e?.kind===event && positive(e.timerId) &&
         e.payload?.at<=atMs && e.payload.at-steps[i-1].atMs===delayMs);
-      if (index>=0) { alarms.set(state,{state,event,delayMs,trace,index}); break; }
+      if (index>=0) { alarms.set(state,{state,event,delayMs,trace,index,basis:"entry+SQLite"}); break; }
     }
+    if (!observed) alarms.set(state,{state,event,delayMs,basis:"entry"});
   }
   return alarms;
 }
@@ -116,6 +121,11 @@ function count(plan,p,report,window) {
 export function elapsedCounts(plan,p,report) {
   const digest = plan.digest;
   if (!digest || digest!==report?.windows?.digest || !report.proof?.digest) return;
+  // A missing referenced example is not a lack of sampling. An entry
+  // check must never paper over a stale or incomplete replay.
+  for (const group of report.sends) for (const field of group.relations)
+    for (const {trace,atMs} of Object.values(field.examples))
+      if (report.traces[trace]?.at(-1)?.atMs!==atMs) return;
   const rows = report.windows.rows.map(w=>count(plan,p,report,w)).filter(Boolean);
   if (rows.length) return {digest,rows,queueProof:report.proof.digest,
     scope:"All writes queued per fresh instance in this build, including the first and later cancelled or expired attempts. " +

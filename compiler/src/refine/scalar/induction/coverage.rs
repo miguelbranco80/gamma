@@ -64,10 +64,14 @@ impl Handler {
                 target,
                 entered,
                 line,
+                timer,
                 ..
             } => {
+                let armed = timer.map_or("null".into(), |t| {
+                    format!("[{},{}]", string(&t.event_name), t.duration_ms)
+                });
                 self.commits.push(format!(
-                    r#"[{},{entered},{line},[{}],[{}]]"#,
+                    r#"[{},{entered},{line},[{}],[{}],{armed}]"#,
                     string(&target.tag),
                     prefix.sends.join(","),
                     prefix
