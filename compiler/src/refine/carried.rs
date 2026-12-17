@@ -1,6 +1,9 @@
 //! A fresh machine can save a record computed from immutable parameters
-//! and forward it around a retry cycle. Only rewrite outgoing arguments.
-//! Neither the writers nor the transitions are changed by this pass.
+//! and forward it around a retry cycle. The whole-record pass rewrites
+//! only outgoing arguments. The separate field pass checks scalar reads
+//! and requires induction over the original decisions on both sides.
+pub(super) mod fields;
+
 use super::{emitted, normalize::Common};
 use crate::{
     ast::*,
@@ -12,6 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 enum Source<'a> {
     Input,
     Constructor(&'a Expr),
+    // A record literal or partial update. Only the field pass may use
+    // it, and only after following the original saved state, if any.
+    Mixed(&'a Expr, Option<&'a str>),
     State(&'a str),
     Unknown,
 }
@@ -50,12 +56,26 @@ fn source<'a>(env: &Scope<'a>, e: &'a Expr) -> Source<'a> {
         // local alias the status of a machine parameter. The same spelling
         // can refer to something else in the handler issuing the send.
         Expr::Ident { name, .. } => match env.get(name.as_str()) {
-            Some(s @ (Source::State(_) | Source::Constructor(_))) => *s,
+            Some(s @ (Source::State(_) | Source::Constructor(_) | Source::Mixed(..))) => *s,
             _ => Source::Unknown,
         },
         Expr::RecordLit { fields, .. } if fields.iter().all(|(_, f)| stable(env, f)) => {
             Source::Constructor(e)
         }
+        Expr::RecordLit { .. } => Source::Mixed(
+            e,
+            env.values().find_map(|value| match value {
+                Source::State(from) => Some(*from),
+                _ => None,
+            }),
+        ),
+        Expr::RecordWith { base, .. } => match &**base {
+            Expr::Ident { name, .. } => match env.get(name.as_str()) {
+                Some(Source::State(from)) => Source::Mixed(e, Some(from)),
+                _ => Source::Unknown,
+            },
+            _ => Source::Unknown,
+        },
         _ => Source::Unknown,
     }
 }
@@ -210,7 +230,7 @@ fn replace(block: &mut Block, saved: &str, value: &Expr) -> bool {
     changed
 }
 
-fn run(p: &Program, rules: &mut BTreeSet<String>) -> Option<Program> {
+fn writers(p: &Program) -> Option<Writers<'_>> {
     let m = p.machine.as_ref()?;
     if m.is_task || m.service_key.is_some() || p.externals.iter().any(ExternalDecl::is_local) {
         return None;
@@ -240,6 +260,11 @@ fn run(p: &Program, rules: &mut BTreeSet<String>) -> Option<Program> {
             collect(&mut writers, inner, &on.body)?;
         }
     }
+    Some(writers)
+}
+
+fn run(p: &Program, rules: &mut BTreeSet<String>) -> Option<Program> {
+    let writers = writers(p)?;
     let mut copy = p.clone();
     for state in &mut copy.machine.as_mut()?.handlers {
         let Some(name) = &state.binding else { continue };

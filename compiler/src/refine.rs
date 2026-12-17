@@ -154,6 +154,10 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
                 if let Some(pair) = carried::common(a, b) {
                     return Some(pair);
                 }
+                if let Some((pair, obligations)) = carried::fields::common(a, b) {
+                    queries = obligations;
+                    return Some(pair);
+                }
             }
             let (pair, obligations) = scalar::reactions::common(a, b)
                 .or_else(|| normalize::order::common(a, b))

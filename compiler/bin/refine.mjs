@@ -11,6 +11,7 @@ import { examples, hints } from "./model/sample-values.mjs";
 import { advance } from "./model/decision-model.mjs";
 import { model } from "./model/solver-values.mjs";
 import { replayOrder } from "./model/order-replay.mjs";
+import { launchQueries } from "./model/refine-launch.mjs";
 import { inductionPlan } from "./model/induction.mjs";
 import { and, or } from "./model/induction-logic.mjs";
 
@@ -99,6 +100,10 @@ function checkBounds(aliases, info, index) {
 
 function solve(query, index) {
   const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
+  if (query.kind === "launch-field") {
+    const { smt, ...metadata } = query;
+    Object.assign(item, metadata);
+  }
   if (query.kind === "reaction") Object.assign(item, { kind: query.kind, reference: query.reference });
   if (query.kind === "bounds") item.kind = "bounds";
   const order = query.kind === "order";
@@ -123,6 +128,10 @@ function solve(query, index) {
     return;
   }
   requireThat(response === "sat\nsat", "No definitive result on a nonempty domain for " + query.label);
+  if (query.kind === "launch-field") {
+    item.status = "model";
+    throw Error("Could not establish the fresh field equality in " + query.label);
+  }
   if (query.kind === "bounds") {
     item.status = "model";
     throw Error("Could not exclude an observable refinement error in " + query.label);
@@ -271,6 +280,14 @@ try {
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
   report.commonDigest = hash(common);
   report.normalizations = plan.normalizations ?? [];
+  if (plan.queries.some(query => query.kind === "launch-field")) {
+    plan.queries = launchQueries(compiler, pair, plan.queries);
+    report.limits.push(
+      "Saved field equalities require creation by these programs. They exclude migrated, imported and preloaded state.",
+      "The writer check covers every entry and stay in the listed states, even if its guard is false.",
+      "A separate check requires an admissible incoming path. It may be unreachable from initialization.",
+    );
+  }
   if (plan.queries.some(query => query.kind === "order")) {
     report.limits.push("Reordering unchanged calls must preserve the first public error. A matching error does not establish success.");
   }

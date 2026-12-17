@@ -719,3 +719,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 647. [Can both answers arrive and leave nothing to do?](2026-12-17-two-requests-can-share-a-name.md) count requests individually and ask what the last reply can leave behind.
 648. [Which approval reaches the bank queue?](2026-12-17-which-approval-reaches-commit.md) prove which request survives an arbitrary finite inbox and check two different endings on SQLite.
 649. [Is the fifth write still covered by the approval?](2026-12-17-same-approval-on-the-fifth-write.md) separate agreement across starts from keeping a payload unchanged during retries.
+650. [Does the lookup still name the original survey?](2026-12-17-same-survey-on-lookup.md) prove particular fields against both original programs even when the rest of the record changes.

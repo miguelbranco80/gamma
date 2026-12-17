@@ -2959,6 +2959,16 @@ Run `node --test scripts/refine-normalization.test.mjs`. [The pricing controls](
 
 The proof compares Gamma record values, independent of JavaScript object identity. It covers fresh standalone v1 machines without imports, migrations, local exchanges or service keys. A migrated price of 99 can disagree with the 6 calculated from the current parameters. An old checkpoint cannot rely on this argument.
 
+### When does a saved field still mean the original input?
+
+The [bird census](../field-trial/README.md) requests `Atlas.find(survey, species, ...)` after losing a receipt. Can a maintainer use `entry.survey` and `entry.species` instead? The same record includes two observers and a count that came from events. The whole record could never have been built from the launch arguments alone.
+
+[The compiler](../../compiler/src/refine/carried/fields.rs) follows each field through constructors, copies, partial updates, stays and re-entry. If the two programs would agree after substituting a start parameter, a [separate check](../../compiler/bin/model/refine-launch.mjs) asks Z3 whether any writer in **either original program** can break that equality. It even considers writers behind a false guard. On each side at least one incoming path from outside the group of states must be admissible. That path can still be unreachable from launch.
+
+Use `node --test 04-bench/automatic/refine-launch.test.mjs`. In `gamma refine old.gamma new.gamma --json` look for `launch-field` obligations, their `states` and the list of `writers`. The [controls](refine-launch.test.mjs) change each incoming assignment and remove a handler from the solver input. One test restores a different well-typed ID directly in SQLite. The programs then disagree. The proof requires a fresh instance created by the compared release and an intact store.
+
+This rule handles up to 16 direct primitive fields on ordinary records in standalone v1 machines. It excludes imports, service keys, local peers, tasks, migrations and linear or sealed records.
+
 ## Which answers will the program accept?
 
 [Check a program against its own rules](upgrade-guards/README.md#can-the-application-pass-its-own-rules). An executable guard can refuse a request on every possible start. Gamma combines a proof about every send with a real SQLite refusal before reporting that the program cannot start. A filter that only admits an unusual input can look just as broken on samples.

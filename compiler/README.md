@@ -354,6 +354,8 @@ For the first such proof with integer replies, [three comparisons](../04-bench/a
 
 For an order [reconstructed on retry](../04-bench/automatic/README.md#can-a-retry-safely-rebuild-the-order), the comparison checks every way the fresh machine can write the record. This compares Gamma values. JavaScript reference identity and externally supplied checkpoints are outside that proof.
 
+[One field can still be the original input](../04-bench/automatic/README.md#when-does-a-saved-field-still-mean-the-original-input) even when neighboring fields come from events. In `refine --json` the `launch-field` obligations list every writer checked on each side. These equalities apply only to fresh instances.
+
 Two-file review [samples interruptions between replies](../04-bench/automatic/README.md#can-we-upgrade-between-two-replies) as well as complete rounds. In `evidence.upgrade.change.prefix` a `partial` step records the settled request, its answer and the outstanding request. Compare the public view, pending work and reply sequence after each copy reopens.
 
 - `CHANGED` reports an observed difference. `REVIEW` can show changed evidence such as a missing prerequisite or lost equality. An intentional change can trigger either one. On one or two files, [`REVIEW` can also mean that every failing sample was refused](../04-bench/automatic/README.md#was-the-failing-input-accepted) with executable rules enabled. Both verdicts stop CI with exit 1.
