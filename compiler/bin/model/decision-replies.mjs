@@ -5,6 +5,7 @@ import {remoteBranches,replyGroups} from "./remote-rule-text.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
+import {foldAnswerLine} from "./reply-fold.mjs";
 import {checkedCoverage} from "./reply-coverage.mjs";
 
 const key=(state,event)=>JSON.stringify([state,event]);
@@ -47,6 +48,7 @@ export function replyRows(e,digest,answers) {
     if (!byEvent.has(k)) byEvent.set(k,[]);
     byEvent.get(k).push({entry,field:t.field,caller:t.callerCommit});
   }
+  const covered=checkedCoverage(e.replyCoverage,digest);
   const remote=checkedRemoteCoverage(e.remoteRules,digest);
   const proved=remote?.rows.filter(x=>x.status==="proved")??[];
   const beforeReplay=new Set();
@@ -55,6 +57,11 @@ export function replyRows(e,digest,answers) {
     add(state,...remoteBranches("  "+label,row,{compact:true}));
     for (const event of events) {
       const k=key(state,event);
+      if (row.commit?.fold && covered?.folds && covered.folds.remote===remote.evidence &&
+          covered.folds.reads===e.readSafety?.evidence && answers.length) {
+        for (const a of covered.folds.values)
+          if (a.from===state && a.event===event) add(state,"        "+foldAnswerLine(a));
+      }
       if (fifo?.decision) beforeReplay.add(k);
       written.add(k);
     }
@@ -85,7 +92,6 @@ export function replyRows(e,digest,answers) {
       op+"::"+events.map(x=>x.split("::")[1]).join("/") : events.join(" / ");
     add(state,"  Outcome only · "+label+line,...rest.map(x=>"    "+x));
   }
-  const covered=checkedCoverage(e.replyCoverage,digest);
   const gaps=new Set(covered?.answers.filter(x=>!written.has(key(x.state,x.event)) &&
     !byEvent.has(key(x.state,x.event))).map(x=>x.state+" + "+x.event));
   for (const x of remote?.rows??[]) {

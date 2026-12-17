@@ -6,6 +6,9 @@ import {CoverageError} from "./decision-coverage.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {hash,requireThat,same} from "./load.mjs";
+import {checkedAnswers} from "./read-answers.mjs";
+import {checkedRemoteRules} from "./remote-rules.mjs";
+import {foldAnswers,foldAnswerLine} from "./reply-fold.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
 import {replyBoundary} from "./reply-fifo.mjs";
@@ -158,6 +161,11 @@ export function countReplies(plan,p,e) {
   }
   const totals={fields:fields.length,inputs:inputs.length,groups:groups.size,complete:0,rows:rows.length,
     table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,helper:0,local:0,open:0};
+  const folded=new Map(), reads=checkedAnswers(e.readSafety,digest);
+  const id=(row,view)=>JSON.stringify([row.state,row.event,view]);
+  if (reads.length && e.remoteRules?.rows?.some(r=>r.commit?.fold))
+    for (const row of checkedRemoteRules(e.remoteRules,digest)) for (const a of foldAnswers(p,row,reads))
+      folded.set(id(row,a.view),{from:row.state,event:row.event,...a});
   const answers=[];
   for (const cells of groups.values()) {
     let complete=true;
@@ -168,6 +176,12 @@ export function countReplies(plan,p,e) {
         a.method="fresh";
         delete a.reason;
       }
+      const composed=folded.get(id(r,r.field.view));
+      if (a.method==="open" && composed && r.handling==="on" && r.mode!=="local") {
+        a.method="composed";
+        totals.composed??=0;
+        delete a.reason;
+      }
       totals[a.method]++;
       if (a.method==="open") complete=false;
       answers.push({state:r.state,event:r.event,field:path(r.field),...a});
@@ -175,7 +189,8 @@ export function countReplies(plan,p,e) {
     if (complete) totals.complete++;
   }
   const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,...(writers.size && {writer:[...writers][0]}),
-    scope:"Public fields after matching replies that commit, on successful reads. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
+    ...folded.size && {folds:{remote:e.remoteRules.evidence,reads:e.readSafety.evidence,values:[...folded.values()]}},
+    scope:"Public fields after matching replies that commit, on successful reads. Composition uses the complete read of a fresh commit. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
     limits:"Counts fields once each. Tables, assignments, variants, calculations and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
   return {...result,evidence:stamp(result)};
 }
@@ -208,8 +223,10 @@ export function coverageLines(report,digest) {
     assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+
     (fresh?fresh+" on fresh instances after deferred replay, ":"")+
     (task?task+" at the task before local delivery, ":"")+
+    (report.totals.composed?report.totals.composed+" after checked replay, ":"")+
     (helper?helper+" by calculation, ":"")+
     (local?local+" on local delivery, ":"")+(constant+partition)+" by source literals, "+open+" open."];
+  for (const a of report.folds?.values??[]) lines.push(a.from+" + "+a.event+" · "+foldAnswerLine(a));
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {
     const [r]=group;

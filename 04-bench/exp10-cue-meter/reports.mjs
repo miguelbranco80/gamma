@@ -76,5 +76,7 @@ if (action === "collect") {
   else assert.equal(action, "score");
   if (file.endsWith("reports-7f79334.json")) assert.equal(hash(raw),
     "64c7332ee4a8be22a22395adc2cea7f0a5feacca396cbf6f276a31ec2a5528ce");
+  if (file.endsWith("reports-ef08665.json")) assert.equal(hash(raw),
+    "d0624caf39c07db95d3fa9985600ee2d461b556f9133868006bfa784bdfe8467");
   score(raw);
 }

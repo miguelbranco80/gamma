@@ -434,6 +434,28 @@ arbitrary position, each field and the last timer. The longer
 [SQLite histories](remote-fold.test.mjs) compare intermediate
 values too, including values that a later seek overwrites.
 
+### Which frame does the player show?
+
+`Cue(saved.frame)` refers to the **final** cursor after all the
+buffered gestures have run. The [check](../../compiler/bin/model/reply-fold.mjs)
+needs both the queue proof and the complete public read on that state,
+from the same build. It also compares the formula and a fresh generated
+reader with the actual SQLite results for empty, short and long queues.
+A single observed frame cannot establish this rule.
+
+On the [16 audio programs](../exp10-cue-meter/RESULTS.md#which-answer-became-visible),
+the whole-variant check explained 80 of 96 field and reply pairs.
+This additional step explained the other 16, even on edits that
+ignore a gesture. `evidence.replyCoverage.totals.composed` credits
+only previously open questions. These examples concern fresh starts.
+
+```sh
+node --test 04-bench/automatic/reply-fold.test.mjs
+dir=$(mktemp -d)
+node 04-bench/exp10-cue-meter/trial.mjs export "$dir/sources"
+node 04-bench/automatic/reply-coverage-audit.mjs "$dir"/sources/*.gamma
+```
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

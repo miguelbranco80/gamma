@@ -324,6 +324,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [One answer per field](../04-bench/automatic/README.md#can-two-checks-answer-the-same-question) appears in `evidence.replyCoverage`. The full review groups missing fields by reply. It separates fields checked through a decision and SQLite example from literal answers established directly in source. A complete count does not mean the behavior is correct.
 
+[The cursor at commit](../04-bench/automatic/README.md#which-frame-does-the-player-show) uses the final saved payload after buffered inputs. The decision view connects that calculation to the public answer. See `evidence.replyCoverage.folds` for the formula and matching histories.
+
 [Named results](../04-bench/automatic/README.md#did-the-photo-result-keep-the-whole-recipe) can include the exact selected constructor and the origin of every payload field. See `evidence.replyVariants`. A missing payload component keeps the entire answer open.
 
 [Follow the actual value](../04-bench/automatic/README.md#what-number-did-the-reply-put-on-the-screen) from a remote reply through storage to the public view. `evidence.replyAssignments` contains checked conditions, copied fields, changed-input examples and proofs in `current/reply-assignment-*.smt2`. `input` is the incoming payload, `start` the original context, `saved` the prior state payload and `next` the payload after commit. A different value during replay fails the review.

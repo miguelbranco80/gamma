@@ -10,6 +10,7 @@ import {resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {replyAssignments} from "../../compiler/bin/model/reply-assignments.mjs";
+import {remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
 import {countReplies,coverageLines} from "../../compiler/bin/model/reply-coverage.mjs";
 import {checkedAnswers} from "../../compiler/bin/model/read-answers.mjs";
 import {probeRead} from "../../compiler/bin/model/read-formula.mjs";
@@ -40,6 +41,8 @@ for (const file of args) {
     }
   }
   e.replyHelpers=await replyHelpers(gamma,file,plan.digest);
+  e.readSafety=await readSafety(gamma,file,plan.digest);
+  e.remoteRules=await remoteRules(gamma,file,plan.digest,undefined,e);
   for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
   const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
   const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
@@ -49,7 +52,7 @@ for (const file of args) {
     const n=Object.keys(p.layout.states[p.machine.version]).length;
     whole.views+=declared.length;
     whole.arms+=n*declared.length;
-    const reads=JSON.parse(JSON.stringify(await readSafety(gamma,file,plan.digest)));
+    const reads=JSON.parse(JSON.stringify(e.readSafety));
     const valid=checkedReads(reads,plan.digest);
     const results=readResults(reads,r,plan.digest);
     assert.ok(results,file+" · "+reads.error);
@@ -81,7 +84,7 @@ for (const file of args) {
     }
   }
   const {rows,table,assignment,constant,partition,variant,fresh,task,helper,local,open}=r.totals;
-  assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+helper+local+open);
+  assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+helper+local+open+(r.totals.composed??0));
   assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
   assert.equal(lines.length>0,rows>0);
   if (rows) console.log(file,rows-open,"of",rows,JSON.stringify(r.totals));

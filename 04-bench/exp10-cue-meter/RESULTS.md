@@ -83,8 +83,28 @@ The repeat audit checked all 96 reply handlers across the original and
 examples and 61 longer histories in total. **Those calculations differ.**
 Removing the upper clamp loses the upper bound. Keeping the old timer
 changes its generation even if the deadline is unchanged. The review
-describes the code. The [owner brief](README.md#owner-brief) tell us which
+describes the code. The [owner brief](README.md#owner-brief) tells us which
 behavior we wanted.
+
+## Which answer became visible?
+
+A [second capture](reports-ef08665.json) at `ef08665` ran the 47
+commands again. Sixteen single reviews were analyzed. The comparisons
+replayed the same eight mistakes and three rule changes and proved all
+four refactors on fresh starts. All 16 recovery runs gave examples.
+Rechecking the saved reports and their rendering matched SHA-256
+`d0624caf39c07db95d3fa9985600ee2d461b556f9133868006bfa784bdfe8467`
+for the capture. This is a regression on known cases.
+
+A later [coverage check](../automatic/README.md#which-frame-does-the-player-show)
+asks a different question. The reply decides where editing starts.
+The queued moves decide where the cursor ends up. The view determines
+what the caller sees. All three must agree before we count the
+opening answer. Across the 16 versions the check joined 16 queue
+proofs to 16 public reads and compared 138 committed examples.
+That completed all 32 groups of questions. An independent test
+changed the screen to display the recording length. It correctly
+reported a different formula on the same queue.
 
 ## Repeat from the repository root
 
@@ -95,6 +115,7 @@ The fast checks run in `npm run verify`.
 d=04-bench/exp10-cue-meter
 node "$d/trial.mjs" test
 node "$d/reports.mjs" score "$d/reports-7f79334.json"
+node "$d/reports.mjs" score "$d/reports-ef08665.json"
 ```
 
 To try the current compiler, start from a clean, built checkout. The
