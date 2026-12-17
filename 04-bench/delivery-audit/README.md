@@ -40,6 +40,14 @@ Use this experiment on successful transactions of one fresh instance, with a det
 
 The test supplies the matching verified report and the compiled machine from the same input. This check does not authenticate either, prove all executions or establish what a recipient committed. [The outcome audit](../../compiler/README.md#checking-an-archived-history) needs a separate statement for that. A changed valid date is detected in these tests. Production dispatch has no access to this observer's original recording. Captured arguments and replies can contain private values and stay in process memory. CI publishes the test verdicts.
 
+## Can two callers share a recipient?
+
+[The copy check](copies.mjs) compares one queued field with one stored column. The [tests](copies.test.mjs) give each instance a fresh operation key before dispatch. The recipient records that key with the effect. A new read-only connection sees each committed effect once with a unique receipt. Only calls matching the saved instance, attempt, generation and request count as evidence.
+
+Two callers send identical payments. The second commits first. The first loses its reply, and adding one cent to its debit leaves both local histories unchanged. With a retry, the same two sends produce one debit while the bank remembers its key and two when it forgets. The check reports the row count. The [outcome rule](../exp2-payout/intro/payout.outcomes.json) decides whether two debits are allowed and catches a wrong lookup receipt even when the amount matches.
+
+The [phone adapter](../litter/adapters.mjs) needs a separate operation stamp. The test uses a dedicated SQLite connection per operation and a trigger that saves the stamp with the message. Missing stamps, a pre-existing key, a reused receipt or no visible commit leave the comparison open. The check also rejects a projection where a previously visible row changes or disappears. It still assumes a complete append-only record at a quiet checkpoint. A row written and removed between observations can be invisible. A later delivery can change the count.
+
 ## One history, two ledgers
 
 [This test](delays.test.mjs) changes nothing in PayoutFlow, its compiled code or the database. Two replies and their lookups time out. The worker reopens SQLite twice and ends in `NeedsReconciliation`. The local audit passes. We feed the two actual adapter calls to a simulated recipient in different orders. All times below are relative to the first payment request, which the recipient applies immediately.

@@ -587,3 +587,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 515. [Why did splitting a radio handler lose its proof?](2026-12-17-a-copy-used-again.md) retain the name after substituting one helper argument when another branch still reads it.
 516. [What earns a line in the short report?](2026-12-17-eight-lines-of-evidence.md) show all replies for a field or leave the table in the details. Keep the swapped lookup visible alongside the changed threshold.
 517. [Can you spot the missing team from one file?](2026-12-17-the-same-nine-volunteers.md) two new readers caught ten departures on the same application. They still wanted to know whether a queue limit survives a restart.
+518. [Who lost the cent when the requests were identical?](2026-12-17-two-identical-payments.md) match overlapping calls against separately keyed commits. A retry can yield one debit or two.
