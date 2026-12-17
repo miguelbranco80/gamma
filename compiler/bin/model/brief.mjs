@@ -9,6 +9,7 @@ import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
+import { callerStrategyLines } from "./caller-strategy.mjs";
 import { eventStopLines } from "./event-stops.mjs";
 import { alarmLines } from "./blocked-alarm.mjs";
 import { blockedReplyLines } from "./blocked-reply.mjs";
@@ -485,7 +486,9 @@ function facts(e,r,add) {
   if (starts && short(starts)===starts) add(starts);
   else if (writes.length) add("Proved queue limits per fresh instance · "+first(writes.slice(0,2).map(b=>b.operation+" ≤ "+b.upperBound))+".");
   const work = x.liveWork, stronger=workExclusionLines(e,true);
-  if (stronger.length) add(stronger[0]);
+  const options=callerStrategyLines(e.callerStrategies,e.currentInduction?.digest,true);
+  if (options.length && !callerWaitLines(work).length) add(options[0]);
+  else if (stronger.length) add(stronger[0]);
   else if (work?.status==="proved" && work.rows.length && !callerWaitLines(work).length) {
     if (work.gaps.length) {
       const g = work.gaps[0];
@@ -536,7 +539,10 @@ export function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (r.files.length===1) {
     for (const line of eventStopLines(e,true)) add(line);
-    if (e.deadlock) for (const line of workExclusionLines(e,true)) add(line);
+    if (e.deadlock) {
+      const options=callerStrategyLines(e.callerStrategies,e.currentInduction?.digest,true);
+      for (const line of options.length?options:workExclusionLines(e,true)) add(line);
+    }
     for (const line of alarmLines(e,true)) add(line);
     for (const line of blockedReplyLines(e.blockedReplies,e.currentInduction?.digest,true)) add(line);
   }

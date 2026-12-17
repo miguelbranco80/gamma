@@ -1993,6 +1993,30 @@ Look for `completion` on `evidence.currentExecutions.liveWork.callerExits.rows[]
 
 Run `node --test 04-bench/automatic/timer-exits.test.mjs`. Delaying the pump moves the second deadline in the locker example. Adding a second possible destination or a loop removes the conclusion. Moving only the host's next wake by a millisecond causes a disagreement.
 
+### Which call would actually work?
+
+[Review Payout](../exp2-payout/intro/review.gamma) can stop with no alarm and no request in `NeedsReview`. Does a caller have any way to move it? Gamma can now give a concrete answer.
+
+```sh
+compiler/bin/gamma review 04-bench/exp2-payout/intro/review.gamma
+compiler/bin/gamma review 04-bench/exp6-first-use/library/main.gamma
+node --test 04-bench/automatic/caller-strategy.test.mjs
+node 04-bench/automatic/caller-strategy-audit.mjs
+```
+
+```text
+NeedsReview · Recheck → Checking, queue Bank.lookup.
+Held · Issue(patron = saved.patron) → Issued.
+```
+
+The first line starts a lookup. The second changes the book's status. It may send the reader around a cycle. Other examples allow withdrawal, rejection or cancellation. These are possible actions. The owner decides which ones make sense.
+
+The [proof](../../compiler/bin/model/caller-strategy-proof.mjs) tries constants and fields already present in the program. It checks every possible unfinished idle state against the work inventory. Idle means no live request, timer or deferred input. For each proposed call, Z3 looks for any valid data at an allowed time that could cause a failed check, calculation error or different outcome. Each rule also needs a [fresh SQLite example](../../compiler/bin/model/caller-strategy-run.mjs). See `evidence.callerStrategies`. Where several calls are needed they can use one allowed instant. Copies use the current values at each step.
+
+A caller must know those values. The proof assumes no intervening decisions, enough clock range and storage, an intact fresh instance, no extra host checks and no event ID. It cannot promise delivery, a caller showing up or a successful outcome.
+
+Of 53 programs, 21 could need a caller. The [audit](caller-strategy-audit.mjs) rechecked 112 solver answers covering all 31 possible idle states of 19 programs. From every covered state, 12 programs allow a route to some terminal state, six start work on at least one route and Lending only demonstrates movement. The depot's recount and the museum's notifications remain open in this run.
+
 ### Can the caller get out of this wait?
 
 A payout times out and a lookup reports `Missing`. In a [variant of payout](caller-exits.test.mjs), `NeedsReview` accepts `Recheck` only when the two halves of a payment in whole cents agree. At two cents `Recheck(1)` queues a lookup. At one cent **no sequence of calls** can leave `NeedsReview`, queue a request or set a timer. Both runs use the same external replies and the same last caller input. The difference is the starting amount.

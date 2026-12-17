@@ -63,6 +63,7 @@ import { exchanges } from "./model/exchanges.mjs";
 import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
+import { callerStrategies,callerConflict } from "./model/caller-strategy.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
@@ -366,6 +367,16 @@ async function review(files, recover, peer) {
       return "failed";
     }
   }
+  if (!both && digest && (work?.coverage==="caller" || !work && e.deadlock?.status==="caller-wait")) {
+    const proof=await callerStrategies(compiler,candidate,digest,work,out && join(out,"current"));
+    if (proof) e.callerStrategies=proof;
+    const conflict=callerConflict(proof,digest,work);
+    if (conflict) {
+      report.error="A caller action contradicts a proved closed wait in "+conflict+".";
+      e.callerStrategies={status:"disagreement",digest,error:report.error};
+      return "failed";
+    }
+  }
   const model = e.current.automatic;
   if (model?.conditionalProgress?.activeLoopWithBoth) {
     e.recurrence = await reviewLoop(compiler, candidate, e.current);
@@ -515,7 +526,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

@@ -57,6 +57,7 @@ import { printLossLookups } from "./lost-replies.mjs";
 import { printAfterLoss } from "./loss-review.mjs";
 import { printExchanges } from "./exchange-text.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
+import { callerStrategyLines } from "./caller-strategy.mjs";
 import { eventStopLines } from "./event-stops.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
@@ -814,7 +815,9 @@ export function printReview(r, out) {
   }
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   for (const line of eventStopLines(e)) console.log("  "+line);
-  const stronger=workExclusionLines(e);
+  const options=callerStrategyLines(e.callerStrategies,e.currentInduction?.digest);
+  for (const line of options) console.log("  "+line);
+  const stronger=options.length?[]:workExclusionLines(e);
   for (const line of stronger) console.log("  "+line);
   printSamples(r, e, true);
   if (both) compare(r, e);
@@ -897,7 +900,7 @@ export function printReview(r, out) {
     for (const line of stateInputLines(e.currentInduction,e.currentExecutions,true)) console.log("  "+line);
     for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);
     if (e.currentInduction?.status === "proved") printRanking(e.currentInduction.ranking);
-    if (!stronger.length && e.currentExecutions?.status === "sampled") printLiveWork(e.currentExecutions.liveWork,e.currentInduction?.ranking);
+    if (!stronger.length && e.callerStrategies?.status!=="disagreement" && e.currentExecutions?.status === "sampled") printLiveWork(e.currentExecutions.liveWork,e.currentInduction?.ranking);
   }
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   printOwnership(e.ownership);
