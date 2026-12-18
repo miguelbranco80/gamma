@@ -50,6 +50,7 @@ struct Proof {
     digest: String,
     certificate: String,
     excluded: BTreeSet<String>,
+    assumed_rules: BTreeSet<String>,
 }
 
 fn read(text: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
@@ -60,7 +61,14 @@ fn read(text: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
     let certificate = hash(lines.next()?)?;
     let mut seen = BTreeSet::new();
     let mut excluded = BTreeSet::new();
+    let mut assumed_rules = BTreeSet::new();
     for line in lines {
+        if let Some(name) = line.strip_prefix("@enforce ") {
+            if !seen.is_empty() || name.is_empty() || !assumed_rules.insert(name.to_owned()) {
+                return None;
+            }
+            continue;
+        }
         let (tag, status) = line.split_once(' ')?;
         if !seen.insert(tag) {
             return None;
@@ -84,6 +92,7 @@ fn read(text: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
         digest,
         certificate,
         excluded,
+        assumed_rules,
     })
 }
 
@@ -118,7 +127,18 @@ fn prove(
     if sent.is_err() || !out.status.success() {
         return None;
     }
-    read(std::str::from_utf8(&out.stdout).ok()?, &tags)
+    let proof = read(std::str::from_utf8(&out.stdout).ok()?, &tags)?;
+    let enforced: BTreeSet<_> = module
+        .program
+        .contract
+        .iter()
+        .flat_map(|contract| &contract.items)
+        .filter_map(|item| match item {
+            ContractItem::Enforce(rule) => Some(&rule.name),
+            _ => None,
+        })
+        .collect();
+    proof.assumed_rules.iter().all(|k| enforced.contains(k)).then_some(proof)
 }
 
 pub(super) struct Check {
@@ -128,6 +148,7 @@ pub(super) struct Check {
     candidate_results: Vec<String>,
     excluded_results: Vec<String>,
     pub trace_exclusions: Vec<String>,
+    pub assumed_rules: Vec<String>,
     proof_exclusions: Option<Vec<String>>,
     proof: Option<(String, String)>,
 }
@@ -148,6 +169,9 @@ impl Check {
                     string(certificate)
                 )
             });
+        if !self.assumed_rules.is_empty() {
+            proof.push_str(&format!(r#","assumedRules":[{}]"#, strings(&self.assumed_rules)));
+        }
         if let Some(labels) = &self.proof_exclusions {
             proof.push_str(&format!(r#","proofExclusions":[{}]"#, strings(labels)));
         }
@@ -271,6 +295,10 @@ impl Check {
                 candidate_results,
                 excluded_results,
                 trace_exclusions,
+                assumed_rules: proof
+                    .as_ref()
+                    .map(|p| p.assumed_rules.iter().cloned().collect())
+                    .unwrap_or_default(),
                 // A different violating path can also visit a state outside
                 // the candidate endpoints and the original model trace.
                 proof_exclusions: proof
@@ -344,6 +372,11 @@ mod tests {
         let tags = BTreeSet::from(["A", "B"]);
         let result = |body| read(&format!("{h}\n{h}\n{body}"), &tags);
         assert!(result("A excluded\nB open").is_some());
+        let proof = result("@enforce same\nA excluded\nB open").unwrap();
+        assert!(proof.assumed_rules.contains("same"));
+        assert!(result("@enforce same\nA open").is_none());
+        assert!(result("@enforce same\n@enforce same\nA open\nB open").is_none());
+        assert!(result("A open\n@enforce same\nB open").is_none());
         let projected = BTreeSet::from(["A", "A.Yes", "A.No"]);
         assert!(read(
             &format!("{h}\n{h}\nA excluded\nA.No excluded\nA.Yes open"),

@@ -260,9 +260,20 @@ impl Report<'_> {
                     self.projection.label(step));
             }
         }
+        let assumed: BTreeSet<_> = self.witnesses.iter()
+            .filter_map(|w| w.source_check.as_ref())
+            .chain(self.violation_source.iter())
+            .flat_map(|check| &check.assumed_rules)
+            .collect();
         for (name, target, line) in &self.enforced {
             let (status, checked) = self.send_check(name);
-            println!("  L{line} {name} on {target} (runtime rule, source check {})", status.replace('-', " "));
+            let premise = if assumed.contains(name) { ", assumed by source induction" } else { "" };
+            let send = if target.contains("::") && status == "not-requested" {
+                String::new()
+            } else {
+                format!(", Send check {}", status.replace('-', " "))
+            };
+            println!("  L{line} {name} on {target} (runtime rule{premise}{send})");
             if let Some(agreement) = checked {
                 println!("    {}", agreement.summary());
             }

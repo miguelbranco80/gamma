@@ -242,6 +242,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Find a matching input for a new computed guard.** (`896339f`) The [approved amount variant](04-bench/automatic/approval-amount.test.mjs) now has both a source implication and a matching write. Assembling strings during the search supplies candidates for SQLite.
 - [ ] **Partially used replies.** (`68df33d`) The [reply data pass](compiler/src/verify/forward/reply_data.rs) identifies unread top-level fields through simple aliases and complete state copies. [Reports and stock reservations](04-bench/automatic/reply-fields.test.mjs) include independent command checks. A reference can be immaterial to a result, especially inside a helper. Nested fields and external readers remain open.
 
+- [x] **TLC reached a door the reply guard keeps closed.** (`c08c45eb`) [Reachability tests](04-bench/automatic/witness-source.test.mjs) now reject the claim that the wrong door can open when guards enforce an exact match. The report names the runtime assumptions used for induction.
+
 - [ ] **A request chosen by an earlier decision.** [Reply checks](04-bench/automatic/witness-source.test.mjs) can rule out one impossible answer using every send site, but a request and a saved flag can still come from incompatible histories in the projection. Preserve the link to the actual live attempt across transitions. A hypothetical exchange needs SQLite replay.
 
 - [x] **A model tie that the source forbids.** (`dad71b6`) [An elapsed-time comparison](04-bench/automatic/timing/README.md) admitted a tie in TLC while source induction excluded Tie. `E0827` blocks a witness if every matching state is unreachable on fresh starts. One excluded path is insufficient.

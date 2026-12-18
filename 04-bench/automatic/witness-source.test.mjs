@@ -446,6 +446,10 @@ test("an exchange check excludes the only way in. Preserve TLC and recheck the w
   assert.deepEqual(w.sourceCheck.excludedStates,["Open"]);
   const table = JSON.parse(read(join(dir,"archive","witness-states.json")));
   const [site] = table.admissions.sites;
+  assert.deepEqual(w.sourceCheck.assumedRules,["same_door"]);
+  const report = invoke(["verify","permit.gamma","--require","Reach_opens"],1);
+  assert.match(report,/same_door on Desk\.check::Released \(runtime rule, assumed by source induction\)/);
+  assert.doesNotMatch(report,/source check not requested/);
   assert.deepEqual([site.from,site.event,site.rules[0].name],["Pending","Desk.check::Released","same_door"]);
   assert.deepEqual(site.linked.sort(),["context.requested","reply.value"]);
   const proof = read(join(dir,"archive",table.proof.file));
@@ -522,6 +526,7 @@ test("keep an alternate public answer and distinguish an unsupported guard from 
     .replace("=> actual == requested",'=> actual + "#" == requested + "#"'));
   const [open] = json(["verify","opaque.gamma","--require","Reach_opens"],0).witnesses;
   assert.equal(open.sourceCheck.status,"not-excluded");
+  assert.equal(open.sourceCheck.assumedRules,undefined);
   const r = json(["verify","opaque.gamma","--require","Example_opens"],1);
   assert.deepEqual(r.diagnostics.map(d=>d.code),["E0828"]);
 });

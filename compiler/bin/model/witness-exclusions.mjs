@@ -56,7 +56,9 @@ try {
     }
   }
   if (dir) writeFileSync(join(dir, "witness-states.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
-  console.log([digest, proof.digest, ...rows].join("\n"));
+  const rules = new Set(result.admissions?.sites.flatMap(s => s.rules.map(r => r.name)));
+  const assumptions = [...rules].sort().map(name => "@enforce " + name);
+  console.log([digest, proof.digest, ...assumptions, ...rows].join("\n"));
 } catch (error) {
   console.error(error.message.slice(0, 240));
   process.exitCode = 2;
