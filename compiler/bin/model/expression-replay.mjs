@@ -11,6 +11,7 @@ import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
 import { planSplits } from "./text-splits.mjs";
+import { followDeadlines } from "./forced-timer.mjs";
 
 const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
   startMs: "symbolic", preferSmallStart: true, maxClockMs: Number.MAX_SAFE_INTEGER };
@@ -104,15 +105,19 @@ export async function expressionReplay(compiler, file, proof, out) {
   try {
     const plan = inductionPlan(compiler, file, proof.digest);
     let p,probe,words;
+    async function load() {
+      if (!p) {
+        probe=await enforcedProgram(compiler,file);
+        p=await enforcedProgram(compiler,file,probe);
+        requireThat(p.info.digest===plan.digest,"Build changed since expression analysis");
+        requireThat(!p.machine.local,"A local worker needs a paired run");
+        result.program=p.info;
+      }
+      return p;
+    }
     async function exercise(source,targets,run) {
       for (const proposal of proposals(source,goals(source,targets),run,gaps,bounds)) {
-        if (!p) {
-          probe=await enforcedProgram(compiler,file);
-          p=await enforcedProgram(compiler,file,probe);
-          requireThat(p.info.digest===plan.digest,"Build changed since expression analysis");
-          requireThat(!p.machine.local,"A local worker needs a paired run");
-          result.program=p.info;
-        }
+        await load();
         let confirmed=await replay(p,proposal,run,gaps);
         // The scalar model can choose the failing arithmetic without
         // spelling the text needed to reach it. Keep the original search
@@ -136,6 +141,7 @@ export async function expressionReplay(compiler, file, proof, out) {
       }
     }
     await exercise(plan,open,result);
+    if (!result.firstFailure) await followDeadlines(plan,open,load,confirm,result,gaps);
     // The first search remains independent. Keep a refusal as evidence
     // and make a new attempt with necessary earlier checks in the query.
     if (!result.firstFailure && p?.info.enforcements && open.some(s=>s.from!==null)) {
@@ -157,7 +163,7 @@ export async function expressionReplay(compiler, file, proof, out) {
         }
       } catch (e) {gaps.add(e.message.slice(0,160));}
     }
-    result.status=result.firstFailure?"failed":result.explored.decisions || result.withText?.explored.decisions || result.withGuards?.decisions?"sampled":"no-replay";
+    result.status=result.firstFailure?"failed":result.explored.decisions || result.deadlines?.decisions || result.withText?.explored.decisions || result.withGuards?.decisions?"sampled":"no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }
