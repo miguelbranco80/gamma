@@ -1,6 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
-import { localHighlights } from "./reply-local-reads.mjs";
+import { localHighlights,ticketExamples } from "./reply-local-reads.mjs";
 import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
 import {priorReplyLines} from "./prior-replies.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
@@ -933,6 +933,8 @@ export function brief(r,out) {
     // allowed by an executable guard. The samples themselves use guards.
     const deliveries=!pair && r.status==="analyzed" ? localHighlights(e.replyLocalReads,digest)
       .find(group=>group.every(s=>short(s)===s)) : undefined;
+    if (!pair && r.status==="analyzed") for (const line of ticketExamples(e.replyLocalReads,digest,true))
+      if (lines.length<limit && short(line)===line) add(line);
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
     if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row);

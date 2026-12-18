@@ -16,6 +16,7 @@ import {matchesCondition} from "./reply-conditions.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {localReadRule} from "./reply-local-proof.mjs";
 import {localDeliveries} from "./reply-local-run.mjs";
+import {ticketLines} from "./reply-tickets.mjs";
 
 const path=f=>[f.view,...f.to].join(".");
 const stamp=({digest,writer,rows})=>hash(JSON.stringify([digest,writer,rows]));
@@ -112,6 +113,11 @@ function checked(report,digest,writer) {
 export function checkedLocalReads(report,digest,writer=report?.writer?.digest) {
   return checked(report,digest,writer).flatMap(({state,event,line,fields})=>
     fields.map(field=>({state,event,line,field})));
+}
+
+export function ticketExamples(report,digest,brief=false) {
+  return checked(report,digest,report?.writer?.digest).flatMap(row=>ticketLines(row.examples))
+    .filter(line=>!brief || line.length<=126);
 }
 
 export function localReadLines(report,digest) {

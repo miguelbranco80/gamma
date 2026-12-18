@@ -2624,6 +2624,36 @@ single field, even if adjusting it could make the decision more plausible.
 
 The two payment versions and the publisher gave 34 deliveries in 17 fresh paired stores. Each run uses simulated remote responses and a verifier accepting the evidence for the active request. Separate tests use the payments database and a bare Git repository. Rejecting the Writer's evidence keeps two tickets waiting across a reopen. Two simultaneous edits against one empty branch give a publication and a conflict at the same revision. These are concrete histories. They cannot establish when a Writer will deliver or whether evidence from a production system is true.
 
+### Can the right caller get another ticket's receipt?
+
+Run `node --test 04-bench/automatic/reply-tickets.test.mjs`. In a new
+[ceramics example](reply-tickets.test.mjs) the kiln gets the cup's tray
+and returns the vase's slip. Without an identity check the cup shows
+`Glazed`. The vase is still waiting. With a verifier comparing the
+slip and tray, both wait. A matching slip passes the same verifier.
+
+The [experiment](../../compiler/bin/model/reply-tickets.mjs) needs two
+distinct waiting records. Each must have the local subject type. Look
+for that type exactly once inside both the pending read and its answer.
+Replace just the answer's nested record with the second caller's.
+Keep earlier inputs, outgoing requests, the waiting address and all
+other fields fixed. Check the complete committed history and the
+unchanged public result. The generated example uses a simulated service
+and a host that accepts its evidence.
+
+On the publisher without contracts, `review --brief` can show three
+separate observations from `evidence.replyLocalReads`.
+
+- The first caller gets `Published` with the second change in the receipt.
+- Keeping `Repository.apply.accept=false` and flipping only the read's
+  `accepted` changes the public result from `Published` to `Conflict`.
+- The value returned by `Objects.inspect`, which differs from its
+  argument in this run, reaches `Catalog.publish.blob`.
+
+The last observation uses a second run varying that answer. These
+experiments test possible behavior. A service could legitimately
+return a new identifier. An absent line makes no claim of equality.
+
 ### Does complete coverage catch a wrong ledger entry?
 
 Try `node --test 04-bench/automatic/reply-local-reads.test.mjs`. Run `compiler/bin/gamma review 04-bench/exp5-publish/publish.gamma --out result-read`. Then `z3 result-read/current/reply-local-0.smt2` should give `sat` for each of two choices and `unsat` for a missing or inconsistent case.

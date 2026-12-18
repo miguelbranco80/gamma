@@ -9,12 +9,13 @@ import {load,Unsupported} from "./recovery.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {edits,limits,localPlans} from "./reply-local-plans.mjs";
 import {replayLocalDeliveries} from "./reply-local-store.mjs";
+import {exchanged} from "./reply-tickets.mjs";
 
 const identity=e=>[e.instance,e.slot,e.operation,e.attemptId,e.batch,e.writer.digest,e.version];
 const external=e=>e.history.filter(t=>t.instanceId===e.batch && t.replyTo).map(t=>t.answer);
 const sibling=e=>[identity(e),e.subject,e.prior,e.context,e.inputs,e.state,e.views];
 
-function control(kind,slot,original,pair) {
+function control(kind,slot,original,pair,swap) {
   const a=original[slot], b=pair[slot];
   check(same(identity(a),identity(b)) && same(sibling(original[1-slot]),sibling(pair[1-slot])),
     "A local control changed the ticket, binding or sibling");
@@ -25,6 +26,9 @@ function control(kind,slot,original,pair) {
   const views=edits(a.views,b.views);
   if (kind==="subject") {
     check(subject.length===1 && prefix.length===1,"Expected one edited caller field and one changed queued field");
+  } else if (kind==="other-ticket") {
+    check(!subject.length && !prefix.length && same(a.prior,b.prior) && same(a.context,b.context) &&
+      exchanged(a,b,original[1],swap),"Different waiting ticket or Writer answer");
   } else if (kind==="hidden") {
     check(!subject.length && !prefix.length && same(a.prior,b.prior) && same(a.context,b.context) &&
       same(a.writer.claim,b.writer.claim) && payload.length===1 && writer.length===1 && !views.length &&
@@ -35,7 +39,7 @@ function control(kind,slot,original,pair) {
     check(kind==="reply"?payload.length===1 && writer.length===1:payload.length>=2,
       "Different local receipt control");
   }
-  return {...b,change:{kind,against:slot,subject,prefix,writer,payload,views}};
+  return {...b,change:{kind,against:slot,subject,prefix,writer,payload,views,...swap && {swap}}};
 }
 
 export async function localDeliveries(compiler,file,digest,peer) {
@@ -78,9 +82,9 @@ export async function localDeliveries(compiler,file,digest,peer) {
     }
     const original=await run(base);
     report.examples.push(...original);
-    for (const {kind,slot,plan} of plans) {
+    for (const {kind,slot,plan,swap} of plans) {
       if (explored.stores>=limits.stores) {gaps.add("paired replay budget");break;}
-      report.examples.push(control(kind,slot,original,await run(plan)));
+      report.examples.push(control(kind,slot,original,await run(plan),swap));
       explored.controls++;
     }
   } catch(e) {

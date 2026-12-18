@@ -7,6 +7,7 @@ import {same} from "./load.mjs";
 import {contains,Unsupported} from "./recover-local.mjs";
 import {fault} from "./source-inputs.mjs";
 import {queuedWriter} from "./writer-exchanges.mjs";
+import {otherTicket} from "./reply-tickets.mjs";
 
 export const limits={trials:128,leaves:24,stores:12};
 const primitive=x=>typeof x==="string" || typeof x==="boolean" || Number.isSafeInteger(x);
@@ -198,6 +199,10 @@ export function localPlans(p,seed,explored,gaps) {
       plans.push({kind:"hidden",slot,plan:next});
       break;
     }
+  }
+  if (plans.length+1<limits.stores && explored.trials<limits.trials) {
+    const swap=otherTicket(p,base,tryPlan);
+    if (swap) plans.push(swap);
   }
   return {base,plans};
 }
