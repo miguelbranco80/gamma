@@ -356,6 +356,14 @@ async function inspect(name, file, observeWrite, peer) {
   }
   const expressions = await expressionReplay(compiler, file, facts, out && dir);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
+  const decisions=evaluationSummary(facts,expressions);
+  const count=report.evidence[name+"Contract"]?.runtimeChecks?.length??0;
+  const checks=count && decisions.digest ?
+    await guardCalculations(compiler,file,decisions.digest,out && dir,count):undefined;
+  const evaluations=includeRuleChecks(decisions,checks,count);
+  report.evidence[name+"Evaluations"]=evaluations;
+  if (evaluations.status==="failed" && !expressions?.firstFailure)
+    report.evidence[name+"Expressions"]={...checks.replay,priorSearch:expressions};
   if (consistent && name==="current" && report.files.length===1) {
     const exits=await checkOpening(compiler,file,facts,out && dir);
     if (exits) report.evidence.openingExits=exits;
@@ -528,7 +536,10 @@ async function review(files, recover, peer) {
     if (e.recovery.local) e.batchRecovery = await batchRecovery(compiler, e.recovery);
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
     e.recoveryRequestLimits = recoveryRequestLimits(e.currentInduction, e.recovery);
-    if (e.recoveryRequestLimits?.status === "disagreement") e.currentInduction.status = "contradicted";
+    if (e.recoveryRequestLimits?.status === "disagreement") {
+      e.currentInduction.status = "contradicted";
+      e.currentEvaluations=evaluationSummary(e.currentInduction,e.currentExpressions);
+    }
     e.ticketRecovery = ticketRecovery(e.currentExecutions, e.recovery);
     recoveredAnswers(e.currentAnswers,e.recovery);
   }
@@ -856,16 +867,6 @@ try {
   if (["unverified", "incompatible", "review"].includes(report.status)) {
     const displays = displayProof(compiler, positionals, report.evidence);
     if (displays) report.evidence.displayProof = displays;
-  }
-  for (const side of ["current","previous"]) {
-    const e=report.evidence,facts=e[side+"Induction"];
-    if (facts) {
-      const decisions=evaluationSummary(facts,e[side+"Expressions"]);
-      const count=e[side+"Contract"]?.runtimeChecks?.length??0;
-      const rules=count && decisions.digest ? await guardCalculations(compiler,
-        side==="current"?positionals.at(-1):positionals[0],decisions.digest,out && join(out,side),count):undefined;
-      e[side+"Evaluations"]=includeRuleChecks(decisions,rules,count);
-    }
   }
   const starts = workerCalls(report);
   if (starts) report.evidence.workerCalls = starts;

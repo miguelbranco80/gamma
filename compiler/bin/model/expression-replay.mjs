@@ -86,6 +86,33 @@ async function replay(p, proposal, result, gaps, words) {
 
 const statistics=()=>({ paths:0,satisfiable:0,assignments:0,decisions:0,rejected:0,guarded:0,replays:0 });
 
+// The extra formulas only guide the search. Require the ordinary generated
+// decision and the SQLite runner to fail at the same step on the same input.
+export async function replayGoals(compiler,file,plan,targets,restrict) {
+  const gaps=new Set(),result={status:"no-replay",open:targets.length,bounds,explored:statistics(),
+    scope:"Fresh SQLite with guards. Hypothetical replies on live attempts. The target is a search hint. An earlier calculation on this step can also fail."};
+  try {
+    let p;
+    for (const proposal of proposals(plan,targets,result,gaps,bounds,restrict)) {
+      if (!p) {
+        p=await enforcedProgram(compiler,file,await enforcedProgram(compiler,file));
+        requireThat(p.info.digest===plan.digest,"Build changed before rule replay");
+        requireThat(!p.machine.local,"A local worker needs a paired run");
+        result.program=p.info;
+      }
+      const failure=await replay(p,proposal,result,gaps);
+      if (failure) {
+        result.firstFailure=failure;
+        result.status="failed";
+        break;
+      }
+      if (result.explored.decisions) result.status="sampled";
+      if (result.explored.decisions>=bounds.decisions || result.explored.replays>=bounds.replays) break;
+    }
+  } catch(e) {result.error=e.message.slice(0,160);}
+  return {...result,gaps:[...gaps]};
+}
+
 function goals(plan,open) {
   return open.map(target=>{
     const h=plan.handlers[target.handler],site=h.sites[target.index];

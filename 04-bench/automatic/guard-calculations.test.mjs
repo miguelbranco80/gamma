@@ -5,7 +5,7 @@ import {test} from "node:test";
 import {fileURLToPath} from "node:url";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
 import {compile} from "../../compiler/bin/model/load.mjs";
-import {guardCalculations,checkedRules,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
+import {guardCalculations,checkedRules,includeRuleChecks,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
 import {guardPlan} from "../../compiler/bin/model/guard-provenance.mjs";
 import {program} from "../../compiler/bin/model/upgrade-store.mjs";
 import {invoke} from "./bare.mjs";
@@ -99,7 +99,21 @@ test("reconstruct rare, paired, helper and overflow errors on a real request and
       [reply+"120 / (price - cases) > 0"],
       [reply+"affordable(price)","fn affordable(n: Int) -> Bool { 120 / n > 0 }"],
       [request+"9007199254740991 + cases >= 1"]]) {
-    const {m,rows:[row]}=await inspect(t,[rule],extra);
+    const {m,rows:[row],report}=await inspect(t,[rule],extra);
+    assert.equal(report.status,"failed",JSON.stringify(report.replay));
+    const f=report.replay.firstFailure;
+    assert.equal(f.replayed,true);
+    assert.equal(f.target.label,row.name);
+    assert.equal(f.name,"ArithmeticError");
+    const [,call,answer]=f.trace;
+    assert.equal(call.event.kind,"Plan");
+    if (rule.includes("411")) assert.equal(call.event.payload,411);
+    if (answer) {
+      assert.equal(answer.event.attemptId,1);
+      assert.equal(answer.event.claimGen,1);
+      assert.equal(answer.event.kind,"Carrier.quote::Tariff");
+    }
+    assert.equal(run(m,call.event.payload,answer?.event.payload),"ArithmeticError");
     assert.equal(row.status,"open");
     const {request:{cases},result}=row.protocol.tuple;
     if (rule.includes("411")) assert.equal(cases,411);
@@ -155,6 +169,8 @@ test("strict verification checks the guard even when all listed handler calculat
   assert.equal(check([positive,minimum],0).evaluations.status,"proved");
   const refused=check([minimum,positive],1);
   assert.equal(refused.evaluations.rules.rows[0].protocol.tuple.request.cases,0);
+  assert.equal(refused.evaluations.failure.trace[1].event.payload,0);
+  assert.deepEqual(refused.diagnostics.map(d=>d.code),["E0830"]);
   const fixed=source.replace("Carrier.quote(count,","Carrier.quote(5,");
   const literal=check([minimum],0,fixed);
   assert.equal(literal.evaluations.status,"proved");
@@ -175,4 +191,48 @@ test("strict verification checks the guard even when all listed handler calculat
   assert.equal(checkedRules(stale,safe.digest,1),undefined);
   for (const bad of [two.replace("count > 0","count >= 0"),two.replace("quote(3,","quote(0,")])
     assert.equal(check([minimum],1,bad).evaluations.rules.rows[0].atSource,undefined);
+});
+
+test("use an offered quote for this actual order even when the protocol example uses a different one",t=>{
+  const condition="120 / (price - cases) > 0";
+  for (const repair of [false,true]) {
+    const rule=reply+(repair?"price != cases && ":"")+condition;
+    const {file,dir}=fixture(t,source.replace("quote(count,","quote(5,")+
+      "\ncontract {\n  liveness finishes: always (in Pricing ~> in Done)\n  "+rule+"\n}");
+    const p=invoke(dir,gamma,["verify",file,"--json","--require","Live_finishes"]);
+    assert.equal(p.status,repair?0:1,p.stdout);
+    const v=JSON.parse(p.stdout);
+    assert.equal(v.claims[0].status,"bounded");
+    assert.equal(v.evaluations.status,repair?"proved":"failed",v.evaluations.summary);
+    const brief=invoke(dir,gamma,["review",file,"--brief"]);
+    if (repair) {
+      assert.equal(brief.status,0,brief.stdout);
+      assert.doesNotMatch(brief.stdout,/division by zero|No workflow execution/);
+      continue;
+    }
+    assert.equal(v.controlStatus,"bounded");
+    assert.deepEqual(v.diagnostics.map(x=>x.code),["E0830"]);
+    const f=v.evaluations.failure;
+    assert.deepEqual(f.trace.at(-1).event,{kind:"Carrier.quote::Tariff",attemptId:1,claimGen:1,payload:5});
+    assert.equal(f.from,"Pricing");
+    assert.equal(f.replayed,true);
+    assert.match(brief.stdout,/^FAILED/);
+    assert.match(brief.stdout,/reply #1 Carrier.quote::Tariff 5/);
+    assert.doesNotMatch(brief.stdout,/No workflow execution/);
+  }
+});
+
+test("a protocol example or a changed replay cannot supply a failing execution",async t=>{
+  const {report,digest}=await inspect(t,[minimum]);
+  const safe={status:"proved",summary:"All handlers checked.",digest};
+  assert.equal(includeRuleChecks(safe,report,1).status,"failed");
+  for (const change of [r=>delete r.replay,r=>r.replay.program.digest="0".repeat(64),
+      r=>r.replay.firstFailure.trace.pop(),r=>r.replay.firstFailure.target.label="other",
+      r=>r.replay.program.ignoredEnforcements++]) {
+    const edited=structuredClone(report);
+    change(edited);
+    const unconfirmed=includeRuleChecks(safe,edited,1);
+    assert.equal(unconfirmed.status,"incomplete");
+    assert.equal(unconfirmed.failure,undefined);
+  }
 });

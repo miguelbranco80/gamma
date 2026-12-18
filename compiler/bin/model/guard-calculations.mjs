@@ -6,6 +6,7 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ArithmeticError,RefinementError} from "../../../runtime/src/index.ts";
 import {exchange,guardCoverage} from "./guard-evidence.mjs";
+import {replayRules} from "./guard-calculation-replay.mjs";
 import {atEverySend} from "./guard-calculation-source.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {guardPlan} from "./guard-provenance.mjs";
@@ -18,7 +19,7 @@ import {program} from "./upgrade-store.mjs";
 const limits={bytes:4<<20,rules:128,examples:4};
 const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const key=(r)=>[r.name,r.line];
-const stamp=({digest,rows,proof})=>hash(JSON.stringify([digest,rows,proof]));
+const stamp=({digest,rows,proof,replay})=>hash(JSON.stringify([digest,rows,proof,replay]));
 const answer=([active,bad,within])=>active==="unsat"?"excluded":bad==="unsat"?"proved":
   within==="unsat"?"string-margin":"open";
 
@@ -119,7 +120,7 @@ export async function guardCalculations(compiler,file,digest,out,count) {
       proof.file="rule-calculations.smt2";
       writeFileSync(join(out,proof.file),script,{flag:"wx"});
     }
-    const rows=[];
+    const rows=[],pending=[];
     let attempts=0,refinements=0,plan;
     for (const {check,tests,text} of groups) for (const test of tests) {
       const {row,bad}=test;
@@ -134,11 +135,19 @@ export async function guardCalculations(compiler,file,digest,out,count) {
           plan??=inductionPlan(compiler,file,digest);
           const source=atEverySend(plan,check,test,out,rows.length);
           if (source) row.atSource=source;
+          else pending.push({check,test});
         } catch(e) {row.sourceGap=e.message.slice(0,160);}
       }
       rows.push(row);
     }
     Object.assign(result,{proof,rows,status:rows.some(r=>!resolved(r,digest))?"incomplete":"proved"});
+    if (plan && pending.length) {
+      try {
+        const replay=await replayRules(compiler,file,plan,pending);
+        if (replay) result.replay=replay;
+      } catch(e) {result.replayGap=e.message.slice(0,160);}
+    }
+    if (confirmedFailure(result.replay,rows,digest)) result.status="failed";
     result.evidence=stamp(result);
   } catch (e) {result.error=e.message.slice(0,180);}
   return result;
@@ -160,10 +169,31 @@ export function checkedRules(report,digest,count) {
   return report.rows;
 }
 
+function confirmedFailure(run,rows,digest) {
+  const f=run?.firstFailure,last=f?.trace?.at(-1);
+  if (run?.status!=="failed" || run.program?.digest!==digest || run.program.ignoredEnforcements!==0 ||
+      f?.replayed!==true || !last || last.atMs!==f.atMs || f.step+1!==f.trace.length ||
+      f.event!==(last.event?.kind??"init") || f.target?.kind!=="rule" ||
+      !/^[a-f0-9]{64}$/.test(f.queryDigest)) return;
+  const {operation,reply,label,line}=f.target;
+  if (reply && f.event!==operation+"::"+reply) return;
+  if (rows?.some(r=>r.status==="open" && !r.atSource && r.operation===operation &&
+      r.reply===reply && r.name===label && r.line===line)) return f;
+}
+
 export function includeRuleChecks(decisions,report,count) {
   if (!count || decisions.status==="unavailable") return decisions;
   const {status,summary,digest,scope,...details}=decisions;
   const rows=checkedRules(report,digest,count);
+  const failure=confirmedFailure(report?.replay,rows,digest);
+  if (failure && status!=="failed") {
+    const {target,from,event,message}=failure;
+    const where=from?from+" on "+event:"init";
+    const why="Guarded SQLite reproduced a failure at "+where+". "+message+
+      ". Search started at rule "+target.label+" on line "+target.line+".";
+    return {status:"failed",summary:why.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu," ").slice(0,320),
+      digest,scope,rules:report,...details,first:target,failure};
+  }
   const unresolved=rows?.filter(r=>!resolved(r,digest));
   const suspect=unresolved?.find(r=>r.protocol)??unresolved?.find(r=>r.status==="open");
   const issued=rows?.filter(r=>r.atSource && resolved(r,digest)).length;

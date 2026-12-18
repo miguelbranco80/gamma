@@ -928,3 +928,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 856. [A false rule and a failed rule](2026-12-18-a-false-rule-and-a-failed-rule.md) Check arithmetic inside the guard in source order and separate it from a clean refusal.
 857. [Could it ever send that?](2026-12-18-could-it-ever-send-that.md) Treat a bad typed exchange as a reason to withhold a strict proof while checking whether the machine can produce it.
 858. [The interface allows zero. Does the program ever send it?](2026-12-18-exclude-requests-at-every-send.md) Keep the unsafe protocol example beside a separate proof about the issuing paths.
+859. [Make the quoted price match the actual order](2026-12-18-replay-the-rule-on-a-real-order.md) A quote of five on attempt one reproduces a rollback even after a green control check.
