@@ -51,7 +51,9 @@ not prove that both services mean the same thing by the shared field.
 [Ordinary review](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary) now shows the proved condition alongside the four runs. The [controls](asymmetry.test.mjs) include a refusal at an executable
 guard, a hidden tag difference, two alternative approvals and an
 unrelated lookup. The search stops at 8 candidate paths, 6 prefix
-assignments, 24 scalar fields, 192 questions or 16 examples. Silence
+assignments, 24 scalar fields, 192 questions or 16 examples. The last
+limit rises to 24 when a candidate receipt has three Boolean fields.
+Silence
 leaves the question open. A check missing from *both* paths cannot
 be found this way.
 
@@ -86,6 +88,53 @@ comparisons. These counts are exhaustive only for this two-flag family.
 
 Run the full comparison from the repository root with
 `node 04-bench/automatic/receipt-study/all-pairs.mjs`.
+
+## Can two flags at a time explain three?
+
+A lock accepts a reading with exactly one active sensor. Why is the
+reading with no active sensors refused? Look at any two sensors and
+you can find an accepted reading where both are off. A necessary
+condition about those two alone cannot explain the refusal.
+
+For a terminal reply with three relevant Boolean input fields, the
+[source check](../../../compiler/bin/model/prerequisites.mjs) tries
+excluding each of the eight combinations. It uses spare proof capacity
+after the existing checks. It removes conditions already implied by
+a smaller one. Every remaining condition must hold on all routes into
+that exit for the named handler, including any bypass. This establishes
+necessary conditions. Other guards or earlier events may still prevent
+a particular combination from reaching the exit.
+
+The [three-sensor experiment](three-flags.mjs) generates all 256 rules.
+An independent integer calculation specifies the answer to each of
+the eight readings. Each rule appears in the direct and lookup handlers
+of separate programs. The 4,096 SQLite runs check the generated machines.
+
+| What the conditions describe exactly | Up to two flags | With three |
+| --- | ---: | ---: |
+| Terminal exits | 332 / 512 | 512 / 512 |
+| Rules with both exits exact | 118 / 256 | 256 / 256 |
+| Pairs with every available distinction, by projection | 32,208 / 65,024 | 65,024 / 65,024 |
+| Projected distinctions | 251,064 / 325,440 | 325,440 / 325,440 |
+
+The last two rows combine results mathematically across 65,536 pairs.
+A distinction identifies a starting answer, the one route that changes
+its answer and the flag changed on both routes. Identical rules and
+opposites have no such distinction. The separate end-to-end comparison
+ran 18 whole programs and 552 matched SQLite histories across timeout
+and restart. One pair needs 12 distinctions per kind of loss. The
+short report names the other two flags held fixed. The full report
+groups long lists and keeps all histories in the JSON.
+
+[CI](three-flags.test.mjs) inverts each of the three tests in each of
+eight parity conditions. All 24 false proofs admit a counterexample.
+Changing the simulated lookup adapter instead flips the answer on all
+eight readings even with identical rules. The service still has to
+supply the same reading.
+
+Run `node 04-bench/automatic/receipt-study/three-flags.mjs` from the root
+to repeat the full experiment. Four or more relevant flags, earlier
+callers or guards can leave further cases open.
 
 ## What if the two answers never agree?
 
@@ -203,7 +252,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness,text,optional}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,three-flags,views,review-views,view-certificates,view-witness,text,optional}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

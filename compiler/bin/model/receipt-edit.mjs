@@ -32,7 +32,7 @@ function pins(side,frame,strings) {
 // while both arms already lack something else. Require this edit to
 // break a proved entry condition on the arm that changes its mind.
 export function conditionFields(f) {
-  const fields=[f.a,f.b,f.plus].filter(k=>typeof k==="string");
+  const fields=[f.a,f.b,f.c,f.plus].filter(k=>typeof k==="string");
   return fields.every(k=>(start(k) || input(k)) && !k.includes("#"))?fields.filter(input):[];
 }
 

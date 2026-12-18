@@ -9,7 +9,7 @@ import {and,or} from "./induction-logic.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {inspectFact,observed} from "./invariant-samples.mjs";
 import {hash,requireThat,same,wireKey} from "./load.mjs";
-import {start} from "./order-formula.mjs";
+import {input,start} from "./order-formula.mjs";
 import {conditionFields,receiptEdits} from "./receipt-edit.mjs";
 import {interruptReceipt,receiptStep} from "./receipt-paths.mjs";
 import {answer,change,replayReceipts} from "./receipt-run.mjs";
@@ -20,6 +20,12 @@ import {program} from "./upgrade-store.mjs";
 import {terminal} from "./write-observer.mjs";
 
 const bounds={...prefixLimits,assignments:6,paths:8,questions:192,fields:24,hits:16};
+// Two starting answers, two routes, three possible edits, two losses.
+const threeFlagHits=2*2*3*2;
+const threeFlags=({h})=>{
+  const fields=Object.keys(h.shape).filter(input);
+  return fields.length===3 && fields.every(k=>!k.includes("#") && h.shape[k]==="Bool");
+};
 const wire=k=>k.split(".").slice(1).map(wireKey);
 const stamp=({evidence,...r})=>hash(JSON.stringify(r));
 
@@ -147,6 +153,7 @@ export async function receiptAsymmetry(compiler,file,facts) {
     checkEffects(plan);
     const targets=[...candidates(p,plan)];
     if (!targets.length) return;
+    if (targets.some(threeFlags)) report.bounds={...bounds,hits:threeFlagHits};
     const fresh=await program(compiler,file,p),done=new Set();
     for (const {steps,target:{direct,type,reads}} of proposals(plan,targets,{explored:stats},gaps,bounds)) {
       const prefix=seed(p,steps,gaps);
@@ -161,6 +168,7 @@ export async function receiptAsymmetry(compiler,file,facts) {
           for (const edit of receiptEdits(plan,facts.prerequisites,hs,frames,p.machine.terminalTags,stats,gaps,bounds)) {
             const id=JSON.stringify([direct.from,direct.event,recovered.from,recovered.event,loss,edit.key,edit.i,edit.target]);
             if (done.has(id)) continue;
+            if (rows.length>=report.bounds.hits) {gaps.add("example limit");return finish();}
             const sample=await observe(p,fresh,{...r,type,matching:[link]},hs,edit,stats,gaps);
             if (!sample) {gaps.add("No controlled replay");continue;}
             const required=explain(facts,r,hs,edit);
@@ -168,7 +176,6 @@ export async function receiptAsymmetry(compiler,file,facts) {
             done.add(id);
             rows.push({direct:direct.event,recovered:recovered.event,loss,target:edit.target,
               field:edit.key,required,sample});
-            if (rows.length>=bounds.hits) {gaps.add("example limit");return finish();}
           }
         }
       }
@@ -221,7 +228,8 @@ export function checkedAsymmetry(report,facts,out) {
   try {
     if (report?.status!=="sampled" || !facts?.digest || !report.source ||
         report.source!==receiptSource(facts) || report.digest!==facts.digest || report.evidence!==stamp(report) ||
-        !report.rows.length || report.rows.length>bounds.hits || report.stats.replays!==4*report.rows.length ||
+        !report.rows.length || ![bounds.hits,threeFlagHits].includes(report.bounds.hits) ||
+        report.rows.length>report.bounds.hits || report.stats.replays!==4*report.rows.length ||
         report.stats.queries>bounds.questions) return [];
     if (out) {
       const files=[[facts.proof,"induction"],[facts.outgoing.proof,"outgoing"]];

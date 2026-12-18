@@ -887,3 +887,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 815. [What if we move the clock?](2026-12-18-four-fields-and-an-independent-clock.md) Three damaged translations produce false proofs. Four real executions refute them. The larger audit found two missed text equalities.
 816. [Keeping the pieces in order](2026-12-18-keeping-the-pieces-in-order.md) Regrouping text and dropping empty fragments proved four more agreements in the same 48 programs. Swapping the words still matters.
 817. [No count and zero birds](2026-12-18-no-count-and-zero-birds.md) Two displays can agree on an incorrect count. Check the tag and value, then separately compare to the submission.
+818. [When the last sensor matters](2026-12-18-when-the-last-sensor-matters.md) Checking pairs precisely described both exits of 118 of 256 rules. Trying the eight possible readings described all 256.

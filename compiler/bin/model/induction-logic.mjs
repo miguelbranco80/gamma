@@ -11,10 +11,15 @@ const value = (vars, key) => typeof key === "string" ? vars[key] : number(key);
 // All SMT names and terms come from the compiler or a sequence number.
 // Field and operation names are labels only. Omission of a field on a
 // post-state means we cannot prove any relation using that field.
-export function holds(vars, { a, op, b, shift = 0, plus }) {
+export function holds(vars, { a, op, b, c, values, shift = 0, plus }) {
   const left = value(vars, a), y = value(vars, b);
   if (left === undefined || y === undefined || (plus && !Object.hasOwn(vars, plus))) return "false";
   const x = plus ? "(+ " + left + " " + vars[plus] + ")" : left;
+  if (op === "forbids") {
+    if (!vars[c] || values?.length!==3 || values.some(v=>typeof v!=="boolean")) return "false";
+    const match=[x,y,vars[c]].map((term,i)=>"(= "+term+" "+values[i]+")");
+    return "(not "+and(match)+")";
+  }
   if (op === "or") return "(or " + x + " " + y + ")";
   if (op === "orNot") return "(or (not " + x + ") (not " + y + "))";
   if (op === "implies") return "(=> " + x + " " + y + ")";

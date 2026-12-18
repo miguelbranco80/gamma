@@ -25,6 +25,12 @@ export function inspectFact(vars, fact) {
   const { a, op, b, shift = 0 } = fact;
   const left = observed(vars, a), right = observed(vars, b);
   if (left === undefined || right === undefined || typeof left !== typeof right) return { fact, left, right };
+  if (op==="forbids") {
+    const third=observed(vars,fact.c);
+    if (fact.values?.length===3 && [left,right,third,...fact.values].every(v=>typeof v==="boolean") &&
+        (left!==fact.values[0] || right!==fact.values[1] || third!==fact.values[2])) return;
+    return {fact,left,right,third};
+  }
   if (fact.plus) {
     const other = observed(vars, fact.plus);
     if ([left, other, right].every(Number.isSafeInteger)) {

@@ -33,6 +33,11 @@ export function predicate(f, event) {
   let a = input(f.a, event);
   const b = input(f.b, event);
   if (tagSlot(a)) return tagTest(a,b);
+  if (f.op==="forbids") {
+    const [x,y,z]=f.values;
+    const flag=(name,on)=>on?name:name+" = false";
+    return "(if "+flag(a,x)+" and "+flag(b,y)+" then "+flag(input(f.c,event),!z)+")";
+  }
   if (f.op === "implies") return "(if " + a + " then " + b + ")";
   if (f.op === "or") return "(" + a + " or " + b + ")";
   if (f.op === "orNot") return "(" + a + " = false or " + b + " = false)";
@@ -53,6 +58,16 @@ function exactValues(facts) {
 
 function describeRule(row) {
   const parts = [], seen = new Set(), facts = exactValues(row.facts);
+  // Four distinct forbidden words of one parity leave only the other.
+  const words=facts.filter(f=>f.op==="forbids");
+  if (words.length===4 && new Set(words.map(f=>f.values.join())).size===4) {
+    const {a,b,c}=words[0],parity=f=>f.values.filter(Boolean).length%2;
+    if (words.every(f=>f.a===a && f.b===b && f.c===c && parity(f)===parity(words[0]))) {
+      const count=parity(words[0])?"zero or two":"one or three";
+      parts.push(count+" true flags among "+list([a,b,c].map(k=>input(k,"reply"))));
+      words.forEach(f=>seen.add(f));
+    }
+  }
   for (const f of facts) {
     if (seen.has(f)) continue;
     if ([">=","<="].includes(f.op) && typeof f.b === "number") {
@@ -211,6 +226,9 @@ export function printInduction(r, log = console.log) {
 }
 
 function implies(g, f) {
+  // Three-field clauses are compared in redundantBoolean, including
+  // the third name and the polarity of each flag.
+  if (f.op==="forbids" || g.op==="forbids") return f===g;
   if (g.a !== f.a || g.plus !== f.plus || g.shift !== f.shift) return false;
   if (g.b === f.b) {
     if (g.op === f.op) return true;

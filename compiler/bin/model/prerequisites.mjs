@@ -33,6 +33,19 @@ function* guesses(fields, numbers) {
 // A literal or equality can already rule out the missing assignment.
 // Use the same test when comparing two independently proved fact lists.
 export function redundantBoolean(f, facts) {
+  if (f.op === "forbids") {
+    // A three-field condition adds nothing if a smaller fact already
+    // rules out the same assignment. Only consult these three flags.
+    const word=new Map([[f.a,f.values[0]],[f.b,f.values[1]],[f.c,f.values[2]]]);
+    return facts.some(g=>{
+      if (g===f) return false;
+      const a=word.get(g.a), b=typeof g.b==="boolean"?g.b:word.get(g.b);
+      if (a===undefined || b===undefined) return false;
+      if (g.op==="forbids") return a===g.values[0] && b===g.values[1] && word.get(g.c)===g.values[2];
+      return g.op==="==" && a!==b || g.op==="!=" && a===b ||
+        g.op==="or" && !a && !b || g.op==="orNot" && a && b || g.op==="implies" && a && !b;
+    });
+  }
   if (f.op === "implies") return facts.some(g => g.op === "==" && (
     g.a === f.a && (g.b === false || g.b === f.b) ||
     g.a === f.b && (g.b === true || g.b === f.a)));
@@ -73,7 +86,7 @@ export function activePayload(vars,keys,claim) {
 }
 
 function requirement(vars,f) {
-  return activePayload(vars,[f.a,f.b,f.plus],holds(vars,f));
+  return activePayload(vars,[f.a,f.b,f.c,f.plus],holds(vars,f));
 }
 
 function groups(model) {
@@ -124,7 +137,7 @@ export function prerequisites(model, check, stats) {
   }
   // Reuse the Boolean pairs already selected for disjunction. Spend
   // only spare slots, and always test both directions as a pair.
-  for (const { h,pre,parts,key,options } of selected) {
+  for (const {options} of selected) {
     for (const { a,b } of options.filter(f => f.op === "or")) {
       if (totals.guesses + 2 > limit.guesses) {
         totals.skippedImplications = (totals.skippedImplications ?? 0) + 2;
@@ -132,6 +145,21 @@ export function prerequisites(model, check, stats) {
       }
       options.push({a,op:"implies",b},{a:b,op:"implies",b:a});
       totals.guesses+=2;
+    }
+  }
+  // Check all eight assignments only for a terminal reply depending
+  // on exactly three plain input flags. Never enumerate triples of a
+  // larger record. Keep the original probe budgets ahead of these.
+  for (const {h,pre,parts,fields,key,options} of selected) {
+    if (key.kind==="entry" && model.terminals.has(key.target) && h.event?.includes("::")) {
+      const flags=fields.filter(([k,t])=>t==="Bool" && k.startsWith("input.") && !k.includes("#")).map(([k])=>k).sort();
+      if (flags.length===3) {
+        if (totals.guesses+8<=limit.guesses) {
+          const [a,b,c]=flags;
+          for (let w=0;w<8;w++) options.push({a,b,c,op:"forbids",values:[!!(w&1),!!(w&2),!!(w&4)]});
+          totals.guesses+=8;
+        } else totals.skippedTriples=(totals.skippedTriples??0)+8;
+      }
     }
     const id = "group" + pending.length;
     const any = or(parts.map(({ s, when }) => and([s.id, when])));

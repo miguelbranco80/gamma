@@ -648,7 +648,7 @@ const checks = {
       "04-bench/automatic/receipt-study/asymmetry.test.mjs", "04-bench/automatic/receipt-study/implication.test.mjs",
       "04-bench/automatic/receipt-study/views.test.mjs", "04-bench/automatic/receipt-study/review-views.test.mjs",
       "04-bench/automatic/receipt-study/view-witness.test.mjs", "04-bench/automatic/receipt-study/text.test.mjs",
-      "04-bench/automatic/receipt-study/optional.test.mjs");
+      "04-bench/automatic/receipt-study/optional.test.mjs", "04-bench/automatic/receipt-study/three-flags.test.mjs");
     gate("Saved quantities and actual handoffs", process.execPath, "--test", "04-bench/automatic/request-direction.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Queued amounts and terminal displays", process.execPath, "--test",
