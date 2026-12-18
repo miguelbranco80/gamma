@@ -281,6 +281,59 @@ This accounts for the selected values individually across these related
 edits. The result leaves other combinations, real provider behavior and
 eventual completion open.
 
+### What can change after the same reply exit?
+
+Start with `plan` and `single` as above. [Rebuild the conditional proofs](request-echoes.mjs)
+and run Z3 again on both sets of saved checks. Omit `--continuations` for
+proofs alone or use `--histories` for just the first SQLite comparison.
+
+```sh
+node 04-bench/auto-holdout/request-echoes.mjs "$out" --continuations > "$out/continued.jsonl"
+tail -1 "$out/continued.jsonl"
+grep '"observedAt"' "$out/continued.jsonl"
+node 04-bench/auto-holdout/inspect-continuations.mjs "$out/continued.jsonl" "$out"
+```
+
+Using the single-file history captured at `9d13d2de`, 185 of 191 programs
+had an executable sample. The [fresh read check](../automatic/README.md#which-file-did-the-program-ask-for)
+selected 100. Count one common field per source exit. The [older analysis](../../compiler/bin/model/answer-fields.mjs)
+compares all exits from the same handler to one destination together.
+Repeat that result for each exit being compared here.
+
+| Earlier result | Must agree | Must differ | Match needs two equal inputs | Either seen | Exit impossible |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Equal | 268 | 0 | 0 | 0 | 2 |
+| Different | 0 | 30 | 0 | 0 | 0 |
+| Open | 118 | 29 | 2 | 481 | 2 |
+
+[SQLite histories](echo-histories.mjs) exercised every one of the 928
+remaining cases. In all 481 open cases we saw both a match and a mismatch
+take that very exit. Changing one field could also switch exits in 636 cases.
+These questions overlap. We ran 1,314 accepted histories and 912 paired
+comparisons, pinned decisions with 3,504 solver answers and counted two
+cancelled attempts separately.
+
+In 140 pairs the same exit stored different data. [Resume both stores](echo-continuations.mjs)
+under one schedule. Of those pairs, 138 are from 23 related PrintDesk versions.
+
+| Next write | Pairs | Different final display on success | Different final display on refusal |
+| --- | ---: | ---: | ---: |
+| Only the matching quote books | 127 | 127 | 0 |
+| Same operation, changed value | 3 | 0 | 0 |
+| Neither books | 9 | 0 | 0 |
+| Identical crate move | 1 | 0 | 0 |
+
+PrintDesk `19f44bcc` sends 100 or 101 copies in each of two lanes.
+Pickup `a7aca2e1` sends `desk` or `desk?`. Returning the same receipt for the
+original station in both Pickup runs changes the displays to “Opened”
+and “Ask staff”. Cancelling immediately erases every difference on these
+schedules. The 982 resumptions include a repeat of every base success.
+[Separate expectations](inspect-continuations.mjs) reject 560 altered
+observations. The service answers and schedules here are hand-written.
+A matching requirement can be intentional. These related examples tell us
+what reached a local adapter and what the user saw. They cannot measure
+the rate of defects, prove a provider applied an operation or settle intent.
+
 ### Can a receipt confirm another request?
 
 After `plan` and `single` run the following at the repository root.
