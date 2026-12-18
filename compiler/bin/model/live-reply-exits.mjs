@@ -10,7 +10,7 @@ import { relationCandidates } from "./induction.mjs";
 import { requireThat } from "./load.mjs";
 import { rename, solve } from "./source-prefix.mjs";
 
-const limits={sites:8,exits:32,stays:32,fields:32,relations:32,bytes:4<<20};
+const limits={sites:8,exits:32,stays:32,fields:32,relations:32,pruneMs:2000,bytes:4<<20};
 const after=x=>rename(x,"after"), change=x=>rename(x,"change"), final=x=>rename(x,"final");
 const equal=(a,b)=>"(= "+a+" "+b+")";
 const not=x=>"(not "+x+")";
@@ -49,7 +49,7 @@ function inventory(plan,h) {
 // The intervening decision has its own payload, receipt and clock.
 // A future accepted exchange must satisfy the ordinary immutable guard.
 // Do not assume any proposed exclusion or link to an earlier saved field.
-function enabled(h,bad,{k,r},admission) {
+function enabled(h,bad,{k,r},admission,failure=bad) {
   const links=[admission,change(k.domain),change(r.when)];
   for (const [key,id] of Object.entries(h.vars)) {
     if (key==="saved" || key.startsWith("saved.")) {
@@ -59,11 +59,63 @@ function enabled(h,bad,{k,r},admission) {
       if (key.startsWith("start.")) links.push(equal(id,change(k.vars[key])));
     }
   }
-  return and([...links,not(bad),after(bad)]);
+  return and([...links,not(bad),after(failure)]);
+}
+
+function optional(script,count,timeout) {
+  if (!count) return;
+  try {
+    const answers=solve(script,limits,timeout).split("\n");
+    if (answers.length===count && answers.every(x=>["sat","unsat","unknown"].includes(x))) return answers;
+  } catch { /* Keep prior proofs if the optional search is unavailable. */ }
+}
+
+const scope="Only if the same reply, clock and context can enable this exit";
+
+// A group of relations can be inductive even when no member works alone.
+// Start only with candidates established on issue. Remove every relation
+// a stay can break. Check the survivors AGAIN under the weaker premise.
+// A broken exit condition itself cannot be repaired by weakening it.
+function prune(header,pending,found) {
+  const until=performance.now()+limits.pruneMs;
+  let remaining=limits.bytes;
+  // Every unfinished group strictly shrinks.
+  for (let round=1;pending.size && remaining>header.length;round++) {
+    let script=header,count=0;
+    const jobs=[];
+    for (const [c,candidates] of pending) {
+      if (found.has(c) || candidates.length<2) continue;
+      const {h,admission}=candidates[0];
+      const failures=[c.when,...candidates.map(t=>not(holds(h.vars,t.fact)))];
+      const bad=or(failures);
+      const changes=failure=>c.active.stays.map(stay=>enabled(h,bad,stay,admission,failure));
+      const block=failures.map(f=>test(or(changes(f)))).join("");
+      if (script.length+block.length>remaining) continue;
+      script+=block;
+      jobs.push({c,candidates,changes,bad,offset:count});
+      count+=failures.length;
+    }
+    const left=Math.floor(until-performance.now());
+    if (left<=0) return;
+    const answers=optional(script,count,left);
+    if (!answers) return;
+    remaining-=script.length;
+    pending.clear();
+    for (const {c,candidates,changes,bad,offset} of jobs) {
+      if (answers[offset]!=="unsat") continue;
+      const kept=candidates.filter((_,j)=>answers[offset+j+1]==="unsat");
+      if (kept.length!==candidates.length) { pending.set(c,kept); continue; }
+      // The final certificate checks the entire conjunction at issue
+      // and after every stay, independent of all pruning decisions.
+      const base=c.atIssue(and([kept[0].possible,bad]));
+      const goal={...c.goal,supportingFacts:kept.map(t=>t.fact),pruningRounds:round,scope};
+      found.set(c,{...c,base,changes:changes(bad),goal});
+    }
+  }
 }
 
 // If a stay could enable the exit from an arbitrary stored value, try
-// ONE supporting relation from the usual state vocabulary. The bad
+// supporting relations from the usual state vocabulary. The bad
 // condition is now "the exit is enabled OR the relation fails". Check
 // that whole condition at issue and across each stay, including changes
 // to fields the reply never reads. Never assume a learned state fact.
@@ -86,22 +138,22 @@ function strengthen(plan,admitted,header,open) {
       const bad=or([c.when,not(holds(h.vars,fact))]);
       const base=c.atIssue(and([possible,bad]));
       const changes=c.active.stays.map(stay=>enabled(h,bad,stay,admission));
-      const query=test(or([base,...changes]));
+      const query=test(base)+test(or(changes));
       if (script.length+query.length>limits.bytes) break;
       script+=query;
-      trials.push({c,fact,base,changes});
+      trials.push({c,fact,base,changes,h,admission,possible});
     }
   }
-  if (!trials.length) return [];
-  let answers;
-  try { answers=solve(script,limits).split("\n"); }
-  catch { return []; } // Preserve the ordinary exit checks.
-  if (answers.length!==trials.length || answers.some(x=>!["sat","unsat","unknown"].includes(x))) return [];
-  const found=new Map();
-  for (const [j,{c,fact,base,changes}] of trials.entries())
-    if (answers[j]==="unsat" && !found.has(c))
-      found.set(c,{...c,base,changes,goal:{...c.goal,support:fact,
-        scope:"Only if the same reply, clock and context can enable this exit"}});
+  const answers=optional(script,2*trials.length);
+  if (!answers) return [];
+  const found=new Map(),eligible=[];
+  for (const [j,t] of trials.entries()) {
+    const {c,fact,base,changes}=t;
+    if (answers[2*j]!=="unsat" || found.has(c)) continue;
+    if (answers[2*j+1]==="unsat") found.set(c,{...c,base,changes,goal:{...c.goal,support:fact,scope}});
+    else if (answers[2*j+1]==="sat") eligible.push(t);
+  }
+  prune(header,Map.groupBy(eligible,t=>t.c),found);
   return [...found.values()];
 }
 
@@ -158,8 +210,9 @@ export function liveReplyExits(plan,admitted,atIssue) {
   if (supported.length) header+=extra;
   for (const c of [...direct,...supported]) {
     const {site,goal,active,when}=c,h=handlers[site.handler];
+    const support=goal.support??goal.supportingFacts;
     const bad="enable "+h.from+" on "+h.event+" exit "+goal.exit+
-      (goal.support?" or violate "+JSON.stringify(goal.support)+" within scope":"");
+      (support?" or violate "+JSON.stringify(support)+" within scope":"");
     // Recheck each premise in the final state certificate even if
     // induction could have ruled the state out for another reason.
     checks.push({label:"Could the issuing decision "+bad+"?",term:c.base});

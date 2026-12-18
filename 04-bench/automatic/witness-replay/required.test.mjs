@@ -182,14 +182,15 @@ test("the solver proposes inputs, only the corresponding live request can admit 
 
   // The independent choice of a possible send can fit the guard. The
   // actual command on the manual route always carries the requested door.
-  // One supporting relation is insufficient when both independent
-  // backup fields must agree to rule out the opening.
-  const mirrored=event(limited,"Edit","on Edit => stay Pending(p with { manual: p.original || p.backup })")
-    .replace("states v1","type Pair { manual: Bool, original: Bool, backup: Bool }\nstates v1")
-    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
-    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, original:manual, backup:manual })")
+  // No pair of bits reveals the parity of all three. This stays open
+  // even when several equalities or inequalities can be used together.
+  const parity=event(limited,"Edit","on Edit => stay Pending(p with { manual:(p.a != p.b) != p.c })")
+    .replace("states v1","type Bits { manual: Bool, a: Bool, b: Bool, c: Bool }\nstates v1")
+    .replace("Pending(Bool)","Pending(Bits)").replace("state Pending(manual)","state Pending(p)")
+    .replace("init(manual: Bool)","init(manual: Bool, a: Bool, b: Bool)")
+    .replaceAll("enter Pending(manual)","enter Pending(Bits { manual:manual, a:a, b:b, c:(manual != a) != b })")
     .replace("if manual && actual","if p.manual && actual");
-  const wrong=run(mirrored,1);
+  const wrong=run(parity,1);
   assert.ok(wrong.admission.explored.satisfiable>0);
   assert.equal(wrong.status,"unreplayed");
   assert.ok(wrong.gaps.includes("ContractError"));
@@ -518,6 +519,41 @@ test("a live reply can use a second field only after establishing and preserving
     const e=run(["Example_opens"],0).witnesses[0].execution;
     assert.equal(e.observed.state,"Open");
     assert.equal(e.inputs.filter(i=>i.event?.kind==="Edit").length,n);
+    assert.equal(e.inputs.at(-1).event.attemptId,1);
+  }
+});
+
+test("two fields must agree together, even after misleading equalities disappear",t=>{
+  const {dir,save,run}=workspace(t);
+  const source=change("stay Pending(p with { manual:p.copy || p.backup, stage1:true, stage2:p.stage1 })")
+    .replace("states v1","type Pair { manual: Bool, copy: Bool, backup: Bool, stage1: Bool, stage2: Bool }\nstates v1")
+    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
+    .replaceAll("enter Pending(manual)",
+      "enter Pending(Pair { manual:manual, copy:manual, backup:manual, stage1:manual, stage2:manual })")
+    .replace("if manual && actual","if p.manual && actual");
+  save("owner.policy",opening);
+  save("office.gamma",source);
+  assert.deepEqual(run(["Reach_opens"],1,["--out","many"]).diagnostics.map(d=>d.code),["E0827"]);
+  const read=f=>readFileSync(join(dir,"many",f),"utf8");
+  const table=JSON.parse(read("witness-states.json"));
+  const [goal]=table.admissions.sites[0].live.blocked;
+  assert.equal(goal.pruningRounds,3);
+  assert.equal(goal.supportingFacts.length,3);
+  assert.ok(goal.supportingFacts.every(f=>f.op==="==" && !f.a.includes("stage") && !f.b.includes("stage")));
+  const smt=read(table.proof.file);
+  const solve=s=>spawnSync("z3",["-in","-smt2","-T:8"],{input:s,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  // Change only the link for one partner in the final joint check.
+  const [,backup]=smt.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; [^\n]*?x(\d+)=saved\.backup/);
+  const lost=smt.replace(new RegExp("\\(= xafter_"+backup+" xchange_\\d+\\)"),"true");
+  assert.equal(solve(lost),"sat\nsat");
+
+  for (const [bad,edits] of [[source.replaceAll("backup:manual","backup:true"),1],
+    [source.replace("manual:p.copy || p.backup","manual:p.copy || p.backup || p.stage2"),3]]) {
+    save("office.gamma",bad);
+    const e=run(["Example_opens"],0).witnesses[0].execution;
+    assert.equal(e.observed.state,"Open");
+    assert.equal(e.inputs.filter(i=>i.event?.kind==="Edit").length,edits);
     assert.equal(e.inputs.at(-1).event.attemptId,1);
   }
 });

@@ -139,6 +139,23 @@ Verification reproduced all 32 programs with an opening and ruled out
 the other 32. A changed update or a stale supporting fact can invalidate
 the proof. See the [controls](required.test.mjs).
 
+### What if two backups have to agree?
+
+An edit computes `manual = copy || backup`. Either copy on its own
+can leave a spurious opening. Gamma tries the equalities together.
+It discards any that an edit can break, then checks again. Losing
+one equality can expose a problem with another. The final proof
+checks the remaining group at issue and through every edit. Inspect
+`live.blocked[].supportingFacts` and `pruningRounds`.
+
+Run `node 04-bench/automatic/witness-replay/cascade-matrix.mjs`.
+In [18 variants](cascade-matrix.mjs) additional fields start out equal
+and then change one at a time. The independent oracle checked 576
+SQLite histories. Gamma found all 12 possible openings, including one
+after six edits, and ruled out the other six. Parity across three
+independent flags still escapes this search. An exhausted time or
+size budget leaves the extra argument unavailable.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.
