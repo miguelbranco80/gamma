@@ -65,6 +65,7 @@ import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
+import { blockedExitLines } from "./blocked-exits.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { cutoffSummary } from "./cutoff-pair.mjs";
@@ -933,6 +934,16 @@ export function brief(r,out) {
   const receipt=!pair && r.status==="analyzed"?receiptRequirementLines(e,out,true):[];
   const viewHint=!pair && r.status==="analyzed"?receiptViewHint(e,out):undefined;
   issues(r,e,add,()=>limit-lines.length,receipt,viewHint);
+  const opening=pair?[]:blockedExitLines(e);
+  if (opening.length) {
+    const evidence=e.currentExpressions?.firstFailure?
+      "SQLite confirmed the failure above. A separate proof covers all exit routes.":
+      "SQLite confirmed a launch. Later examples use hypothetical inputs and saved values.";
+    const summary=opening.map(line=>short(line));
+    const details=lines.slice(0,limit-3);
+    const ordered=e.currentExpressions?.firstFailure ? [...details,...summary] : [...summary,...details];
+    return finish(r,out,[...ordered,evidence],Math.max(0,lines.length-limit+3));
+  }
   const shownReceipt=receipt.length && receipt.every(s=>lines.includes(s)) && e.receiptAsymmetry.rows[0];
   if (!pair && r.status==="analyzed" && e.startRules?.claim?.assignment) {
     const row=checkedInitial(e,e.currentInduction?.digest);

@@ -76,6 +76,7 @@ import { exchanges } from "./model/exchanges.mjs";
 import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { evaluationSummary } from "./model/evaluation-summary.mjs";
+import { checkOpening,checkedClosure } from "./model/blocked-exits.mjs";
 import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
 import { callerStrategies,callerConflict } from "./model/caller-strategy.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
@@ -354,6 +355,10 @@ async function inspect(name, file, observeWrite, peer) {
   }
   const expressions = await expressionReplay(compiler, file, facts, out && dir);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
+  if (consistent && name==="current" && report.files.length===1) {
+    const exits=await checkOpening(compiler,file,facts,out && dir);
+    if (exits) report.evidence.openingExits=exits;
+  }
   const views = await viewReplay(compiler, file, facts, out && dir);
   if (views) report.evidence[name + "Views"] = views;
 }
@@ -801,6 +806,7 @@ async function review(files, recover, peer) {
   // can roll back the entire group, including a due alarm.
   if (!both && checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest).length) return "review";
   if (!both && checkedBlockedReplies(e.blockedReplies,e.currentInduction?.digest).length) return "review";
+  if (!both && checkedClosure(e.openingExits,e.currentInduction?.digest)) return "review";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
   const [from, to] = e.compatibility.versions;

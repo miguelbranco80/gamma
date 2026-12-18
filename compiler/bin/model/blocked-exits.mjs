@@ -82,3 +82,21 @@ export function checkedClosure(report,digest) {
   }
   if (active.length===observations.length) return {state,active};
 }
+
+export async function checkOpening(compiler,file,facts,out) {
+  if (facts?.status!=="proved" || !facts.digest ||
+      !facts.evaluation?.sites?.some(s=>s.from && ["open","unsupported"].includes(s.status))) return;
+  return blockedExits(compiler,file,facts.digest,out);
+}
+
+export function blockedExitLines(e) {
+  if (e.currentInduction?.status!=="proved") return [];
+  const report=e.openingExits;
+  const closed=checkedClosure(report,e.currentInduction.digest);
+  if (!closed) return [];
+  const {state,active}=closed;
+  const routes=active.length===1?"the "+active[0].event+" exit at line "+active[0].line:
+    "any of the "+active.length+" exit branches";
+  return ["After a fresh launch in "+state+", no successful decision can leave "+state+".",
+    "The required checks cannot all pass on "+routes+"."];
+}

@@ -5184,6 +5184,8 @@ The [conference example](brief.test.mjs) reports overflow when the final score i
 
 ### Can any decision leave the first state?
 
+For a single program, `gamma review --brief` names a state that no successful decision can leave. Inspect `evidence.openingExits` for the routes, a real SQLite launch and hypothetical local steps. A proof alone can move an otherwise successful inspection to `REVIEW`. A reproduced execution failure independently gives `FAILED`. With `--out` replay `current/opening-exits.smt2` against `proof.expected` in that evidence.
+
 Run `node --test 04-bench/automatic/blocked-exits.test.mjs`. A timed counter can close only when `elapsed >= 500`. Every incoming decision either starts it at zero or adds one to a value below 500. Closing therefore needs `budget / (500 - 500)`. That fails for every budget. The same reasoning works at one million. The [proof](../../compiler/bin/model/blocked-exit-query.mjs) links all possible predecessor decisions to a current one. It may include impossible predecessors, which can leave an answer open.
 
 The [check](../../compiler/bin/model/blocked-exits.mjs) considers each route out of the first state. It asks both the typed source and the scalar projection whether the route can be selected, and whether it can succeed. One projection alone gets no credit. A real SQLite launch confirms the opening state. Later [generated steps](../../compiler/bin/model/blocked-exit-evidence.mjs) use hypothetical saved data. These local examples check the failure mechanism. They cannot establish a reachable trace.

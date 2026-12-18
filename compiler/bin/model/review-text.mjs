@@ -56,6 +56,7 @@ import { viewProofLines } from "./view-proof-text.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
+import { blockedExitLines } from "./blocked-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { printCompletion } from "./view-completion.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
@@ -815,6 +816,10 @@ export function printReview(r, out) {
   printSourceReplay(e.sourceReplay?.change);
   if (e.sourceReplay?.change) for (const line of pairedAnswerLines(r,e.sourceReplay.change)) console.log("  "+line);
   printExpressions(e, both);
+  const blocked=blockedExitLines(e);
+  for (const line of blocked) console.log("  "+line);
+  if (blocked.length)
+    console.log("  The proof checks all incoming decisions. The local examples after launch use hypothetical saved values.");
   for (const name of ["current","previous"]) {
     const views=e[name+"Views"];
     if (!views) continue;

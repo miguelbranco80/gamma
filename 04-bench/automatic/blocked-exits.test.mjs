@@ -2,6 +2,9 @@
 // Compare the proof with generated TypeScript and separate SQLite runs.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+import {invoke} from "./bare.mjs";
 import test from "node:test";
 import {ArithmeticError,SqliteGammaStore} from "../../runtime/src/index.ts";
 import {blockedExits,checkedClosure} from "../../compiler/bin/model/blocked-exits.mjs";
@@ -251,4 +254,29 @@ test("the conclusion needs all exits, obligations and generated checks from this
     edit(changed);
     assert.equal(checkedClosure(changed,r.digest),undefined);
   }
+});
+
+test("review distinguishes a proof without a long replay, a repair and an observed rollback",t=>{
+  const investigate=source=>{
+    const {dir,file}=fixture(t,source);
+    const r=invoke(dir,gamma,["review",file,"--brief","--out","archive"]);
+    const report=JSON.parse(readFileSync(join(dir,"archive","report.json")));
+    return {exit:r.status,text:r.stdout,...report};
+  };
+  const million=ticks.replaceAll("40","1000000");
+  const stuck=investigate(million);
+  assert.deepEqual([stuck.exit,stuck.status],[1,"review"]);
+  assert.match(stuck.text,/no successful decision can leave Waiting/);
+  assert.match(stuck.text,/hypothetical/);
+  assert.equal(stuck.evidence.currentExpressions.firstFailure,undefined);
+  assert.equal(stuck.evidence.openingExits.observations[0].synthetic.state.value.elapsed,1000000);
+  const fixed=investigate(million.replace("budget / left","budget / s.elapsed"));
+  assert.deepEqual([fixed.exit,fixed.status],[0,"analyzed"]);
+  assert.doesNotMatch(fixed.text,/no successful decision/);
+  const rollback=investigate(release);
+  assert.deepEqual([rollback.exit,rollback.status],[1,"failed"]);
+  assert.match(rollback.text,/no successful decision can leave Locked/);
+  assert.match(rollback.text,/received 0/);
+  assert.doesNotMatch(rollback.text,/Proved · Ledger.release.value.units/);
+  assert.equal(rollback.evidence.currentExpressions.firstFailure.replayed,true);
 });
