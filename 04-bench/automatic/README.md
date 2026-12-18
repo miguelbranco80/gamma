@@ -977,6 +977,37 @@ the key it requests. The test excludes peer, guarded, fresh-only
 and replay-dependent decisions. It does not establish which reply
 the service returns, or that the lookup ever finishes.
 
+### What if both routes show the wrong number?
+
+A birdwatcher corrects 17 terns to 2. After a second observer confirms
+the sighting, the desk submits 2. Atlas records 2 and returns 2. The
+display shows **1**, even when the desk has to recover the receipt.
+
+A [separate adapter test](terminal-amount-atlas.test.mjs) reads the row in
+Atlas's own database. It covers the original, an edit to the display
+and an edit confined to lookup. It tries 0, 2 and 100,000 birds with an
+immediate reply, timeout after writing, and reopening after writing.
+Three more runs deliberately store 3 while returning 2. They preserve
+the command and the screen.
+
+The [numeric comparison](../../compiler/bin/model/terminal-amount-proof.mjs)
+starts from the actual queued command. A matched pair of SQLite
+histories selects a write and a shared terminal state. Induction checks
+that every successful entry follows exactly one earlier queue of that
+operation, including indirect paths and repeated events. The view must
+return a number, including a present optional number. The comparison asks
+for equality, upper and lower bounds and offsets suggested by samples,
+with or without a floor at zero.
+
+In [Cargo](terminal-amounts.test.mjs), both displays show 35 for a queue
+of 42. One version subtracts seven with a floor at zero. Another shows
+35 only for 42. Only the first has the subtraction proof. A bypass,
+an extra attempt or a hidden count also prevents the blanket claim.
+
+```sh
+node --test 04-bench/automatic/terminal-amounts.test.mjs 04-bench/automatic/terminal-amount-atlas.test.mjs
+```
+
 ### Which request does an accepted receipt match?
 
 The fleet can receive revision 0, while the program stores 17.

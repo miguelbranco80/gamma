@@ -879,3 +879,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 807. [When does a direct reservation survive lookup?](2026-12-18-the-scheduled-direction.md) The example refutes one direction. A proof covers the other, even with separate clocks.
 808. [A proof about the wrong lookup](2026-12-18-timeout-is-not-every-lookup.md) One lock and one receipt give opposite answers after timeout and owner loss. The short claim now travels with its path.
 809. [Two numbers for the same word](2026-12-18-the-number-for-reserved.md) The display added three string constants. We needed the certificate generated with the second numbering.
+810. [Both displays show one bird. Atlas wrote two.](2026-12-18-atlas-wrote-two.md) Compare the display with the queue, then read the independent Atlas store. Each catches a different error.

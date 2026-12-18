@@ -643,6 +643,8 @@ const checks = {
       "04-bench/automatic/receipt-study/views.test.mjs", "04-bench/automatic/receipt-study/review-views.test.mjs");
     gate("Saved quantities and actual handoffs", process.execPath, "--test", "04-bench/automatic/request-direction.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
+    gate("Queued amounts and terminal displays", process.execPath, "--test",
+      "04-bench/automatic/terminal-amounts.test.mjs", "04-bench/automatic/terminal-amount-atlas.test.mjs");
     const greenhouse=path.join(out,"greenhouse");
     if (gate("Greenhouse readings across SQLite reopens",process.execPath,"04-bench/greenhouse/run.mjs",greenhouse))
       gate("Greenhouse proof, display and independent meter",process.execPath,"04-bench/greenhouse/check.mjs",greenhouse);
