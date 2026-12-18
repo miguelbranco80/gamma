@@ -883,3 +883,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 811. [Where did the missing bird go?](2026-12-18-what-does-the-desk-publish.md) Single-file review now shows how a fresh run turns the queued number into a public count.
 812. [Which count did the desk submit?](2026-12-18-the-count-before-submission.md) The display, receipt and database agree in all three versions. The corrected input explains why each version sends a different number.
 813. [Can one report expose two errors?](2026-12-18-a-second-reading-and-a-second-error.md) One program loses a correction and then understates the queued count. The short report keeps both comparisons.
+814. [Twenty minutes in one test group](2026-12-18-a-twenty-minute-test-group.md) Split the hosted work while preserving the coverage of both existing local commands and the final required job.

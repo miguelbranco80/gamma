@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [programs, analysis, recovery]
+        group: [models, applications, inference, reviews, recovery]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

@@ -20,7 +20,9 @@ test("the hosted groups cover the local run once, including a late failure", asy
   const scheduled = seen.splice(0);
   await runGroups(checks, selection([]));
   assert.deepEqual(seen, scheduled);
-  assert.deepEqual(seen, ["programs", "analysis", "recovery"]);
+  assert.deepEqual(seen, ["models", "applications", "inference", "reviews", "recovery"]);
+  const bundled = ["programs","analysis","recovery"].flatMap(k => selection(["--group",k]));
+  assert.deepEqual(bundled,scheduled);
   await assert.rejects(runGroups({ ...checks, recovery: undefined }, selection([])));
   await assert.rejects(runGroups({ ...checks, extra: () => {} }, selection([])));
   checks.recovery = async () => { throw Error("missing proof"); };
@@ -34,12 +36,30 @@ test("unknown or multiple group names cannot silently drop checks", () => {
 });
 
 test("a partial run always names the missing groups, even when every check passed", () => {
-  for (const group of groups) for (const ok of [true, false]) {
+  for (const group of [...groups,"programs","analysis"]) for (const ok of [true, false]) {
     const summary = partialSummary(group, [{ name: "Example", ok }], renderSummary);
     assert.ok(summary.includes(group + " only"));
-    assert.ok(summary.includes(groups.filter(g => g !== group).join(" and ")));
+    const selected=selection(["--group",group]);
+    const missing=summary.split("\n").find(s=>s.startsWith("A complete run"));
+    for (const name of groups) assert.equal(missing.includes(name),!selected.includes(name));
     assert.ok(summary.includes("Example"));
     assert.ok(summary.includes(ok ? "**Passed**" : "**Failed**"));
-    assert.equal(summary.includes("Single-machine TLC checks"), group === "programs");
+    assert.equal(summary.includes("Single-machine TLC checks"), selected.includes("models"));
+  }
+});
+
+test("combined local commands retain their old scope and report failure in either part", async () => {
+  for (const [name,members] of [
+    ["programs",["models","applications"]],
+    ["analysis",["inference","reviews"]]
+  ]) {
+    const selected=selection(["--group",name]);
+    assert.deepEqual(selected,members);
+    for (const failed of members) {
+      const checks=Object.fromEntries(groups.map(k=>[k,async()=>{
+        if (k===failed) throw Error("missing evidence in "+k);
+      }]));
+      await assert.rejects(runGroups(checks,selected),new RegExp("missing evidence in "+failed));
+    }
   }
 });

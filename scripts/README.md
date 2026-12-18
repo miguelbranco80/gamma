@@ -8,16 +8,16 @@ The [caller tests](refine-reactions.test.mjs) and [two application suites](../04
 
 For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
 
-The `programs` group checks [saved and issued quantities](../04-bench/automatic/README.md#can-the-press-increase-the-order) against seven edits, including an arithmetic check that a short circuit can skip.
+The `applications` group checks [saved and issued quantities](../04-bench/automatic/README.md#can-the-press-increase-the-order) against seven edits, including an arithmetic check that a short circuit can skip.
 
-The `programs` group also runs [the greenhouse](../04-bench/greenhouse/README.md) with two charging mistakes and a faulty adapter. CI compares both solver files for each version, the settled SQLite commands and the independent meter readings. The saved report includes the four source files and the meter traces.
+The `applications` group also runs [the greenhouse](../04-bench/greenhouse/README.md) with two charging mistakes and a faulty adapter. CI compares both solver files for each version, the settled SQLite commands and the independent meter readings. The saved report includes the four source files and the meter traces.
 
 The generated crash tests run up to four files in parallel, fewer on
 small machines. Each test still exercises the original worker deadlines
 and process kills. To isolate the [two overlapping callers](../04-bench/automatic/README.md#which-caller-got-the-second-answer),
 run `node --test 04-bench/automatic/batch-recovery.test.mjs`.
 
-The [hosted workflow](../.github/workflows/verify.yml) runs three groups in parallel. Each has 45 minutes for setup, verification and archiving. The final `verify` job requires every group. Individual solver and execution limits still apply. An interrupted or incomplete run has no passing verdict.
+The [hosted workflow](../.github/workflows/verify.yml) runs five groups in parallel. Each has 45 minutes for setup, verification and archiving. The final `verify` job requires every group. Individual solver and execution limits still apply. An interrupted or incomplete run has no passing verdict.
 
 ## Tools
 
@@ -41,9 +41,13 @@ npm run verify
 
 | Command | Includes |
 | --- | --- |
-| `npm run verify -- --group programs` | Program and policy models, proofs, builds, application examples and comparisons |
-| `npm run verify -- --group analysis` | Automatic reviews, answer identity, ownership, source facts and public calculations |
+| `npm run verify -- --group models` | Program and policy models, proof controls, builds, runtime tests and applications built from the guides |
+| `npm run verify -- --group applications` | Release comparisons, guard checks, independent application traces and receipt studies |
+| `npm run verify -- --group inference` | Answer identity, ownership, source facts, request bounds and public calculations |
+| `npm run verify -- --group reviews` | Automatic reviews of executable Gamma programs |
 | `npm run verify -- --group recovery` | Trace replay, request and repetition proofs, recovery, diagnostics, delivery tests and TLC mutations |
+
+The previous commands remain available. `npm run verify -- --group programs` runs `models` and `applications`. `npm run verify -- --group analysis` runs `inference` and `reviews`. Both commands list what remains unchecked.
 
 The recovery group builds the payment and publisher bindings in its own checkout. [Ticket ownership](../04-bench/authority.test.mjs) and [backup restoration](../04-bench/restore.test.mjs) load them before any test runs. The other jobs do not share a working directory.
 
