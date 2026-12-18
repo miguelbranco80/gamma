@@ -16,10 +16,10 @@ import {prefixLimits,proposals} from "./source-prefix.mjs";
 
 const limits={...prefixLimits,paths:6,perGoal:6,assignments:4,decisions:256,stores:18,ms:7000};
 
-function earlier(p,operation,request,context) {
+export function earlier(p,operation,request,context,queue) {
   try {
     p.machine.protocol.context(context);
-    p.machine.protocol.exchange(operation,request,context);
+    p.machine.protocol.exchange(operation,request,context,undefined,queue);
     return {accepted:true};
   } catch (err) {
     if (err instanceof ContractError) return {accepted:false,rule:p.checks.failure(err)};

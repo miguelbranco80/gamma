@@ -852,3 +852,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 780. [Once constructed, the key can be carried](2026-12-18-carrying-the-payout-key.md) Removing every expression hint still leaves all three Payout key equalities.
 781. [Would the old code have allowed this fee?](2026-12-18-yesterdays-fee.md) Four payment checks agreed with an extra cent. The earlier release refused it.
 782. [The bank got the right amount](2026-12-18-what-the-bank-could-not-see.md) A deliberate backend fault changed the statement and left every bank request alone. The old one-file review passed.
+783. [The second caller was waiting](2026-12-18-second-callers-record.md) Six earlier Writer checks survived removing all the current contracts. A stale item failed after the first answer.

@@ -87,6 +87,41 @@ This experiment retains a trusted baseline and tests which requirements
 already follow from the implementation. It cannot justify removing defenses
 around an external service.
 
+## Whose record comes next?
+
+```sh
+d=$(mktemp -d)
+app=04-bench/exp4-payments
+cp "$app"/{protocol,payout-v2}.gamma "$d/"
+sed -e '/^contract {/,/^}/d' -e 's/watch(batch, next/watch(batch, s.head/' \
+  "$app/writer.gamma" > "$d/writer.gamma"
+compiler/bin/gamma review "$app/writer.gamma" "$d/writer.gamma" --brief --out "$d/check"
+z3 "$d/check/prior-queue-2.smt2"
+node --test 04-bench/automatic/prior-queue.test.mjs
+```
+
+Expect `REVIEW` (exit 1). The edited Writer has no contract. The earlier
+one still requires the receipt lookup to use the first waiting entry.
+
+> Caller 2 was next. Storage.watch.item still held caller 1’s record. Old rule queued_item rejected it.
+
+The [comparison](../../../compiler/bin/model/prior-queue.mjs) assumes the
+runtime assigns one or two queued records atomically and advances when a
+local reply commits. It relates the saved fields to the assigned records
+at initialization, on every retry and when resuming the next caller.
+For each operation, require `sat unsat sat sat unsat`. An assignment can
+start, no step breaks that relation, a typed request is possible, the
+old rule can admit one and no projected construction can violate it.
+The edit above changes the final answer to `sat`.
+
+The [tests](../prior-queue.test.mjs) remove all contracts from the two
+Writers and their callers. Six earlier predicates on five operations
+still follow across 17 send occurrences. Each operation also has a real
+SQLite assignment under simulated replies. A missing caller or broken
+assignment proof leaves the positive result open. For a refusal the
+request must commit before the earlier validator rejects it. This
+doesn't establish what the earlier Writer would have sent.
+
 ## Can any ordinary reply pass for this request?
 
 A depot searches bin 1. The program requires a held bin numbered at least 1 and strictly below the requested bin. It accepts `Missing` only for requests above 1. Either rule admits answers somewhere, yet neither can accept a reply to this command.

@@ -16,6 +16,7 @@ import {inductionPlan} from "./induction.mjs";
 import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {priorExamples} from "./prior-request-run.mjs";
+import {priorQueue,checkPriorQueue} from "./prior-queue.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {solve} from "./source-prefix.mjs";
 
@@ -105,7 +106,8 @@ export async function priorRequests(compiler,files,{digests,out,peer}={}) {
     limits:"Trusts the compiler projections and Z3. No promise of reachability, delivery, answers, recipient behavior or old state. A solver model alone cannot show an actual refusal."};
   try {
     const [before,after]=files, previous=await enforcedProgram(compiler,before);
-    if (!previous.layout.rules?.some(r=>r.reply===undefined && !r.from &&
+    const writer=previous.machine.local?.role==="writer";
+    if (!previous.layout.rules?.some(r=>r.reply===undefined && (writer || !r.from) &&
       ["read","write","local"].includes(previous.layout.operations[r.operation]?.mode))) return;
     const old=await enforcedProgram(compiler,before,previous), current=await enforcedProgram(compiler,after);
     // This compiler check also requires structurally compatible protocols.
@@ -113,6 +115,12 @@ export async function priorRequests(compiler,files,{digests,out,peer}={}) {
     report.digests=[old.info.digest,current.info.digest];
     check(same(report.digests,[hash(pair.before),hash(pair.after)]) &&
       (!digests || same(digests,report.digests)),"Build changed during earlier request comparison");
+    if (writer) {
+      await priorQueue(compiler,files,old,current,report,out,peer);
+      report.status="analyzed";
+      report.evidence=seal(report);
+      return report;
+    }
     const raw=requestPlan(compiler,before);
     const source=inductionPlan(compiler,after,current.info.digest,{events:true});
     const replies=admittedReplies(compiler,after,source,current,{task:true});
@@ -173,6 +181,7 @@ export function checkedPriorRequests(report,digests) {
     if (!rows.length || new Set(rows.map(r=>r.operation)).size!==rows.length) return [];
     for (const row of rows) {
       requireThat(row.rules.length && row.rules.every(r=>r.operation===row.operation),"Unexpected prior rule");
+      if (report.assigned) {checkPriorQueue(row,report);continue;}
       if (row.status==="proved") requireThat(row.example?.prior.accepted && row.example.inputs?.length &&
         row.example.operation===row.operation && row.occurrences.length && row.occurrences.every(c=>
         c.status==="proved" && c.proof?.digest && same(c.proof.expected,["sat","sat","unsat"])),
@@ -216,10 +225,18 @@ export function priorRequestLines(e,value,compact=false) {
     const {prior,context,baseline}=example;
     const guard=prior.rule?.name??prior.error;
     const args=Object.entries(context).filter(([,x])=>Number.isSafeInteger(x));
-    const input=args.length===1?"At "+args[0][0]+" "+value(args[0][1])+", ":"";
+    const input=example.advanced?"After the first caller resumed, ":
+      args.length===1?"At "+args[0][0]+" "+value(args[0][1])+", ":"";
     const detail=baseline?" ("+baseline.change.path+" "+value(baseline.change.before)+" → "+value(baseline.change.after)+")":"";
-    const rejection=prior.rule?"Earlier "+guard+" refused it.":"Earlier checks raised "+guard+".";
-    lines.push(input+"SQLite queued "+operation+detail+". "+rejection);
+    const rejection=prior.rule?"Old rule "+guard+" rejected it.":"Earlier checks raised "+guard+".";
+    // Two tickets can carry equal records. Only distinguish the callers
+    // when SQLite assigned distinct records and the next one is known.
+    const args0=example.advanced && example.inputs.find(x=>x.instance===context.batch && x.event==="Init")?.args;
+    const first=args0?.tail?.tag==="Some" && same(args0.tail.value,example.queue.head) &&
+      !same(args0.head,args0.tail.value) && args0.head && typeof args0.head==="object" &&
+      Object.keys(example.request??{}).find(k=>same(example.request[k],args0.head));
+    if (first) lines.push("Caller 2 was next. "+operation+"."+first+" still held caller 1’s record. "+rejection);
+    else lines.push(input+"SQLite queued "+operation+detail+". "+rejection);
   }
   return lines;
 }

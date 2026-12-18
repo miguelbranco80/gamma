@@ -698,6 +698,7 @@ async function review(files, recover, peer) {
   if (e.priorRequests?.status==="disagreement" ||
       (e.priorRequests?.status==="analyzed" && !earlier.length) ||
       (e.priorRequests?.writer && e.recovery?.local?.writer && e.priorRequests.writer!==e.recovery.local.writer.compiled) ||
+      (e.priorRequests?.caller && e.recovery?.local?.task && e.priorRequests.caller!==e.recovery.local.task.compiled) ||
       (earlier.some(r=>r.status==="refused") && e.proof?.status==="proved")) {
     report.error=e.priorRequests?.error??"The earlier request checks disagree with the release evidence.";
     return "failed";

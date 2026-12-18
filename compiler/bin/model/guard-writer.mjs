@@ -67,9 +67,9 @@ export async function writerCallers(compiler, file, digest, gaps, deadline, peer
   return { p, waiting, step, children, stats, limits };
 }
 
-export async function assignments(compiler, file, pair, report, targets, gaps, deadline) {
+export async function assignments(compiler, file, pair, report, targets, gaps, deadline, peer) {
   requireThat(same(pair[0].machine.local, pair[1].machine.local), "Writer changed during caller selection");
-  const { p, waiting, step, children } = await writerCallers(compiler, file, pair[0].info.digest, gaps, deadline);
+  const { p, waiting, step, children } = await writerCallers(compiler, file, pair[0].info.digest, gaps, deadline, peer);
   for (const entry of pair) entry.replayCaller = p.machine;
   report.local = p.local;
   report.scope += " Same generated caller on both copies. A synthetic verifier accepts only an exact echo of the external reply on its original queued subject.";
@@ -121,7 +121,7 @@ export async function assignments(compiler, file, pair, report, targets, gaps, d
 
 // The solver's batch id and subject can be impossible. Ask both protocols
 // again on the actual generated command, first with the original reply.
-function rejection(pair, original, { context, queue, command }, result = original.lost.result) {
+function rejection(pair, original, { context, queue, command }, result = original.reply === null ? undefined : original.lost.result) {
   try {
     return checkLoss(pair, original, { context, request: command.payload, queue, ...(result && { result }) });
   } catch { /* The difference did not reproduce on this assignment. */ }
