@@ -857,3 +857,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 785. [What did we still have to say?](2026-12-18-five-retained-checks.md) Five retained reply checks and the code met 35 earlier requirements. Each removal produced a different failure.
 786. [The name of a string](2026-12-18-the-name-of-a-string.md) Six controls expected a missing field. We now test which parts are present and what they establish.
 787. [Who got the notice?](2026-12-18-who-got-the-notice.md) Two valid IDs traded places in the printer. The saved record still matched the model.
+788. [One answer, two changes](2026-12-18-one-answer-two-changes.md) The publisher failed review without contracts. The comparison had quietly changed two inputs.

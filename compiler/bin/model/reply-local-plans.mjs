@@ -169,7 +169,9 @@ export function localPlans(p,seed,explored,gaps) {
       proposal.steps.find(s=>s.slot===slot).reply.value=value;
       const next=tryPlan(proposal);
       if (!next || same(visible(next.callers[slot]),original)) continue;
-      const plan=align(next,tryPlan);
+      // The single-field control must preserve every earlier remote
+      // answer. Aligning the new receipt can also rewrite a prior read.
+      const plan=kind==="reply"?next:align(next,tryPlan);
       if (same(visible(plan.callers[slot]),original)) continue;
       picked.add(kind);
       plans.push({kind,slot,plan});

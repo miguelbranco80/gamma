@@ -2614,6 +2614,14 @@ Run `node --test 04-bench/automatic/reply-local-run.test.mjs` from the repositor
 
 A [second SQLite connection](../../compiler/bin/model/reply-local-store.mjs) sees the old image while checking the Writer's evidence and during the nested caller decision. After commit it must see the Writer and exactly the selected caller advance together. A changed binding, saved answer, owner or sibling discards even earlier clean examples. [One-input changes](../../compiler/bin/model/reply-local-plans.mjs) are recorded separately from edits that need two or more coordinated values.
 
+Run `node --test 04-bench/automatic/reply-local-control.test.mjs` for
+[the publisher without contracts](reply-local-control.test.mjs). For
+each of two callers, the same repository read and write can precede
+either a `Published` or `Conflict` result. Changing just `accepted` in
+the simulated repository answer switches the displayed outcome. The
+revision stays fixed. Keep the earlier read intact when testing a
+single field, even if adjusting it could make the decision more plausible.
+
 The two payment versions and the publisher gave 34 deliveries in 17 fresh paired stores. Each run uses simulated remote responses and a verifier accepting the evidence for the active request. Separate tests use the payments database and a bare Git repository. Rejecting the Writer's evidence keeps two tickets waiting across a reopen. Two simultaneous edits against one empty branch give a publication and a conflict at the same revision. These are concrete histories. They cannot establish when a Writer will deliver or whether evidence from a production system is true.
 
 ### Does complete coverage catch a wrong ledger entry?
