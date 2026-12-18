@@ -88,6 +88,7 @@ import { alarmChoiceBrief } from "./alarm-choice-brief.mjs";
 import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { echoForAnswer } from "./request-echoes.mjs";
+import { briefInfluence } from "./reply-influence-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
 import { dispatchLines } from "./ownership-dispatch.mjs";
 import { hash,same,wireKey } from "./load.mjs";
@@ -465,7 +466,7 @@ function fieldLines(e) {
     (same(read.handle,w.handle) ? " All fields matched." : "")];
 }
 
-function notable(e,r,add,remaining,callerLines,detail=add,stop) {
+function notable(e,r,add,remaining,callerLines,detail=add,stop,followed) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   const lost=lostRequestLine(e,e.currentInduction?.digest);
@@ -565,7 +566,11 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of dates) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
-  if (answer?.rank<=1) add(reply(answer,e));
+  // The pair already shows this exact mismatch and its consequence.
+  const covered=followed && answer?.field && answer.row.state===followed.state &&
+    answer.row.event===followed.event && answer.row.to===followed.to && answer.row.lines.includes(followed.line) &&
+    answer.field.answer===followed.field && answer.field.request===followed.field;
+  if (answer?.rank<=1 && !covered) add(reply(answer,e));
   terminal(e,add,stop);
   lossFields(e,add);
   unused(e,add);
@@ -936,9 +941,12 @@ export function brief(r,out) {
       .find(group=>group.every(s=>short(s)===s)) : undefined;
     if (!pair && r.status==="analyzed") for (const line of ticketExamples(e.replyLocalReads,digest,true))
       if (lines.length<limit && short(line)===line) add(line);
+    const effect=canShow && briefInfluence(e,out);
+    const show=effect && lines.length+effect.lines.length<=limit && effect.lines.every(s=>short(s)===s);
+    if (show) effect.lines.forEach(add);
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
-    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row);
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row,show && effect.x && effect.r);
     const beforeRestart=lines.length;
     recovery(e,r,add);
     // Asking for restart trials should not discard an entire sequence

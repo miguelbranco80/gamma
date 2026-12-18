@@ -97,6 +97,7 @@ import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
 import { lossAnswerProof } from "./model/loss-answer-proof.mjs";
 import { requestEchoes } from "./model/request-echoes.mjs";
+import { reviewInfluence } from "./model/reply-influence-review.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { replayBatchIdle } from "./model/batch-idle.mjs";
 import { batchAttempts } from "./model/batch-attempts.mjs";
@@ -539,7 +540,10 @@ async function review(files, recover, peer) {
     const requests=e.currentInduction?.requests;
     if (!requests || requests.some(r=>r.kind==="read")) {
       const echoes=await requestEchoes(compiler,candidate,e.currentExecutions.program.digest,out && join(out,"current"));
-      if (echoes) e.requestEchoes=echoes;
+      if (echoes) {
+        e.requestEchoes=echoes;
+        e.replyInfluence=await reviewInfluence(compiler,candidate,e,out && join(out,"current"));
+      }
     }
     const retries = await retryHandoffs(compiler,candidate,e.currentExecutions.program.digest,writes);
     if (retries) e.retryHandoffs = retries;
@@ -580,7 +584,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.lossAnswers,e.requestEchoes,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.lossAnswers,e.requestEchoes,e.replyInfluence,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.replyContrasts,e.receiptOrigins,e.quantities,e.offeredRecords,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
     ...singleContrasts.map(({key})=>e[key+"Contrast"])]) {
     if (check?.status==="disagreement") {

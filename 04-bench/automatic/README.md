@@ -829,6 +829,35 @@ decisions. Tasks, deferred events, keyed replies and several writes from
 one exit need other checks. Unrelated timers, emissions, failed decisions,
 service truth, actual remote effects and progress are outside the claim.
 
+### Can I see the two print orders?
+
+```sh
+d=$(mktemp -d)
+sed 's/q.run == round.run/q.run.artwork == round.run.artwork/' \
+  04-bench/auto-holdout/dispatch/dispatch.gamma > "$d/app.gamma"
+compiler/bin/gamma review "$d/app.gamma" --brief --out "$d/review"
+z3 "$d/review/current/reply-influence.smt2"
+node --test 04-bench/automatic/reply-influence-review.test.mjs
+```
+
+This edit keeps the artwork check and drops the quantity comparison.
+For the same order the press can quote one or two copies. Changing just
+that answer changes the eventual booking from one copy to two. In the
+[original](../auto-holdout/dispatch/dispatch.gamma), a changed answer
+can instead remove a booking altogether. With the edited quantity,
+every public view on matched successful steps can stay the same even
+though the press gets a different order.
+
+See `evidence.replyInfluence` in `report.json`. Each row refers to one
+read reply, exit and field selected by [the earlier question](#which-file-did-the-program-ask-for).
+Compare Z3's answers with `analysis.proof.expected`. The actual adapter
+calls, including the absent call on a one-sided booking, are in
+`examples.results[].writes`. [The review](../../compiler/bin/model/reply-influence-review.mjs)
+checks the same source digest, decisions, public views, read inventory,
+requests and saved results. The [short report](../../compiler/bin/model/reply-influence-text.mjs)
+omits examples requiring another simultaneous mismatch. A missing
+example cannot establish that the quantity is irrelevant.
+
 ### Which part of the reply changed the decision?
 
 ```sh

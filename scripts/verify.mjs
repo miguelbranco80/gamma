@@ -684,6 +684,7 @@ const checks = {
       "04-bench/automatic/batch-recovery.test.mjs", "04-bench/automatic/recovery-settlements.test.mjs", "04-bench/automatic/recovery-timer-writes.test.mjs", "04-bench/automatic/recovery-timers.test.mjs", "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs",
       "04-bench/automatic/request-echoes.test.mjs",
       "04-bench/automatic/reply-influence.test.mjs",
+      "04-bench/automatic/reply-influence-review.test.mjs",
       "04-bench/automatic/retired-writes.test.mjs", "04-bench/automatic/loss-answer-proof.test.mjs", "04-bench/automatic/loss-details.test.mjs", "04-bench/automatic/lantern.test.mjs", "04-bench/automatic/after-loss.test.mjs", "04-bench/automatic/after-loss-audit.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");
     gate("Write attempts strictly before the adapter cutoff", process.execPath,
