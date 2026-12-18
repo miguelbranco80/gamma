@@ -2717,13 +2717,40 @@ The same check works for `let answer = decide(x)` followed by `enter Done(answer
 
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
+### Can a proof and a test agree about the wrong program?
+
+Yes. In an isolated copy of the compiler we made named arguments
+follow their positions. Consider a method declared with `pickup`
+first and `dropoff` second.
+
+```gamma
+send Lift.move(dropoff: lane, pickup: 7, timeout: 1s)
+```
+
+| Start | Expected pickup, dropoff | Faulty proof and SQLite |
+| --- | --- | --- |
+| `lane = 7` | 7, 7 | 7, 7 |
+| `lane = 12` | 7, 12 | 12, 7 |
+
+The original exit inventory still matched. The wrong rule passed its
+solver checks and matched the generated program. The compiler now
+checks the [actual decision against the typed source](../../compiler/src/decision/validate.rs).
+The altered compiler reports `E0801` at the send. The release compiler
+gave the correct answer in both cases before and after this change.
+
+Run `node --test 04-bench/automatic/decision-translation.test.mjs`
+with Rust, Node, Z3 and a built CLI. The [test](decision-translation.test.mjs)
+builds temporary compilers, checks that all six entry points used here
+reject the fault, then demonstrates what can happen when the compiler
+ignores the check. It changes no source in the checkout.
+
 ### Did every branch reach the proof?
 
 A solver can return a valid answer about an incomplete set of paths. In a test, keeping just the branch taken on one input hid an alternative retry count. The TypeScript executable was unchanged.
 
 A [second compiler walk](../../compiler/src/refine/scalar/induction/coverage.rs) lists the commits in every lowered handler before filtering by any conditions. The [reader](../../compiler/bin/model/decision-coverage.mjs) checks the order and number of exits, destination, entry versus stay, request names, kinds, locations, whether sends and local replies are conditional, and the first attempt binding and cancellation site in each handler. It also compares the name and delay of every timer that an entry arms to the destination's declaration. A stay must arm none. The receipt projection can split one commit into several alternatives. Each part must arrive once and in order.
 
-Run `node --test 04-bench/automatic/decision-coverage.test.mjs`. Deleting either side of a branch, unconditionally issuing a conditional send, changing the destination or losing one part of a receipt prevents a proof. Both walks start at the same checked decisions. A shared lowering mistake, an incorrect formula for a guard or a wrong argument can survive a structural comparison.
+Run `node --test 04-bench/automatic/decision-coverage.test.mjs`. Deleting either side of a branch, unconditionally issuing a conditional send, changing the destination or losing one part of a receipt prevents a proof. Both walks start at the same checked decisions. The [source check](../../compiler/README.md#checking-the-translation) now checks their construction first. A structural comparison can still miss an incorrect formula for a guard.
 
 The amount, caller match and dispatch cutoff proofs also check the
 stored projection again before using it. For example, a queue can

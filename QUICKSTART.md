@@ -86,6 +86,7 @@ external Bank {
   send readonly lookup(key: String, timeout: Duration) -> Found | NotFound | TimedOut
 }
 ```
+- Named arguments follow their labels. `send Bank.charge(timeout: 1s, key: "order-7")` sends `"order-7"` as the key. The compiler [checks those bindings again](compiler/README.md#checking-the-translation) before generating code or proofs.
 - **`emit`** is an optional one-way notification. It has no reply and can be lost on a crash.
 - A transition issuing a `send` must finish in a nonterminal state that accounts for the answer (`E0609`). For example, queue a write and enter `Saving`, then enter `Done` when the answer arrives.
 - **`send`** queues a request. Supply an explicit `timeout:` in milliseconds (`E0311`). A constant must be in `1..2147483647` (`E0321`). The runtime checks computed values too.

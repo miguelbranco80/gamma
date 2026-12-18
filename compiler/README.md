@@ -61,6 +61,30 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
 
+## Checking the translation
+
+The [decision tree](src/decision.rs) resolves command arguments,
+destinations and timers once. Execution and verification both depend on
+those choices. A separate [walk](src/decision/validate.rs) checks this
+tree against the typed source before either backend receives it. For
+example, two arguments of type `Int` can be silently interchanged by a
+broken translator. The check looks up the exact parameter declaration,
+checks the original label or positional index and compares the borrowed
+expression with its original occurrence.
+
+It checks each statement and branch in order, including matches,
+resource closes on the same line, and the timer attached to an entry.
+A disagreement stops compilation with `E0801` at the affected source.
+This is an internal consistency error. Check the compiler build before
+changing a valid application.
+
+The walk starts after parsing, task translation and type checking. It
+does not prove those steps, the computed projection annotations, or
+the meaning each backend gives an expression. See [the compiler
+experiment](../04-bench/automatic/README.md#can-a-proof-and-a-test-agree-about-the-wrong-program).
+Run `cargo test --locked --manifest-path compiler/Cargo.toml decision::validate`
+for the [direct controls](src/decision/validate/tests.rs).
+
 ## Exporting a pure function
 
 From the repository root after building, with Lean 4.22.0 on PATH or an absolute `LEAN` path, reproduce the payment proof in a fresh directory. If you used `npm run tools:lean`, set `export LEAN="$PWD/tools/lean-4.22.0/bin/lean"` first. The [complete verification suite](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) finds this local installation automatically.

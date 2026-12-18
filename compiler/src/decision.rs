@@ -5,6 +5,8 @@
 //! expressions borrow the checked syntax. Effect parameters, destinations
 //! and entry timers are resolved here, before either backend runs.
 
+mod validate;
+
 use crate::ast::*;
 use crate::checker::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,6 +177,7 @@ impl<'a> Module<'a> {
             .as_mut()
             .map(|m| crate::projection::annotate(program, m))
             .unwrap_or_default();
+        validate::validate(program, machine.as_ref())?;
         Ok(Self {
             program,
             machine,
