@@ -468,9 +468,10 @@ const checks = {
     controlMutations();
     gate("Decision lowering checked against the original source", process.execPath, "--test",
       "04-bench/automatic/decision-translation.test.mjs", "04-bench/automatic/guard-source.test.mjs",
-      "04-bench/automatic/assignment-source.test.mjs", "04-bench/automatic/source-assignment-safety.test.mjs", "04-bench/automatic/task-assignments.test.mjs");
+      "04-bench/automatic/assignment-source.test.mjs", "04-bench/automatic/source-assignment-safety.test.mjs", "04-bench/automatic/task-assignments.test.mjs",
+      "04-bench/automatic/view-source.test.mjs");
     gate("Compare source choices and invert every projected exit", process.execPath,
-      "04-bench/automatic/guard-source-audit.mjs","--mutate","--assignments",
+      "04-bench/automatic/guard-source-audit.mjs","--mutate","--assignments","--views",
       "04-bench/exp1-scheduler/scheduler.gamma",
       "04-bench/exp2-payout/payout.gamma",
       "04-bench/exp4-payments/writer.gamma",

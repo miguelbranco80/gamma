@@ -10,14 +10,16 @@ import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {checkSourceGuards} from "../../compiler/bin/model/guard-source.mjs";
 import {checkDecisions,CoverageError} from "../../compiler/bin/model/decision-coverage.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
+import {auditViews} from "./view-source-audit.mjs";
 import {auditAssignments} from "./assignment-audit.mjs";
 
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const {positionals,values}=parseArgs({allowPositionals:true,options:{
-  history:{type:"string"},mutate:{type:"boolean"},assignments:{type:"boolean"}
+  history:{type:"string"},mutate:{type:"boolean"},assignments:{type:"boolean"},views:{type:"boolean"}
 }});
 const summary={plans:0,invalid:0,handlers:0,exits:0,checks:0,changed:0};
 if (values.assignments) summary.assignments={fields:0,checked:0,inactive:0,open:0,answers:0,changed:0};
+if (values.views) summary.views={pairs:0,checked:0,infeasible:0,noResult:0,open:0,unwritten:0,terminal:0,text:0,answers:0,changed:0};
 function inspect(file,dir) {
   const p=inductionPlan(gamma,file,undefined,{guardOut:dir});
   const handlers=p.handlers.filter(h=>h.routes.length>1);
@@ -37,6 +39,7 @@ function inspect(file,dir) {
     assert.deepEqual(input.handlers,p.handlers);
   }
   if (values.assignments) auditAssignments(input,p.assignments,dir,values.mutate,summary.assignments);
+  if (values.views) auditViews(gamma,file,dir,p,values.mutate,summary.views);
   if (!branches) return;
   const path=join(dir,proof.file);
   assert.equal(hash(readFileSync(path)),proof.digest,file);
@@ -81,4 +84,5 @@ if (values.history) {
 assert.ok(summary.plans>0,"Pass one or more programs or --history DIRECTORY");
 if (values.mutate) assert.equal(summary.changed,summary.exits);
 if (values.assignments && values.mutate) assert.equal(summary.assignments.changed,summary.assignments.checked);
+if (values.views && values.mutate) assert.equal(summary.views.changed,summary.views.checked);
 console.log(summary);

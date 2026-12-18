@@ -20,7 +20,12 @@ impl Plan<'_> {
                 .unwrap_or_default();
             // Execute the declared view on the destination. No unbound
             // field from the prior state or handler is available here.
+            // Keep append atoms local to the public read. The scalar
+            // query treats them as arbitrary. Source comparison can
+            // separately require a consistent interpretation of joins.
+            self.text = Some(super::text::Text::default());
             values.extend(self.value(&view.name, &env, &arm.value));
+            self.text = None;
         }
         let shape: Shape = values
             .iter()

@@ -74,11 +74,13 @@ pub(super) fn read(p: &Program) -> String {
             .iter()
             .map(|a| {
                 format!(
-                    r#"{{"state":{},"line":{},"binding":{},"body":{}}}"#,
+                    r#"{{"state":{},"line":{},"binding":{},"body":{},"source":{}}}"#,
                     string(&a.tag),
                     a.line,
                     binding(a.binding.as_deref()),
-                    body(&a.value)
+                    body(&a.value),
+                    crate::decision::guards::views::source(p, v, a)
+                        .unwrap_or_else(|| "null".into())
                 )
             })
             .collect::<Vec<_>>();

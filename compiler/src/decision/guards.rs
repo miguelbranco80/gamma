@@ -4,6 +4,7 @@
 use crate::{ast::*, json::string};
 
 mod outputs;
+pub(crate) mod views;
 
 fn path(e: &Expr) -> Option<String> {
     match e {

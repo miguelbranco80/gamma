@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { checkDecisions, CoverageError } from "./decision-coverage.mjs";
 import { checkSourceGuards } from "./guard-source.mjs";
 import { checkSourceAssignments } from "./assignment-source.mjs";
+import { checkSourceViews } from "./view-source.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
@@ -30,7 +31,7 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut } = {}) {
+export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut, viewOut = guardOut } = {}) {
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
   const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
@@ -41,6 +42,10 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   plan.guards = checkSourceGuards(plan,guardOut);
   plan.assignments = checkSourceAssignments(plan,guardOut);
+  if (views && plan.replySchema.views.length) {
+    plan.viewProjection = checkSourceViews(plan,viewOut);
+    for (const v of plan.viewReads.views) for (const arm of v.arms) delete arm.source;
+  }
   delete plan.assignmentSource;
   delete plan.guardSource;
   delete plan.guardFunctions;
@@ -406,7 +411,17 @@ export function sourceFacts(compiler, file, out) {
   let plan;
   try {
     plan = inductionPlan(compiler, file, undefined, {guardOut:out});
-    return {...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
+    const result={...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
+    if (plan.replySchema.views.length) {
+      try {
+        const reads=inductionPlan(compiler,file,plan.digest,{views:true,viewOut:out});
+        result.viewProjection=reads.viewProjection;
+      } catch (error) {
+        if (error instanceof CoverageError) throw error;
+        result.viewProjection={status:"unverified",error:error.message.slice(0,300)};
+      }
+    }
+    return result;
   } catch (error) {
     if (error instanceof CoverageError) throw error;
     // Keep the build identity for independent analyses. Only a certified

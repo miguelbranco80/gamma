@@ -2933,6 +2933,46 @@ trusts the earlier translation of `task` into a machine. A misplaced
 checkpoint shared by both sides would require a separate test of
 [that translation](../../compiler/src/task.rs).
 
+### Does the model show the right amount?
+
+A customer sees 97 after settling a quote for 100 with a fee of 3.
+[Change](view-source.test.mjs) only the solver formula for the
+public read from subtraction to addition. The account still enters
+`Paid`. The branch, the saved amounts and the executable still agree.
+The model would tell us that the customer saw 103.
+
+`gamma review` [evaluates each view arm](../../compiler/bin/model/view-source.mjs)
+on the fields saved by each incoming transition, including a stay.
+For credit there must be a possible transition and a successful source
+read. The two answers must agree on that transition, then agree again
+with the input and route restrictions removed. A solver projection
+that restricts the fee to zero cannot hide a difference. An absent
+option needs no stored payload. An active receipt needs its own field.
+
+```sh
+d=$(mktemp -d)
+f=04-bench/exp4-payments/payout.gamma
+compiler/bin/gamma review "$f" --out "$d/payment"
+z3 "$d/payment/current/source-views.smt2"
+node --test 04-bench/automatic/view-source.test.mjs
+node 04-bench/automatic/guard-source-audit.mjs --views --mutate "$f"
+```
+
+The [audit](view-source-audit.mjs) counts once for each transition and
+view version. Its first run on the 250 programs compared 1,703 live
+and 2,150 terminal results. One exit was impossible. Twelve reads in
+Rooms still lacked a saved field. Five arms had no incoming transition.
+There were 15,416 solver answers to replay. Changing one active result
+on each of 103 checked pairs in the six CI examples always failed.
+
+A model can agree with a calculation that sometimes fails. In the
+same account, the largest safe integer minus `-1` overflows. SQLite
+reproduces that error and review fails even though the calculations
+agree for all successful reads. A checked view trusts the projected
+saved fields. The [assignment check](#can-the-right-exit-carry-the-wrong-quote)
+tests those separately. Neither establishes a reachable history or the
+correctness of an actual host rendering.
+
 ### Did every branch reach the proof?
 
 A solver can return a valid answer about an incomplete set of paths. In a test, keeping just the branch taken on one input hid an alternative retry count. The TypeScript executable was unchanged.

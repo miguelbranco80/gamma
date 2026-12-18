@@ -176,6 +176,12 @@ export function printInduction(r, log = console.log) {
   if (a?.fields) log("  Compared "+a.checked+" of "+a.fields+
     " saved or outgoing values with "+(a.task?"the generated task checkpoints":"the source")+". "+a.inactive+
     " inactive on these paths, "+a.open+" open."+(a.unlisted?" Some declarations could not be enumerated.":""));
+  const v=r.viewProjection;
+  if (v?.pairs) log("  Compared "+v.checked+" of "+v.pairs+
+    " public reads with the view code, one per transition and view. "+v.infeasible+" impossible, "+
+    v.noResult+" without a valid result, "+
+    v.open+" open."+(v.unwritten.length?" "+v.unwritten.length+" view arms have no incoming transition.":""));
+  if (v?.status==="unverified") log("  Public result comparison unavailable.",v.error);
   printSafety(r.evaluation, log);
   printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs", " for arbitrary stored values");
   if (r.stats?.unresolved) log("  Some state conjectures were unresolved and discarded. See --json.");
