@@ -167,7 +167,7 @@ async function trial(dir, pair, target, found, claimed, gaps) {
     before: before.outcome, after: after.outcome };
 }
 
-export async function guardHistories(compiler, files, evidence, provenance) {
+export async function guardHistories(compiler, files, evidence, provenance, {peer}={}) {
   if (evidence?.status !== "loss") return;
   const gaps = new Set();
   const report = {
@@ -183,7 +183,7 @@ export async function guardHistories(compiler, files, evidence, provenance) {
       requireThat(pair.every(p => p.machine.local?.role === "task") && same(pair[0].machine.local, pair[1].machine.local),
         "A Writer requires an assigned caller queue");
       // Hold the actual previous peer fixed while changing only the task.
-      pair[0] = await beforeHandoff(compiler, files[0], pair[0]);
+      pair[0] = await beforeHandoff(compiler, files[0], pair[0], peer);
       pair[1].replayWriter = pair[0].replayWriter;
       report.local = pair[0].info.local;
       report.scope += " The original Writer is bound on both copies. Stops before it processes a local call.";
@@ -192,7 +192,7 @@ export async function guardHistories(compiler, files, evidence, provenance) {
     const hints = provenance?.status==="analyzed" && same(provenance.digests,evidence.digests) ? provenance.checks : [];
     if (targets.length > bounds.targets) gaps.add("Target limit");
     const deadline = performance.now() + 5000;
-    const samples = writer && await assignments(compiler, files[0], pair, report, targets, gaps, deadline);
+    const samples = writer && await assignments(compiler, files[0], pair, report, targets, gaps, deadline, peer);
     for (const original of targets.slice(0, bounds.targets)) {
       let target = original;
       if (performance.now() > deadline) { gaps.add("Time limit"); break; }

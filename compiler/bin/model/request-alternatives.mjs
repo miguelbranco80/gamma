@@ -19,7 +19,7 @@ export function requestAlternatives(plan,target,bind,earlier,limits,remaining) {
   const options=[],sites=[];
   for (const h of plan.handlers) for (const r of h.routes) for (const s of r.sends) {
     if (s.operation!==target.operation) continue;
-    if (s.kind!==(target.readonly?"read":"write") || sites.length>=limits.sends) return;
+    if (s.kind!==(target.local?"local":target.readonly?"read":"write") || sites.length>=limits.sends) return;
     const body=bind(copy("request",s.shape,s.fields));
     const context=bind(copy("context",plan.context,h.vars));
     // Keep even an entirely opaque send as an alternative. Choosing

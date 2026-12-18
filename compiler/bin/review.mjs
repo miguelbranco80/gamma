@@ -116,6 +116,7 @@ import { retainedValues } from "./model/validator-history.mjs";
 import { guardsAtSource } from "./model/guard-at-source.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
 import {comparePriorRequests,earlierRows} from "./model/prior-requests.mjs";
+import {comparePriorReplies,earlierReplies} from "./model/prior-replies.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { decisions } from "./model/decisions.mjs";
 import { brief } from "./model/brief.mjs";
@@ -486,6 +487,7 @@ async function review(files, recover, peer) {
     }
     await compareGuards(compiler,files,e,out);
     await comparePriorRequests(compiler,files,e,out,peer);
+    await comparePriorReplies(compiler,files,e,out,peer);
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
@@ -694,6 +696,11 @@ async function review(files, recover, peer) {
     report.error = "A validator model disagrees with a generated validator or public input.";
     return "failed";
   }
+  const replies=earlierReplies(e);
+  if (e.priorReplies?.status==="disagreement" || e.priorReplies?.status==="analyzed" && !replies.length) {
+    report.error=e.priorReplies?.error??"Earlier reply checks disagree with the release evidence.";
+    return "failed";
+  }
   const earlier=earlierRows(e);
   if (e.priorRequests?.status==="disagreement" ||
       (e.priorRequests?.status==="analyzed" && !earlier.length) ||
@@ -770,7 +777,7 @@ async function review(files, recover, peer) {
   }
   // A proof of the common decisions can settle a syntactic change, e.g.
   // cents / 100 and (cents / 10) / 10. Keep its source differences visible.
-  if (earlier.some(r=>r.status==="refused")) return "review";
+  if (earlier.some(r=>r.status==="refused") || replies.some(r=>r.status==="refused")) return "review";
   if (e.guardAdmission?.status === "loss") return "review";
   if (report.changes.some(x => x.basis !== "source" || e.proof.status !== "proved")) return "review";
   if (e.proof.status === "proved" && e.proof.enforcement === "included"

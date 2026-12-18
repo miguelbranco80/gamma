@@ -75,7 +75,7 @@ function wire(value) {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wire(v)]));
 }
 
-function exchange(previous, reply, values, source) {
+export function exchange(previous, reply, values, source) {
   const data = { context: {}, request: {} };
   if (reply !== null) data.reply = { tag: reply };
   if (source) data.queue = { operation: source };

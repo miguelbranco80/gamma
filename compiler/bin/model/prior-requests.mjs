@@ -193,7 +193,7 @@ export function checkedPriorRequests(report,digests) {
   } catch {return [];}
 }
 
-const digests=e=>["previous","current"].map(k=>{
+export const releaseDigests=e=>["previous","current"].map(k=>{
   const plan=e[k+"Induction"]?.digest,run=e[k+"Executions"]?.program?.digest;
   if (plan && run && plan!==run) return;
   return plan??run;
@@ -201,14 +201,14 @@ const digests=e=>["previous","current"].map(k=>{
 
 export async function comparePriorRequests(compiler,files,e,out,peer) {
   if (e.compatibility?.status!=="compatible" || e.previous?.automatic?.omittedRuntimeRules===0) return;
-  const ids=digests(e);
+  const ids=releaseDigests(e);
   if (!ids.every(Boolean)) return;
   const result=await priorRequests(compiler,files,{digests:ids,out,peer});
   if (result) e.priorRequests=result;
 }
 
 export function earlierRows(e) {
-  return checkedPriorRequests(e.priorRequests,digests(e));
+  return checkedPriorRequests(e.priorRequests,releaseDigests(e));
 }
 
 export function priorRequestLines(e,value,compact=false) {

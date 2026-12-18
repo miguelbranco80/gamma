@@ -57,7 +57,7 @@ function step(program,frame,row,queue) {
   return next;
 }
 
-function rebuild(p,plan) {
+export function rebuild(p,plan) {
   for (const caller of plan.callers) {
     let frame;
     for (const row of caller.path) frame=step(p,frame,row).frame;
@@ -119,7 +119,7 @@ function align(plan,tryPlan) {
   return plan;
 }
 
-function* options(answer) {
+export function* options(answer) {
   const fields=leaves(answer);
   for (const {path,value} of fields) yield ["reply",replace(answer,path,alternate(value))];
   for (const x of new Set(fields.map(f=>f.value))) {

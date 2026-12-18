@@ -93,3 +93,49 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
         checks.join(",")
     ))
 }
+
+// Check each old reply predicate separately. Never re-bind its expression
+// against candidate helpers. The shared base is the candidate's accepted
+// request and the prior request *type*. Previous request enforcement has
+// its own independent comparison.
+pub(crate) fn prior_reply_plan(previous: &str, candidate: &str) -> Result<String, String> {
+    let a = checked(previous).map_err(|_| "Invalid previous release")?;
+    let b = checked(candidate).map_err(|_| "Invalid candidate release")?;
+    if !compare(&a, &b).is_empty() {
+        return Err("Reply comparison requires structural compatibility".into());
+    }
+    let mut checks = vec![];
+    let mut isolated = a.clone();
+    for item in a.contract.iter().flat_map(|c| &c.items) {
+        let ContractItem::Enforce(rule) = item else {
+            continue;
+        };
+        let Some(reply) = &rule.reply else {
+            continue;
+        };
+        if checks.len() >= 64 {
+            return Err("Too many prior reply predicates".into());
+        }
+        let operation = format!("{}.{}", rule.ext, rule.operation);
+        isolated.contract.as_mut().unwrap().items = vec![item.clone()];
+        // Reverse the arguments deliberately. oldTyped and oldAccepts
+        // are the candidate's type and guards. newAccepts is the goal.
+        let result = match guard_query(&b, &isolated, &operation, Some(reply)) {
+            Ok(query) => format!(r#""query":{query}"#),
+            Err(why) => format!(r#""reason":{}"#, string(&why)),
+        };
+        checks.push(format!(
+            r#"{{"operation":{},"reply":{},"name":{},"line":{},{result}}}"#,
+            string(&operation),
+            string(reply),
+            string(&rule.name),
+            rule.line,
+        ));
+    }
+    Ok(format!(
+        r#"{{"before":{},"after":{},"checks":[{}]}}"#,
+        generated(&a, previous)?,
+        generated(&b, candidate)?,
+        checks.join(",")
+    ))
+}

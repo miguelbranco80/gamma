@@ -5099,7 +5099,9 @@ on each new construction, then requires a committed example. A changed
 payment amount and an old rule refusal can both appear in the brief review.
 For a [two-caller Writer](upgrade-guards/README.md#whose-record-comes-next),
 this includes comparing the outgoing item to the second caller's record
-after the first one resumes.
+after the first one resumes. [Answers have a separate check](upgrade-guards/README.md#would-the-older-release-accept-that-answer).
+For example, the program can still archive the wrong digest even when
+every request is correct.
 
 ### Can an upgrade calculate the same saved value?
 

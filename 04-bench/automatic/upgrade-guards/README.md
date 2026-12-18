@@ -122,6 +122,48 @@ assignment proof leaves the positive result open. For a refusal the
 request must commit before the earlier validator rejects it. This
 doesn't establish what the earlier Writer would have sent.
 
+## Would the older release accept that answer?
+
+```sh
+d=$(mktemp -d)
+app=04-bench/exp6-first-use/files/main.gamma
+sed 's/result == sha256/result == result/g' "$app" > "$d/edit.gamma"
+compiler/bin/gamma review "$app" "$d/edit.gamma" --brief --out "$d/check"
+z3 "$d/check/prior-reply-1.smt2"
+node --test 04-bench/automatic/prior-replies.test.mjs
+```
+
+Expect `CHANGED` (exit 1). All three requests still meet the earlier
+rules. Both replies can now archive the wrong digest. The first solver
+file returns `sat sat sat`. Both versions can agree on a reply. A typed
+reply can violate the old rule. The new version can accept such a reply.
+The [SQLite replay](../../../compiler/bin/model/prior-reply-run.mjs)
+actually archives it on a copy of the candidate's pending work.
+
+[Check each old predicate separately](../../../compiler/bin/model/prior-replies.mjs),
+even two on the same answer. In `evidence.priorReplies`, read the results
+under their shared assumptions. A request must meet the earlier type
+and pass the candidate's request checks. See `priorRequests` separately.
+
+| Result | What was checked |
+| --- | --- |
+| `implied` | There is a reply both admit and none the candidate admits that breaks this predicate, within the supported protocol model. |
+| `committed` | Every linked Writer reply expression meets the earlier predicate under the stated assumptions. A real two-caller batch also committed with simulated services. |
+| `refused` | A candidate run committed a simulated answer that failed the old predicate on the same request. |
+| `open` | For example a gate accepts no replies, the projection is incomplete, the partner is missing or the proposed refusal could not be reproduced. |
+
+The [local comparison](../../../compiler/bin/model/prior-reply-local.mjs)
+tries the Writer's decisions, then adds its incoming checks and finally
+its own outgoing reply check if needed. SQLite matches the original
+subject before resuming the caller. For Payout the decisions already
+bind the operation and posting to the correct item.
+
+A [separate control](../prior-replies.test.mjs) leaves every check
+intact. A simulated receipt names a missing ledger entry. A host
+accepting an echo lets the caller return `Paid`. A host looking up the
+entry rejects that same reply and both machines roll back. An admitted
+answer can still be false.
+
 ## Can any ordinary reply pass for this request?
 
 A depot searches bin 1. The program requires a held bin numbered at least 1 and strictly below the requested bin. It accepts `Missing` only for requests above 1. Either rule admits answers somewhere, yet neither can accept a reply to this command.

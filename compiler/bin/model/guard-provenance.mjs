@@ -139,6 +139,10 @@ function check(plan,target,dir,index,deadline) {
   return row;
 }
 
+export function priorReplyPlan(compiler,files) {
+  return JSON.parse(invoke(compiler,["__prior-reply-plan",...files]));
+}
+
 export function requestPlan(compiler,file) {
   return JSON.parse(invoke(compiler,["__request-plan",file]));
 }

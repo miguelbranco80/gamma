@@ -2,6 +2,7 @@
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { localHighlights } from "./reply-local-reads.mjs";
 import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
+import {priorReplyLines} from "./prior-replies.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -228,6 +229,7 @@ function comparison(r,e,add,remaining) {
     if (changed) add(changed);
   }
   for (const line of prior) add(line);
+  for (const line of priorReplyLines(e,true)) add(line);
   const guard = e.guardHistories?.witnesses?.[0], saved = e.validatorHistories?.witnesses?.[0];
   if (guard) {
     const item = guard.operation+" #"+guard.command.attemptId;

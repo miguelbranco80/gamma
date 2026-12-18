@@ -101,6 +101,7 @@ import { printTimeoutLoops } from "./timeout-loops.mjs";
 import { printRecurrence } from "./recurrence.mjs";
 import { printGuards } from "./guard-review.mjs";
 import {priorRequestLines} from "./prior-requests.mjs";
+import {priorReplyLines} from "./prior-replies.mjs";
 import { printAnswers } from "./answer-text.mjs";
 import { printReceiptPaths } from "./receipt-paths.mjs";
 import { printWriteOutcomes } from "./write-outcomes.mjs";
@@ -602,6 +603,7 @@ function compare(r, e) {
   if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
   printGuards(e,value);
   for (const line of priorRequestLines(e,value)) console.log("  "+line);
+  for (const line of priorReplyLines(e)) console.log("  "+line);
   if (e.proof && !c && !e.sourceReplay?.change) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));

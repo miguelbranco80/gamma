@@ -126,9 +126,7 @@ impl Inputs<'_> {
                         params,
                         replies,
                         ..
-                    } if (!*local || reply.is_none())
-                        && format!("{}.{name}", ext.name) == operation =>
-                    {
+                    } if format!("{}.{name}", ext.name) == operation => {
                         Some((params, replies, *local))
                     }
                     _ => None,
