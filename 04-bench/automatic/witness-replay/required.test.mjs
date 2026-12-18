@@ -675,3 +675,108 @@ test("the same operation issued into a different state cannot survive enter",asy
   assert.equal(e.inputs.at(-1).event.attemptId,4);
   assert.equal(e.observed.state,"Open");
 });
+
+const copiedRetry=`module Clearance
+version 1
+type Door = Nat where self > 0 && self <= 2
+type Selection { manual: Bool, original: Door }
+event { Edit }
+external Desk { send readonly check(door: Door, timeout: Duration) -> Released(Door) | TimedOut }
+states v1 { Pending(Selection) terminal Open terminal Locked }
+machine Clearance(requested: Door) uses Desk {
+  init(manual: Bool) => {
+    if manual { send Desk.check(requested, timeout: 1s) enter Pending(Selection { manual:true, original:requested }) }
+    else { send Desk.check(2, timeout: 1s) enter Pending(Selection { manual:false, original:2 }) }
+  }
+  state Pending(p) {
+    on Edit => stay Pending(p)
+    on Desk.check::Released(actual) => {
+      if p.manual && actual != requested { enter Open } else { enter Locked }
+    }
+    on Desk.check::TimedOut => {
+      if p.manual { send Desk.check(p.original, timeout: 1s) enter Pending(p) }
+      else { send Desk.check(2, timeout: 1s) enter Pending(p) }
+    }
+  }
+}
+view v1 -> String { Pending(_) => "pending" Open => "open" Locked => "locked" }
+contract { enforce same_door on Desk.check::Released(door, actual) => actual == door }`;
+
+test("a retry may copy the original value only on the branch that needs it",t=>{
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",opening);
+  for (const copy of [false,true]) {
+    const out=copy?"always":"sometimes";
+    save("office.gamma",copy?copiedRetry.replace("original:2","original:requested"):copiedRetry);
+    assert.deepEqual(run(["Reach_opens"],1,["--out",out]).diagnostics.map(d=>d.code),["E0827"]);
+    const read=f=>readFileSync(join(dir,out,f),"utf8");
+    const table=JSON.parse(read("witness-states.json"));
+    const [goal]=table.admissions.sites[0].live.blocked;
+    assert.deepEqual(goal.priorIssues.incoming.map(k=>k.event),
+      [null,null,"Edit","Desk.check::TimedOut","Desk.check::TimedOut"]);
+    assert.equal(table.states.find(s=>s.tag==="Pending").facts.some(f=>f.a==="saved.original" &&
+      f.op==="==" && f.b==="start.requested"),copy);
+    const smt=read(table.proof.file);
+    const solve=s=>spawnSync("z3",["-in","-smt2","-T:8"],{input:s,encoding:"utf8"}).stdout.trim();
+    assert.equal(solve(smt),"sat\nunsat");
+    // Break the state written at launch, then the state left by a retry.
+    const lostStart=smt.replace(/(\(= xorigin\d+_\d+ true\) )\(= xorigin\d+_\d+ xchange_\d+\)/,"$1true");
+    assert.equal(solve(lostStart),"sat\nsat");
+    const [,original]=smt.match(/; Pending on Desk\.check::TimedOut -> Pending at L\d+\n; [^\n]*?x(\d+)=saved\.original/);
+    const lostRetry=smt.replace(new RegExp("\\(= xretry\\d+_\\d+ xchange_"+original+"\\)"),"true");
+    assert.equal(solve(lostRetry),"sat\nsat");
+  }
+  const wrong="Pending(p with { original:2 })";
+  for (const [source,id] of [
+    [copiedRetry.replace("original:requested","original:2"),2],
+    [copiedRetry.replace("stay Pending(p)","stay "+wrong),2],
+    [copiedRetry.replace("enter Pending(p)","enter "+wrong),3],
+  ]) {
+    save("office.gamma",source);
+    const e=run(["Example_opens"],0).witnesses[0].execution;
+    assert.equal(e.observed.state,"Open");
+    assert.equal(e.inputs.at(-1).event.attemptId,id);
+    assert.equal(e.inputs.at(-1).event.payload,2);
+  }
+});
+
+test("an oversized retry proof keeps the command link unconfirmed",t=>{
+  const {save,run}=workspace(t);
+  const tree=(lo,n)=>{
+    if (n===1) return "stay Pending(p)";
+    const a=Math.floor(n/2);
+    return "if bit < "+(lo+a)+" { "+tree(lo,a)+" } else { "+tree(lo+a,n-a)+" }";
+  };
+  const expanded=n=>copiedRetry.replace("event { Edit }","event { Edit(Nat) }")
+    .replace("on Edit => stay Pending(p)","on Edit(bit) => { "+tree(0,n)+" }");
+  save("owner.policy",opening);
+  save("office.gamma",expanded(28));
+  assert.deepEqual(run(["Example_opens"],1).diagnostics.map(d=>d.code),["E0827"]);
+  save("office.gamma",expanded(29));
+  const r=run(["Example_opens"],1);
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0828"]);
+  assert.equal(r.witnesses[0].sourceCheck.status,"not-excluded");
+});
+
+test("a cancelled call cannot protect the data used by a later resend",t=>{
+  const {save,run}=workspace(t);
+  save("owner.policy",opening);
+  const reset=copiedRetry.replace("event { Edit }","event { Edit Resend }")
+    .replace("on Edit => stay Pending(p)",`on Edit => enter Pending(p with { original:2 })
+    on Resend => { send Desk.check(p.original, timeout: 1s) enter Pending(p) }`);
+  const paused=reset.replace("Pending(Selection) terminal","Pending(Selection) Paused(Selection) terminal")
+    .replace("on Edit => enter Pending(p with { original:2 })","on Edit => enter Paused(p)")
+    .replace("state Pending(p) {",`state Paused(p) {
+    ignore Edit
+    on Resend => enter Pending(p with { original:2 })
+  }
+  state Pending(p) {`)
+    .replace('Pending(_) => "pending"','Paused(_) => "paused" Pending(_) => "pending"');
+  for (const code of [reset,paused]) {
+    save("office.gamma",code);
+    const e=run(["Example_opens"],0).witnesses[0].execution;
+    assert.equal(e.observed.state,"Open");
+    assert.equal(e.inputs.filter(i=>i.event?.kind==="Resend").length,code===reset?1:2);
+    assert.deepEqual(e.rows.map(r=>r.status),["Cancelled","Settled"]);
+  }
+});

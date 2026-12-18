@@ -941,3 +941,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 869. [Check both sides of a local task call](2026-12-18-check-the-local-rule-too.md) Payout and publication now check all five rules each. A typed failing input still needs a real history.
 870. [An old answer and a new handoff](2026-12-18-track-both-replies.md) An earlier guarded operation can coexist with the proof for a later one. A deliberately stale claim tests the cancellation premise.
 871. [Two backups have to agree](2026-12-18-several-facts-about-one-outstanding-call.md) The solver can discard misleading facts, then recheck the remaining ones together at issue and after each edit.
+872. [A retry can remember a conditional choice](2026-12-18-retry-a-conditional-choice.md) The original door matters only on the manual path. Test the saved choice on entry and after every possible update.

@@ -5,6 +5,7 @@
 // Stale replies don't run handlers. Ignoring and deferring do not change
 // saved fields. Treat every stay as a potential survivor, even on a reply.
 import { checkEffects } from "./decision-coverage.mjs";
+import { retryIssuance } from "./retry-issuance.mjs";
 import { and, holds, or } from "./induction-logic.mjs";
 import { relationCandidates } from "./induction.mjs";
 import { requireThat } from "./load.mjs";
@@ -191,7 +192,9 @@ export function liveReplyExits(plan,admitted,atIssue) {
         changes.push(step);
       }
       const goal={exit:j+1,line:r.line,to:r.to};
-      cases.push({site,active,goal,when:r.when,possible,base,changes,atIssue:original});
+      const source={reply:h,requests:issue.requests,header:first.plan.smt,
+        adverse:and([first.plan.handlers[i].domain,r.when])};
+      cases.push({site,active,goal,when:r.when,possible,base,changes,atIssue:original,source});
     }
   }
   if (!cases.length) return;
@@ -199,23 +202,29 @@ export function liveReplyExits(plan,admitted,atIssue) {
   const answers=solve(script,limits).split("\n");
   requireThat(answers.length===3*cases.length && answers.every(x=>["sat","unsat","unknown"].includes(x)),
     "Incomplete live reply check");
-  const checks=[],direct=[],open=[];
+  const checks=[],direct=[],open=[],retry=[];
   for (const [i,c] of cases.entries()) {
-    if (answers[3*i]!=="sat" || answers[3*i+1]!=="unsat") continue;
+    if (answers[3*i]!=="sat") continue;
+    if (answers[3*i+1]==="sat" && answers[3*i+2]==="unsat") retry.push(c);
+    if (answers[3*i+1]!=="unsat") continue;
     if (answers[3*i+2]==="unsat") direct.push(c);
     else if (answers[3*i+2]==="sat") open.push(c);
   }
   const extra=open.length?final(plan.smt):"";
   const supported=strengthen(plan,admitted,header+extra,open);
   if (supported.length) header+=extra;
-  for (const c of [...direct,...supported]) {
+  const extraIssues=retryIssuance(plan,header,retry);
+  if (extraIssues) header+=extraIssues.header;
+  for (const c of [...direct,...supported,...(extraIssues?.selected??[])]) {
     const {site,goal,active,when}=c,h=handlers[site.handler];
     const support=goal.support??goal.supportingFacts;
     const bad="enable "+h.from+" on "+h.event+" exit "+goal.exit+
       (support?" or violate "+JSON.stringify(support)+" within scope":"");
     // Recheck each premise in the final state certificate even if
     // induction could have ruled the state out for another reason.
-    checks.push({label:"Could the issuing decision "+bad+"?",term:c.base});
+    if (c.priorChecks) c.priorChecks.forEach((term,j)=>checks.push({
+      label:"Could "+JSON.stringify(goal.priorIssues.incoming[j])+" allow a request that would "+bad+"?",term}));
+    else checks.push({label:"Could the issuing decision "+bad+"?",term:c.base});
     c.changes.forEach((term,j)=>checks.push({
       label:"Could "+JSON.stringify(active.stays[j].exit)+" "+bad+"?",term}));
     handlers[site.handler]={...h,domain:and([h.domain,not(when)])};

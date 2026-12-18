@@ -68,7 +68,9 @@ export function requestAlternatives(plan,target,bind,earlier,limits,remaining,sa
     const links=Object.entries(saved??{}).map(([k,v])=>"(= "+v+" "+earlier(r.updates[k])+")");
     if (saved && body.linked.length!==Object.keys(s.shape).length) return;
     options.push(and([...required.map(earlier),...context.tests,...body.tests,...links]));
-    sites.push({from:h.from,event:h.event,line:s.line,linked:body.linked});
+    const prior=saved && h.from===into && Object.keys(saved).every(k=>h.vars[k]) ?
+      Object.fromEntries(Object.keys(saved).map(k=>[k,earlier(h.vars[k])])) : undefined;
+    sites.push({from:h.from,event:h.event,line:s.line,linked:body.linked,...prior?{prior}:{}});
   }
   if (!sites.some(s=>s.linked.length)) return;
   const header=earlier(plan.smt),condition=or(options);

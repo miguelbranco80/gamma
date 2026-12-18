@@ -156,6 +156,22 @@ after six edits, and ruled out the other six. Parity across three
 independent flags still escapes this search. An exhausted time or
 size budget leaves the extra argument unavailable.
 
+### Where did a retry get its argument?
+
+If a person chose a door, a timeout must retry that selection.
+The automatic path can use door two every time. The saved door
+need only match the requested one on the manual path.
+
+The [retry proof](../../../compiler/bin/model/retry-issuance.mjs)
+considers a particular wrong request and its answer. Could a first
+entry into the waiting state enable that request? Could any update
+enable it later? The stored data can feed the next retry even when
+`enter` cancels the previous attempt. Check
+`live.blocked[].priorIssues.incoming` for the routes considered.
+The [controls](required.test.mjs) change the initial choice, an
+intervening edit or the value saved at retry. The first two changes
+give a real opening on attempt two. The third needs attempt three.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.
