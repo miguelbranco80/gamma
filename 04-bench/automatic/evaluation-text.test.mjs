@@ -5,12 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { ArithmeticError, SqliteGammaStore } from "../../runtime/src/index.ts";
+import { ArithmeticError, createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
 import { induct, inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { printInduction } from "../../compiler/bin/model/induction-text.mjs";
 import { expressionReplay } from "../../compiler/bin/model/expression-replay.mjs";
-import { stripped } from "./bare.mjs";
+import { invoke, stripped } from "./bare.mjs";
 
 const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const limit = constants.MAX_STRING_LENGTH;
@@ -120,4 +120,136 @@ test("approval, task returns and a repeated message get separate environmental l
     ["condition",5,2],["let key",7,1]]);
   assert.deepEqual(rows("exp6-first-use/rooms/main"),[["Returned",18,3],["Returned",18,3]]);
   assert.deepEqual(rows("exp7-pi/proposal"),[["Tools.finish.text",7,2],["Tools.receipt.text",7,2],["Tools.receipt.text",7,2]]);
+});
+
+const routes=`module Routing
+version 1
+event {}
+states v1 { Waiting terminal Dispatched(Int) }
+machine Routing(region: String, route: String, seats: Nat) {
+  init() => enter Waiting
+  state Waiting after 1s => Tick {
+    on Tick => {
+      if region + "-" + route == "coast-rapid" {
+        enter Dispatched(100 / seats)
+      } else { enter Dispatched(100) }
+    }
+  }
+}
+contract { liveness done: always (in Waiting ~> is_terminal) }`;
+
+test("a text guard hides a valid start whose only timer cannot commit",async t=>{
+  const {dir,file}=setup(t,routes);
+  const verify=invoke(dir,gamma,["verify",file,"--require","Live_done","--json"]);
+  assert.equal(JSON.parse(verify.stdout).status,"bounded");
+  const review=invoke(dir,gamma,["review",file,"--out","report","--brief"]);
+  assert.equal(review.status,1,review.stdout);
+  assert.match(review.stdout,/SQLite with guards .*Waiting on Tick .*division by zero/);
+  const e=JSON.parse(readFileSync(join(dir,"report/report.json"))).evidence.currentExpressions;
+  assert.equal(e.explored.replays,0);
+  assert.equal(e.withText.explored.replays,1);
+  const {trace,replayed,target}=e.firstFailure;
+  assert.equal(replayed,true);
+  assert.equal(target.status,"open");
+  const start={region:"coast",route:"rapid",seats:0};
+  assert.deepEqual(trace[0].init,start);
+  assert.equal(trace[1].event.kind,"Tick");
+  assert.equal(trace[1].atMs,1000);
+
+  // Independent of the solver and the scripted replay. The failed
+  // decision rolls back the timer retirement, including across reopens.
+  const {bindings:{routingMachine}}=await compile(gamma,file);
+  let now=0;
+  for (const bootId of ["a","b"]) {
+    const store=new SqliteGammaStore({dbPath:join(dir,"route.db"),bootId,nowMs:()=>now});
+    try {
+      const r=createRunner(routingMachine,store,{execSend:assert.fail,execEmit:assert.fail});
+      if (!now) {
+        r.create("fault",start);
+        r.create("positive",{...start,seats:2});
+        r.create("other",{...start,region:"hill"});
+        now=1000;
+        for (const [id,value] of [["positive",50],["other",100]]) {
+          await r.pump(id);
+          assert.deepEqual(r.getState(id).state,{tag:"Dispatched",value});
+        }
+      }
+      await assert.rejects(r.pump("fault"),/division by zero/);
+      assert.equal(r.getState("fault").state.tag,"Waiting");
+      assert.equal(r.wake("fault").kind,"RunnableNow");
+      now+=1000;
+    } finally {store.close();}
+  }
+});
+
+async function searchText(t,source) {
+  const {file,proof}=setup(t,source);
+  return expressionReplay(gamma,file,proof);
+}
+
+test("try another split, respect repeated fields and discard invalid inputs",async t=>{
+  const guard='region + "-" + route == "coast-rapid"';
+  const reversed=routes.replace(guard,'"port-west-east" == region + "-" + route && region == "port-west"');
+  const r=await searchText(t,reversed);
+  assert.equal(r.withText.answers,2);
+  assert.deepEqual(r.firstFailure.trace[0].init,{region:"port-west",route:"east",seats:0});
+  const repeated=routes.replace('region + "-" + route','region + "-" + region');
+  assert.equal((await searchText(t,repeated)).status,"sampled");
+  const same=await searchText(t,repeated.replace("coast-rapid","valley-valley"));
+  assert.equal(same.firstFailure.trace[0].init.region,"valley");
+  const blocked=routes.replace("region: String","region: Region")
+    .replace("event {}",'type Region = String where self != "coast"\nevent {}');
+  assert.equal((await searchText(t,blocked)).status,"sampled");
+  assert.equal(await searchText(t,routes.replace("100 / seats","100 / 4")),undefined);
+});
+
+test("reconstruct a saved caller value and a second event at the failing step",async t=>{
+  const r=await searchText(t,`module Ledger
+version 1
+event { Label { customer: String } Submit { batch: String, size: Nat } }
+states v1 { Empty Marked(String) terminal Billed(Int) }
+machine Ledger {
+  init() => enter Empty
+  state Empty {
+    on Label(a) => enter Marked(a.customer)
+    ignore Submit
+  }
+  state Marked(saved) {
+    ignore Label
+    on Submit(b) => {
+      if saved + ":" + b.batch == "south:import" { enter Billed(100 / b.size) }
+      else { enter Billed(100) }
+    }
+  }
+}`);
+  const {trace,replayed}=r.firstFailure;
+  assert.equal(replayed,true);
+  assert.deepEqual(trace.slice(1).map(x=>x.event),[
+    {kind:"Label",payload:{customer:"south"}},{kind:"Submit",payload:{batch:"import",size:0}}]);
+});
+
+test("a text suggestion cannot bypass a reply guard",async t=>{
+  const source=`module Ledger
+version 1
+type Batch { customer: String, batch: String, size: Nat }
+external LedgerRemote {
+  send readonly fetch(timeout: Duration) -> Report(Batch) | TimedOut
+}
+states v1 { Waiting terminal Billed(Int) }
+machine Ledger uses LedgerRemote {
+  init() => { send LedgerRemote.fetch(timeout: 1s) enter Waiting }
+  state Waiting {
+    on LedgerRemote.fetch::Report(b) => {
+      if b.customer + ":" + b.batch == "south:import" { enter Billed(100 / b.size) }
+      else { enter Billed(100) }
+    }
+    on LedgerRemote.fetch::TimedOut => enter Billed(100)
+  }
+}`;
+  const exposed=await searchText(t,source);
+  assert.equal(exposed.firstFailure.event,"LedgerRemote.fetch::Report");
+  const protectedRun=await searchText(t,source+
+    '\ncontract { enforce positive on LedgerRemote.fetch::Report(b) => b.customer != "south" || b.size > 0 }');
+  assert.ok(protectedRun.withText.explored.guarded>0);
+  assert.equal(protectedRun.firstFailure,undefined);
 });

@@ -10,6 +10,7 @@ import { requireThat, same } from "./load.mjs";
 import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
+import { planSplits } from "./text-splits.mjs";
 
 const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
   startMs: "symbolic", preferSmallStart: true, maxClockMs: Number.MAX_SAFE_INTEGER };
@@ -44,7 +45,7 @@ async function confirm(p, path, expected) {
 
 // Bounded depth-first search fills holes and chooses a live attempt.
 // A solver-selected path need not be the one the runner actually takes.
-async function replay(p, proposal, result, gaps) {
+async function replay(p, proposal, result, gaps, words) {
   const { steps, target, digest } = proposal;
   const stats = result.explored;
   async function visit(previous, index, trace) {
@@ -52,7 +53,7 @@ async function replay(p, proposal, result, gaps) {
     if ((previous?.state.tag ?? null) !== step.from) return;
     const inputs = inputsFor(p, step, previous, gaps);
     if (!inputs.length) gaps.add("no matching input");
-    for (const input of inputs) {
+    for (const input of words ? words.enrich(inputs) : inputs) {
       if (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays) {
         gaps.add("execution budget"); return;
       }
@@ -102,7 +103,7 @@ export async function expressionReplay(compiler, file, proof, out) {
     limits: "The target is a search hint. The observed error may be another expression on the same step. No failure in this search does not prove safety." };
   try {
     const plan = inductionPlan(compiler, file, proof.digest);
-    let p,probe;
+    let p,probe,words;
     async function exercise(source,targets,run) {
       for (const proposal of proposals(source,goals(source,targets),run,gaps,bounds)) {
         if (!p) {
@@ -112,7 +113,23 @@ export async function expressionReplay(compiler, file, proof, out) {
           requireThat(!p.machine.local,"A local worker needs a paired run");
           result.program=p.info;
         }
-        const confirmed=await replay(p,proposal,run,gaps);
+        let confirmed=await replay(p,proposal,run,gaps);
+        // The scalar model can choose the failing arithmetic without
+        // spelling the text needed to reach it. Keep the original search
+        // and retry its paths with real slices of compared literals.
+        if (!confirmed && plan.joins?.length) {
+          if (!words) {
+            words=planSplits(plan,p) ?? {};
+            if (words.stats) {
+              result.withText={...words.stats,explored:{paths:0,decisions:0,rejected:0,guarded:0,replays:0}};
+              if (words.stats.limited) gaps.add("text split budget");
+            }
+          }
+          if (words.enrich) {
+            result.withText.explored.paths++;
+            confirmed=await replay(p,proposal,result.withText,gaps,words);
+          }
+        }
         if (confirmed) {result.firstFailure=confirmed;break;}
         const x=run.explored;
         if (x.decisions>=bounds.decisions || x.replays>=bounds.replays) break;
@@ -126,7 +143,7 @@ export async function expressionReplay(compiler, file, proof, out) {
         const prior=await priorChecks(compiler,file,plan,probe,gaps);
         if (prior) {
           result.afterAdmission=guardedExpressions(prior,open,out);
-          if (result.explored.guarded) {
+          if (result.explored.guarded || result.withText?.explored.guarded) {
             const search={...prior.plan,strings:prior.start?.strings??prior.plan.strings,
               startConditions:prior.start?.header};
             const retry={explored:statistics()};
@@ -140,7 +157,7 @@ export async function expressionReplay(compiler, file, proof, out) {
         }
       } catch (e) {gaps.add(e.message.slice(0,160));}
     }
-    result.status=result.firstFailure?"failed":result.explored.decisions || result.withGuards?.decisions?"sampled":"no-replay";
+    result.status=result.firstFailure?"failed":result.explored.decisions || result.withText?.explored.decisions || result.withGuards?.decisions?"sampled":"no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }

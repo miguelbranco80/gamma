@@ -908,3 +908,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 836. [Leave room for the order](2026-12-18-leave-room-for-the-order.md) A held-out test distinguishes the order, the space available and where the queued quantity came from.
 837. [Two positive changes in one history](2026-12-18-two-positive-changes-in-one-history.md) Check amounts as well as event counts and leave sparse reports readable.
 838. [The parcel number in the first replay](2026-12-18-the-parcel-number-in-the-first-replay.md) Keep the starter guide and the generated request sequence under test.
+839. [The only timer failed](2026-12-18-the-only-timer-failed.md) A valid pair of words and a zero reach a calculation that the control graph passes.

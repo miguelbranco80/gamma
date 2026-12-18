@@ -98,7 +98,10 @@ function origins(plan,stats) {
 }
 
 export function textSplits(compiler,file,p) {
-  const plan=inductionPlan(compiler,file,p.info.digest);
+  return planSplits(inductionPlan(compiler,file,p.info.digest),p);
+}
+
+export function planSplits(plan,p) {
   const rows=equations(plan);
   if (!rows.length) return;
   const stats={equations:rows.length,visits:0,answers:0,limited:false};
