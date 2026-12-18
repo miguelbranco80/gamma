@@ -13,6 +13,7 @@ import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import {callerAmountLines} from "./caller-amount-text.mjs";
+import {correctionLines} from "./correction-text.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { clockTies } from "./clock-contrast-text.mjs";
@@ -951,6 +952,15 @@ export function brief(r,out) {
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
+    }
+    const revisions=canShow?correctionLines(e,out,true):[];
+    if (lines.length+revisions.length<=limit && revisions.every(s=>short(s)===s)) {
+      // This block includes a controlled change of the final reply.
+      // Keep a second, unrelated prefix from looking like its sequel.
+      if (!lines.length && !e.recovery && revisions.length>=5 && revisions.at(-1).startsWith("SQLite · "))
+        return finish(r,out,[...revisions,
+          "Fresh runs, committed handlers. SQLite examples use simulated clocks and replies. Delivery is unverified."]);
+      revisions.forEach(add);
     }
     const loss=canShow?shortBalanceContrast(e.balanceContrast,digest):[];
     if (lines.length+loss.length<=limit && loss.every(s=>short(s)===s)) loss.forEach(add);

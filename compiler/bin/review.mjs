@@ -21,6 +21,7 @@ import { blockedAlarms } from "./model/blocked-alarm.mjs";
 import { blockedReplies,checkedBlockedReplies } from "./model/blocked-reply.mjs";
 import { checkedJointRefusals,eventMultiple } from "./model/event-multiple.mjs";
 import { callerAmounts } from "./model/caller-amounts.mjs";
+import { reviewCorrections } from "./model/corrections.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
@@ -567,6 +568,12 @@ async function review(files, recover, peer) {
     if (retries) e.retryHandoffs = retries;
     if (retries?.status==="disagreement") {
       report.error = retries.error;
+      return "failed";
+    }
+    const revisions=await reviewCorrections(compiler,candidate,e,out && join(out,"current"));
+    if (revisions) e.corrections=revisions;
+    if (revisions?.status==="disagreement") {
+      report.error=revisions.error;
       return "failed";
     }
     const selected=await callerAmounts(compiler,candidate,e,out && join(out,"current"));

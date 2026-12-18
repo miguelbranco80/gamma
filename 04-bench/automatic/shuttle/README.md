@@ -167,3 +167,44 @@ separately measures what was recorded at the depot.
 All inputs use time zero. Contracts remain enabled. When the selected
 ticket is blocked or no distinct numeric example fits, this search
 can remain empty.
+
+## Read a single program
+
+```sh
+d=$(mktemp -d)
+b=04-bench/automatic/shuttle
+compiler/bin/gamma review "$b/trip.gamma" --brief --out "$d/review"
+z3 "$d/review/current/correction-1.smt2"
+node --test "$b/review.test.mjs"
+```
+
+The [one-file review](../../../compiler/bin/model/corrections.mjs)
+needs the program alone. Its first four lines state what latest means,
+when the depot gets a booking queued, what goes in it and what the
+desk requires for Ready. The last two examples share the same history.
+The listed confirmations are alternatives in separate databases. The
+open question for a school is which rule it wants.
+
+[The CLI test](review.test.mjs) starts seven isolated programs,
+reads and rechecks the solver results, then compares the first four
+lines. They identify six distinct sets of rules. The two equivalent
+programs have the same six findings. It also tries a bus-name exception,
+a stale caller input, an altered proof and an edited report with a fresh
+JSON checksum.
+
+`evidence.corrections` records the claims, attempted paths, committed
+histories, assumptions and per-query answers. `rows[0]` concerns the
+queue. Later rows concern a particular terminal reached by the named
+reply. `unique` checks zero prior queues at the order and one prior
+queue at the receipt. `exact` checks necessity and sufficiency. A
+shorter condition in `sufficient` has its own sufficiency check. Each
+printed terminal also needs a concrete replay reaching it.
+
+The example search covers an initial read, one or two revisions and
+a write on the read reply. It prefers different small quantities at
+time zero. At most four proofs, 24 candidate paths and 40 fresh stores
+are tried. Handlers in deferred, local, task and keyed-reply machines
+are outside this review. Missing examples and inconclusive comparisons
+give no assurance. The script includes a digest tying its claim and
+observations to the source checks. This detects stale files. It provides
+no authentication against rewriting the entire archive.

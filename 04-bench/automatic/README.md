@@ -1039,6 +1039,13 @@ straight. The independent trial records 37 mismatches in five edits,
 11 invisible on the final school display. Run
 `node --test 04-bench/automatic/shuttle/shuttle.test.mjs`.
 
+The [single-file review](shuttle/README.md#read-a-single-program)
+checks the initial count, the latest handled correction, the number
+on the order and what is required to announce Ready. All five edits
+produce different rules. Reversing the operands and comparator keeps
+the same rules. Try
+`compiler/bin/gamma review 04-bench/automatic/shuttle/trip.gamma --brief`.
+
 ### What if both routes show the wrong number?
 
 [Compare the two paths](receipt-study/README.md#is-a-missing-count-the-same-as-zero)

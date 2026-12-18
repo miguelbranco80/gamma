@@ -77,6 +77,10 @@ function explain(m,goal,choice,index) {
 
 // Only the final conjunction needs to be sufficient. An excluded
 // alternative with the condition is stronger than seeing one good case.
+function shorter(conditions) {
+  return conditions.filter((t,i)=>conditions.findIndex(x=>x.field===t.field)===i);
+}
+
 function interpret(goals,answers,final) {
   requireThat(same(answers.slice(0,2),["sat","unsat"]) && answers.every(x=>x==="sat" || x==="unsat") &&
     answers.length<=bounds.checks,"Missing correction induction");
@@ -97,7 +101,14 @@ function interpret(goals,answers,final) {
     const conditions=necessary.filter((x,i)=>!necessary.slice(0,i).some(t=>t.field===x.field && t.source===x.source));
     return {...goal,possible,alternative,unique,sources:possible?equal:[],conditions:possible?conditions:[]};
   });
-  if (final) for (const row of rows) row.exact=excluded() && row.possible;
+  if (final) for (const row of rows) {
+    row.exact=excluded() && row.possible;
+    const less=shorter(row.conditions);
+    if (less.length<row.conditions.length && excluded()) {
+      requireThat(row.exact,"Stronger and weaker correction proofs disagree");
+      row.sufficient=less;
+    }
+  }
   requireThat(i===answers.length,"Extra correction checks");
   return rows;
 }
@@ -114,7 +125,10 @@ export function proveCorrection(plan,p,topic,choice) {
   const goals=questions.map(q=>q.goal);
   const preliminary=solve(script,bounds).split("\n"),suggested=interpret(goals,preliminary,false);
   for (const [i,q] of questions.entries()) {
-    script+="; Can "+prefix(q.goal)+" be absent with all these conditions?\n"+q.sufficient(suggested[i].conditions);
+    const {conditions}=suggested[i],less=shorter(conditions);
+    script+="; Can "+prefix(q.goal)+" be absent with all these conditions?\n"+q.sufficient(conditions);
+    if (less.length<conditions.length)
+      script+="; Can we use one comparison per reply field?\n"+q.sufficient(less);
   }
   const expected=solve(script,bounds).split("\n");
   requireThat(same(expected.slice(0,preliminary.length),preliminary),"Unstable correction answers");

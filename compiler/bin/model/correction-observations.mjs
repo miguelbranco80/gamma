@@ -14,7 +14,9 @@ const equal=(actual,expected)=>checkEarly(same(actual,expected),"Changed correct
 
 function facts(row,data,yes,inputs) {
   const values=Object.fromEntries(row.fields.map(k=>[k,number(inputs,k)]));
-  const holds=row.conditions.every(t=>relation(t.op,values[t.field],data[t.source]));
+  const test=t=>relation(t.op,values[t.field],data[t.source]);
+  const holds=row.conditions.every(test);
+  if (row.sufficient) checkEarly(row.sufficient.every(test)===yes,"SQLite contradicts a shorter correction rule");
   checkEarly(yes?row.possible && holds:row.alternative && (!row.exact || !holds),
     "SQLite contradicts a correction condition");
   if (yes) for (const {source,field} of row.sources) {
