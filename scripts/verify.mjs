@@ -515,6 +515,8 @@ const checks = {
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
+    gate("Earlier request checks on new constructions", process.execPath, "--test",
+      "04-bench/automatic/prior-requests.test.mjs");
     gate("Retained command and reply admission", process.execPath, "--test", "04-bench/automatic/upgrade-guards/admission.test.mjs",
       "04-bench/automatic/refused-replies.test.mjs", "04-bench/automatic/upgrade-guards/own.test.mjs", "04-bench/automatic/upgrade-guards/provenance.test.mjs", "04-bench/automatic/upgrade-guards/issued-matrix.test.mjs",
       "04-bench/automatic/upgrade-guards/caller.test.mjs", "04-bench/automatic/upgrade-guards/records.test.mjs", "04-bench/automatic/upgrade-guards/queue.test.mjs", "04-bench/automatic/upgrade-guards/queue-proof.test.mjs", "04-bench/automatic/upgrade-guards/writer.test.mjs", "04-bench/automatic/upgrade-guards/history.test.mjs", "04-bench/automatic/upgrade-guards/joins.test.mjs");

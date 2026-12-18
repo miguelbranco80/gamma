@@ -91,5 +91,5 @@ export function requestTerms(query,send,context,strings,limit,index,joined=false
       "(=> (and (= "+atom(x)+" "+a+") (= "+atom(y)+" "+b+")) "+
       "(and "+local("(fitsText "+x+" "+y+")")+" (= "+atom(out)+" "+result+")))"));
   }
-  return {...part,typed,denied,joined,repeated};
+  return {...part,typed,denied,joined,repeated,namespace:local};
 }

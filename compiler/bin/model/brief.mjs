@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { localHighlights } from "./reply-local-reads.mjs";
+import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -191,7 +192,15 @@ function comparison(r,e,add,remaining) {
       const digest=e[side+"Executions"]?.program?.digest ?? e[side+"Induction"]?.digest;
       return !digest || digest===e.search[key]?.digest;
     });
-  if (d && d!==counts?.explained && d!==timed?.explained) {
+  // An opaque queue index sometimes repeats the exact field and values
+  // from a checked earlier rule. Prefer the named operation and replay.
+  const prior=priorRequestLines(e,value,true);
+  const named=prior.length===1 && short(prior[0])===prior[0] &&
+    earlierRows(e).find(r=>r.status==="refused")?.example?.baseline?.change;
+  const repeated=named && d && d===e.proof?.change && !d.publicChange && !d.trace && !d.inputs &&
+    /^pending\[\d+\]\.payload\./.test(d.path) && d.path.slice(d.path.indexOf(".payload.")+9)===named.path &&
+    same(d.before,named.before) && same(d.after,named.after);
+  if (d && !repeated && d!==counts?.explained && d!==timed?.explained) {
     const old = d===e.migrationHistory?.change || d===e.upgrade?.change;
     const events = d.inputs ?? d.trace ?? d.suffix;
     const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
@@ -218,6 +227,7 @@ function comparison(r,e,add,remaining) {
     const changed = r.changes?.filter(c=>c.kind==="request-limit").map(shortLimitChange).find(Boolean);
     if (changed) add(changed);
   }
+  for (const line of prior) add(line);
   const guard = e.guardHistories?.witnesses?.[0], saved = e.validatorHistories?.witnesses?.[0];
   if (guard) {
     const item = guard.operation+" #"+guard.command.attemptId;

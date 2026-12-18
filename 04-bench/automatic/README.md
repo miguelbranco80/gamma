@@ -5050,6 +5050,14 @@ Run `node --test 04-bench/automatic/upgrade.test.mjs`. On the 22 programs, switc
 
 [Compare the executable rules](upgrade-guards/README.md) using the same immutable context and command on both sides. Test command admission first and reply admission for a command accepted by both versions. A typed difference can involve a request the old program never sends.
 
+### Would the new payment pass the previous fee check?
+
+[Compare both releases](upgrade-guards/README.md#would-todays-code-pass-yesterdays-checks).
+An edit to the fee helper can change every check alongside the code.
+`evidence.priorRequests` uses the previous implementation of that helper
+on each new construction, then requires a committed example. A changed
+payment amount and an old rule refusal can both appear in the brief review.
+
 ### Can an upgrade calculate the same saved value?
 
 With Z3 installed, `node --test scripts/refine-migration.test.mjs` also checks [computed migrations](../../compiler/src/refine/scalar/migration.rs). A bounded count can be replaced with `(count + 1) - 1`. Removing its upper bound can invalidate the first addition. We require a nonempty starting domain and check every evaluated intermediate operation. The proof trusts the checked scalar translation, the generated reader and Z3.

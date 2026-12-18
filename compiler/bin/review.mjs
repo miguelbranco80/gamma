@@ -115,6 +115,7 @@ import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
 import { guardsAtSource } from "./model/guard-at-source.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
+import {comparePriorRequests,earlierRows} from "./model/prior-requests.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { decisions } from "./model/decisions.mjs";
 import { brief } from "./model/brief.mjs";
@@ -484,6 +485,7 @@ async function review(files, recover, peer) {
       if (histories) e.validatorHistories = histories;
     }
     await compareGuards(compiler,files,e,out);
+    await comparePriorRequests(compiler,files,e,out,peer);
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
@@ -692,6 +694,14 @@ async function review(files, recover, peer) {
     report.error = "A validator model disagrees with a generated validator or public input.";
     return "failed";
   }
+  const earlier=earlierRows(e);
+  if (e.priorRequests?.status==="disagreement" ||
+      (e.priorRequests?.status==="analyzed" && !earlier.length) ||
+      (e.priorRequests?.writer && e.recovery?.local?.writer && e.priorRequests.writer!==e.recovery.local.writer.compiled) ||
+      (earlier.some(r=>r.status==="refused") && e.proof?.status==="proved")) {
+    report.error=e.priorRequests?.error??"The earlier request checks disagree with the release evidence.";
+    return "failed";
+  }
   const changedCount = e.boundReplay?.trials.some(t => t.status === "changed");
   if (e.boundReplay?.status === "disagreement" || (changedCount && e.proof?.status === "proved")) {
     report.error = "The SQLite replay disagrees with a reported bound or equivalence proof.";
@@ -720,6 +730,7 @@ async function review(files, recover, peer) {
   }
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.cutoffPair?.status === "changed") return "changed";
+  if (earlier.some(r=>r.status==="refused" && r.example.baseline)) return "changed";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   // The equivalence proof still belongs in the report. Even equal
   // releases can have no possible successful fresh launch.
@@ -758,6 +769,7 @@ async function review(files, recover, peer) {
   }
   // A proof of the common decisions can settle a syntactic change, e.g.
   // cents / 100 and (cents / 10) / 10. Keep its source differences visible.
+  if (earlier.some(r=>r.status==="refused")) return "review";
   if (e.guardAdmission?.status === "loss") return "review";
   if (report.changes.some(x => x.basis !== "source" || e.proof.status !== "proved")) return "review";
   if (e.proof.status === "proved" && e.proof.enforcement === "included"

@@ -36,6 +36,57 @@ node 04-bench/automatic/upgrade-guards/own.mjs "$(mktemp -d)/results"
 
 Across 22 programs, nine have relevant rules. All 24 guarded requests passed the universal check. Four guarded replies stayed open. Rerunning all 96 solver answers and trying 52 starts gave no contradiction. The [Boolean test](own.test.mjs) uses a separate truth table and 64 SQLite starts. It covers all 16 predicates on a pair of Booleans and two ways of constructing the message. Eight programs must pass, eight must refuse and sixteen depend on the input. No claim about recipient behavior, imported rows or coverage of all possible programs follows.
 
+## Would today's code pass yesterday's checks?
+
+A change to `fee` alters the calculation and all four payment checks
+that call it. They can still agree. Use a previous release whose rules
+you trust. Gamma compiles its helpers separately.
+
+```sh
+d=$(mktemp -d)
+app=04-bench/exp4-payments
+cp "$app"/{protocol,writer}.gamma "$d/"
+sed 's:gross / 100:gross / 50:' "$app/payout-v2.gamma" > "$d/edit.gamma"
+compiler/bin/gamma review "$app/payout-v2.gamma" "$d/edit.gamma" --brief --out "$d/check"
+z3 "$d/check/prior-request-0.smt2"
+node --test 04-bench/automatic/prior-requests.test.mjs
+```
+
+The review should return `CHANGED` and exit 1. See
+`evidence.priorRequests` in `check/report.json`. This asks about *new*
+requests on a fresh instance. [Testing stored work](#can-the-old-machine-really-send-that-value)
+goes in the opposite direction.
+
+The [comparison](../../../compiler/bin/model/prior-requests.mjs) asks
+three questions at each send. Can the branch issue this request in the
+model? Can the earlier validator admit it? Can that validator reject it?
+`sat sat unsat` is required at every occurrence for a positive result.
+The comparison may use typed inputs, admitted incoming answers where
+listed, and equations shared by every construction, including retries.
+It gets no credit from the candidate's guard on that outgoing request.
+A missing site, an empty domain or a solver limit leaves the question open.
+
+One [SQLite example](../../../compiler/bin/model/prior-request-run.mjs)
+must also commit a request accepted by the old validator for that operation.
+This does not show that every occurrence runs. A refusal needs an actual
+candidate request. To report a changed field Gamma additionally requires
+the earlier program to commit a different request under the same inputs.
+Without this second trace an earlier refusal still warrants review.
+
+In the [tests](../prior-requests.test.mjs), an extra cent on just
+`815223253457` passed all four candidate checks. The four earlier checks
+caught it. Renaming the helper and dividing by ten twice still worked.
+Seven programs provided 21 direct operations across 61 occurrences.
+After removing every candidate contract, 20 operations still satisfied
+the old checks. In Publish, `Objects.inspect` could return a different
+blob. Restoring just `inspect_result` made the constructed
+`Catalog.publish` request meet the old rule again.
+
+The earlier rule can itself be wrong. A changed policy can be deliberate.
+This experiment retains a trusted baseline and tests which requirements
+already follow from the implementation. It cannot justify removing defenses
+around an external service.
+
 ## Can any ordinary reply pass for this request?
 
 A depot searches bin 1. The program requires a held bin numbered at least 1 and strictly below the requested bin. It accepts `Missing` only for requests above 1. Either rule admits answers somewhere, yet neither can accept a reply to this command.
