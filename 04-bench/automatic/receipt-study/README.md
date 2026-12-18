@@ -87,6 +87,35 @@ comparisons. These counts are exhaustive only for this two-flag family.
 Run the full comparison from the repository root with
 `node 04-bench/automatic/receipt-study/all-pairs.mjs`.
 
+## What if the two answers never agree?
+
+Let a lock display “Open” when its left sensor is on. A second route
+does the opposite. We cannot start a four-run comparison with a receipt
+both accept. We can still ask whether **any** receipt produces the same
+display on both routes. Z3 rules that out for these two decisions.
+
+The [public comparison](../../../compiler/bin/model/receipt-view-proof.mjs)
+uses the projected views. Both decisions start in the same saved state
+with the same arguments. They handle the same payload, once directly
+and once after the named loss and immediate read. We allow independent
+clocks and require both paths to commit. The question concerns the
+fields the caller sees. In a [control](views.test.mjs), opposite states
+both say “Hold”. In another the sign always differs and the lane always
+agrees.
+
+The full run checked 3,960 solver answers against a separate integer
+calculation, covering timeout and owner loss. Of 256 rule pairs,
+16 always agree and 16 always disagree. For the other 224 the proof
+leaves both possibilities open. All four real input combinations in the
+independent timeout runs establish which answers occur. The proof also
+asks both directions for each shared display observed. For example,
+requiring both flags directly and either flag on lookup means every
+direct “Open” also opens after lookup. A single lit sensor defeats the
+converse.
+
+This says nothing about whether the lock should open, whether the two
+operations refer to the same physical lock, or whether a reply arrives.
+
 ## Reproduce
 
 Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
@@ -94,7 +123,7 @@ Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

@@ -82,7 +82,7 @@ export function receiptEquation(p,plan,q) {
   const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan.joins);
   const issued = or(edges.map(e=>and([e.transfer,or(e.reads)])));
   const possible = and([common,issued,...[a,c].map(d=>or(d.routes.map(r=>r.when)))]);
-  return { header,a,b,c,possible,different:and([common,or(comparisons)]) };
+  return { header,a,b,c,common,possible,different:and([common,or(comparisons)]) };
 }
 
 export function question(sample,loss) {

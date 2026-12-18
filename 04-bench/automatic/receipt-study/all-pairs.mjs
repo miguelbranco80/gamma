@@ -6,7 +6,9 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createRunner,SqliteGammaStore} from "../../../runtime/src/index.ts";
-import {sourceFacts} from "../../../compiler/bin/model/induction.mjs";
+import {enforcedProgram} from "../../../compiler/bin/model/compare-rules.mjs";
+import {inductionPlan,sourceFacts} from "../../../compiler/bin/model/induction.mjs";
+import {checkedViewFields,proveReceiptViews} from "../../../compiler/bin/model/receipt-view-proof.mjs";
 import {compile} from "../../../compiler/bin/model/load.mjs";
 import {receiptAsymmetry,checkedAsymmetry} from "../../../compiler/bin/model/receipt-asymmetry.mjs";
 import {gamma} from "../choice-cases.mjs";
@@ -60,7 +62,7 @@ function expected(a,b) {
   return result;
 }
 
-async function run(m,word,loss) {
+async function run(m,view,word,loss) {
   let now=47;
   const store=new SqliteGammaStore({dbPath:":memory:",bootId:"first",nowMs:()=>now});
   const calls=[];
@@ -79,16 +81,48 @@ async function run(m,word,loss) {
     runner.create("one",{code:"T1"});
     await runner.pumpUntilQuiescent("one",4);
     assert.deepEqual(calls,loss?["Gate.release","Gate.check"]:["Gate.release"]);
-    return runner.getState("one").state.tag;
+    const result=runner.getState("one").state;
+    assert.equal(result.tag,view(result));
+    return view(result);
   } finally {store.close();}
+}
+
+// Both clocks are arbitrary in the proof. These guards are functions
+// of the two flags only. The four concrete words give an exact oracle.
+async function views(file,a,b,observations) {
+  const p=await enforcedProgram(gamma,file);
+  const plan=inductionPlan(gamma,file,p.info.digest,{views:true});
+  const fields=checkedViewFields(plan,p);
+  const expect=a===b?"equal":a+b===15?"different":"open";
+  const anchors=[...new Set(words.filter(w=>answer(a,w)===answer(b,w)).map(w=>answer(a,w)))];
+  const covers=(x,y,v)=>words.every(w=>answer(x,w)!==v || answer(y,w)===v);
+  let checked=0;
+  for (const loss of ["TimedOut","UncertainCrash"]) {
+    const q={from:"Sending",direct:"Gate.release::Done",loss:"Gate.release::"+loss,
+      checking:"Looking",recovered:"Gate.check::Seen"};
+    const result=proveReceiptViews(p,plan,q,fields,observations);
+    assert.equal(result.all,expect);
+    assert.equal(result.outcomes[0].relation,expect);
+    assert.deepEqual(result.implications,anchors.map(value=>({path:"v1",value,
+      directToLookup:covers(a,b,value),lookupToDirect:covers(b,a,value)})));
+    checked+=result.proof.expected.length;
+  }
+  return checked;
 }
 
 export async function compare(dir,a,b) {
   const file=join(dir,"locks.gamma");
   writeFileSync(file,program(a,b));
   const {bindings}=await compile(gamma,file);
-  for (const w of words) for (const loss of [false,true])
-    assert.equal(await run(bindings.locksMachine,w,loss),answer(loss?b:a,w));
+  const observations=[];
+  for (const w of words) {
+    const read=loss=>run(bindings.locksMachine,bindings.locksViews.v1,w,loss);
+    const x=await read(false),y=await read(true);
+    assert.equal(x,answer(a,w));
+    assert.equal(y,answer(b,w));
+    observations.push({direct:[x],lookup:[y]});
+  }
+  const checked=await views(file,a,b,observations);
   const facts=sourceFacts(gamma,file);
   assert.equal(facts.status,"proved",facts.error);
   const r=await receiptAsymmetry(gamma,file,facts);
@@ -111,7 +145,7 @@ export async function compare(dir,a,b) {
     seen.push(hits);
   }
   assert.deepEqual(seen[0],seen[1]);
-  return {a,b,possible:full.size,seen:seen[0].size,absent:[...full.difference(seen[0])],replays:r.stats.replays};
+  return {a,b,checked,possible:full.size,seen:seen[0].size,absent:[...full.difference(seen[0])],replays:r.stats.replays};
 }
 
 if (import.meta.main) {
@@ -122,7 +156,7 @@ if (import.meta.main) {
     const possible=results.filter(x=>x.possible),found=results.filter(x=>x.seen);
     const total=k=>results.reduce((n,x)=>n+x[k],0);
     const summary={programs:results.length,eligible:possible.length,found:found.length,
-      edits:total("possible"),observed:total("seen"),adapterRuns:8*results.length,replays:total("replays")};
+      solverAnswers:total("checked"),edits:total("possible"),observed:total("seen"),adapterRuns:8*results.length,replays:total("replays")};
     console.log(summary);
     assert.deepEqual(results.filter(r=>r.absent.length),[]);
   } finally {rmSync(dir,{recursive:true,force:true});}
