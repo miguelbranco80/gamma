@@ -545,3 +545,97 @@ test("a stored field can agree with the original caller argument across edits",t
     assert.equal(e.inputs[2].event.payload,JSON.parse(value));
   }
 });
+
+const twoDesks=shared=>`module Clearance
+version 1
+type Door = Nat where self > 0 && self <= 2
+external Desk {
+  ${shared?"":"send readonly badge(code: Door, timeout: Duration) -> Ready(Door) | TimedOut"}
+  send readonly check(door: Door, timeout: Duration) -> Released(Door) | TimedOut
+}
+event { Edit }
+states v1 { Identification(Bool) Pending(Bool) terminal Open terminal Locked }
+machine Clearance(requested: Door) uses Desk {
+  init(manual: Bool) => {
+    ${shared?"send Desk.check(2, timeout: 1s) send Desk.check(2, timeout: 1s)":"send Desk.badge(requested, timeout: 1s)"}
+    enter Identification(manual)
+  }
+  state Identification(manual) {
+    ignore Edit
+    on ${shared?"Desk.check::Released":"Desk.badge::Ready"}(value) => { ${dispatch.replace("check(3,","check(2,")} }
+    on ${shared?"Desk.check":"Desk.badge"}::TimedOut => enter Locked
+  }
+  state Pending(manual) {
+    on Edit => stay Pending(false)
+    on Desk.check::Released(actual) => {
+      if manual && actual != requested { enter Open } else { enter Locked }
+    }
+    on Desk.check::TimedOut => enter Locked
+  }
+}
+view v1 -> String { Identification(_) => "id" Pending(_) => "pending" Open => "open" Locked => "locked" }
+contract {
+  ${shared?"":"enforce same_badge on Desk.badge::Ready(code, actual) => actual == code"}
+  enforce same_door on Desk.check::Released(door, actual) => actual == door
+}`;
+
+test("a checked first call retains its own proof without hiding the later one",t=>{
+  const {dir,save,run}=workspace(t);
+  const source=twoDesks(false);
+  save("owner.policy",opening);
+  for (const checked of [false,true]) {
+    const out=checked?"both":"last";
+    save("office.gamma",checked?source:source.replace(/enforce same_badge[^\n]*/,""));
+    assert.deepEqual(run(["Reach_opens"],1,["--out",out]).diagnostics.map(d=>d.code),["E0827"]);
+    const {sites}=JSON.parse(readFileSync(join(dir,out,"witness-states.json"),"utf8")).admissions;
+    assert.equal(sites.some(s=>s.initial?.operation==="Desk.badge"),checked);
+    assert.equal(sites.find(s=>s.from==="Pending").live.blocked[0].to,"Open");
+  }
+  save("office.gamma",source.replace("stay Pending(false)","stay Pending(true)"));
+  const e=run(["Example_opens"],0).witnesses[0].execution;
+  assert.deepEqual(e.inputs.slice(1).map(i=>i.event.kind),["Desk.badge::Ready","Edit","Desk.check::Released"]);
+  assert.equal(e.inputs.at(-1).event.attemptId,2);
+});
+
+test("the same operation issued into a different state cannot survive enter",async t=>{
+  const {dir,save,run}=workspace(t);
+  const source=twoDesks(true);
+  save("owner.policy",opening);
+  save("office.gamma",source);
+  assert.deepEqual(run(["Reach_opens"],1,["--out","proof"]).diagnostics.map(d=>d.code),["E0827"]);
+  const {sites}=JSON.parse(readFileSync(join(dir,"proof","witness-states.json"),"utf8")).admissions;
+  const {live}=sites.find(s=>s.from==="Pending");
+  assert.deepEqual(live.otherDestinations,["Identification"]);
+  assert.deepEqual(live.issued.map(s=>s.from),["Identification","Identification"]);
+  // Mutant store persists an enter as a stay. Attempt 2 could then
+  // open the door even though the new decision issued the right call.
+  class RetainsSibling extends SqliteGammaStore {
+    persistTransitionInTx(id,schema,prior,unused,step,...rest) {
+      if (step.nextState.tag==="Pending") step={...step,entered:false};
+      super.persistTransitionInTx(id,schema,prior,unused,step,...rest);
+    }
+  }
+  const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
+  for (const Store of [SqliteGammaStore,RetainsSibling]) {
+    const db=new Store({dbPath:":memory:",bootId:"state",nowMs:()=>0});
+    try {
+      db.createInstance(m,"id",{manual:true,requested:1});
+      const [first,old]=db.claimPendingOutbox("id",0,m.protocol.command);
+      const release=({attemptId,claimGen})=>db.dispatchEvent(m,"id",
+        {kind:"Desk.check::Released",attemptId,claimGen,payload:2});
+      assert.equal(release(first).state.tag,"Pending");
+      const [current]=db.claimPendingOutbox("id",0,m.protocol.command);
+      assert.deepEqual([current.attemptId,current.payload.door],[3,1]);
+      assert.equal(db.ownsClaim(old),Store===RetainsSibling);
+      release(old);
+      assert.equal(db.getState("id").state.tag,Store===RetainsSibling?"Open":"Pending");
+    } finally { db.close(); }
+  }
+  // A sibling issued during the handoff is live, even though the old
+  // state ran the issuing code. It supplies the adverse answer.
+  const request="send Desk.check(requested, timeout: 1s)";
+  save("office.gamma",source.replace(request,request+" send Desk.check(2, timeout: 1s)"));
+  const e=run(["Example_opens"],0).witnesses[0].execution;
+  assert.equal(e.inputs.at(-1).event.attemptId,4);
+  assert.equal(e.observed.state,"Open");
+});

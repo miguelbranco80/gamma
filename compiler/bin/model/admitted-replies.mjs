@@ -53,8 +53,11 @@ export function witnessReplies(plan,{initial=false,live=false}={}) {
   if (initial && !launch) return;
   const result=projectReplies(plan,checks,true,launch);
   if (initial && !result?.evidence.sites.some(s=>s.initial)) return;
-  if (live && result) return liveReplyExits(plan,result,({state,operation,reply,fields})=>
-    projectReplies(plan,checks.filter(c=>c.operation===operation && c.reply===reply),true,{state,operation,fields}));
+  if (live && result?.evidence.sites.some(s=>!s.initial)) {
+    const stronger=liveReplyExits(plan,result,({state,operation,reply,fields})=>
+      projectReplies(plan,checks.filter(c=>c.operation===operation && c.reply===reply),true,{state,operation,fields}));
+    return stronger ?? (initial ? result : undefined);
+  }
   return result;
 }
 
@@ -82,7 +85,8 @@ function projectReplies(plan,checks,witness=false,launch) {
       saved=Object.fromEntries(launch.fields.map(k=>[k,h.vars[k]]));
       header+="; Issuing decision and matching saved fields "+JSON.stringify(launch)+"\n";
     }
-    const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length,saved);
+    const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length,
+      saved,saved && h.from);
     requireThat(!saved || request,"Could not link the initial request");
     header+=request?.header??"";
     sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites,

@@ -939,3 +939,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 867. [When the promise requires leaving a state](2026-12-18-a-promise-that-needs-an-exit.md) Use the existing exit proof in CI even when the timer and a pending read defeat replay.
 868. [A calculation notice hid a ledger discrepancy](2026-12-18-keep-the-hidden-ledger-change-visible.md) Reproduce the CI failure and keep both parts of the stored discrepancy visible.
 869. [Check both sides of a local task call](2026-12-18-check-the-local-rule-too.md) Payout and publication now check all five rules each. A typed failing input still needs a real history.
+870. [An old answer and a new handoff](2026-12-18-track-both-replies.md) An earlier guarded operation can coexist with the proof for a later one. A deliberately stale claim tests the cancellation premise.

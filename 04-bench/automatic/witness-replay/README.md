@@ -106,6 +106,20 @@ Adding `!seen(Edit)` to the witness disqualifies the edited history.
 A [longer example](required.test.mjs) needs five edits between launch
 and reply. SQLite opens it, but this six-step search returns `E0828`.
 
+### Could an older request open the door?
+
+Suppose a badge check comes first and a door check comes second.
+Both can have reply predicates. The evidence can now retain the
+initial badge proof and independently show which door can open.
+
+The [two-desk controls](required.test.mjs) also reuse one operation
+for both checks. A request sent into `Identification` cannot answer
+in `Pending`. Entering the new state cancels it. A request issued
+*during* the handoff into `Pending` counts, including a second
+simultaneous request. See `live.issued` and `live.otherDestinations`.
+An adapter that saves the handoff as a stay lets an obsolete request
+open the door. The ordinary store rejects that possibility.
+
 ### What if the edit restores a second field?
 
 An edit can copy a backup over the selection. An arbitrary backup might

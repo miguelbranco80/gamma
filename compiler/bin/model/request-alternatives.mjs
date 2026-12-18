@@ -39,7 +39,7 @@ export function initialRequest(plan) {
   return {state,operation,fields,init:start.line,exits};
 }
 
-export function requestAlternatives(plan,target,bind,earlier,limits,remaining,saved) {
+export function requestAlternatives(plan,target,bind,earlier,limits,remaining,saved,into) {
   if (!target.query.variables.some(v=>v.field.startsWith("request.")) ||
       plan.gaps.length || plan.smt.length>remaining) return;
   // Only copy definitions. Never impose an assertion for a decision
@@ -53,6 +53,9 @@ export function requestAlternatives(plan,target,bind,earlier,limits,remaining,sa
   const options=[],sites=[];
   for (const h of plan.handlers) for (const r of h.routes) for (const s of r.sends) {
     if (s.operation!==target.operation) continue;
+    // A live request can only survive stays in the destination state
+    // of its issuing transition. Keep every origin in ordinary checks.
+    if (saved && into && r.to!==into) continue;
     if (s.kind!==(target.local?"local":target.readonly?"read":"write") || sites.length>=limits.sends) return;
     const body=bind(copy("request",s.shape,s.fields));
     const context=bind(copy("context",plan.context,h.vars));

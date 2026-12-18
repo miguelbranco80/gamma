@@ -34,10 +34,16 @@ try {
         const proof = induct(admitted.plan, dir, { statesOnly: true, replyChecks: admitted.checks });
         return { ...proof, admissions: admitted.evidence };
       };
-      try { result = prove({initial:true}) ?? prove({live:true}); }
-      catch (e) {
-        if (e instanceof CoverageError) throw e;
-        skipped = "Omitted links to saved fields. " + e.message.slice(0, 140);
+      // A sole guarded launch need not be the last guarded call.
+      // Keep that first link even if a later proof exceeds its budget.
+      for (const options of [{initial:true,live:true},{initial:true},{live:true}]) {
+        try {
+          result = prove(options);
+          if (result) break;
+        } catch (e) {
+          if (e instanceof CoverageError) throw e;
+          skipped = "One link to saved fields was unavailable. " + e.message.slice(0, 140);
+        }
       }
       result ??= prove();
     } catch (e) {

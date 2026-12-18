@@ -22,7 +22,7 @@ function inventory(plan,h) {
   if (!schema || schema.terminal || Object.keys(schema.slots).length || h.routes.length<2) return;
   const fields=Object.keys(schema.shape);
   if (!fields.length || fields.some(k=>k.includes("#") || !h.vars[k])) return;
-  const issued=[],stays=[];
+  const issued=[],stays=[],elsewhere=new Set();
   for (const k of plan.handlers) for (const [i,r] of k.routes.entries()) {
     const exit={from:k.from,event:k.event,exit:i+1,line:r.line};
     if (!r.entered && r.to!==k.from) return;
@@ -32,14 +32,17 @@ function inventory(plan,h) {
     }
     for (const [j,s] of r.sends.entries()) {
       if (s.operation!==operation) continue;
+      // Any path from a different destination to this handler must
+      // enter a state, retiring the attempt before this answer.
+      if (r.to!==state) { elsewhere.add(r.to); continue; }
       // Don't omit a potentially matching issuer. Also retain every
       // simultaneous send and distinguish exits sharing a line.
-      if (r.to!==state || s.when!=="true" || fields.some(f=>!r.updates[f]) ||
+      if (s.when!=="true" || fields.some(f=>!r.updates[f]) ||
           Object.keys(s.slots).length || Object.keys(s.shape).some(f=>f.includes("#") || !s.fields[f])) return;
       issued.push({...exit,send:j+1,sendLine:s.line});
     }
   }
-  if (issued.length) return {state,operation,reply,fields,issued,stays};
+  if (issued.length) return {state,operation,reply,fields,issued,stays,elsewhere:[...elsewhere]};
 }
 
 // Both hypothetical evaluations use the SAME eventual receipt and now.
@@ -112,6 +115,7 @@ export function liveReplyExits(plan,admitted,atIssue) {
   if (admitted.plan.smt.length+2*plan.smt.length>limits.bytes) return;
   let terms=0,header=admitted.plan.smt+after(plan.smt)+change(plan.smt);
   for (const site of admitted.evidence.sites) {
+    if (site.initial) continue; // Already linked by the sole-launch proof.
     const i=site.handler,h=plan.handlers[i],active=inventory(plan,h);
     if (!active) continue;
     // The saved values match the issuing decision AT ISSUE only. Its
@@ -162,7 +166,8 @@ export function liveReplyExits(plan,admitted,atIssue) {
     c.changes.forEach((term,j)=>checks.push({
       label:"Could "+JSON.stringify(active.stays[j].exit)+" "+bad+"?",term}));
     handlers[site.handler]={...h,domain:and([h.domain,not(when)])};
-    (site.live??={issued:active.issued,stays:active.stays.map(s=>s.exit),blocked:[],limits}).blocked.push(goal);
+    (site.live??={issued:active.issued,otherDestinations:active.elsewhere,
+      stays:active.stays.map(s=>s.exit),blocked:[],limits}).blocked.push(goal);
   }
   if (checks.length) return {...admitted,plan:{...admitted.plan,handlers,smt:header},checks};
 }
