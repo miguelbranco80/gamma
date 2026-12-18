@@ -33,3 +33,12 @@ export function partialSummary(group, results, full) {
     "**Passed** · " + results.length + " checks";
   return heading + status + "\n\n" + results.map(r => "- " + (r.ok ? "PASS" : "**FAIL**") + "  " + r.name).join("\n") + "\n";
 }
+
+// A single file can launch several solvers and processes with deadlines.
+// Keep the same file list and the same per-test budgets on larger machines.
+export function testArguments(args, cores) {
+  if (args[0] !== "--test" || args.some(a => a === "--test-concurrency" || a.startsWith("--test-concurrency=")))
+    return args;
+  const files = Math.min(4, Math.max(1, cores - 1));
+  return ["--test", "--test-concurrency=" + files, ...args.slice(1)];
+}

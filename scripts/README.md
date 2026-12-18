@@ -49,6 +49,8 @@ npm run verify
 
 The previous commands remain available. `npm run verify -- --group programs` runs `models` and `applications`. `npm run verify -- --group analysis` runs `inference` and `reviews`. Both commands list what remains unchecked.
 
+A test file can start multiple solver and worker processes. Direct `node --test` groups under `npm run verify` run at most four files at once and leave one core free where possible. The tests keep their original time limits. Run `node --test scripts/verify-groups.test.mjs` to check selection and scheduling.
+
 The recovery group builds the payment and publisher bindings in its own checkout. [Ticket ownership](../04-bench/authority.test.mjs) and [backup restoration](../04-bench/restore.test.mjs) load them before any test runs. The other jobs do not share a working directory.
 
 [Group checks](verify-groups.test.mjs) compare the workflow selection with the complete local list, reject unknown names and check that a failure in the last group propagates. Run `node --test scripts/verify-groups.test.mjs`.

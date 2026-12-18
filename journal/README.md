@@ -889,3 +889,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 817. [No count and zero birds](2026-12-18-no-count-and-zero-birds.md) Two displays can agree on an incorrect count. Check the tag and value, then separately compare to the submission.
 818. [When the last sensor matters](2026-12-18-when-the-last-sensor-matters.md) Checking pairs precisely described both exits of 118 of 256 rules. Trying the eight possible readings described all 256.
 819. [Flipping the top sensor](2026-12-18-flipping-the-top-sensor.md) Across two releases, one change can swap the complete answers while either of two others makes the releases agree.
+820. [One file can launch several solvers](2026-12-18-one-file-can-launch-several-solvers.md) A simultaneous local run hit the write check’s deadline. Bound how many test files compete, with the same timeouts and failure behavior.

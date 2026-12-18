@@ -15,7 +15,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import path from "node:path";
 import { availableParallelism } from "node:os";
 
-import { selection, runGroups, partialSummary } from "./verify-groups.mjs";
+import { selection, runGroups, partialSummary, testArguments } from "./verify-groups.mjs";
 
 const selected = selection(process.argv.slice(2));
 const root = path.resolve(import.meta.dirname, "..");
@@ -120,7 +120,8 @@ const programs = [
 const results = [];
 function gate(name, cmd, ...args) {
   console.log("\n== " + name + " ==");
-  const run = spawnSync(cmd, args, { stdio: "inherit" });
+  const commandArgs = cmd === process.execPath ? testArguments(args, availableParallelism()) : args;
+  const run = spawnSync(cmd, commandArgs, { stdio: "inherit" });
   if (run.error) console.error(run.error);
   results.push({ name, ok: run.status === 0 });
   return run.status === 0;
@@ -702,10 +703,7 @@ const checks = {
       "04-bench/automatic/absence-corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Committed work after nonterminal handlers", process.execPath,
       "04-bench/automatic/live-work-corpus.mjs", path.join(out, "automatic-bounds"));
-    // Each file can start several processes with real deadlines. Give
-    // them time to run without changing any worker or kill timeout.
-    const crashFiles = Math.min(4, Math.max(1, availableParallelism() - 1));
-    gate("Generated crash schedules", process.execPath, "--test", "--test-concurrency=" + crashFiles,
+    gate("Generated crash schedules", process.execPath, "--test",
       "04-bench/automatic/recovery.test.mjs",
       "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/request-limit-replay.test.mjs", "04-bench/automatic/recovery-receipts.test.mjs", "04-bench/automatic/recovery-fifo.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
       "04-bench/automatic/batch-recovery.test.mjs", "04-bench/automatic/recovery-settlements.test.mjs", "04-bench/automatic/recovery-timer-writes.test.mjs", "04-bench/automatic/recovery-timers.test.mjs", "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs",

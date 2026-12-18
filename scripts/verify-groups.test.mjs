@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderSummary } from "./evidence.mjs";
-import { groups, selection, runGroups, partialSummary } from "./verify-groups.mjs";
+import { groups, selection, runGroups, partialSummary, testArguments } from "./verify-groups.mjs";
 
 test("the hosted groups cover the local run once, including a late failure", async () => {
   const workflow = readFileSync(new URL("../.github/workflows/verify.yml", import.meta.url), "utf8");
@@ -62,4 +62,17 @@ test("combined local commands retain their old scope and report failure in eithe
       await assert.rejects(runGroups(checks,selected),new RegExp("missing evidence in "+failed));
     }
   }
+});
+
+test("direct Node test groups keep all files and bound simultaneous solvers", () => {
+  const files = ["z.test.mjs", "a.test.mjs", "tree/b.test.mjs"];
+  for (const [cores, count] of [[1,1],[2,1],[4,3],[5,4],[14,4],[64,4]]) {
+    const command = ["--test", ...files];
+    const next = testArguments(command, cores);
+    assert.deepEqual(next, ["--test", "--test-concurrency=" + count, ...files]);
+    assert.deepEqual(testArguments(next, cores), next);
+    assert.deepEqual(command, ["--test", ...files]);
+  }
+  for (const args of [["app.mjs","--test"],["--test","--test-concurrency","1",...files]])
+    assert.deepEqual(testArguments(args, 14), args);
 });
