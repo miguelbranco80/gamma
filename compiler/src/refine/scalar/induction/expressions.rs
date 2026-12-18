@@ -115,6 +115,7 @@ impl Plan<'_> {
         depth: usize,
     ) -> Option<String> {
         self.allowance(depth)?;
+        let ty = aliases::generic(p, ty).unwrap_or(ty);
         let mut field = |name: &str, t: &TypeRef| {
             self.admits(p, t, fields, &format!("{key}.{name}"), depth + 1)
         };

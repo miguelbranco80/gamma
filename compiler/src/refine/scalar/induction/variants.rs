@@ -29,7 +29,13 @@ pub(super) fn slots(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth
             let Some(arms) = named(p, name) else { return };
             // A partial list would exclude valid constructors. Reserve
             // all the tags together before considering any payload.
-            if out.len() + arms.len() > SLOT_LIMIT {
+            // Later passes revisit tags to fill in nested aliases. Count
+            // the group once even when the shape is close to full.
+            if out.len() + arms.len() > SLOT_LIMIT
+                && !arms
+                    .iter()
+                    .all(|arm| out.contains_key(&format!("{key}.#is_{}", arm.tag)))
+            {
                 return;
             }
             for arm in arms {

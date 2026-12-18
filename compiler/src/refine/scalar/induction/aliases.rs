@@ -3,7 +3,7 @@
 //! arbitrary primitive inputs and a value admitted by the protocol.
 //! Replacement and guard equivalence retain their own input domains.
 use super::{and, copy, Check, Env, Kind, Query, Value};
-use crate::ast::{Expr, FieldDecl, Program, TypeDecl};
+use crate::ast::{Expr, FieldDecl, Program, TypeDecl, TypeRef};
 
 pub(super) struct Chain<'a, T> {
     pub(super) base: T,
@@ -40,6 +40,44 @@ fn follow<'a, T>(
         }
         name = &underlying.name;
         p = owner;
+    }
+    None
+}
+
+// A plain alias can name an Option or Result. Resolve its complete
+// argument list before projecting the tag and payloads. A refinement on
+// the sum itself would need its own admission test, so leave it opaque.
+pub(super) fn generic<'a>(p: &'a Program, ty: &'a TypeRef) -> Option<&'a TypeRef> {
+    let mut current = ty;
+    for _ in 0..=12 {
+        match (current.name.as_str(), current.args.as_slice()) {
+            ("Option", [_]) | ("Result", [_, _]) => return Some(current),
+            ("Int" | "Nat" | "Instant" | "Duration" | "String" | "Bool" | "AttemptId", _) => {
+                return None
+            }
+            (_, []) => {}
+            _ => return None,
+        }
+        let mut definitions = std::iter::once(p)
+            .chain(&p.imported_modules)
+            .flat_map(|m| &m.types)
+            .filter(|d| match d {
+                TypeDecl::Record { name, .. }
+                | TypeDecl::Enum { name, .. }
+                | TypeDecl::Alias { name, .. } => name == &current.name,
+            });
+        let (
+            Some(TypeDecl::Alias {
+                base,
+                refinement: None,
+                ..
+            }),
+            None,
+        ) = (definitions.next(), definitions.next())
+        else {
+            return None;
+        };
+        current = base;
     }
     None
 }
@@ -135,5 +173,83 @@ impl Query {
             tests.extend(self.refinement(owner, pred, v, 0)?);
         }
         Ok(and(&tests))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{shape, SLOT_LIMIT};
+    use crate::parser::Parser;
+
+    #[test]
+    fn a_plain_imported_alias_exposes_both_tags_and_active_input_fields() {
+        let mut app =
+            Parser::parse_source("module App\nversion 1\ntype Claim = Gate\nevent { Ask(Claim) }")
+                .unwrap();
+        let lib = Parser::parse_source(
+            "module Types\nversion 1\ntype Ticket = Option<Int>\ntype Gate = Result<Ticket, String>"
+        ).unwrap();
+        app.imported_modules.push(lib);
+        let slots = shape(&app, "input", &app.events[0].payload);
+        assert_eq!(slots["input.#isOk"], "Bool");
+        assert_eq!(slots["input.#Ok.#isSome"], "Bool");
+        assert_eq!(slots["input.#Ok.#Some"], "Int");
+        assert_eq!(slots["input.#Err"], "String");
+        let other =
+            Parser::parse_source("module Other\nversion 1\ntype Gate = Option<Bool>").unwrap();
+        app.imported_modules.push(other);
+        assert!(shape(&app, "input", &app.events[0].payload).is_empty());
+    }
+
+    #[test]
+    fn opaque_sums_and_unsupported_aliases_never_turn_into_plain_tags() {
+        for declarations in [
+            "type X = Option<Int> where match self { Some(n) => n > 0 None => false }",
+            "type X = List<Int>",
+            "type X = Y\ntype Y = X",
+        ] {
+            let app = Parser::parse_source(&format!(
+                "module App\nversion 1\n{declarations}\nevent {{ Ask(X) }}"
+            ))
+            .unwrap();
+            assert!(shape(&app, "input", &app.events[0].payload).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_revisited_parent_tag_uses_no_extra_slots() {
+        let fields = (0..SLOT_LIMIT - 5)
+            .map(|i| format!("v{i}: Nat"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let app = Parser::parse_source(&format!(
+            "module App\nversion 1\ntype Alias = Option<Int>\ntype Choice = East(Alias) | North | West\n\
+            event {{ Ask {{ pick: Choice, {fields} }} }}"
+        ))
+        .unwrap();
+        let slots = shape(&app, "input", &app.events[0].payload);
+        assert_eq!(slots.len(), SLOT_LIMIT);
+        assert_eq!(slots["input.pick.#as_East.#isSome"], "Bool");
+        assert_eq!(slots["input.pick.#as_East.#Some"], "Int");
+    }
+
+    #[test]
+    fn wide_aliases_only_fill_spare_capacity() {
+        let fields = (0..SLOT_LIMIT)
+            .map(|i| format!("v{i}: Nat"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let app = Parser::parse_source(&format!(
+            "module App\nversion 1\ntype Wide {{ {fields} }}\ntype Alias = Option<Wide>\n\
+            type Level = Low | High\nevent {{ Ask {{ first: Alias, keep: Int, flag: Level }} }}"
+        ))
+        .unwrap();
+        let slots = shape(&app, "input", &app.events[0].payload);
+        assert_eq!(slots.len(), SLOT_LIMIT);
+        assert_eq!(slots["input.keep"], "Int");
+        assert_eq!(slots["input.flag.#is_Low"], "Bool");
+        assert_eq!(slots["input.flag.#is_High"], "Bool");
+        assert_eq!(slots["input.first.#isSome"], "Bool");
+        assert_eq!(slots["input.first.#Some.v0"], "Nat");
     }
 }

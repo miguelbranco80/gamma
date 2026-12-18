@@ -71,6 +71,7 @@ fn needed<'a>(
     out: &mut Vec<(String, Rule<'a>)>,
 ) -> Option<()> {
     *work = work.checked_sub(1)?;
+    let ty = aliases::generic(p, ty).unwrap_or(ty);
     match (ty.name.as_str(), ty.args.as_slice()) {
         ("Option", [v]) => needed(p, v, &format!("{path}.#Some"), work, out)?,
         ("Result", [a, b]) => {

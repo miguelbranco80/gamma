@@ -326,7 +326,7 @@ machine Duo() {
   assert.throws(()=>compare(p),/Repeated projected handler/);
 });
 
-test("an unprojected alias cannot turn an unrelated comparison into a disagreement",t=>{
+test("naming an optional input preserves the independent comparison of another field",t=>{
   const file=join(temp(t),"generic.gamma");
   writeFileSync(file,`module Generic
 version 1
@@ -339,5 +339,5 @@ machine Generic(x: Int, extra: Marker) {
   const result=sourceFacts(gamma,file);
   assert.equal(result.status,"proved",result.error);
   assert.equal(result.guards.branches,1);
-  assert.equal(result.guards.checked,0);
+  assert.equal(result.guards.checked,1);
 });

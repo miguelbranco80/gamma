@@ -236,9 +236,11 @@ impl Plan<'_> {
             } => {
                 // A sum argument requires a conditional payload validator.
                 // Check that entire call together in the pure evaluator.
-                if let Some(f) = super::record_result(p, callee, args.len())
-                    .filter(|f| f.params.iter().all(|a| a.ty.args.is_empty()))
-                {
+                if let Some(f) = super::record_result(p, callee, args.len()).filter(|f| {
+                    f.params
+                        .iter()
+                        .all(|a| a.ty.args.is_empty() && aliases::generic(p, &a.ty).is_none())
+                }) {
                     // A pure helper gets fresh bindings. Its arguments are
                     // evaluated eagerly even if a field is discarded.
                     let mut local = Env::new();

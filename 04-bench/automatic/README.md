@@ -2801,6 +2801,15 @@ both sides of a quantity threshold. In Payout a match on one outstanding
 check is followed by a match on another. Reading the first tag twice
 changes the set of possible decisions.
 
+Giving a type a name should preserve those distinctions. In the
+[alias example](induction-inputs.test.mjs), `Ticket` names an optional
+positive integer and `Gate` names a result carrying a ticket or a string.
+`Ok(None)` and `Err("wait")` are legal values. `Ok(Some(0))` fails both
+at creation and as an event. We check the positive predicate only for
+an active quantity. A condition on the entire result, an ambiguous type
+name or more than twelve alias steps leaves that extra comparison open.
+At the 64-field limit, the new pass only fills spare space.
+
 This is a comparison of scalar conditions where their arithmetic
 succeeds. It uses the parsed and typed program, safe integer semantics,
 the solver's literal numbering for strings and Z3. A numeric identifier

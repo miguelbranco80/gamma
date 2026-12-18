@@ -71,6 +71,7 @@ enum Pass {
     Plain,
     Named,
     Refined,
+    Generic,
 }
 
 // Only validated primitive domains are assumed. Ignoring an alias's
@@ -83,12 +84,16 @@ fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, p
     if depth > 4 || out.len() >= SLOT_LIMIT {
         return;
     }
+    let ty = match pass {
+        Pass::Generic => aliases::generic(p, ty).unwrap_or(ty),
+        _ => ty,
+    };
     if !ty.args.is_empty() {
         variants::slots(p, out, key, ty, depth, pass);
     } else if aliases::kind(p, &ty.name).is_ok() {
         out.insert(key.into(), ty.name.clone());
     } else if let Some(fields) = match pass {
-        Pass::Refined => aliases::record(p, &ty.name).map(|r| r.base),
+        Pass::Refined | Pass::Generic => aliases::record(p, &ty.name).map(|r| r.base),
         _ => record(p, &ty.name),
     } {
         for f in fields {
@@ -112,11 +117,13 @@ fn plain_components(p: &Program, roots: &[(String, &TypeRef)], depth: u8) -> Sha
 }
 
 fn components(p: &Program, roots: Vec<(String, &TypeRef)>, depth: u8) -> Shape {
-    // Project refined records last. A wide record must not displace
-    // any existing fields, including the payloads of named variants.
+    // Add refined records and aliases for generic sums in separate
+    // passes. Neither can evict an earlier field at the slot limit.
     let mut out = plain_components(p, &roots, depth);
-    for (key, ty) in roots {
-        component(p, &mut out, &key, ty, depth, Pass::Refined);
+    for pass in [Pass::Refined, Pass::Generic] {
+        for (key, ty) in &roots {
+            component(p, &mut out, key, ty, depth, pass);
+        }
     }
     out
 }

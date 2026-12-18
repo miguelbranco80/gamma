@@ -183,3 +183,93 @@ test("a stronger suggested threshold must follow from the whole input validator"
   plan.handlers[0].inputNumbers = "true";
   assert.throws(() => induct(plan), /validated caller payload/);
 });
+
+test("an unused alias for an optional input cannot spoil another field's guard", async t => {
+  const { plan } = await check(t, `module Generic
+version 1
+type Marker = Option<Int>
+states v1 { terminal Yes terminal No }
+machine Generic(x: Int, extra: Marker) {
+  init() => if x > 0 { enter Yes } else { enter No }
+}
+`);
+  assert.equal(plan.guards.checked, 1);
+  assert.deepEqual(plan.handlers[0].slots, { "start.extra.#Some":"Int", "start.extra.#isSome":"Bool" });
+});
+
+test("named Option and Result inputs keep active refinements through a helper, a saved state and an event", async t => {
+  const { plan, bindings:{tagsMachine:m}, db } = await check(t, `module Tags
+version 1
+type Positive = Nat where self > 0
+type Ticket = Option<Positive>
+type Gate = Result<Ticket, String>
+type Decision = Gate
+fn accepts(d: Decision) -> Bool {
+  match d {
+    Err(reason) => reason == "continue"
+    Ok(slot) => match slot {
+      Some(n) => n >= 2
+      None => false
+    }
+  }
+}
+event { Submit(Decision) Copy }
+states v1 { Holding(Decision) terminal Yes terminal No }
+machine Tags(seed: Decision) {
+  init() => enter Holding(seed)
+  state Holding(old) {
+    on Copy => if accepts(old) { enter Yes } else { enter No }
+    on Submit(current) => match current {
+      Err(reason) => if reason == "continue" { enter Yes } else { stay Holding(current) }
+      Ok(slot) => match slot {
+        None => stay Holding(current)
+        Some(n) => if n >= 2 { enter Yes } else { enter No }
+      }
+    }
+  }
+}
+`);
+  assert.deepEqual(plan.gaps, []);
+  assert.equal(plan.guards.checked, 2);
+  const h = plan.handlers.find(h=>h.event==="Submit");
+  const ok = h.vars["input.#isOk"], present = h.vars["input.#Ok.#isSome"];
+  const zero = "(= " + h.vars["input.#Ok.#Some"] + " 0)";
+  const script = plan.smt + "\n(assert " + h.domain + ")\n(assert " + h.inputNumbers + ")\n(assert " + zero + ")\n";
+  assert.deepEqual(solve(script + [
+    "(check-sat-assuming ("+ok+" "+present+"))",
+    "(check-sat-assuming ("+ok+" (not "+present+")))",
+    "(check-sat-assuming ((not "+ok+") "+present+"))",
+  ].join("\n")), ["unsat","sat","sat"]);
+  const some = n=>({tag:"Ok",value:{tag:"Some",value:n}});
+  const none = {tag:"Ok",value:{tag:"None"}};
+  for (const [seed,copy,submit] of [
+    [none,"No","Holding"], [some(1),"No","No"], [some(2),"Yes","Yes"],
+    [{tag:"Err",value:"continue"},"Yes","Yes"], [{tag:"Err",value:"wait"},"No","Holding"],
+  ]) {
+    const id = JSON.stringify(seed);
+    db.createInstance(m,id,{seed});
+    assert.equal(db.dispatchEvent(m,id,{kind:"Copy"}).state.tag,copy);
+    db.createInstance(m,id+"-event",{seed:none});
+    assert.equal(db.dispatchEvent(m,id+"-event",{kind:"Submit",payload:seed}).state.tag,submit);
+  }
+  assert.throws(()=>db.createInstance(m,"bad",{seed:some(0)}),RefinementError);
+  db.createInstance(m,"fresh",{seed:none});
+  assert.throws(()=>db.dispatchEvent(m,"fresh",{kind:"Submit",payload:some(0)}),RefinementError);
+});
+
+test("a whole-variant predicate stays outside the plain alias projection", async t => {
+  const {plan,bindings:{refinedMachine:m},db} = await check(t, `module Refined
+version 1
+type Positive = Nat where self > 0
+type Optional = Option<Positive>
+type Small = Optional where match self { Some(n) => n < 7 None => true }
+states v1 { terminal Yes terminal No }
+machine Refined(x: Int, extra: Small) {
+  init() => if x > 0 { enter Yes } else { enter No }
+}
+`);
+  assert.equal(plan.guards.checked, 0);
+  assert.deepEqual(plan.handlers[0].slots,{});
+  db.createInstance(m,"ok",{x:1,extra:{tag:"None"}});
+  assert.throws(()=>db.createInstance(m,"bad",{x:1,extra:{tag:"Some",value:7}}),RefinementError);
+});

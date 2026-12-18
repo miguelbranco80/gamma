@@ -243,12 +243,6 @@ impl Inputs {
         if depth > 4 || aliases > 12 || self.declarations.len() >= 64 {
             return None;
         }
-        // The current solver plan omits generic aliases, including
-        // aliases for Option and Result. Never compare against a
-        // different set of input variables.
-        if aliases > 0 && !ty.args.is_empty() {
-            return None;
-        }
 
         match (ty.name.as_str(), ty.args.as_slice()) {
             ("Option", [some]) if predicates.is_empty() => {
