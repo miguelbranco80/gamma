@@ -8,6 +8,8 @@
 
 [Parallel replies](parallel-replies/README.md) test whether repeated service answers imply progress for each request. TLC produces a counterexample and checks a stronger delivery assumption against two queue models.
 
+[Greenhouse irrigation](greenhouse/README.md) asks whether a 10-litre allowance permits 16 litres of meter readings. Four one-file reviews share an independent SQLite test.
+
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
 [Choir print counter](exp15-counter/README.md) tracks one order while two singers change parts and pickup details. In the [first reading](exp15-counter/reading.md) both decision-table readers missed an edit that cancels the pending request. Both short-report readers caught it.

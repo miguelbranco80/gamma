@@ -634,6 +634,9 @@ const checks = {
     gate("Grouped requests with and without explicit guards", process.execPath, "04-bench/automatic/request-audit.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
+    const greenhouse=path.join(out,"greenhouse");
+    if (gate("Greenhouse readings across SQLite reopens",process.execPath,"04-bench/greenhouse/run.mjs",greenhouse))
+      gate("Greenhouse proof, display and independent meter",process.execPath,"04-bench/greenhouse/check.mjs",greenhouse);
   },
 
   analysis() {

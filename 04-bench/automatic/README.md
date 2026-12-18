@@ -5079,7 +5079,7 @@ a possible positive counted step and a violation. Expect `sat`, `sat`,
 `unsat`. A satisfiable step alone does not establish reachability.
 The search limits candidates to 128 and candidate and step combinations
 to 4,096. A missing equation says nothing about compliance. The proof
-covers committed fresh decisions. A meter can report the wrong amount.
+covers committed fresh decisions. A meter can report the wrong amount. [The greenhouse](../greenhouse/README.md) compares both quantities across real SQLite reopens, including a deliberately incorrect adapter.
 
 ### How much can we send?
 

@@ -1,0 +1,47 @@
+module Garden
+version 1
+
+type Litres = Nat where self <= 40
+type Dose = Nat where self > 0 && self <= 40
+type Pour { before: Litres, asked: Dose }
+type Display { status: String, left: Option<Litres> }
+
+event { Water { bed: String, litres: Dose } Finish }
+external Pump {
+  send pour(bed: String, litres: Dose, timeout: Duration)
+    -> Metered(Litres) | Refused | TimedOut | UncertainCrash
+}
+states v1 { Open(Litres) Pouring(Pour) terminal Closed(Litres) terminal Inspect }
+
+machine Garden(allowance: Litres) uses Pump {
+  init() => enter Open(allowance)
+
+  state Open(left) {
+    on Water(w) => {
+      if w.litres <= left {
+        send Pump.pour(w.bed, w.litres, timeout: 30s)
+        enter Pouring(Pour { before: left, asked: w.litres })
+      } else { stay Open(left) }
+    }
+    on Finish => { enter Closed(left) }
+  }
+
+  state Pouring(p) {
+    ignore Water
+    defer Finish
+    on Pump.pour::Metered(actual) => {
+      if actual <= p.asked {
+        enter Open(p.before - actual)
+      } else { enter Inspect }
+    }
+    on Pump.pour::Refused => { enter Open(p.before) }
+    on Pump.pour::{TimedOut | UncertainCrash} => { enter Inspect }
+  }
+}
+
+view v1 -> Display {
+  Open(left) => Display { status: "ready", left: Some(left) }
+  Pouring(p) => Display { status: "waiting", left: None }
+  Closed(left) => Display { status: "closed", left: Some(left) }
+  Inspect => Display { status: "check", left: None }
+}
