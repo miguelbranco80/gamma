@@ -4,7 +4,7 @@ import {enforcedProgram} from "./compare-rules.mjs";
 import {bounds,corrections} from "./correction-history.mjs";
 import {auditCorrection} from "./correction-observations.mjs";
 import {proveCorrection,checkCorrection} from "./correction-proof.mjs";
-import {correctionRuns} from "./correction-runs.mjs";
+import {comparisonRuns,correctionRuns} from "./correction-runs.mjs";
 import {CoverageError} from "./decision-coverage.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -14,7 +14,7 @@ import {freshReplyStates} from "./reply-fifo.mjs";
 const stamp=({evidence,...data})=>hash(JSON.stringify(data));
 const label=key=>"; correction evidence "+key+"\n";
 const filename=i=>"correction-"+(i+1)+".smt2";
-const bind=(source,q)=>hash(JSON.stringify([source,q.claim,q.proof.expected,q.trials]));
+const bind=(source,q)=>hash(JSON.stringify([source,q.claim,q.proof.expected,q.trials,q.contrasts]));
 
 function eligible(e,digest) {
   const f=e.currentInduction,x=e.currentExecutions;
@@ -34,12 +34,21 @@ function source(f,out) {
   return hash(JSON.stringify([f.digest,f.guards,f.assignments]));
 }
 
+// A partial result must still say something about the queued number.
+// Avoid selecting a launch field on the strength of a weak bound alone.
+function supported(row,choices) {
+  return row.possible && row.unique && (row.sources.length>0 || choices===1 && row.relations.length===1 &&
+    Object.entries(row.relations[0]).some(([key,proved])=>key!=="field" && proved===true));
+}
+
 function validate(q) {
   const {rows}=q.claim,[first,...answers]=q.trials;
-  requireThat(rows[0].possible && rows[0].unique && rows[0].sources.length && checkCorrection(q) &&
+  requireThat(supported(rows[0],1) && checkCorrection(q) &&
+    q.contrasts.length<=7 && q.contrasts.every(t=>rows[0].relations.length===1 && t.calls.length===1) &&
     first.calls.length===1 && answers.length<=6 && answers.every(t=>t.calls.length===2 &&
       same(t.commits.slice(0,-1),first.commits)),"Inconsistent correction results");
-  for (const t of q.trials) requireThat(same(t.observed,auditCorrection(q.claim,t)),"Changed correction example");
+  for (const t of [...q.trials,...q.contrasts])
+    requireThat(same(t.observed,auditCorrection(q.claim,t)),"Changed correction example");
 }
 
 export async function reviewCorrections(compiler,file,e,out) {
@@ -60,6 +69,7 @@ export async function reviewCorrections(compiler,file,e,out) {
       requireThat(a?.digest===b?.digest && same(a?.expected,b?.expected),"Changed correction "+k);
     }
     const basis=source(f,out);
+    const ready=[];
     let fresh;
     outer:for (const topic of topics) for (const choice of topic.choices) {
       if (stats.proofs>=bounds.proofs || stats.stores>=bounds.stores || stats.paths>=bounds.paths) {
@@ -69,10 +79,21 @@ export async function reviewCorrections(compiler,file,e,out) {
       stats.proofs++;
       const {script,...q}=proveCorrection(plan,p,topic,choice);
       const [order]=q.claim.rows;
-      if (!order.possible || !order.unique || !order.sources.length) continue;
+      if (!supported(order,topic.choices.length)) continue;
       fresh??=await enforcedProgram(compiler,file,p);
       q.trials=await correctionRuns(plan,fresh,q.claim,stats);
       if (!q.trials) {gaps.add("No matching dispatch with distinct values");continue;}
+      ready.push({script,q});
+    }
+    // Extra comparisons get the remaining budget after original runs.
+    for (const {script,q} of ready) {
+      q.contrasts=[];
+      try {
+        q.contrasts=await comparisonRuns(plan,fresh,q.claim,q.trials[0],stats);
+      } catch (err) {
+        if (err instanceof RequestMismatch || err instanceof CoverageError) throw err;
+        gaps.add("Additional comparisons incomplete: "+err.message.slice(0,120));
+      }
       validate(q);
       q.proof.basis=bind(basis,q);
       const archived=label(q.proof.basis)+script;
@@ -83,8 +104,10 @@ export async function reviewCorrections(compiler,file,e,out) {
       }
       checks.push(q);
     }
+    if (stats.contrastQueries>=bounds.questions || stats.paths>=bounds.paths ||
+        stats.assignments>=bounds.assignments || stats.stores>=bounds.stores) gaps.add("Correction search limit");
     const report={status:checks.length?"analyzed":"open",digest,source:basis,checks,stats,bounds,gaps:[...gaps],
-      scope:"Fresh committed handlers. Each history starts at the launch number and changes at matching handled inputs. Exact means necessary and sufficient on the named handlers. Possibility in the projection does not imply reachability.",
+      scope:"Fresh committed handlers. Each history starts at the launch number and changes at matching handled inputs. Exact means necessary and sufficient on the named handlers. Possibility in the projection does not imply reachability. A false comparison flag means unproved. Only validated executions supply examples.",
       limits:"Trust the source projection, SQLite runner and solver. Simulated clocks and replies. No requirement, delivered value, upgrade or progress guarantee."};
     return {...report,evidence:stamp(report)};
   } catch (err) {

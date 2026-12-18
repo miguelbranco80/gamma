@@ -649,6 +649,7 @@ const checks = {
     gate("Cold store recipient histories and interrupted pickups", process.execPath, "--test",
       "04-bench/automatic/cold-store/key/cold-store.test.mjs", "04-bench/automatic/cold-store/key/relations.test.mjs",
       "04-bench/automatic/cold-store/key/comparisons.test.mjs");
+    gate("Single-file reports for changed crate orders", process.execPath, "04-bench/automatic/cold-store/key/corrections.mjs");
     gate("Corrections during a live receipt lookup", process.execPath, "--test",
       "04-bench/automatic/receipt-study/intervening/kiln.test.mjs",
       "04-bench/automatic/receipt-study/intervening/proof.test.mjs",

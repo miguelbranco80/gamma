@@ -2,6 +2,7 @@ import {join} from "node:path";
 import {checkedCorrections} from "./corrections.mjs";
 import {same} from "./load.mjs";
 import {wire} from "./receipt-origin-model.mjs";
+import {substitute} from "./source-inputs.mjs";
 
 const op={"<=":"≤",">=":"≥",distinct:"≠"};
 const tail=k=>wire(k).split(".").slice(1).join(".");
@@ -39,6 +40,41 @@ function outcomes(q) {
     runs.map(t=>t.observed.answer.values[k]).sort((a,b)=>a-b).join(", ")+" → "+to).join(". ")+".";
 }
 
+function comparisons(output,queue) {
+  const [r]=queue.relations,other=qual(tag(queue.event),r.field);
+  const clauses=[];
+  if (r.oneOf) clauses.push("equals either latest or "+other);
+  for (const [a,b,what] of [[r.atMostLatest,r.atMostReply,"≤"],[r.atLeastLatest,r.atLeastReply,"≥"]]) {
+    if (a || b) clauses.push(what+" "+(a && b?"both latest and "+other:a?"latest":other));
+  }
+  return "Queued "+output+" "+clauses.join(", ")+". Exact formula open.";
+}
+
+function example(c,queue,operation,obs) {
+  const offer=Object.entries(obs.offered).map(([k,v])=>field(k)+" "+v).join(", ");
+  return "SQLite · "+tail(c.start)+" "+obs.start+" → "+c.event+" "+obs.revisions.join(", then ")+
+    " → "+tag(queue.event)+"("+offer+") → "+operation+" "+obs.sent+".";
+}
+
+function alternatives(q) {
+  if (!q.contrasts.length) return [];
+  const {operation,choice,rows:[queue]}=q.claim;
+  const [k]=queue.fields,other=qual(tag(queue.event),k);
+  const [first]=q.trials,prior=first.commits.at(-1).input;
+  const changes=[],histories=[];
+  for (const t of q.contrasts) {
+    const {latest,offered,sent}=t.observed,n=offered[k];
+    const event={...prior.event,payload:substitute(prior.event.payload,{[k]:n},["input"])};
+    if (n!==first.observed.offered[k] && same(t.calls,first.calls) &&
+        same(t.commits.slice(0,-1),first.commits.slice(0,-1)) &&
+        same(t.commits.at(-1).input,{...prior,event})) {
+      const note=sent!==latest && sent!==n?" (neither amount)":sent>latest?" (above latest)":sent>n?" (above "+other+")":"";
+      changes.push(n+" → queued "+sent+note);
+    } else histories.push(example(choice,queue,operation,t.observed));
+  }
+  return [...changes.length?["SQLite · Change only "+other+". "+changes.join(". ")+"."]:[],...histories];
+}
+
 function lines(q,brief) {
   const {choice:c,operation,sent,rows:[queue,...receipts]}=q.claim;
   const obs=q.trials[0].observed;
@@ -48,17 +84,17 @@ function lines(q,brief) {
      "Proved on committed steps · latest is the last handled "+qual(c.event,c.input)+key+", or "+wire(c.start)+" before any."
   ];
   if (queue.exact || queue.conditions.length) rows.push(condition(c,queue,"queue "+operation));
-  rows.push("Queued "+qual(operation,sent)+" = "+equation(c,queue.event,source)+".");
+  const output=qual(operation,sent);
+  rows.push(source?"Queued "+output+" = "+equation(c,queue.event,source)+".":comparisons(output,queue));
   const seen=q.trials.slice(1).map(t=>t.observed.answer);
   const eligible=receipts.filter(r=>r.unique && r.possible && (r.exact || r.conditions.length) &&
     seen.some(a=>a.event===r.event && a.to===r.terminal));
   for (const r of brief?eligible.slice(0,1):eligible)
     rows.push(condition(c,r,"enter "+r.terminal));
-  const offer=Object.entries(obs.offered).map(([k,v])=>field(k)+" "+v).join(", ");
-  rows.push("SQLite · "+tail(c.start)+" "+obs.start+" → "+c.event+" "+obs.revisions.join(", then ")+
-    " → "+tag(queue.event)+"("+offer+") → "+operation+" "+obs.sent+".");
+  rows.push(example(c,queue,operation,obs));
   const answers=outcomes(q);
   if (answers) rows.push(answers);
+  for (const line of alternatives(q)) if (!brief || rows.length<8 && line.length<=126) rows.push(line);
   return rows;
 }
 

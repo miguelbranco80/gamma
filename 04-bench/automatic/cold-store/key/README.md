@@ -46,9 +46,9 @@ Run the separate [correction audit](corrections.mjs) from the repository root wi
 node 04-bench/automatic/cold-store/key/corrections.mjs
 ```
 
-The audit checks the four displayed lines against the raw input history and pending command. It replays each correction proof in Z3 and shifts the latest order by one as a negative control. It also checks that changing a recorded command invalidates the finding. Open cases receive no credit for an equation.
+The audit checks the displayed claims and examples against the raw history and pending command. It replays each correction proof in Z3. As a negative control it shifts the latest order by one in each selected equation or inverts a proved comparison when the formula is open. It also changes a recorded command in the first run and an extra run. Each edit must invalidate the finding. A partial result receives no credit for a full equation.
 
-On the frozen set the three minimum rules, the latest-only rule and the maximum rule entail 12 true conditions from the table above. Including the existing space bounds gives 15 of 17. Two true conditions still require additional reasoning. In a the command equals either the latest order or the space. In c the command always fits the latest order. Those facts alone would still permit the incorrect results in each program.
+At `1e5d41fe` on the frozen set the three minimum rules, the latest-only rule and the maximum rule entail 12 true conditions from the table above. Including the existing space bounds gives 15 of 17. Two true conditions still require additional reasoning. In a the command equals either the latest order or the space. In c the command always fits the latest order. Those facts alone would still permit the incorrect results in each program.
 
 ## Results at 1e5d41fe
 
@@ -109,3 +109,32 @@ command violating a comparison left open by the proof. Only a real
 pending command in a fresh SQLite store supplies evidence. These
 comparisons currently need a single numeric reply field. A failed
 search leaves the condition open.
+
+## Reading the new reports
+
+Run `node 04-bench/automatic/cold-store/key/corrections.mjs`. It
+checks all nine brief reports, with no prior program or owner rule.
+For c the order starts at one, rises to two, then to three. Review
+shows what the co-op queues with each answer from the depot.
+
+| Latest order | Space | Queued |
+| ---: | ---: | ---: |
+| 3 | 4 | 3 |
+| 3 | 2 | 2 |
+| 3 | 3 | 2 |
+
+Only the last row breaks the owner's choice requirement. Review
+proves both upper bounds and labels the two as neither operand.
+The first two histories alone could suggest a correct minimum rule.
+
+The proof covers five complete equations and four partial results.
+The saved comparisons establish all 17 true conditions. The displayed
+examples show all ten violations. This is a development result on
+known programs. The [first pass](#results-at-1e5d41fe) remains the
+blind baseline.
+
+`Change only Room` requires identical earlier commits and calls and
+the same final input except for that field. Other histories start a
+new line. The proof and examples are bound together in the saved
+evidence. A command waiting in the outbox establishes a local choice.
+The separate recipient test above follows it beyond dispatch.

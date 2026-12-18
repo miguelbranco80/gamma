@@ -91,7 +91,9 @@ export function* comparisonSearch(plan,claim,stats,missing) {
     const compact=and([...values,b].map(v=>"(<= 1 "+v+" 9)"));
     const decrease="(> "+values.at(-2)+" "+a+")";
     for (const goal of missing) {
-      if (stats.assignments>=bounds.assignments) return;
+      stats.contrastQueries??=0;
+      if (stats.assignments>=bounds.assignments || stats.contrastQueries>=bounds.questions) return;
+      stats.contrastQueries++;
       const preferences=[and([compact,decrease,third]),and([compact,decrease]),compact,q.small,"true"];
       const suggestion=suggest(path,task,preferences.map(p=>and([goals[goal],p])),stats);
       if (suggestion) yield suggestion;

@@ -961,8 +961,8 @@ export function brief(r,out) {
     }
     const revisions=canShow?correctionLines(e,out,true):[];
     if (lines.length+revisions.length<=limit && revisions.every(s=>short(s)===s)) {
-      // This block includes a controlled change of the final reply.
-      // Keep a second, unrelated prefix from looking like its sequel.
+      // Keep the input histories together. A fresh order or an
+      // alternative receipt should never look like the next event.
       if (!lines.length && !e.recovery && revisions.length>=5 && revisions.at(-1).startsWith("SQLite · "))
         return finish(r,out,[...revisions,
           "Fresh runs, committed handlers. SQLite examples use simulated clocks and replies. Delivery is unverified."]);

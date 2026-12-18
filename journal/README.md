@@ -911,3 +911,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 839. [The only timer failed](2026-12-18-the-only-timer-failed.md) A valid pair of words and a zero reach a calculation that the control graph passes.
 840. [Two limits and a choice](2026-12-18-two-limits-and-a-choice.md) Checking an inequality can succeed even when the equation stays open.
 841. [Space for exactly seventy-one](2026-12-18-space-for-exactly-seventy-one.md) Vary the reply, then solve for a different correction history when the short run hides a mistake.
+842. [Show a change in space](2026-12-18-show-a-change-in-space.md) Keep incomplete formulae, proven comparisons and new SQLite runs together in the short review.

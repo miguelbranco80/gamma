@@ -76,7 +76,7 @@ test("edited proof, samples and sources cannot earn a short rule from the origin
   ]) {
     const copy=structuredClone(report),e=copy.evidence,d=e.corrections,c=d.checks[0];
     damage(e,c);
-    c.proof.basis=hash(JSON.stringify([d.source,c.claim,c.proof.expected,c.trials]));
+    c.proof.basis=hash(JSON.stringify([d.source,c.claim,c.proof.expected,c.trials,c.contrasts]));
     const {evidence,...body}=d;
     d.evidence=hash(JSON.stringify(body));
     redraw(copy);
