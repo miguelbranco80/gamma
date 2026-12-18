@@ -9,7 +9,7 @@ import {join,resolve} from "node:path";
 import {test} from "node:test";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
-import {SqliteGammaStore} from "../../runtime/src/index.ts";
+import {createRunner,SqliteGammaStore} from "../../runtime/src/index.ts";
 import {gamma} from "./choice-cases.mjs";
 
 const source=`module Transfer
@@ -97,30 +97,94 @@ test("the bank sees gross while a reopened statement carries the source calculat
   }
 });
 
-test("reject a printer that turns subtraction into addition before writing output",async t=>{
-  const dir=temporary(t),file=join(dir,"transfer.gamma"),out=join(dir,"saved.ts");
+const notice=`module Notice
+version 1
+type Identity = String where self != ""
+type Route { payer: Identity, recipient: Identity }
+external Desk {
+  emit notify(payer_id: Identity, recipient_id: Identity)
+}
+event { Close }
+states v1 { Open(Route) terminal Done }
+machine Notice uses Desk {
+  init(route: Route) => enter Open(route)
+  state Open(route) {
+    on Close => {
+      let alias = route.recipient
+      emit Desk.notify(recipient_id: alias, payer_id: route.payer)
+      enter Done
+    }
+  }
+}
+`;
+
+test("a notification keeps its named arguments when a saved route reopens",async t=>{
+  const dir=temporary(t),file=join(dir,"notice.gamma");
+  for (const swap of [false,true]) {
+    const edited=notice.replace("alias = route.recipient","alias = route.payer")
+      .replace("payer_id: route.payer","payer_id: route.recipient");
+    writeFileSync(file,swap?edited:notice);
+    const {bindings:{noticeMachine:m}}=await compile(gamma,file);
+    const dbPath=join(dir,String(swap)+".sqlite");
+    const db=new SqliteGammaStore({dbPath,bootId:"accept",nowMs:()=>0});
+    try {db.createInstance(m,"letter",{route:{payer:"p-1",recipient:"r-2"}});}
+    finally {db.close();}
+    const next=new SqliteGammaStore({dbPath,bootId:"restart",nowMs:()=>1});
+    try {
+      const calls=[];
+      const runner=createRunner(m,next,{execEmit(c){calls.push({at:next.getState("letter").state.tag,...c});}});
+      assert.equal(runner.dispatch("letter",{kind:"Close",eventId:"close-1"}).accepted,true);
+      const payload=swap?{payerId:"r-2",recipientId:"p-1"}:{payerId:"p-1",recipientId:"r-2"};
+      assert.deepEqual(calls,[{at:"Done",kind:"Desk.notify",payload}]);
+    } finally {next.close();}
+  }
+});
+
+// The two sources exercise disjoint changes in a single disposable
+// compiler. Transfer never emits, and Notice uses no subtraction.
+function faultyPrinter(dir) {
   for (const name of ["src","starter"]) cpSync(join(compiler,name),join(dir,name),{recursive:true});
-  const path=join(dir,"src/codegen_ts.rs"),text=read(path);
+  const path=join(dir,"src/codegen_ts.rs");
+  let text=read(path);
+  function edit(target,replacement) {
+    assert.equal(text.split(target).length,2,target);
+    text=text.replace(target,()=>replacement);
+  }
   const target='return format!("$arith({op:?}, {}, {})",';
-  assert.equal(text.split(target).length,2);
-  writeFileSync(path,text.replace(target,'let op = if op == "-" { "+" } else { op.as_str() }; '+target));
+  edit(target,'let op = if op == "-" { "+" } else { op.as_str() }; '+target);
+  edit(`let fields: Vec<_> = args.iter().map(|a| {
+                    format!("{}: {}", to_camel(&a.param.name), emit_argument(a, sealed_records))`,
+    `let fields: Vec<_> = args.iter().zip(args.iter().rev()).map(|(a, value)| {
+                    format!("{}: {}", to_camel(&a.param.name), emit_argument(value, sealed_records))`);
+  writeFileSync(path,text);
   const bin=join(dir,"altered"),{version}=JSON.parse(read(join(compiler,"package.json")));
   execFileSync("rustc",["--edition=2021","-C","debuginfo=0","src/main.rs","-o",bin],
     {cwd:dir,env:{...process.env,CARGO_MANIFEST_DIR:compiler,CARGO_PKG_VERSION:version}});
-  writeFileSync(file,source);
+  return bin;
+}
+
+function rejected(bin,file,out,program,line,reason) {
+  writeFileSync(file,program);
   writeFileSync(out,"previous output");
   for (const args of [["build",file,out],["__induction-plan",file]]) {
     const r=spawnSync(bin,args,{encoding:"utf8"});
     assert.equal(r.status,1);
     assert.equal(r.stdout,"");
-    assert.match(r.stderr,/^internal compiler error at Gamma line 33: emitted TypeScript state disagrees with its transition\s*$/);
+    assert.equal(r.stderr.trim(),"internal compiler error at Gamma line "+line+": emitted TypeScript "+reason);
     assert.equal(read(out),"previous output");
   }
   const r=spawnSync(bin,["review",file,"--json"],{encoding:"utf8",maxBuffer:8<<20});
   assert.notEqual(r.status,0);
   const report=JSON.parse(r.stdout);
   assert.ok(["failed","unverified"].includes(report.status));
-  assert.match(r.stdout,/emitted TypeScript state disagrees/);
+  assert.ok(r.stdout.includes("emitted TypeScript "+reason));
+}
+
+test("withhold output and proof for the wrong operator or the right value in the wrong slot",async t=>{
+  const dir=temporary(t),file=join(dir,"transfer.gamma"),out=join(dir,"saved.ts");
+  const bin=faultyPrinter(dir);
+  rejected(bin,file,out,source,33,"state disagrees with its transition");
+  rejected(bin,join(dir,"notice.gamma"),out,notice,15,"command disagrees with its operation or arguments");
   writeFileSync(file,source.replace("gross - fee","gross + fee"));
   await statement(bin,file,join(dir,"addition.sqlite"),505);
 });

@@ -1053,6 +1053,8 @@ fn emit_stmts(
     let mut indent = start;
     for (idx, stmt) in stmts.iter().enumerate() {
         let pad = " ".repeat(indent);
+        let step_start = out.len();
+        let shadowed = matches!(stmt, Step::Send { bind: Some(b), .. } if scope.names.contains(*b));
         match stmt {
             Step::Let { name, value, refinement } => {
                 let projected = scope.reads.as_mut().and_then(|reads| {
@@ -1113,7 +1115,6 @@ fn emit_stmts(
                     }
                 }
                 if observed { let _ = writeln!(out, "{pad}const {fields}: $Source[] = [];"); }
-                if let (Some(reads), Some(b)) = (&mut scope.reads, bind) { reads.aliases.remove(*b); }
                 let timeout_expr = timeout_expr.expect("checked send requires timeout");
                 // All request arguments, including timeout and cutoff, still
                 // name the old binding when the attempt shadows it.
@@ -1178,6 +1179,32 @@ fn emit_stmts(
                 }
                 let _ = writeln!(out, "{}}}", pad);
             }
+        }
+        if let Some(line) = readback::commands::mismatch(
+            &out[step_start..],
+            stmt,
+            sealed_records,
+            scope.reads.as_ref(),
+            pad.len(),
+            idx,
+            shadowed,
+        ) {
+            crate::compiler_error(
+                line,
+                "emitted TypeScript command disagrees with its operation or arguments",
+            );
+        }
+        // The observer must check argument reads in the pre-send scope.
+        if let (
+            Some(reads),
+            Step::Send {
+                local: false,
+                bind: Some(b),
+                ..
+            },
+        ) = (&mut scope.reads, stmt)
+        {
+            reads.aliases.remove(*b);
         }
     }
     if let Some(exit) = tail {

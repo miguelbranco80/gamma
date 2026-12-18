@@ -1,6 +1,8 @@
 //! Check the actual TypeScript expression before its text is inserted.
 //! Recognize only this backend's expression grammar. Every operand and
 //! every character must be consumed. Never call the expression printer.
+pub(super) mod commands;
+
 use crate::ast::{Expr, TransitionPayload};
 use std::collections::BTreeSet;
 

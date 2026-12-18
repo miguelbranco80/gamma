@@ -856,3 +856,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 784. [Who vouches for the answer?](2026-12-18-who-vouches-for-the-answer.md) A previous check can fail on a real committed answer. One receipt passed every check despite a missing ledger entry.
 785. [What did we still have to say?](2026-12-18-five-retained-checks.md) Five retained reply checks and the code met 35 earlier requirements. Each removal produced a different failure.
 786. [The name of a string](2026-12-18-the-name-of-a-string.md) Six controls expected a missing field. We now test which parts are present and what they establish.
+787. [Who got the notice?](2026-12-18-who-got-the-notice.md) Two valid IDs traded places in the printer. The saved record still matched the model.
