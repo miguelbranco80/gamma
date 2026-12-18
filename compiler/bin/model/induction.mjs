@@ -14,6 +14,7 @@ import { and, or, numeric, holds, compact, invariant, tagSlot } from "./inductio
 import { outgoing } from "./outgoing-facts.mjs";
 import { requestLimits } from "./request-limits.mjs";
 import { replyTotals } from "./reply-totals.mjs";
+import { replyBalances } from "./reply-balances.mjs";
 import { evaluations } from "./evaluations.mjs";
 import { ranking } from "./ranking.mjs";
 import { thresholds as numericThresholds } from "./numeric-thresholds.mjs";
@@ -401,6 +402,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
     outgoing: outgoing(model, solver({ checks: 0 }), solve, out, proof.digest, plan.constants),
     requestLimits: requestLimits(plan,solver({ checks:0 }),solve,out,inductRelations),
     replyTotals: replyTotals(plan,model,solver({checks:0}),solve,out,proof),
+    replyBalances: replyBalances(plan,model,solver({checks:0}),solve,out,proof),
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",

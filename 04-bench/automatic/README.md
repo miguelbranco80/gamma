@@ -5257,6 +5257,21 @@ The search limits candidates to 128 and candidate and step combinations
 to 4,096. A missing equation says nothing about compliance. The proof
 covers committed fresh decisions. A meter can report the wrong amount. [The greenhouse](../greenhouse/README.md) compares both quantities across real SQLite reopens, including a deliberately incorrect adapter.
 
+### Can it count returns as well as loans?
+
+At [the headset desk](headsets/README.md), six units are reserved,
+two actually leave, two are offered back and just one is accepted.
+Opening at ten, the desk now has nine. The checker infers the
+calculation over any number of committed loans and returns. While a
+loan is pending the same balance can be split across two fields.
+
+The [proof](../../compiler/bin/model/reply-balances.mjs) also checks
+a ceiling separately. An edit that debits six and an edit that credits
+two both keep the ceiling. The calculation exposes the choice made by
+each version. Run `node --test 04-bench/automatic/reply-balances.test.mjs`.
+The tests break five parts of the archived proof, including the
+inequality needed to add a return without exceeding the opening stock.
+
 ### How much can we send?
 
 Run this with Node 24, the compiler, Z3 and TLC.

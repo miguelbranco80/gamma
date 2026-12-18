@@ -1,0 +1,71 @@
+module Headsets
+version 1
+
+type Units = Nat where self <= 32
+type Batch = Nat where self > 0 && self <= 32
+type Hold { free: Units, reserved: Batch }
+type Intake { before: Units, offered: Batch }
+type Reading { count: Units, available: Units }
+type Screen { available: Option<Units> }
+
+event { Take { units: Batch } Return { units: Batch } Close }
+external Locker {
+  send loan(units: Batch, timeout: Duration) -> Dispensed(Units) | Refused | TimedOut | UncertainCrash
+  send deposit(units: Batch, timeout: Duration) -> Received(Reading) | Refused | TimedOut | UncertainCrash
+}
+states v1 {
+  Ready(Units)
+  Dispensing(Hold)
+  Returning(Intake)
+  terminal Closed(Units)
+  terminal Audit
+}
+machine Desk(stock: Batch) uses Locker {
+  init() => enter Ready(stock)
+
+  state Ready(n) {
+    on Take(t) => {
+      if t.units <= n {
+        send Locker.loan(t.units, timeout: 1m)
+        enter Dispensing(Hold { free: n - t.units, reserved: t.units })
+      } else { stay Ready(n) }
+    }
+    on Return(r) => {
+      if r.units <= stock - n {
+        send Locker.deposit(r.units, timeout: 1m)
+        enter Returning(Intake { before: n, offered: r.units })
+      } else { stay Ready(n) }
+    }
+    on Close => enter Closed(n)
+  }
+
+  state Dispensing(d) {
+    ignore Take, Return
+    defer Close
+    on Locker.loan::Dispensed(k) => {
+      if k <= d.reserved { enter Ready(d.free + (d.reserved - k)) }
+      else { enter Audit }
+    }
+    on Locker.loan::Refused => enter Ready(d.free + d.reserved)
+    on Locker.loan::{TimedOut | UncertainCrash} => enter Audit
+  }
+
+  state Returning(r) {
+    ignore Take, Return
+    defer Close
+    on Locker.deposit::Received(m) => {
+      if m.count <= r.offered { enter Ready(r.before + m.count) }
+      else { enter Audit }
+    }
+    on Locker.deposit::Refused => enter Ready(r.before)
+    on Locker.deposit::{TimedOut | UncertainCrash} => enter Audit
+  }
+}
+
+view v1 -> Screen {
+  Ready(n) => Screen { available: Some(n) }
+  Dispensing(d) => Screen { available: None }
+  Returning(r) => Screen { available: None }
+  Closed(n) => Screen { available: Some(n) }
+  Audit => Screen { available: None }
+}

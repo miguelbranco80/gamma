@@ -30,6 +30,8 @@ function cycles(model) {
   return [...found.values()];
 }
 
+export {cycles as replyCycles,fields as replyFields};
+
 function guesses(plan,model,groups) {
   const launch=plan.handlers.find(h=>h.from===null);
   const origins=[...fields(plan.context,"start"),...fields(launch?.shape??{},"init")];

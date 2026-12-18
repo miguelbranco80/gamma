@@ -304,6 +304,8 @@ The [prerequisites](../04-bench/automatic/README.md#which-conditions-must-hold-a
 
 [A balance](../04-bench/automatic/README.md#does-the-balance-subtract-every-reading) can be the original allowance minus every accepted reading, just the latest reading, or the requested amounts. `evidence.currentInduction.replyTotals` names the counted step and fields. The proof checks every committed step from a fresh start. The generated example on a repeated step is separate. The claim concerns the reported values.
 
+When replies both add and subtract, [the headset desk](../04-bench/automatic/headsets/README.md) illustrates `evidence.currentInduction.replyBalances`. A balance can be split across two saved numbers. Rerun `z3 current/reply-balances.smt2` in the saved report. The arithmetic and the upper limit are separate claims. Neither establishes how many units physically left the locker.
+
 Numbers on requests can have [bounds and divisibility checks](../04-bench/automatic/README.md#how-much-can-we-send) in `evidence.currentInduction.requestLimits`. They can depend on earlier inputs that the program no longer stores. The last handled reading wins. The short report can show the proved margin beside a pair of differing outcomes. A margin need not be tight. The checks apply to successful decisions from validated fresh starts. Inspect `request-history.smt2` and `request-limits.smt2` under `current` in the evidence directory.
 
 [Comparing releases](../04-bench/automatic/README.md#did-we-lose-a-limit-in-the-edit) can ask about an earlier margin or multiple again, even when its literal disappeared. `evidence.recheckedRequestLimits` holds the new proofs. Losing a derivation alone cannot establish changed behavior.
