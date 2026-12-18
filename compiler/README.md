@@ -106,6 +106,7 @@ input for the relevant source calculation and no disagreement with its
 projected value. `inactive` includes paths that cannot complete that
 calculation. `open` counts enumerated fields left unchecked. `unlisted` counts
 destinations or operations for which the source shape was unavailable.
+When `assignments.task` is true, the [comparison starts at generated checkpoints](../04-bench/automatic/README.md#what-does-a-task-comparison-start-from). It assumes the initial conversion of `await` is correct.
 These are checks of the translation on local inputs. Reaching the handler,
 admitting the decision and delivering a request still need separate evidence.
 

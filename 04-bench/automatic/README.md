@@ -2813,7 +2813,7 @@ This is a comparison of scalar conditions where their arithmetic
 succeeds. It uses the parsed and typed program, safe integer semantics,
 the solver's literal numbering for strings and Z3. A numeric identifier
 for a string in a diagnostic denotes an equality class. The input may
-be unreachable. Unrepresented calls, tasks, receipt partitions,
+be unreachable. Unrepresented calls, receipt partitions,
 missing terms and unresolved solver checks leave coverage open.
 One unrepresented condition leaves its own handler open. The [same-line control](guard-source.test.mjs) still catches a changed threshold in the next handler, even if the two handlers have the same source line. When a user-defined choice also contains `Some` or `Err`, its own declaration gives the active flag and payload.
 
@@ -2914,6 +2914,24 @@ establish that a path is real.
 The source comparison trusts parsing, type checking, the primitive
 domains and Z3. It does not simulate resource exhaustion, runtime
 authorization, delivery, host code or a database transaction.
+
+### What does a task comparison start from?
+
+The [payment task](../exp4-payments/payout.gamma) has no explicit
+booking state to inspect. Each `await` becomes a checkpoint with a
+typed record of earlier results. The [task tests](task-assignments.test.mjs)
+change only the solver's account of these checkpoints. Changing the
+initial fee, the net used in a lookup after timeout, a saved bank
+posting, the item sent to the Writer or the evidence returned as `Paid`
+each stops comparison. The publishing control changes each possible
+result of one conditional return.
+
+Run `node --test 04-bench/automatic/task-assignments.test.mjs`.
+The report marks the comparison with `assignments.task`. This is an
+independent evaluation of the typed checkpoint expressions. It still
+trusts the earlier translation of `task` into a machine. A misplaced
+checkpoint shared by both sides would require a separate test of
+[that translation](../../compiler/src/task.rs).
 
 ### Did every branch reach the proof?
 

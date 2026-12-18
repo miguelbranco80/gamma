@@ -31,6 +31,7 @@ export function checkSourceAssignments(plan,out) {
 function compare(plan,out) {
   const {fields,handlers,unlisted}=assignments(plan);
   const summary={fields,checked:0,inactive:0,open:fields,unlisted,rows:[]};
+  if (plan.assignmentSource.task) summary.task=true;
   if (!handlers.length) return summary;
   const sorts=declarations(plan);
   // Declarations in one certificate share literal identity, including

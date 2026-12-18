@@ -840,3 +840,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 768. [One hard comparison hid another](2026-12-18-a-nearby-question.md) A question about text no longer hides the integer check in another handler on the same line.
 769. [The right exit with the wrong price](2026-12-18-the-right-exit-with-the-wrong-price.md) The original and altered formulas both chose Booking. Only one picked the 590 offer. Checking the values caught the difference in the state and the outgoing order.
 770. [Two different suffixes](2026-12-18-two-different-suffixes.md) The same prefix and two different last characters cannot give the same word. A possible but unusual mixed-script answer still runs.
+771. [What a task check starts from](2026-12-18-task-checkpoints.md) A payment task can lose the posting after a timeout. The new check sees that field once the compiler has chosen the checkpoint.

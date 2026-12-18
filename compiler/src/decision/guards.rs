@@ -391,7 +391,8 @@ fn row(
 
 pub(crate) fn assignments(p: &Program) -> String {
     format!(
-        r#"{{"straight":{},"schemas":{}}}"#,
+        r#"{{"task":{},"straight":{},"schemas":{}}}"#,
+        p.machine.as_ref().is_some_and(|m| m.is_task),
         references(p, false),
         outputs::schemas(p)
     )
@@ -401,9 +402,8 @@ pub(crate) fn references(p: &Program, branching: bool) -> String {
     let Some(m) = &p.machine else {
         return "[]".into();
     };
-    if m.is_task {
-        return "[]".into();
-    }
+    // Tasks already have their checkpoint machine here. This checks the
+    // solver against those typed assignments, downstream of task lowering.
     let mut rows = Vec::new();
     rows.extend(row(p, m, None, &m.init.body, m.init.line, branching));
     for s in &m.handlers {
