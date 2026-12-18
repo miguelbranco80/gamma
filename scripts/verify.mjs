@@ -620,6 +620,8 @@ const checks = {
     gate("Radio sign-off and playout histories", process.execPath, "04-bench/aircheck/replay.mjs");
     gate("Replacing a cue or reading the wrong one", process.execPath, "04-bench/aircheck/host-controls.mjs");
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
+    gate("First and previous matching caller amounts", process.execPath, "--test",
+      "04-bench/automatic/caller-amount-proof.test.mjs", "04-bench/automatic/caller-amounts.test.mjs");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");
     gate("View preservation under a state split or hidden terminal edit", process.execPath, "--test",

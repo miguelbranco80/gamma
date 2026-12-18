@@ -881,3 +881,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 809. [Two numbers for the same word](2026-12-18-the-number-for-reserved.md) The display added three string constants. We needed the certificate generated with the second numbering.
 810. [Both displays show one bird. Atlas wrote two.](2026-12-18-atlas-wrote-two.md) Compare the display with the queue, then read the independent Atlas store. Each catches a different error.
 811. [Where did the missing bird go?](2026-12-18-what-does-the-desk-publish.md) Single-file review now shows how a fresh run turns the queued number into a public count.
+812. [Which count did the desk submit?](2026-12-18-the-count-before-submission.md) The display, receipt and database agree in all three versions. The corrected input explains why each version sends a different number.

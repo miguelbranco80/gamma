@@ -977,6 +977,47 @@ the key it requests. The test excludes peer, guarded, fresh-only
 and replay-dependent decisions. It does not establish which reply
 the service returns, or that the lookup ever finishes.
 
+### Did the correction reach the command?
+
+The desk receives 1 tern, then 8 from the same observer. After a
+restart that observer corrects the count to 2. Another person reports
+19 owls. A second observer confirms 3 terns. Later the desk sees
+a report of 7 while submission is already pending.
+
+| Version | Rule proved at every successful submission | Queued | Atlas row | Display after lookup |
+| --- | --- | ---: | ---: | ---: |
+| Original | Lower of previous and current matching counts | 2 | 2 | 2 |
+| Drop the correction | Lower of first and current matching counts | 1 | 1 | 1 |
+| Reverse the comparison | Higher of previous and current matching counts | 3 | 3 | 3 |
+
+All three versions agree with their own receipts. The
+[proof](../../compiler/bin/model/caller-amount-proof.mjs) records the
+first and previous handled events in a separate model. A candidate can
+use all submissions or just those where one string equals a startup
+value. Here, only the requested species counts. The current submission
+must match, and the two observer strings must differ. Nothing here
+authenticates an observer. These results apply on successful queues
+from fresh starts. Reopening preserves the same history.
+
+The [independent test](caller-amount-proof.test.mjs) checks all three
+outcomes in the desk and Atlas databases. It also tries a warehouse
+where matching the first reading is deliberate. An unchanged badge
+cannot confirm the count. One variant accepts a second scan by the
+same badge. Another selects the larger number.
+
+```sh
+node --test 04-bench/automatic/caller-amount-proof.test.mjs 04-bench/automatic/caller-amounts.test.mjs
+node 04-bench/automatic/caller-amount-history.mjs
+```
+
+The [historical run](caller-amount-history.mjs) reconstructs 21 Census
+and 13 Stocktake files. A fresh analysis of each file produced a rule
+on 20 and 11 respectively, with 1,395 solver answers and 61 additional
+SQLite histories. Relative to the two originals, five of 20 and four of
+12 edits changed the rule or lost it. This is a count of changed numeric
+relationships. Edits to timing or acknowledgement can preserve every
+one of them.
+
 ### What if both routes show the wrong number?
 
 A birdwatcher corrects 17 terns to 2. After a second observer confirms
