@@ -342,3 +342,28 @@ test("typed local task requests and answers can fail before any workflow example
     }
   }
 });
+
+test("inactive Paid fields on cancellation leave two actual ledger sends to check",t=>{
+  const body=readFileSync(payout,"utf8").replace("=> item.payment ==",
+    "=> 120 / (item.payment.gross - gross + 1) > 0 && item.payment ==");
+  for (const changed of [false,true]) {
+    const {a,at,exit}=ledger(t,changed?body.replace(
+      "payment: payment(operation, payee, currency, gross), posting:",
+      "payment: payment(operation, payee, currency, 1), posting:"):body);
+    const row=a.rules.rows.find(x=>x.name==="ledger_order");
+    assert.equal(row.protocol.name,"ArithmeticError");
+    assert.equal(exit,changed?1:0,a.summary);
+    if (changed) {
+      assert.equal(row.atSource,undefined);
+      assert.equal(a.status,"incomplete");
+      continue;
+    }
+    const {facts}=JSON.parse(readFileSync(at+"/checks.json","utf8"));
+    assert.equal(facts.assignments.inactive,6);
+    assert.equal(row.atSource.assignments,facts.assignments.proof.digest);
+    assert.deepEqual(row.atSource.sites.map(s=>s.event).sort(),["Bank.lookup::Found","Bank.post::Posted"]);
+    assert.ok(row.atSource.sites.every(s=>s.linked.includes("request.item.payment.gross")));
+    rerunProof(row.atSource,at,["sat","unsat"]);
+    assert.equal(a.status,"proved");
+  }
+});

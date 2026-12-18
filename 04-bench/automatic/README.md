@@ -5162,6 +5162,8 @@ A protocol example uses the generated command or reply checks directly. It may n
 
 A task can also put rules on a local call and its reply. Run `compiler/bin/gamma verify 04-bench/exp4-payments/payout-v2.gamma --require Evaluations`. All 43 decision checks and five rules pass. The last two rules check the order sent to the Writer and the receipt it returns. A reply requires an accepted order. Both [mutations](guard-calculations.test.mjs) add a division by `item.payment.gross - gross`. A matching payment makes the divisor zero. Both strict checks stop with `E0831`. A generated local exchange gives a failing input, while confirmation in a paired run remains separate.
 
+An interface can admit a payment one cent short. Check `120 / (item.payment.gross - gross + 1)` before comparing amounts. The interface permits zero in the denominator. Both the direct posting and the later lookup actually send the original amount, so the denominator is one on both paths. The proof uses both send sites. An order that was cancelled or declined never carries a paid receipt. Its six inactive fields have separate exclusions. They cannot hide an unchecked send. Change the issued gross to one cent and the [test](guard-calculations.test.mjs) loses the proof.
+
 The [calculation inventory](../../compiler/src/compat/guards.rs) covers both remote operations and the task's local exchange. It checks the two lists independently against the executable layout. Omitted and unsupported rules prevent a complete result. At most eight open rules feed the small workflow search. A long history, a queue, an unsupported calculation or a different delivery order may escape it.
 
 ### Which earlier guards protect this calculation?

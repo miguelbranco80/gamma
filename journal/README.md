@@ -943,3 +943,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 871. [Two backups have to agree](2026-12-18-several-facts-about-one-outstanding-call.md) The solver can discard misleading facts, then recheck the remaining ones together at issue and after each edit.
 872. [A retry can remember a conditional choice](2026-12-18-retry-a-conditional-choice.md) The original door matters only on the manual path. Test the saved choice on entry and after every possible update.
 873. [One more valid door breaks the proof](2026-12-18-only-two-doors.md) A two-door update can rely on a proved range. Widening it to three admits a real wrong opening.
+874. [A declined order has no receipt](2026-12-18-a-declined-order-has-no-receipt.md) Exclude impossible payment fields while checking every real send. A one-cent mutation brings the problem back.

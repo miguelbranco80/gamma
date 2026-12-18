@@ -18,8 +18,16 @@ export function atEverySend(plan,check,test,out,index,inputs) {
   if (q.queue || q.joins.length) return;
   const {assignments:a,guards:g}=plan;
   checkEffects(plan);
-  if (plan.gaps.length || !a?.fields || a.unlisted || a.checked!==a.fields || !a.proof?.digest ||
-      !g || g.checked!==g.branches || (g.checked && !g.proof?.digest)) return;
+  if (plan.gaps.length || !a?.fields || a.unlisted || a.open!==0 || a.checked+a.inactive!==a.fields ||
+      !a.proof?.digest || !g || g.checked!==g.branches || (g.checked && !g.proof?.digest)) return;
+  // An unrelated variant may have no payload on this exit (e.g. a
+  // cancelled order). Require every sent value itself to stay active
+  // and represented, and a checked exclusion for each inactive slot.
+  if (a.inactive) {
+    const inactive=a.rows.flatMap(row=>row.groups).filter(g=>g.domain==="unsat").flatMap(g=>g.slots);
+    if (inactive.length!==a.inactive || inactive.some(s=>s.send || s.operation ||
+        !s.field.startsWith("saved.") || !s.field.includes(".#as_"))) return;
+  }
   const sites=[],choices=[];
   let header;
   for (const h of plan.handlers) for (const r of h.routes) for (const send of r.sends) {
