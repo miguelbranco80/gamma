@@ -1,0 +1,93 @@
+// Two projections of the same local question. The typed-source walk uses
+// lexical names and the destination's validators. The decision projection
+// uses saved updates and evaluation sites. Never let hints from one remove
+// an input from the other. In particular, a site's safe test alone cannot
+// justify the absence of a successful exit.
+import {assignmentQuery,assignments} from "./assignment-query.mjs";
+import {checkEffects} from "./decision-coverage.mjs";
+import {declarations} from "./guard-query.mjs";
+import {and,or} from "./induction-logic.mjs";
+import {requireThat} from "./load.mjs";
+import {rename} from "./source-prefix.mjs";
+
+const primitive=t=>["Int","Nat","Bool","Duration","Instant","String"].includes(t);
+const test=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
+const prior=s=>rename(s.replace(/\bg(\d+)_/g,"p$1_"),0);
+
+// A fresh instance got here via init or some previous successful decision.
+// Keep every possible predecessor. Even an uncommittable predecessor is
+// allowed here. Omitting its checks widens the set of possible current states.
+function after(h,all,kind) {
+  const cases=[];
+  for (const prev of all) {
+    if (prev.r.to!==h.from) continue;
+    const before=prev[kind],terms=[prior(before.selected)];
+    for (const [key,id] of Object.entries(h.vars)) {
+      const value=key.startsWith("start.")?prev.h.vars[key]:
+        key==="saved" || key.startsWith("saved.")?before.saved[key]:undefined;
+      if (value!==undefined) terms.push("(= "+id+" "+prior(value)+")");
+    }
+    cases.push(and(terms));
+  }
+  requireThat(cases.length,"Missing incoming routes");
+  return or(cases);
+}
+
+export function exitQuery(plan,state,bytes) {
+  checkEffects(plan);
+  requireThat(!plan.assignmentSource.task && !plan.joins.length,"Only first-order scalar machine decisions");
+  requireThat(plan.exitInventory.length<=128 && plan.smt.length<bytes,"Too many source routes");
+  const sorts=declarations(plan),{handlers}=assignments(plan,false,true);
+  // Equality classes must agree across handlers, including literals used
+  // only by the typed-source walk. No string joins enter this fragment.
+  const reference={...plan,sourceWords:[...plan.strings]};
+  const entries=[],defs=[];
+  for (const [i,h] of plan.handlers.entries()) {
+    if (h.from!==state && !h.routes.some(r=>r.to===state)) continue;
+    const item=handlers.find(x=>x.h===h);
+    requireThat(item && !Object.keys(h.slots).length && Object.values(h.shape).every(primitive) &&
+      !h.routes.some(r=>r.localReplies.length),"Incomplete scalar source at L"+h.line);
+    const rows=new Map();
+    assignmentQuery(reference,sorts,item,row=>rows.set(row.route,row));
+    requireThat(rows.size===h.routes.length && rows.size>0,"Missing source exit at L"+h.line);
+    const local=s=>s.replace(/\bg(\d+)\b/g,"g"+i+"_$1");
+    const definitions=local(rows.values().next().value.definitions.join("\n"));
+    requireThat(!definitions.includes("(appendText "),"Unsupported text calculation");
+    defs.push(definitions);
+    for (const r of h.routes) {
+      const row=rows.get(r);
+      requireThat(row && !Object.keys(row.saved).some(k=>k.includes("#")),"Unknown assignment at L"+r.line);
+      const source={
+        selected:local(and([...row.domain,row.path])),
+        safe:local(row.live),
+        saved:Object.fromEntries(Object.entries(row.saved).map(([k,v])=>[k,local(v)]))
+      };
+      const sites=h.sites.filter(s=>s.safe && !s.text && ["expression","value","validator","timeout"].includes(s.kind));
+      const projection={
+        selected:and([h.domain,h.valid,r.when]),
+        safe:and(sites.map(s=>"(=> "+s.when+" "+s.safe+")")),
+        saved:r.updates
+      };
+      entries.push({h,r,source,projection});
+    }
+  }
+  const header=plan.smt+"\n"+defs.join("\n")+"\n";
+  const preamble="; Successful exit? "+plan.digest+"\n"+header+prior(header);
+  const exits=[];
+  let script=preamble;
+  for (const {h,r,source,projection} of entries) {
+    if (h.from!==state || r.to===state) continue;
+    const typed=and([source.selected,after(h,entries,"source")]);
+    const projected=and([projection.selected,after(h,entries,"projection")]);
+    const both=and([typed,projected]);
+    const row={from:state,event:h.event,to:r.to,line:r.line};
+    script+="; "+state+" + "+h.event+" -> "+r.to+" L"+r.line+"\n"+
+      "; Source path, source success, scalar path, scalar success, common path\n"+
+      [typed,and([typed,source.safe]),projected,and([projected,projection.safe]),both].map(test).join("");
+    requireThat(script.length<=bytes,"Exit query limit");
+    const timer=plan.timers.find(t=>t.state===state && t.event===h.event);
+    exits.push({row,h,both,minimum:timer?.delayMs??0,strings:reference.sourceWords});
+  }
+  requireThat(exits.length>0 && exits.length<=16,"Expected one to sixteen exit routes");
+  return {preamble,exits,script};
+}

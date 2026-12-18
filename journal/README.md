@@ -923,3 +923,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 851. [A month in one step](2026-12-18-a-month-in-one-step.md) Follow an actual due time or unanswered read when a short symbolic prefix misses a rollback.
 852. [What must hold for division](2026-12-18-what-must-hold-for-division.md) Distinguish direct proofs, earlier admission, store limits and conditional checks on one list.
 853. [A bounded result and a rollback](2026-12-18-a-bounded-result-and-a-rollback.md) Let CI require the calculations in an unannotated program and reject a reproduced failure under a green control path.
+854. [Every way out](2026-12-18-every-way-out.md) Check possible commits across an entire state, including a loop that runs a million times.

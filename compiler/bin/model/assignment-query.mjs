@@ -13,7 +13,7 @@ function check(ok,reason) {
 const timing={timeout:"timeout",safe_until:"safeUntil"};
 
 // Index by original state and event, including straight-line handlers.
-export function assignments(plan,local=false) {
+export function assignments(plan,local=false,includeEmpty=false) {
   const {guardSource,assignmentSource:src}=plan;
   check(Array.isArray(guardSource) && Array.isArray(src?.straight) &&
     Array.isArray(src?.schemas?.saved) && Array.isArray(src?.schemas?.sent),"missing source inventory");
@@ -54,7 +54,7 @@ export function assignments(plan,local=false) {
       }
     }
     fields+=count;
-    if (count && source && !h.openGuard && !h.routes.some(r=>r.variant))
+    if ((count || includeEmpty) && source && !h.openGuard && !h.routes.some(r=>r.variant))
       handlers.push({h,source,saved,sent,local});
   }
   check(!sources.size,"unpaired assignment handler");
@@ -78,7 +78,7 @@ function argumentsFor(send,call,decl,at) {
   return args;
 }
 
-export function assignmentQuery(plan,sorts,item) {
+export function assignmentQuery(plan,sorts,item,saveCase) {
   const {h,source,saved,sent,local}=item;
   const result=sourceCases(plan,sorts,h,source,steps);
   if (!result) return;
@@ -171,6 +171,11 @@ export function assignmentQuery(plan,sorts,item) {
     if (!known) continue;
     check(ordinal===route.sends.length,"number of sends at "+at);
     const live=define("Bool",and(path,...needs));
+    // A successful assignment is normally the premise of the comparison.
+    // Another analysis asks if that premise is even possible. Keep the
+    // source path and the requirements for success separately.
+    if (saveCase) saveCase({route,definitions,domain,path,live,
+      saved:Object.fromEntries(slots.filter(s=>!s.slot.operation).map(s=>[s.slot.field,s.value.id]))});
     for (const {slot,when,other} of enabled)
       terms.push({slot,bad:define("Bool",and(live,"(xor "+when+" "+other+")"))});
     for (const {slot,when,selected,value,target} of slots) {

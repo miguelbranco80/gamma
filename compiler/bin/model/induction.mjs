@@ -33,19 +33,20 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, keepGuardSource = false, guardOut, viewOut = guardOut, replyOut = guardOut } = {}) {
+export function inductionPlan(compiler, file, digest, options = {}) {
+  const {exchange,views,receipts,events}=options;
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
   const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
-  return checkedInductionPlan(plan,digest,{ receipts,events,views,keepGuardSource,guardOut,viewOut,replyOut });
+  return checkedInductionPlan(plan,digest,options);
 }
 
 // A public verification can pass the checked snapshot directly. Rebuilding
 // the root file after TLC could otherwise mix two different programs.
 export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,
-    keepGuardSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
+    keepGuardSource=false,keepAssignmentSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
   plan.digest = hash(plan.source);
   checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
@@ -56,7 +57,7 @@ export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,v
     plan.viewProjection = checkSourceViews(plan,viewOut);
     for (const v of plan.viewReads.views) for (const arm of v.arms) delete arm.source;
   }
-  delete plan.assignmentSource;
+  if (!keepAssignmentSource) delete plan.assignmentSource;
   if (!keepGuardSource) {
     delete plan.guardSource;
     delete plan.guardFunctions;
