@@ -777,6 +777,25 @@ The search tries a comparison between two strings, a Boolean flag and a single i
 
 Only the new request's operation or the terminal tag is covered. A rejected step, request contents, delivery and the public display require separate evidence. The [tests](reply-regions.test.mjs) change thresholds, skip a comparison and interfere with the proposed table. See `evidence.replyRegions` for the tables, proof files, search limits and open checks. A short review includes a table only when all its rows fit.
 
+### Which file did the program ask for?
+
+```sh
+d=$(mktemp -d)
+sed 's/locate.french(cut, french,/locate.french(cut, english,/' \
+  04-bench/auto-holdout/field/subtitle/app.gamma > "$d/captions.gamma"
+compiler/bin/gamma review "$d/captions.gamma" --out "$d/result" --brief
+z3 "$d/result/current/request-echoes.smt2"
+node --test 04-bench/automatic/request-echoes.test.mjs
+```
+
+The subtitle editor now asks the French catalogue for the English file. To queue the job, the reply must name the French one. The brief review can give both source names beside the exit. It needs an observed mismatch and a proof for every way to that destination on this reply. Otherwise it keeps the example values. The program can still pass review. Only an independent rule can say whether the catalogue is meant to return the requested file.
+
+See `evidence.requestEchoes`. [The check](../../compiler/bin/model/request-echoes.mjs) selects any one fresh read and follows it across stays. A successful reply to the same operation consumes one attempt. Keeping the selected one in that case needs a second attempt. Re-entry retires both. Bounds on outstanding attempts, relationships between values and saved tags all need to hold initially and survive every step. The service is free to return any typed answer.
+
+The same path and scalar type on both sides suggest a question per source exit. `same` and `different` say what any such decision requires. `onlyIfEqual` identifies two values that must coincide for a match. `unreachable` excludes the exit. `open` leaves both possibilities. Names in the explanation establish equality of values, without identifying which copy was used. `admission` separately applies a supported compiled reply guard. `exitChange: "excluded"` fixes the other inputs and rules out a change of exit from varying just this field. Either decision can still store or send different data.
+
+The [tests](request-echoes.test.mjs) run Z3 again, reverse service order, try two calls to the same operation and check the actual SQLite outcomes. See `proof.expected` for the solver answers, starting with `sat` and `unsat` for the induction. A satisfiable symbolic case alone cannot show that the exit runs. Local peers, keyed replies, upgrades, incomplete records and exhausted budgets require separate checks.
+
 ### Which part of the reply changed the decision?
 
 ```sh

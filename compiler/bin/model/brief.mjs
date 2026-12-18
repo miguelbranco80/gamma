@@ -85,6 +85,7 @@ import { ambiguityLines } from "./view-ambiguity.mjs";
 import { alarmChoiceBrief } from "./alarm-choice-brief.mjs";
 import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
+import { echoForAnswer } from "./request-echoes.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
 import { dispatchLines } from "./ownership-dispatch.mjs";
 import { hash,same,wireKey } from "./load.mjs";
@@ -249,7 +250,7 @@ function comparison(r,e,add,remaining) {
   }
 }
 
-function reply({row,field:f,matches,witness}) {
+function reply({row,field:f,matches,witness},e) {
   const to = row.event+" → "+row.to+" (line "+row.lines[0]+")";
   if (!f) {
     const names=matches.map(m=>m.request===m.answer || m.request.endsWith("."+m.answer) ?
@@ -262,6 +263,9 @@ function reply({row,field:f,matches,witness}) {
     return to+" checks "+names.length+" matching fields. See full report.";
   }
   const read = (x,key) => key ? key.split(".").reduce((a,k)=>a[k],x) : x;
+  const rule=echoForAnswer(e,row,f);
+  const explanation=to+" · "+rule;
+  if (rule && short(explanation)===explanation) return explanation;
   const asked = value(read(witness.call.payload,f.request));
   const received = value(read(witness.answer,f.answer));
   const sameField = f.answer===f.request;
@@ -549,7 +553,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of dates) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
-  if (answer?.rank<=1) add(reply(answer));
+  if (answer?.rank<=1) add(reply(answer,e));
   terminal(e,add,stop);
   lossFields(e,add);
   unused(e,add);
@@ -571,7 +575,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
     const [a,b] = watch.sample.boundaries;
     detail("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
   }
-  if (answer?.rank===2) detail(reply(answer));
+  if (answer?.rank===2) detail(reply(answer,e));
   for (const line of carryLines(e.displayCarry,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   const early=earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest);
   for (const line of callerLines.length && early.length ? callerLines : early) add(line);
@@ -845,7 +849,7 @@ function calculated(r,out,digest) {
   const alarm=fixedAlarmLines(e.fixedAlarm,digest)[0];
   if (alarm && short(alarm)===alarm) body.splice(1,0,alarm);
   if (witness?.rank<=1) {
-    const line=reply(witness);
+    const line=reply(witness,e);
     if (short(line)===line) body.push(line);
   }
   const extra=[];
