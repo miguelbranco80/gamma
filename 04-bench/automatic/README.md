@@ -3823,8 +3823,7 @@ no extra flag.
 `evidence.lossAnswers` lists the operation, triggering events, public
 field and value, or a terminal tag for a machine without views. Candidates
 include literal fields, some copied strings and tags of directly copied
-variants. Arbitrary payloads and combinations of fields are outside this
-check. A missing projection can leave every value possible. The first two
+variants. The scalar check treats each field separately. A missing projection can leave every value possible. The first two
 solver answers check the underlying induction. Each further `unsat` rules
 out the corresponding selected value. A `sat` answer needs a real history
 before anyone can claim that a caller can see it.
@@ -3878,6 +3877,35 @@ This proves neither that the loss occurs nor that the program finishes.
 The service can record the request with no answer reaching Gamma. The
 check concerns successful managed decisions and reads, with no upgrades
 or external changes to storage. See the [corpus replay](../auto-holdout/README.md#which-answers-can-a-write-loss-rule-out).
+
+### Can the action and its explanation disagree?
+
+[Crates](../auto-holdout/supply/app.gamma) can display `"stock changed"`
+after a move succeeds. The text can be a receipt reference. All nine
+reason strings have this ambiguity. After a lost move reply, a terminal
+`phase` of `"stopped"` forces `detail` to say `"stock changed"`. Only a
+refusal of the receipt lookup could have finished that history.
+
+[Gamma](../../compiler/bin/model/loss-details.mjs) picks a public label
+and a second field that can hold different literal strings. It tries
+pairs that remained open separately. Every terminal path with that
+label must support the implication, even when a different state might
+display the same label. A missing assignment leaves room for a different
+detail. The solver separately tries each possible finishing event.
+The first part of the certificate repeats the scalar checks.
+
+```sh
+d=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --out "$d/crates"
+z3 "$d/crates/current/loss-details.smt2"
+node --test 04-bench/automatic/loss-details.test.mjs
+```
+
+Two edits in the recorded histories preserve the words but change who
+can stop a transfer. One treats a pending lookup as final. The other
+stops on an uncertain crash during the move itself. The list of possible
+finishing events exposes both changes. Whether either is acceptable is
+a separate decision for the owner.
 
 ### What if the next write also loses its reply?
 

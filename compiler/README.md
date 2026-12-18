@@ -387,6 +387,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 In a single-file review [a settled write loss](../04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss) can rule out a terminal answer across later decisions. In `evidence.lossAnswers.rows`, `excluded` applies to the named operation and listed loss replies. This includes a live claim settled by an ignored loss. A stale reply to a cancelled claim never settles it. A false value leaves that question open. The proof uses no owner annotations. It assumes fresh successful decisions on this build and does not establish recipient behavior or eventual completion.
 
+[Conditional answers](../04-bench/automatic/README.md#can-the-action-and-its-explanation-disagree) in `evidence.lossAnswers.details.rows` relate two fields in the same public read. For a proved implication, `events` also lists which finishing inputs the solver could exclude. A remaining input still needs a replay before we know it can happen.
+
 [Before and after a write](../04-bench/automatic/README.md#can-the-same-answer-mean-two-different-things), `evidence.stopContrast` tries the same caller at the same time in fresh SQLite stores. It shows when the answer is identical with no write, a handoff to a test adapter and either zero or one record at a simulated recipient. The owner decides which promise the answer makes.
 
 [A retry with the same saved data](../04-bench/automatic/README.md#which-field-changes-on-retry) can use a different argument. `evidence.retryContrast` checks a second start where the calls agree and records any earlier request that also changed. Replies are simulated. A different fallback address can be intentional.

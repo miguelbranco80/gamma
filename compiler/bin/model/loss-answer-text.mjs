@@ -1,4 +1,4 @@
-import {checkedLossAnswers} from "./loss-answer-proof.mjs";
+import {checkedLossAnswers,checkedLossDetails} from "./loss-answer-proof.mjs";
 import {checkedAnswers} from "./read-answers.mjs";
 
 export function lossExclusions(e,digest) {
@@ -25,6 +25,14 @@ export function lossAnswerLines(e,digest) {
       const labels=items.map(({selector:s})=>JSON.stringify(s.state??s.literal));
       lines.push("  After "+op+" settles as "+loss+", "+name+" cannot finish as "+labels.join(" or ")+".");
     }
+  }
+  for (const {operation,losses,when,then,events,proved} of checkedLossDetails(x,digest)) {
+    if (!proved) continue;
+    const loss=losses.map(s=>s.slice(operation.length+2)).join(" or ");
+    const input=events.filter(e=>!e.excluded).map(e=>e.event).join(" or ");
+    lines.push("  After "+operation+" settles as "+loss+", if "+[when.view,...when.path].join(".")+
+      " finishes as "+JSON.stringify(when.literal)+", "+then.path.join(".")+" must be "+JSON.stringify(then.literal)+
+      ". The finishing step must handle "+input+".");
   }
   for (const {state,event} of x.ignored??[])
     lines.push("  Includes "+event+" in "+state+" even though it has no active handler.");

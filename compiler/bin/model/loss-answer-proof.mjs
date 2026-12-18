@@ -12,6 +12,7 @@ import {checkedAnswers} from "./read-answers.mjs";
 import {freshReplyStates} from "./reply-fifo.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {solve} from "./source-prefix.mjs";
+import {lossDetails,confirmedDetails} from "./loss-details.mjs";
 
 const limit={operations:8,states:48,steps:512,facts:1800,questions:128,bytes:4<<20};
 const stamp=({evidence,...data})=>hash(JSON.stringify(data));
@@ -98,7 +99,7 @@ function selectors(plan,p,fields,reads) {
     for (const value of literals) {
       const possible=terminal.filter(tag=>values.has(tag)?values.get(tag)===value:
         mayDisplay(arms?.find(a=>a.state===tag)?.evidence.formula,path,value));
-      rows.push({selector:{view,path,literal:value},possible,copies});
+      rows.push({selector:{view,path,literal:value},possible,copies,values});
     }
   }
   return rows;
@@ -189,7 +190,7 @@ function history(plan,operations) {
     steps.push(item);
     if (after && names.get(r.to).terminal) {
       requireThat(r.entered,"Unexpected terminal stay");
-      endings.get(after).push({item,tag:r.to});
+      endings.get(after).push({item,tag:r.to,event:h.event});
     }
   }
   for (const m of moves) add(m,null,null);
@@ -270,7 +271,10 @@ function prove(plan,operations,answers,out) {
     writeFileSync(join(out,artifact),script,{flag:"wx"});
     evidence.file=artifact;
   }
-  return {rows,stats,proof:evidence};
+  const result={rows,stats,proof:evidence};
+  const details=lossDetails(plan,answers,endings,result,script,limit,out);
+  if (details) result.details=details;
+  return result;
 }
 
 export async function lossAnswerProof(compiler,file,e,out) {
@@ -332,4 +336,8 @@ export function checkedLossAnswers(report,digest,out) {
     }
     return rows;
   } catch {return [];}
+}
+
+export function checkedLossDetails(report,digest,out) {
+  return confirmedDetails(report,checkedLossAnswers(report,digest,out),out);
 }
