@@ -86,8 +86,19 @@ pub(super) fn steps(p: &Program, block: &[Stmt]) -> String {
                     args.join(",")
                 )
             }
-            Stmt::Reply { subject, value, .. } => {
-                format!(r#"{{"evaluate":[{},{}]}}"#, term(subject), term(value))
+            Stmt::Reply {
+                external,
+                op,
+                subject,
+                value,
+                ..
+            } => {
+                let key = string(&format!("{external}.{op}"));
+                format!(
+                    r#"{{"reply":{key},"evaluate":[{},{}]}}"#,
+                    term(subject),
+                    term(value)
+                )
             }
             Stmt::Close { target, .. } => format!(r#"{{"evaluate":[{}]}}"#, term(target)),
             Stmt::Cancel { attempt_expr, .. } => {
@@ -129,6 +140,18 @@ pub(super) fn schemas(p: &Program) -> String {
             }
         }
     }
+    let immediately_checked = std::iter::once(p)
+        .chain(&p.imported_modules)
+        .flat_map(|module| &module.types)
+        .filter_map(|ty| match ty {
+            TypeDecl::Alias {
+                name,
+                refinement: Some(_),
+                ..
+            } => Some(name),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
     let mut sends = Vec::new();
     for ext in &p.externals {
         for op in &ext.ops {
@@ -158,10 +181,35 @@ pub(super) fn schemas(p: &Program) -> String {
                 continue;
             }
             let names = params.iter().map(|f| string(&f.name)).collect::<Vec<_>>();
+            // A directly refined parameter is asserted while constructing
+            // the argument. Indirect and nested constraints are checked
+            // by the store only after the decision has selected its exit.
+            let immediate = params
+                .iter()
+                .filter(|f| immediately_checked.contains(&f.ty.name))
+                .map(|f| string(&f.name))
+                .collect::<Vec<_>>();
+            // A local reply checks both the original subject and its
+            // evidence. Keep those constraints out of branch selection.
+            let mut reply = String::new();
+            if let ExternalOp::Send {
+                local: true,
+                replies,
+                ..
+            } = op
+            {
+                let mut answer = Inputs::default();
+                if let [r] = replies.as_slice() {
+                    if answer.payload(p, "reply", &r.payload).is_some() {
+                        reply = format!(r#","reply":[{}]"#, answer.declarations.join(","));
+                    }
+                }
+            }
             sends.push(format!(
-                r#"[{key},{{"names":[{}],"kind":"{kind}","fields":[{}]}}]"#,
+                r#"[{key},{{"names":[{}],"kind":"{kind}","fields":[{}],"immediate":[{}]{reply}}}]"#,
                 names.join(","),
-                fields.declarations.join(",")
+                fields.declarations.join(","),
+                immediate.join(",")
             ));
         }
     }

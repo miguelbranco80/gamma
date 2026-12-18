@@ -74,7 +74,7 @@ export function assignmentQuery(plan,sorts,item) {
     let known=true,ordinal=0;
     // Check the entire source computation before giving credit even to
     // one field. A failing sibling can prevent the whole commit.
-    function output(args,names,decl,projected,when,call) {
+    function output(args,names,decl,projected,when,call,remote=false) {
       if (!decl) {known=false;return;}
       if (!decl.length) return;
       const types=shape(decl),values=new Map();
@@ -84,6 +84,13 @@ export function assignmentQuery(plan,sorts,item) {
       }
       const admitted=validate(decl,values);
       if (!admitted || values.size!==types.size) {known=false;return;}
+      // Remote commands validate the source timeout before any write.
+      // An expired cutoff still allows a commit and is handled at pump.
+      if (remote) {
+        const timeout=values.get("sent.timeout");
+        if (timeout?.type!=="Int") {known=false;return;}
+        admitted.push("(<= 1 "+timeout.id+" 2147483647)");
+      }
       needs.push("(=> "+when+" "+and(...safety([...values]),...admitted)+")");
       if (!projected) return;
       for (const [field,type] of types) {
@@ -97,7 +104,17 @@ export function assignmentQuery(plan,sorts,item) {
       }
     }
     output([["saved",node.saved]],env,saved.get(route.to),k=>route.updates[k],"true");
-    for (const {required,call,env:before,when} of calls) {
+    for (const {required,call,reply,env:before,when} of calls) {
+      if (reply) {
+        // The protocol validates both halves before saving any sibling.
+        // These inputs restrict feasibility but earn no compared fields.
+        const decl=sent.get(reply.reply);
+        if (decl?.kind!=="local" || decl.names.length!==1 || !decl.reply) {known=false;continue;}
+        const [subject,answer]=reply.evaluate;
+        output([["sent."+decl.names[0],subject]],before,decl.fields,null,when);
+        output([["reply",answer]],before,decl.reply,null,when);
+        continue;
+      }
       if (!call) {
         if (!required) known=false;
         else needs.push(required);
@@ -112,7 +129,8 @@ export function assignmentQuery(plan,sorts,item) {
         return decl.kind!=="local" && Object.hasOwn(timing,name)?send[timing[name]]:send.fields[k];
       };
       const id={send:ordinal,operation:call.operation};
-      output([...args].map(([key,e])=>["sent."+key,e]),before,decl.fields,send && select,when,id);
+      output([...args].map(([key,e])=>["sent."+key,e]),before,decl.fields,send && select,when,id,
+        decl.kind==="read" || decl.kind==="write");
       if (send) enabled.push({slot:{...where,...id,field:"presence"},when,other:term(send.when)});
     }
     if (!known) continue;

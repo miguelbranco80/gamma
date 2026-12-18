@@ -55,6 +55,7 @@ function compare(plan,out) {
   if (!Array.isArray(plan.guardSource)) throw new CoverageError("Missing source guard inventory");
   if (!plan.guardSource.length) return summary;
   const sorts=declarations(plan),rows=[],remaining=new Map();
+  const reference={...plan,sourceWords:[...plan.strings]};
   const key=(state,h)=>JSON.stringify([state,h.event,h.line]);
   for (const h of branches) {
     const name=key(h.from,h);
@@ -68,11 +69,11 @@ function compare(plan,out) {
     // Receipt alternatives partition a single source exit. Deliberate
     // overapproximations may admit both arms. Leave those checks open.
     if (h.openGuard || h.routes.some(r=>r.variant)) continue;
-    const row=guardQuery(plan,sorts,h,source);
+    const row=guardQuery(reference,sorts,h,source);
     if (row) rows.push(row);
   }
   if (!rows.length) return summary;
-  const header=comparisonHeader(plan,rows);
+  const header=comparisonHeader(reference,rows);
   const script=header+rows.map(r=>"(push 1)\n"+r.query+"(pop 1)\n").join("");
   if (script.length>16<<20) return summary;
   const digest=hash(script);

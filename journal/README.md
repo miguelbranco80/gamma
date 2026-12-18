@@ -843,3 +843,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 771. [What a task check starts from](2026-12-18-task-checkpoints.md) A payment task can lose the posting after a timeout. The new check sees that field once the compiler has chosen the checkpoint.
 772. [What the customer saw](2026-12-18-what-the-customer-saw.md) A fee of three became a credit in the solver. The saved figures were right and every branch check passed.
 773. [A receipt from the wrong wait](2026-12-18-a-receipt-from-the-wrong-wait.md) We made the compiler confuse two strings after recovery. The solver agreed with the mistake. Checking before discarding the task caught it.
+774. [An answer before the save](2026-12-18-an-answer-before-the-save.md) A bad division can stop the branch. A zero timeout lets the branch run and stops the save. A Writer can lose both callers at once.

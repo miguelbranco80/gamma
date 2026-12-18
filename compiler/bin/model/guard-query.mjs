@@ -4,6 +4,7 @@
 // committing the selected branch or evaluating a different expression.
 import { same } from "./load.mjs";
 import {wordTable} from "./guard-words.mjs";
+import {beforeGuard} from "./assignment-steps.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
 import {conditions, and, bind, fields, select, sort, typeOf} from "./guard-reference.mjs";
 
@@ -108,7 +109,7 @@ export function sourceCases(plan,sorts,h,source,visit) {
     definitions.push("(define-fun "+name+" () "+sort(type)+" "+body+")");
     return name;
   };
-  const {validate,expression,actual,usedWords}=conditions(plan,define,{freshText:!!visit});
+  const {validate,expression,actual,usedWords}=conditions(plan,define,{freshText:!!plan.sourceWords || !!visit});
   const admitted=validate(inputs,vars);
   if (!admitted) return;
   domain.push(...admitted);
@@ -123,16 +124,9 @@ export function sourceCases(plan,sorts,h,source,visit) {
     if (visit) {
       calls=visit(node.steps,env,prior,{actual,define,validate});
     } else if (!last) {
-      for (const step of node.steps) {
-        if (step.let) {
-          const values=actual(step.value,env);
-          for (const [,v] of values) domain.push("(=> "+path+" "+v.safe+")");
-          bind(env,step.let,values);
-        } else if (step.operation && step.bind) {
-          // The new attempt masks a possible previous declaration.
-          bind(env,step.bind,[]);
-        }
-      }
+      const prior=beforeGuard(plan,node.steps,env,{actual,define,validate});
+      if (!prior) return false;
+      domain.push("(=> "+path+" "+prior+")");
     }
     if (last) {
       const route=h.routes[index++];
@@ -171,6 +165,6 @@ export function guardQuery(plan,sorts,h,source) {
   const {at,definitions,domain,errors}=result;
   errors.push("(not "+term(h.domain)+")","(not "+term(h.valid)+")");
   const text=definitions.some(d=>d.includes("(appendText "));
-  return {at,vars:h.vars,text,query:[...definitions,"(assert "+and(...domain)+")","(check-sat)",
+  return {at,vars:h.vars,text,usedWords:result.usedWords,query:[...definitions,"(assert "+and(...domain)+")","(check-sat)",
     "(assert (or "+errors.join(" ")+"))","(check-sat)"].join("\n")+"\n"};
 }

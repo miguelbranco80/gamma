@@ -2915,6 +2915,38 @@ The source comparison trusts parsing, type checking, the primitive
 domains and Z3. It does not simulate resource exhaustion, runtime
 authorization, delivery, host code or a database transaction.
 
+### Which calculations can actually run?
+
+A program reads a number `v` and issues a request with `timeout: v - v`.
+It also saves 11. The timeout evaluates to zero. This is a valid duration
+and an invalid remote timeout. SQLite rejects the command and the save
+together. The [comparison](assignment-admission.test.mjs) now withholds
+credit for all three fields. It covers both ends of the accepted range,
+1 through 2,147,483,647 milliseconds. A notification field also named
+`timeout` can still hold zero.
+
+The order matters.
+
+* A [division by zero](guard-prefix-safety.test.mjs) in an earlier send
+  argument can prevent reaching the next `if`. Only the taken arm of an
+  earlier `if let` can stop that calculation.
+* A timeout of zero allows the next `if` to run. We still compare the
+  two choices. The protocol rejects the commit afterwards.
+* A [Writer](assignment-local-reply.test.mjs) with a malformed local
+  reply can also lose the sibling saves. The subject and the evidence
+  both have to satisfy their declared types.
+* A reached `safe_until` can still leave a command in SQLite. The pump
+  expires it before adapter handoff.
+
+```sh
+node --test 04-bench/automatic/{guard-prefix-safety,assignment-admission,assignment-local-reply}.test.mjs
+```
+
+The comparison uses these conditions to exclude impossible examples.
+It assumes no external service response and does not certify an actual
+commit. The local reply check here tests the declared constraints. A
+reply can carry a different well-typed receipt.
+
 ### What does a task comparison start from?
 
 The [payment task](../exp4-payments/payout.gamma) has no explicit
