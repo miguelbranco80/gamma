@@ -482,6 +482,22 @@ starts at 10,002 ms, strictly after ready and before expiry. At that
 same instant in the older fixture it had already expired. The compiler
 found a wider pair of input dates. The application did not change.
 
+A further clean run at `24869476` matched all 460 classifications
+at `5676342`, including the reasons for each failure. The intervening
+run at `9d13d2de` had left two decisions open on one program, `a63b22`.
+The [ordered batch check](../parallel-replies/README.md) now covers the
+two open loans. The one-file review is analyzed again. Comparing it with
+the earlier program shows a second `Desk.return_item` already pending at
+launch. The earlier version had only one. The whole-program equivalence
+proof stays open. The two SQLite queues suffice to establish a change.
+
+We also [replayed the replies](#what-can-change-after-the-same-reply-exit)
+on both sets of 191 programs with the same checker. The entire JSONL
+record, including the 140 continuations, was byte-identical. The
+remaining 481 conditional questions with both a matching and a mismatched
+answer are genuine observations under simulated services. They do not mean
+481 faults.
+
 ### Which differences survive a shorter view?
 
 In the 191-source rerun at `2fd36b2`, the compiler could show

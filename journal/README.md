@@ -862,3 +862,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 790. [What the runner actually gets](2026-12-18-what-the-runner-actually-gets.md) The last line of a handler could discard every earlier notification. The reader now checks the return.
 791. [The cup and the vase](2026-12-18-the-cup-and-the-vase.md) The address was right. One simulated reply carried the other customer's record.
 792. [Which digest went out?](2026-12-18-which-digest-went-out.md) The file, the reply and the display can disagree even on the recovery path.
+793. [The same score, with one old question resolved](2026-12-18-same-score-extra-evidence.md) Two loans, one pending return or two. The historical totals can conceal the difference.

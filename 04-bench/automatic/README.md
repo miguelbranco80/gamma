@@ -3117,6 +3117,15 @@ remaining 512, including 18 inactive positions. We used the same
 | Local reply subjects and answers | 42 | 0 | 0 | 6 |
 | Public reads per exit and view version | 3,865 | 1 | 0 | 15,464 |
 
+At `58905840` the [full mutation run](guard-source-audit.mjs)
+detected 21,927 individual changes on the same 250 programs. We inverted
+1,586 exit conditions in those 646 handlers and changed 16,434 active
+assignments, 42 local reply fields and 3,865 public results, one at a
+time. Each comparison rejected the altered projection. The two
+additional historical sources failed static checking before this step.
+The mutations test agreement with the source, including the case where
+the source itself selects the wrong recipient.
+
 Five view arms have no incoming transition. They are listed separately.
 The impossible read follows the false branch of `person == person`.
 The source comparison checks local calculations on the supplied
@@ -3145,7 +3154,7 @@ requests copy the input.
 ```sh
 node --test 04-bench/automatic/{assignment-words,receipt-variants}.test.mjs
 node 04-bench/automatic/guard-source-audit.mjs --complete --mutate 04-bench/exp2-payout/payout.gamma
-node 04-bench/automatic/guard-source-audit.mjs --complete --history "$HISTORY" \
+node 04-bench/automatic/guard-source-audit.mjs --complete --mutate --history "$HISTORY" \
   $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
 ```
 
