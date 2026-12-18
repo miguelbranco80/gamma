@@ -2,6 +2,7 @@
 //! Recognize only this backend's expression grammar. Every operand and
 //! every character must be consumed. Never call the expression printer.
 pub(super) mod commands;
+pub(super) mod control;
 
 use crate::ast::{Expr, TransitionPayload};
 use std::collections::BTreeSet;

@@ -9,6 +9,7 @@ use std::fmt::Write;
 use crate::ast::*;
 use crate::shape::wire_type;
 use crate::decision::{Module, Decision, Step, Exit, Argument};
+use readback::control;
 
 /// Emits clean, human-readable, breakpoint-friendly TypeScript implementing:
 /// - imported library modules (namespaced pure `fn` + `sealed type` branded interfaces)
@@ -539,6 +540,8 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
+    let dispatch_start = out.len();
+    let mut handlers = Vec::new();
     let _ = writeln!(out, "    switch (state.tag) {{");
 
     for state in &plan.states {
@@ -578,8 +581,19 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
             let mut names = context.clone();
             names.extend(sb.binding.iter().cloned());
             names.extend(on.patterns.first().and_then(|p| p.binding.clone()));
-            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records,
-                Scope { names, local: local.is_some(), keys: &keys, reads: observe_releases.then(Default::default) });
+            handlers.push(emit_block(
+                &mut out,
+                &on.body,
+                12,
+                source_filename,
+                &sealed_records,
+                Scope {
+                    names,
+                    local: local.is_some(),
+                    keys: &keys,
+                    reads: observe_releases.then(Default::default),
+                },
+            ));
             let _ = writeln!(out, "          }}");
         }
 
@@ -613,6 +627,20 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     }
 
     let _ = writeln!(out, "    }}");
+    if let Some(line) = control::dispatch(
+        &out,
+        dispatch_start,
+        plan,
+        &handlers,
+        &all_scoped_keys,
+        &terminal_tags,
+        &event_payload_ts,
+    ) {
+        crate::compiler_error(
+            line,
+            "emitted TypeScript dispatch disagrees with its handlers",
+        );
+    }
     let _ = writeln!(out, "  }},");
     let _ = writeln!(out, "}};\n");
 
@@ -1213,15 +1241,29 @@ fn emit_stmts(
     close_scopes(out, start, indent);
 }
 
-fn emit_block(
+fn emit_block<'b, 'p>(
     out: &mut String,
-    block: &Decision,
+    block: &'b Decision<'p>,
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
     scope: Scope,
-) {
-    emit_stmts(out, &block.steps, indent, src, sealed_records, scope, Some(&block.exit));
+) -> control::Block<'b, 'p> {
+    let start = out.len();
+    emit_stmts(
+        out,
+        &block.steps,
+        indent,
+        src,
+        sealed_records,
+        scope,
+        Some(&block.exit),
+    );
+    control::Block {
+        source: block,
+        start,
+        end: out.len(),
+    }
 }
 
 fn emit_transition(
@@ -1256,13 +1298,22 @@ fn emit_transition(
             );
         }
         Exit::Branch { cond, yes: then_block, no: else_block } => {
+            let start = out.len();
             let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_block(out, then_block, indent + 2, src, sealed_records, scope.clone());
+            let yes = emit_block(out, then_block, indent + 2, src, sealed_records, scope.clone());
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_block(out, else_block, indent + 2, src, sealed_records, scope);
+            let no = emit_block(out, else_block, indent + 2, src, sealed_records, scope);
             let _ = writeln!(out, "{}}}", pad);
+            if !control::branch(out, start, tr, &[yes, no], sealed_records) {
+                crate::compiler_error(
+                    cond.line(),
+                    "emitted TypeScript conditional disagrees with its arms",
+                );
+            }
         }
         Exit::Case { scrutinee, arms, line } => {
+            let start = out.len();
+            let mut branches = Vec::new();
             let mvar = scope.temporary(format!("_m{}", line), indent);
             let _ = writeln!(out, "{}const {} = {};", pad, mvar, emit_expr(scrutinee, sealed_records));
             let _ = writeln!(out, "{}switch ({}.tag) {{", pad, mvar);
@@ -1271,10 +1322,20 @@ fn emit_transition(
                 if let Some(b) = &arm.binding {
                     let _ = writeln!(out, "{}    const {} = {}.value;", pad, local_ident(b), mvar);
                 }
-                emit_block(out, &arm.body, indent + 4, src, sealed_records, scope.nested(arm.binding));
+                branches.push(emit_block(
+                    out,
+                    &arm.body,
+                    indent + 4,
+                    src,
+                    sealed_records,
+                    scope.nested(arm.binding),
+                ));
                 let _ = writeln!(out, "{}  }}", pad);
             }
             let _ = writeln!(out, "{}}}", pad);
+            if !control::branch(out, start, tr, &branches, sealed_records) {
+                crate::compiler_error(*line, "emitted TypeScript match disagrees with its arms");
+            }
         }
     }
 }

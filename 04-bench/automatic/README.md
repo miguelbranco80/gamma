@@ -2957,6 +2957,25 @@ work. A separate fault in the printer must stop the build and withhold
 the proof. Across the same 250 programs, both normal and instrumented
 TypeScript were byte-identical with the reader enabled.
 
+What if the right notification goes out on the wrong event? In the
+[second experiment](emission.test.mjs), `Quiet` and `Notify` both
+enter `Done`. Only `Notify` fires the callback. Another version uses
+`if notify` with the same two outcomes. A faulty printer could exchange
+the two event labels or the two branch bodies. All state and command
+expressions remained correct. Both faulty builds passed ordinary
+review before this check.
+
+The [dispatch reader](../../compiler/src/codegen_ts/readback/control.rs)
+records where the printer put each decision body. It checks the text
+between bodies, including the condition, the event or tag, any payload
+binding and the fallback behavior. Each body must belong to the right
+arm in the checked decision. This trusts body boundaries and references
+recorded while emitting, and the compiler's event and type inventories.
+
+```sh
+cargo test --locked --manifest-path compiler/Cargo.toml codegen_ts::readback::control
+```
+
 ### Can the right exit carry the wrong quote?
 
 [Dispatch](../auto-holdout/dispatch/dispatch.gamma) has two eligible offers.

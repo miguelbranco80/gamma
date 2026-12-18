@@ -140,9 +140,9 @@ test("a notification keeps its named arguments when a saved route reopens",async
   }
 });
 
-// The two sources exercise disjoint changes in a single disposable
-// compiler. Transfer never emits, and Notice uses no subtraction.
-function faultyPrinter(dir) {
+// Compile changes in pairs only when the two source programs exercise
+// disjoint printer paths. Every fault must fail for its specific reason.
+function faultyPrinter(dir,alter) {
   for (const name of ["src","starter"]) cpSync(join(compiler,name),join(dir,name),{recursive:true});
   const path=join(dir,"src/codegen_ts.rs");
   let text=read(path);
@@ -150,12 +150,7 @@ function faultyPrinter(dir) {
     assert.equal(text.split(target).length,2,target);
     text=text.replace(target,()=>replacement);
   }
-  const target='return format!("$arith({op:?}, {}, {})",';
-  edit(target,'let op = if op == "-" { "+" } else { op.as_str() }; '+target);
-  edit(`let fields: Vec<_> = args.iter().map(|a| {
-                    format!("{}: {}", to_camel(&a.param.name), emit_argument(a, sealed_records))`,
-    `let fields: Vec<_> = args.iter().zip(args.iter().rev()).map(|(a, value)| {
-                    format!("{}: {}", to_camel(&a.param.name), emit_argument(value, sealed_records))`);
+  alter(edit);
   writeFileSync(path,text);
   const bin=join(dir,"altered"),{version}=JSON.parse(read(join(compiler,"package.json")));
   execFileSync("rustc",["--edition=2021","-C","debuginfo=0","src/main.rs","-o",bin],
@@ -182,9 +177,75 @@ function rejected(bin,file,out,program,line,reason) {
 
 test("withhold output and proof for the wrong operator or the right value in the wrong slot",async t=>{
   const dir=temporary(t),file=join(dir,"transfer.gamma"),out=join(dir,"saved.ts");
-  const bin=faultyPrinter(dir);
+  const bin=faultyPrinter(dir,edit=>{
+    const target='return format!("$arith({op:?}, {}, {})",';
+    edit(target,'let op = if op == "-" { "+" } else { op.as_str() }; '+target);
+    edit(`let fields: Vec<_> = args.iter().map(|a| {
+                    format!("{}: {}", to_camel(&a.param.name), emit_argument(a, sealed_records))`,
+      `let fields: Vec<_> = args.iter().zip(args.iter().rev()).map(|(a, value)| {
+                    format!("{}: {}", to_camel(&a.param.name), emit_argument(value, sealed_records))`);
+  });
   rejected(bin,file,out,source,33,"state disagrees with its transition");
   rejected(bin,join(dir,"notice.gamma"),out,notice,15,"command disagrees with its operation or arguments");
   writeFileSync(file,source.replace("gross - fee","gross + fee"));
   await statement(bin,file,join(dir,"addition.sqlite"),505);
+});
+
+// The two versions differ only in how the closing event is represented.
+// Each branch and each handler reaches Done. Only one sends a notification.
+const decision=`module Notice
+version 1
+external Desk { emit notify() }
+event { Close(Bool) }
+states v1 { Open terminal Done }
+machine Notice uses Desk {
+  init() => enter Open
+  state Open {
+    on Close(notify) => {
+      if notify { emit Desk.notify() enter Done } else { enter Done }
+    }
+  }
+}
+`;
+const dispatch=decision.replace("Close(Bool)","Notify Quiet")
+  .replace(/on Close\(notify\)[^]*?\n    }/,
+    "on Notify => { emit Desk.notify() enter Done }\n    on Quiet => { enter Done }");
+
+test("after restart, the right close action owns the notification",async t=>{
+  const dir=temporary(t),file=join(dir,"close.gamma");
+  for (const [program,events] of [
+    [decision,[{kind:"Close",payload:false},{kind:"Close",payload:true}]],
+    [dispatch,[{kind:"Quiet"},{kind:"Notify"}]],
+  ]) {
+    writeFileSync(file,program);
+    const {bindings:{noticeMachine:m}}=await compile(gamma,file);
+    const dbPath=join(dir,events[0].kind+".sqlite");
+    const first=new SqliteGammaStore({dbPath,bootId:"accept",nowMs:()=>0});
+    try {for (const id of ["0","1"]) first.createInstance(m,id,{});}
+    finally {first.close();}
+    const next=new SqliteGammaStore({dbPath,bootId:"restart",nowMs:()=>1});
+    try {
+      const seen=[];
+      for (const [i,event] of events.entries()) {
+        const id=String(i);
+        const runner=createRunner(m,next,{execEmit(c){seen.push([id,next.getState(id).state.tag,c.kind]);}});
+        assert.equal(runner.dispatch(id,{...event,eventId:"e"+id}).accepted,true);
+        assert.equal(next.getState(id).state.tag,"Done");
+      }
+      assert.deepEqual(seen,[["1","Done","Desk.notify"]]);
+    } finally {next.close();}
+  }
+});
+
+test("reject a correct body attached to the wrong branch or event",t=>{
+  const dir=temporary(t),out=join(dir,"saved.ts");
+  const bin=faultyPrinter(dir,edit=>{
+    edit("Exit::Branch { cond, yes: then_block, no: else_block } => {",
+      "Exit::Branch { cond, yes: else_block, no: then_block } => {");
+    edit("for on in &state.reactions {",
+      "for (on, labels) in state.reactions.iter().zip(state.reactions.iter().rev()) {");
+    edit("for pat in on.patterns {","for pat in labels.patterns {");
+  });
+  rejected(bin,join(dir,"decision.gamma"),out,decision,10,"conditional disagrees with its arms");
+  rejected(bin,join(dir,"dispatch.gamma"),out,dispatch,9,"dispatch disagrees with its handlers");
 });
