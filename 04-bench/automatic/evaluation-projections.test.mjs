@@ -48,8 +48,13 @@ test("a joined guard leaves payload fields available on the selected payout arm"
   // The abstraction admits a physically incorrect signature. Its
   // equality tests on the incoming token say nothing about authenticity.
   assert.equal(can("(= " + x["input.sig"] + " " + x["start.req"] + ")"),"sat");
-  assert.equal(sent["sent.key"],undefined);
-  assert.equal(pay.updates["saved.key"],undefined);
+  const key=sent["sent.key"];
+  assert.equal(key,pay.updates["saved.key"]);
+  assert.deepEqual(plan.joins.find(([id])=>id===key),
+    [key,String(plan.strings.indexOf("payout:")),x["start.req"]]);
+  // The bare scalar query does not learn an equality or inequality
+  // between the result of an append and its argument.
+  for (const op of ["=","distinct"]) assert.equal(can("("+op+" "+key+" "+x["start.req"]+")"),"sat");
 });
 
 const desk = `module Desk

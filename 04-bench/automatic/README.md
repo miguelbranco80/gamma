@@ -3004,6 +3004,15 @@ exercise the direct and recovered text. A wrong detail can pass a
 faithful copy into the final view. This is why we compare assignments
 and views separately.
 
+A computed string has a slot and a list of operands in both the scalar
+and event plans. The slot alone makes no claim about the content.
+In [the scanner](record-conditions.test.mjs), the two sides append
+`"x"` and `"y"` to identical inputs. The scalar comparison permits both
+answers while SQLite rejects equality. Changing both suffixes to `"x"`
+makes the same input succeed. A [missing field](outgoing.test.mjs)
+on a second simultaneous request must also prevent a claim that both
+requests copy the input.
+
 ```sh
 node --test 04-bench/automatic/{assignment-words,receipt-variants}.test.mjs
 node 04-bench/automatic/guard-source-audit.mjs --complete --mutate 04-bench/exp2-payout/payout.gamma

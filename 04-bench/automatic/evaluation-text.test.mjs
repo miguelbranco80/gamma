@@ -52,7 +52,15 @@ test("UTF-16, repeated arguments and conditional choices agree with independent 
   const maxInput = Math.floor((limit - 5) / 3);
   assert.deepEqual(site.text,{fixed:5,copies:3,joins:4,limit,maxInput});
   // A size bound cannot give the joined contents a fixed identity.
-  assert.equal(plan.handlers[0].routes[0].updates.saved,undefined);
+  const {vars,routes}=plan.handlers[0], result=routes[0].updates.saved;
+  const [id,pair,part]=plan.joins.find(([term])=>term===result);
+  assert.equal(id,result);
+  assert.deepEqual(plan.joins.find(([term])=>term===part),[part,String(plan.strings.indexOf("🍎")),vars["start.a"]]);
+  assert.ok(plan.smt.includes("(define-fun "+pair+" () Int (ite "+vars["start.flag"]+" "));
+  for (const op of ["=","distinct"]) {
+    const same="("+op+" "+result+" "+vars["start.a"]+")";
+    assert.equal(solve(plan.smt+"(assert (and "+plan.handlers[0].domain+" "+same+"))\n(check-sat)\n"),"sat");
+  }
   const {bindings:{textMachine:m}} = await compile(gamma,file);
   const store = new SqliteGammaStore({dbPath:":memory:",bootId:"lengths",nowMs:()=>0});
   t.after(() => store.close());

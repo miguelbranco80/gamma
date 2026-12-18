@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash, same } from "../../compiler/bin/model/load.mjs";
-import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
+import { induct, inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { inductionChanges, printInduction } from "../../compiler/bin/model/induction-text.mjs";
 import { shortEqualArguments } from "../../compiler/bin/model/outgoing-text.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
@@ -121,7 +121,7 @@ test("the posted count still equals both readings after switching which reading 
 });
 
 test("check all simultaneous requests including unknowns and keep text atoms distinct from numbers", t => {
-  const { prove } = setup(t);
+  const { file, prove } = setup(t);
   const source = `module Copies
 version 1
 external Repo { send readonly read(key: String, n: Int, timeout: Duration) -> Hit | TimedOut }
@@ -143,7 +143,16 @@ machine Copies(key: String, n: Int) uses Repo {
   const changed = prove(source.replace("key, n + 0", 'key + "!", n + 1'));
   assert.deepEqual(changed.outgoing.rows, []);
   assert.equal(lost(good,changed).length, 2);
-  assert.deepEqual(changed.outgoing.contexts[0].missing, ["sent.key"]);
+  assert.deepEqual(changed.outgoing.contexts[0].missing, []);
+  // Remove the second projection deliberately. A partial group cannot
+  // turn the unchanged first request into an equality on both.
+  const plan=inductionPlan(gamma,file);
+  const sends=plan.handlers[0].routes[0].sends;
+  assert.ok(sends[0].fields["sent.key"] && sends[1].fields["sent.key"]);
+  delete sends[1].fields["sent.key"];
+  const incomplete=induct(plan);
+  assert.deepEqual(incomplete.outgoing.contexts[0].missing,["sent.key"]);
+  assert.deepEqual(incomplete.outgoing.rows,[]);
   const atoms = prove(source.replaceAll(/Repo.read\(key, n[^,]*/g, 'Repo.read("zero", 0'));
   assert.deepEqual(atoms.outgoing.rows, []);
 });

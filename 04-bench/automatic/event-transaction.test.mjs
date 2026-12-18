@@ -18,6 +18,14 @@ const read=x=>readFileSync(resolve(import.meta.dirname,"..",x),"utf8");
 const payout=read("exp2-payout/payout.gamma"), approval=read("exp2-payout/approval.gamma");
 const scheduler=read("exp1-scheduler/scheduler.gamma");
 
+// Inspect the operands, not the freshly allocated scalar name.
+function pieces(plan,id) {
+  assert.ok(id);
+  const join=plan.joins.find(([result])=>result===id);
+  if (join) return join.slice(1).flatMap(next=>pieces(plan,next));
+  return [plan.strings[id]??id];
+}
+
 async function fixture(t,source,helper=approval) {
   const dir=mkdtempSync(join(tmpdir(),"gamma-transaction-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
@@ -41,8 +49,12 @@ test("payout proves a typed approval condition and checks both FIFO orders",asyn
   for (const field of ["next.key","sent.key"]) assert.ok(text.includes(field+' = "payout:" + start.req'));
   const ordinary=inductionPlan(bin,file);
   const route=p=>eventJobs(p)[0].routes.find(r=>r.to==="Paying");
-  assert.equal(route(ordinary).updates["saved.key"],undefined);
-  assert.ok(route(plan).updates["saved.key"]);
+  for (const p of [ordinary,plan]) {
+    const h=p.handlers.find(h=>h.from==="WaitingApproval" && h.event==="Approve");
+    const issued=route(p), key=issued.updates["saved.key"];
+    assert.equal(issued.sends[0].fields["sent.key"],key);
+    assert.deepEqual(pieces(p,key),["payout:",h.vars["start.req"]]);
+  }
   const broken=structuredClone(accept.claim.cells);
   broken.find(c=>c.queue).values.find(v=>v.field==="sent.key").value.word[2][0]="another:";
   assert.throws(()=>proveCases(plan,eventJobs(plan)[0],broken),/Unregistered appended/);
@@ -318,7 +330,10 @@ test("the timer sends exactly the helper's append, even when a separator hides d
   assert.match(text,/sent\.text = "after:" \+ saved\.first \+ "," \+ saved\.second/);
   assert.deepEqual(rows[0].claim.cells[0].unknown,[]);
   const source=p=>p.handlers.find(h=>h.event==="Elapsed").routes[0].sends[0];
-  assert.equal(source(inductionPlan(bin,file)).fields["sent.text"],undefined);
+  for (const p of [inductionPlan(bin,file),plan]) {
+    const {vars}=p.handlers.find(h=>h.event==="Elapsed");
+    assert.deepEqual(pieces(p,source(p).fields["sent.text"]),["after:",vars["saved.first"],",",vars["saved.second"]]);
+  }
   const cells=structuredClone(rows[0].claim.cells);
   cells[0].values.find(v=>v.field==="sent.text").value.word[2][2]=";";
   assert.throws(()=>proveCases(plan,eventJobs(plan)[0],cells),/Unregistered appended/);

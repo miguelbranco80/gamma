@@ -132,15 +132,31 @@ test("a record comparison inside another module keeps its own typed scope", t =>
   exactly(plan, plan.handlers[1], fields);
 });
 
-test("missing members on both sides, a named sum or a projection limit never imply equality", t => {
+test("two constructed members must still be compared even though the scalar model can equate them", async t => {
   const partial = archive.replace("if left == right", `let a = left with { collection_id: left.collection_id + "x" }
       let b = right with { collection_id: right.collection_id + "y" }
       if a == b`);
+  const {plan,file}=example(t,partial);
+  const h=plan.handlers[1], [yes,no]=h.routes.map(r=>r.when);
+  assert.equal(plan.guards.checked,1);
+  assert.equal(plan.guards.rows[0].text,"consistent concatenations");
+  const equal=fields.map(k=>"(= "+h.vars["saved."+k]+" "+h.vars["input."+k]+")");
+  // Equal input records leave the constructed IDs free in the scalar
+  // model. Neither branch may be removed, even on identical arguments.
+  assert.deepEqual(answers(plan,h,[yes,no].map(c=>"(and "+c+" "+equal.join(" ")+")")),["sat","sat"]);
+  const {bindings:{archiveMachine:m}}=await compile(gamma,file);
+  assert.equal(inspect(m,first,structuredClone(first)),"Rejected");
+  const {file:matching}=example(t,partial.replace('+ "y"','+ "x"'));
+  const {bindings:{archiveMachine:ok}}=await compile(gamma,matching);
+  assert.equal(inspect(ok,first,structuredClone(first)),"Accepted");
+});
+
+test("a named sum or a projection limit never imply equality",t=>{
   const sum = archive.replace("type Label", "type Format = Full | Delta\ntype Label")
     .replace("indexed: Bool", "indexed: Bool, format: Format");
   const wide = archive.replace("indexed: Bool", "indexed: Bool, " +
     Array.from({ length: 65 }, (_, i) => "col" + i + ": Bool").join(", "));
-  for (const source of [partial, sum, wide]) {
+  for (const source of [sum, wide]) {
     const { plan } = example(t, source);
     assert.ok(plan.gaps.some(g => g.startsWith("Either test result")), JSON.stringify(plan.gaps));
     assert.deepEqual(plan.handlers[1].routes.map(r => r.when), ["true", "true"]);
