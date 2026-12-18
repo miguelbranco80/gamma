@@ -2,11 +2,14 @@
 // Compare the solver with those typed assignments, including retries.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {resolve} from "node:path";
+import {readFileSync} from "node:fs";
+import {join,resolve} from "node:path";
 import {test} from "node:test";
 import {checkSourceAssignments as compare} from "../../compiler/bin/model/assignment-source.mjs";
 import {checkSourceGuards} from "../../compiler/bin/model/guard-source.mjs";
-import {gamma} from "./choice-cases.mjs";
+import {compile} from "../../compiler/bin/model/load.mjs";
+import {SqliteGammaStore} from "../../runtime/src/index.ts";
+import {fixture,gamma} from "./choice-cases.mjs";
 
 const raw=file=>JSON.parse(execFileSync(gamma,["__induction-plan",resolve(import.meta.dirname,"..",file+".gamma")]));
 
@@ -48,5 +51,51 @@ test("the publication task compares both active results of the final expression"
     const copy=structuredClone(p);
     copy.handlers[p.handlers.indexOf(h)].routes[0].updates[key]=h.vars["start.operation"];
     assert.throws(()=>compare(copy),/Returned saved\.#as_/);
+  }
+});
+
+test("a recovered receipt and an explicit reuse of the approval survive two SQLite reopens",async t=>{
+  const transfer=readFileSync(resolve(import.meta.dirname,"../exp2-payout/tests/fixtures/transfer.gamma"),"utf8");
+  for (const reuse of [false,true]) {
+    const source=reuse?transfer.replace("Found(r) => resume r","Found(r) => resume proof"):transfer;
+    const {file,dir}=fixture(t,source);
+    const plan=JSON.parse(execFileSync(gamma,["__induction-plan",file]));
+    const h=plan.handlers.find(x=>x.event==="Bank.lookup::Found");
+    assert.equal(compare(plan).open,0);
+    assert.equal(h.routes[0].updates["saved.#as_Paid.receipt"],h.vars[reuse?"saved.proof":"input"]);
+    const {bindings:{transferMachine:m}}=await compile(gamma,file);
+    const open=bootId=>new SqliteGammaStore({dbPath:join(dir,"db"),bootId,nowMs:()=>100});
+    let db=open("start");
+    const id="ticket";
+    function claim(op) {
+      const claims=db.claimPendingOutbox(id,100,m.protocol.command);
+      assert.equal(claims.length,1);
+      assert.equal(claims[0].kind,"Bank."+op);
+      return claims[0];
+    }
+    function reply({kind,attemptId,claimGen},tag,payload) {
+      return db.dispatchEvent(m,id,{kind:kind+"::"+tag,attemptId,claimGen,payload});
+    }
+    try {
+      db.createInstance(m,id,{id:"pay-7",gross:500});
+      assert.ok(reply(claim("approve"),"Approved","approval-A").accepted);
+      const payment=claim("pay");
+      db.close();
+      db=open("after-write");
+      const [stale]=db.findAbandonedDispatched(id,100);
+      assert.equal(stale.attemptId,payment.attemptId);
+      assert.ok(reply(stale,"UncertainCrash",{attemptId:stale.attemptId}).accepted);
+      const old=claim("lookup");
+      assert.ok(reply(old,"TimedOut").accepted);
+      db.close();
+      db=open("after-retry");
+      const fresh=claim("lookup");
+      assert.notEqual(fresh.attemptId,old.attemptId);
+      assert.equal(reply(old,"Found","stale").accepted,false);
+      assert.ok(reply(fresh,"Found","receipt-B").accepted);
+      assert.deepEqual(db.getState(id).state.value,{tag:"Paid",value:{
+        proof:"approval-A",receipt:reuse?"approval-A":"receipt-B"
+      }});
+    } finally {db.close();}
   }
 });

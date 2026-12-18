@@ -106,7 +106,7 @@ input for the relevant source calculation and no disagreement with its
 projected value. `inactive` includes paths that cannot complete that
 calculation. `open` counts enumerated fields left unchecked. `unlisted` counts
 destinations or operations for which the source shape was unavailable.
-When `assignments.task` is true, the [comparison starts at generated checkpoints](../04-bench/automatic/README.md#what-does-a-task-comparison-start-from). It assumes the initial conversion of `await` is correct.
+When `assignments.task` is true, the [comparison starts at generated checkpoints](../04-bench/automatic/README.md#what-does-a-task-comparison-start-from). [The compiler](src/task/check.rs) also checks each checkpoint against the original `await` and its handlers before discarding the task. This structural check covers the current encoding, which retains all prior wait results.
 `evidence.currentInduction.viewProjection` compares [the public result](../04-bench/automatic/README.md#does-the-model-show-the-right-amount) for each transition and view. It assumes the saved fields and counts successful calculations only.
 These are checks of the translation on local inputs. Reaching the handler,
 admitting the decision and delivering a request still need separate evidence.

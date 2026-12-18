@@ -37,7 +37,7 @@ pub struct FnDecl {
     pub line: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FnLet {
     pub name: String,
     pub value: Expr,
@@ -141,14 +141,14 @@ pub enum TypeDecl {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FieldDecl {
     pub name: String,
     pub ty: TypeRef,
     pub line: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeRef {
     pub name: String,
     pub args: Vec<TypeRef>,
@@ -303,7 +303,7 @@ pub struct OnHandler {
     pub line: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EventPattern {
     /// Either "Cancel", "RunTimeout", or "ChildRuntime.run_child::Done"
     pub event_key: String,
@@ -364,7 +364,7 @@ pub enum Stmt {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TransitionPayload {
     Unit,
     Expr(Box<Expr>),
@@ -404,7 +404,7 @@ pub struct MatchArm {
     pub line: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExprMatchArm {
     pub tag: String,
     pub binding: Option<String>,
@@ -412,7 +412,7 @@ pub struct ExprMatchArm {
     pub line: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Ident {
         name: String,

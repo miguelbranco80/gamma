@@ -239,7 +239,7 @@ task Find(id: String) -> String uses Bank {
 }
 ```
 
-Here `Bank.lookup` is a declared `send readonly` with replies `Found(String) | TimedOut`. `Looking` names a durable state. `resume` supplies the typed result of that wait and moves to the next line. `return` enters the terminal state `Returned`. A task defines its own current schema. Each later wait saves earlier results in its frame.
+Here `Bank.lookup` is a declared `send readonly` with replies `Found(String) | TimedOut`. `Looking` names a durable state. `resume` supplies the typed result of that wait and moves to the next line. `return` enters the terminal state `Returned`. A task defines its own current schema. Each later wait saves earlier results in its frame. The compiler [checks the generated states](04-bench/automatic/README.md#what-does-a-task-comparison-start-from) against the waits you wrote. For `Found(r) => resume r` it checks that `r` supplies the result of this wait. Whether the bank returned the right receipt is a separate question.
 
 Handle every reply. `retry` repeats a readonly operation. After an uncertain write, a nested readonly `await` can look up the original operation and resume the same task. A timeout, expiry or uncertain crash cannot supply a successful result. Caller events can interrupt the first readonly wait with `on Cancel => return Cancelled`. Later waits can `ignore Cancel`. [See the complete example](04-bench/exp2-payout/tests/fixtures/transfer.gamma).
 

@@ -2928,10 +2928,24 @@ result of one conditional return.
 
 Run `node --test 04-bench/automatic/task-assignments.test.mjs`.
 The report marks the comparison with `assignments.task`. This is an
-independent evaluation of the typed checkpoint expressions. It still
-trusts the earlier translation of `task` into a machine. A misplaced
-checkpoint shared by both sides would require a separate test of
-[that translation](../../compiler/src/task.rs).
+independent evaluation of the typed checkpoint expressions.
+
+**Before the solver runs** the [compiler](../../compiler/src/task/check.rs)
+keeps the original waits long enough to compare the machine with them.
+For the [transfer](../exp2-payout/tests/fixtures/transfer.gamma), try
+changing `Found(r) => resume r` to `Found(r) => resume proof`.
+The two strings happen to have the same type. After a lost write,
+a lookup timeout and two restarts the test now returns the approval
+as the receipt. That is what the edited program says.
+
+We made the same substitution in the compiler while leaving the source
+alone. All 28 active fields still compared successfully after translation.
+Checking the machine at the handoff now stops the compiler at `resume`.
+[The Rust controls](../../compiler/src/task/check_tests.rs) also alter
+saved slots, restores, events, retries and later commands. Run
+`cargo test --manifest-path compiler/Cargo.toml task::check_tests`.
+The check recognizes the current encoding. An optimization that drops
+earlier results needs a corresponding change here.
 
 ### Does the model show the right amount?
 

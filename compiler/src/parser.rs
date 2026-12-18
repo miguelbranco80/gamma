@@ -359,6 +359,7 @@ impl Parser {
                 return Err(format!("line {}: the task defines states v{} through its named waits", task.line, version));
             }
             let (decl, schema) = task.lower(version, &externals, &events)?;
+            task.check_lowering(version, &decl, &schema)?;
             machine = Some(decl);
             state_versions.push(schema);
         }

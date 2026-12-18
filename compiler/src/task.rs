@@ -5,6 +5,12 @@ use super::{Parser, TokKind};
 use crate::ast::*;
 use std::collections::BTreeSet;
 
+#[path = "task/check.rs"]
+mod check;
+#[cfg(test)]
+#[path = "task/check_tests.rs"]
+mod check_tests;
+
 pub(super) struct Task {
     pub(super) line: usize,
     name: String,
@@ -387,7 +393,7 @@ impl Lower<'_> {
 
 impl Task {
     pub(super) fn lower(
-        self,
+        &self,
         version: u32,
         external: &[ExternalDecl],
         public: &[VariantDecl],
@@ -434,15 +440,15 @@ impl Task {
             tag: "Returned".into(),
             is_terminal: true,
             line: self.result.line,
-            payload: VariantPayload::Single(self.result),
+            payload: VariantPayload::Single(self.result.clone()),
         });
         Ok((
             MachineDecl {
                 is_task: true,
-                service_key: self.key,
-                name: self.name,
-                params: self.params,
-                uses: self.uses,
+                service_key: self.key.clone(),
+                name: self.name.clone(),
+                params: self.params.clone(),
+                uses: self.uses.clone(),
                 init: InitDecl {
                     params: vec![],
                     line,
