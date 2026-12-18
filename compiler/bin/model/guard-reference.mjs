@@ -17,16 +17,26 @@ export function bind(env,name,items) {
   for (const [path,v] of items) env.set(name+path,v);
 }
 
+// Named sums may use the same spelling as a built-in constructor.
+// Resolve the selected slot from the declared schema before the tag.
+function armKeys(schema,tag) {
+  if (schema.has(".#is_"+tag)) {
+    return {flag:".#is_"+tag,prefix:".#as_"+tag,positive:true};
+  }
+  const name=tag==="Some" || tag==="None"?"Some":tag==="Ok" || tag==="Err"?"Ok":undefined;
+  if (name) return {flag:".#is"+name,prefix:".#"+tag,positive:name===tag};
+}
+
 // An absent value still has solver coordinates. Only read its
 // payload, including any nested refinements, under all enclosing tags.
 export function select(items,tag) {
   const scope=new Map(items);
-  const option=tag==="Some" || tag==="None",result=tag==="Ok" || tag==="Err";
-  const name=option?"Some":result?"Ok":"_"+tag;
-  const bit=scope.get(".#is"+name);
+  const keys=armKeys(scope,tag);
+  if (!keys) return;
+  const bit=scope.get(keys.flag);
   if (bit?.type!=="Bool") return;
-  const test=tag==="None" || tag==="Err"?"(not "+bit.id+")":bit.id;
-  return {test,body:fields(scope,".#"+(option||result?"":"as_")+tag)};
+  const test=keys.positive?bit.id:"(not "+bit.id+")";
+  return {test,body:fields(scope,keys.prefix)};
 }
 
 function active(scope,key) {
@@ -101,13 +111,12 @@ export function conditions(plan,define) {
     if (!schema) return [];
     const items=[];
     const leaves=new Map(payload);
-    const option=tag==="Some" || tag==="None",result=tag==="Ok" || tag==="Err";
-    const flag=".#is"+(option?"Some":result?"Ok":"_"+tag);
-    const prefix=".#"+(option||result?"":"as_")+tag;
-    if (!schema.has(flag)) return [];
+    const keys=armKeys(schema,tag);
+    if (!keys || !schema.has(keys.flag)) return [];
+    const {flag,prefix,positive}=keys;
     for (const [key,type] of schema) {
       if (key===flag) {
-        items.push([key,value("Bool",String(!["None","Err"].includes(tag)))]);
+        items.push([key,value("Bool",String(positive))]);
       } else if (key===prefix || key.startsWith(prefix+".")) {
         const path=key.slice(prefix.length),v=leaves.get(path);
         if (v?.type!==type) return [];

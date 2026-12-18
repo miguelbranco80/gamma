@@ -299,6 +299,51 @@ test("computed alternatives preserve the offer cutoff and the scheduler fallback
   assert.throws(()=>compare(edit(q," 3600000)"," 3600001)")),/init/);
 });
 
+test("a relaxed guard leaves an independent handler on the same line checkable",t=>{
+  const file=join(temp(t),"relaxed.gamma");
+  writeFileSync(file,`module Duo
+version 1
+event { First(Int) Second(String) }
+states v1 { Waiting terminal Done(Int) }
+machine Duo() {
+  init() => enter Waiting
+  state Waiting {
+    on First(x) => if x > 10 { enter Done(1) } else { enter Done(0) } on Second(y) => if y + y == "xx" { enter Done(1) } else { enter Done(0) }
+  }
+}
+`);
+  const p=raw(file);
+  assert.equal(p.handlers[1].line,p.handlers[2].line);
+  assert.equal(p.handlers[2].openGuard,true);
+  const result=compare(p);
+  assert.equal(result.branches,2);
+  assert.equal(result.checked,1);
+  assert.match(result.rows[0].at,/First/);
+  assert.throws(()=>compare(edit(p,"(> x1 10)","(>= x1 10)")),/First.*input=10/);
+});
+
+test("a declared sum may use the names of built-in constructors",t=>{
+  const file=join(temp(t),"custom.gamma");
+  writeFileSync(file,`module Custom
+version 1
+type Choice = Some(Int) | None | Ok | Err
+states v1 { terminal Done(Int) }
+machine Custom(v: Choice) {
+  init() => match v {
+    Some(n) => if n > 20 { enter Done(0) } else { enter Done(1) }
+    None => enter Done(2)
+    Ok => enter Done(3)
+    Err => enter Done(4)
+  }
+}
+`);
+  const p=raw(file),h=p.handlers[0],id=h.vars["start.v.#as_Some"];
+  assert.equal(compare(p).checked,1);
+  assert.throws(()=>compare(edit(p,"(> "+id+" 20)","(>= "+id+" 20)")),CoverageError);
+  h.routes[2].when=h.routes[4].when;
+  assert.throws(()=>compare(p),CoverageError);
+});
+
 test("checking one handler twice cannot hide a different handler",t=>{
   const file=join(temp(t),"duo.gamma");
   writeFileSync(file,`module Duo

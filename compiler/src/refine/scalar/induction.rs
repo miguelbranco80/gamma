@@ -527,7 +527,13 @@ impl Plan<'_> {
         Ok(())
     }
 
-    fn walk(&mut self, routes: &mut Vec<String>, mut r: Route, d: &Decision) -> Check<()> {
+    fn walk(
+        &mut self,
+        routes: &mut Vec<String>,
+        mut r: Route,
+        d: &Decision,
+        open: &mut bool,
+    ) -> Check<()> {
         self.steps(&mut r, &d.steps, "true")?;
         match &d.exit {
             Exit::Commit {
@@ -599,10 +605,11 @@ impl Plan<'_> {
                     a.tests.push(v.term.clone());
                     r.tests.push(format!("(not {})", v.term));
                 } else {
+                    *open = true;
                     self.gaps.insert(format!("Either test result at L{}", cond.line()));
                 }
-                self.walk(routes, a, yes)?;
-                self.walk(routes, r, no)?;
+                self.walk(routes, a, yes, open)?;
+                self.walk(routes, r, no, open)?;
             }
             Exit::Case { arms, scrutinee, .. } => {
                 self.evaluate_condition(&r, scrutinee);
@@ -611,9 +618,10 @@ impl Plan<'_> {
                     if let Some(test) = self.choose(&mut branch.env, scrutinee, arm.tag, arm.binding) {
                         branch.tests.push(test);
                     } else {
+                        *open = true;
                         self.gaps.insert(format!("Unknown match arm at L{}", scrutinee.line()));
                     }
-                    self.walk(routes, branch, &arm.body)?;
+                    self.walk(routes, branch, &arm.body, open)?;
                 }
             }
         }
@@ -688,11 +696,15 @@ impl Plan<'_> {
             }
         }
         let start = self.word_tests.len();
-        self.walk(&mut routes, route, d)?;
+        // An unsupported decision may admit every exit in *this* handler.
+        // Unrelated handlers, even on the same line, can still be exact.
+        let mut open = false;
+        self.walk(&mut routes, route, d, &mut open)?;
+        let guard = if open { r#""openGuard":true,"# } else { "" };
         domain.extend_from_slice(&self.word_tests[start..]);
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},{input_numbers}"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},{input_numbers}{guard}"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
             string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), object(self.names.iter()), ambient::reads(d)
         ));
         Ok(())

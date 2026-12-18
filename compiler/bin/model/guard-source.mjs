@@ -63,7 +63,7 @@ function compare(plan,out) {
     remaining.delete(name);
     // Receipt alternatives partition a single source exit. Deliberate
     // overapproximations may admit both arms. Leave those checks open.
-    if (h.routes.some(r=>r.variant) || plan.gaps.some(g=>/^(Either test result|Unknown match arm)/.test(g))) continue;
+    if (h.openGuard || h.routes.some(r=>r.variant)) continue;
     const row=guardQuery(plan,sorts,h,source);
     if (row) rows.push(row);
   }

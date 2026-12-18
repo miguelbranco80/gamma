@@ -2816,6 +2816,8 @@ the solver's literal numbering for strings and Z3. A numeric identifier
 for a string in a diagnostic denotes an equality class. The input may
 be unreachable. Unrepresented calls, tasks, receipt partitions,
 missing terms and unresolved solver checks leave coverage open.
+One unrepresented condition leaves its own handler open. The [same-line control](guard-source.test.mjs) still catches a changed threshold in the next handler, even if the two handlers have the same source line. When a user-defined choice also contains `Some` or `Err`, its own declaration gives the active flag and payload.
+
 The check says nothing about the values assigned on each exit.
 
 ### How many choices did we compare?

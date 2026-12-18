@@ -837,3 +837,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 765. [When the explanation stays the same](2026-12-18-the-reason-for-stopping.md) The transfer can still say “stock changed” after changing which answer the caller treats as final.
 766. [The last three examples needed unusual replies](2026-12-18-the-last-open-answers.md) A fresh database read accounted for each of 563 open values. Equal identifiers and a reply for the wrong file mattered.
 767. [An extra name hid an input](2026-12-18-naming-the-option.md) A plain alias of an optional ticket now preserves the choice, the quantity and the check that applies only when it exists.
+768. [One hard comparison hid another](2026-12-18-a-nearby-question.md) A question about text no longer hides the integer check in another handler on the same line.
