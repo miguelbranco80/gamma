@@ -2,7 +2,7 @@
 // missing search result nor an ordinary refusal witnesses owner loss.
 import { methodOf,same } from "./load.mjs";
 
-function observedLoss(write,h,loss) {
+export function observedLoss(write,h,loss) {
   const {kind,attemptId,claimGen,atMs,boot} = write;
   const crash = loss==="UncertainCrash";
   const event = {kind:kind+"::"+loss,attemptId,claimGen,...(crash && {payload:{attemptId}})};

@@ -90,6 +90,7 @@ import { afterReadFull } from "./after-read-text.mjs";
 import { lossAnswerLines } from "./loss-answer-text.mjs";
 import { echoLines } from "./request-echoes.mjs";
 import { receiptRequirementLines } from "./receipt-asymmetry-text.mjs";
+import { receiptViewLines } from "./receipt-views-text.mjs";
 import { directionLines } from "./request-direction-review.mjs";
 import { influenceDetails } from "./reply-influence-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
@@ -926,6 +927,7 @@ export function printReview(r, out) {
     if (r.status==="analyzed") {
       for (const line of directionLines(e,out)) console.log("  "+line);
       for (const line of receiptRequirementLines(e,out)) console.log("  "+line);
+      for (const line of receiptViewLines(e,out)) console.log("  "+line);
     }
     for (const line of updateFull(e.numericUpdates)) console.log("  "+line);
     for (const line of scaleFull(e.scaling)) console.log("  "+line);

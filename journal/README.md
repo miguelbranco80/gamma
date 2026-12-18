@@ -876,3 +876,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 804. [When left needs right](2026-12-18-when-left-needs-right.md) A two-flag test found 64 missed distinctions. Two new proof questions recovered all 64.
 805. [The wrong proposal code](2026-12-18-the-wrong-proposal-code.md) Holding the outgoing calls fixed, a second receipt can make both releases agree. It can also swap both answers.
 806. [When there is no common answer](2026-12-18-when-there-is-no-common-answer.md) Opposite decisions can show the same sign. Check the display itself, even for two rules that never agree.
+807. [When does a direct reservation survive lookup?](2026-12-18-the-scheduled-direction.md) The example refutes one direction. A proof covers the other, even with separate clocks.

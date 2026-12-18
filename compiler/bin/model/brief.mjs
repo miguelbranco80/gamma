@@ -91,6 +91,7 @@ import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { echoForAnswer } from "./request-echoes.mjs";
 import { receiptRequirementLines } from "./receipt-asymmetry-text.mjs";
+import { receiptViewHint } from "./receipt-views-text.mjs";
 import { directionLines } from "./request-direction-review.mjs";
 import { briefInfluence } from "./reply-influence-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
@@ -691,7 +692,7 @@ function expressionReplay(f,room) {
   return ["See the full review for the "+trace.length+" replay steps."];
 }
 
-export function issues(r,e,add,remaining,receipt=[]) {
+export function issues(r,e,add,remaining,receipt=[],viewHint) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (r.files.length===1) {
     for (const line of eventStopLines(e,true)) add(line);
@@ -710,6 +711,7 @@ export function issues(r,e,add,remaining,receipt=[]) {
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
   const specific=receipt.length && remaining()>=receipt.length && receipt.every(s=>short(s)===s);
   if (specific) receipt.forEach(add);
+  if (viewHint && (!receipt.length || specific) && remaining()>0 && short(viewHint)===viewHint) add(viewHint);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
     for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
@@ -902,7 +904,8 @@ export function brief(r,out) {
   let eventLines = [], readLines = [], savedLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   const receipt=!pair && r.status==="analyzed"?receiptRequirementLines(e,out,true):[];
-  issues(r,e,add,()=>limit-lines.length,receipt);
+  const viewHint=!pair && r.status==="analyzed"?receiptViewHint(e,out):undefined;
+  issues(r,e,add,()=>limit-lines.length,receipt,viewHint);
   const shownReceipt=receipt.length && receipt.every(s=>lines.includes(s)) && e.receiptAsymmetry.rows[0];
   if (!pair && r.status==="analyzed" && e.startRules?.claim?.assignment) {
     const row=checkedInitial(e,e.currentInduction?.digest);

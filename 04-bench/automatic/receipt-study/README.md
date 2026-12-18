@@ -98,7 +98,7 @@ The [public comparison](../../../compiler/bin/model/receipt-view-proof.mjs)
 uses the projected views. Both decisions start in the same saved state
 with the same arguments. They handle the same payload, once directly
 and once after the named loss and immediate read. We allow independent
-clocks and require both paths to commit. The question concerns the
+clocks and require both paths to commit and return their views. The question concerns the
 fields the caller sees. In a [control](views.test.mjs), opposite states
 both say “Hold”. In another the sign always differs and the lane always
 agrees.
@@ -116,14 +116,22 @@ converse.
 This says nothing about whether the lock should open, whether the two
 operations refer to the same physical lock, or whether a reply arrives.
 
+In a single-file `gamma review`, inspect `evidence.receiptViews` and
+`current/receipt-views-0.smt2` under `--out`. Guarded SQLite executions
+select the questions. Each answer is checked against those histories.
+The [review tests](review-views.test.mjs) cover damaged evidence, a
+contradictory replay and two ways of displaying opposite decisions.
+See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
+for an example where the reverse direction fails.
+
 ## Reproduce
 
-Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
+Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these commands from the repository root.
 
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

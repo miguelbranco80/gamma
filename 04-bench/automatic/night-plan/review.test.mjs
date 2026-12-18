@@ -25,6 +25,15 @@ for (const [name,claim,changed] of [
   assert.ok(first[2].includes("Both reached Scheduled with "+changed+" = "),text);
   assert.ok(first[3].includes("Changing only "+changed+" changed only the direct answer"),text);
   assert.match(first[4],/Same receipt · v1 was "Contact the desk" directly and "Scheduled" after lookup/);
+  assert.match(first[5],/Proved .*v1 = "Scheduled" directly implies the same after lookup/);
+  const views=e.receiptViews;
+  assert.equal(views?.status,"analyzed",views?.error);
+  assert.equal(views.rows.length,2);
+  for (const row of views.rows) {
+    assert.ok(row.matching>0 && row.matching<row.pairs);
+    assert.deepEqual(row.implications.find(a=>a.value==="Scheduled"),
+      {path:"v1",value:"Scheduled",directToLookup:true,lookupToDirect:false});
+  }
   assert.doesNotMatch(text,/Changing only request|sent minutes 0, got 1/);
   if (name==="e") assert.match(text,/start.minimum = 1\. Both reached Scheduled with minutes = 2\./);
   if (name==="f") assert.match(text,/reply.manualGuide = false/);

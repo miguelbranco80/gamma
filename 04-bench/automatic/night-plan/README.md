@@ -108,9 +108,17 @@ have the same duration as the independent worker's ticket.
 > Changing only minutes changed only the direct answer (2 → 1).
 >
 > Same receipt · v1 was "Contact the desk" directly and "Scheduled" after lookup.
+>
+> Proved · Same start and receipt, both show a result · v1 = "Scheduled" directly implies the same after lookup.
 
 The first line describes successful entries through that handler.
-The next three describe four executions. Run
+The next three describe four executions. The last line covers every
+matching pair of decisions that returns a view. The example above
+disproves the converse. Both handlers in **b** agree even on a receipt
+for another proposal. In **d** they agree after a wrong command.
+Equality by itself cannot reveal either error. See the
+[public comparison](../receipt-study/README.md#what-if-the-two-answers-never-agree)
+for the assumptions. Run
 `node --test 04-bench/automatic/night-plan/review.test.mjs` to check
 the duration, filter and guiding explanations, including a damaged
 solver file. See `evidence.receiptAsymmetry` in `report.json` for
