@@ -144,17 +144,35 @@ test("strict verification checks the guard even when all listed handler calculat
     const p=invoke(dir,gamma,["verify",file,"--json","--out","proof","--require","Evaluations"]);
     assert.equal(p.status,exit,p.stdout);
     const r=JSON.parse(p.stdout);
-    assert.equal(r.evaluations.counts.total,r.evaluations.counts.proved);
+    const {total,proved,excluded}=r.evaluations.counts;
+    assert.equal(total,proved+excluded);
     const {rules:analysis}=r.evaluations;
     rerunProof(analysis,dir+"/proof/evaluations",analysis.proof.expected);
+    for (const {atSource} of analysis.rows) if (atSource)
+      rerunProof(atSource,dir+"/proof/evaluations",["sat","unsat"]);
     return r;
   };
   assert.equal(check([positive,minimum],0).evaluations.status,"proved");
   const refused=check([minimum,positive],1);
   assert.equal(refused.evaluations.rules.rows[0].protocol.tuple.request.cases,0);
-  const literal=check([minimum],1,source.replace("Carrier.quote(count,","Carrier.quote(5,"));
-  assert.equal(literal.evaluations.status,"incomplete");
-  assert.deepEqual(literal.diagnostics.map(d=>d.code),["E0831"]);
-  assert.match(literal.evaluations.summary,/Reachability unconfirmed/);
-  assert.equal(literal.evaluations.failure,undefined);
+  const fixed=source.replace("Carrier.quote(count,","Carrier.quote(5,");
+  const literal=check([minimum],0,fixed);
+  assert.equal(literal.evaluations.status,"proved");
+  assert.equal(literal.evaluations.rules.rows[0].protocol.tuple.request.cases,0);
+  assert.match(literal.evaluations.summary,/safe on every issued request/);
+  assert.equal(literal.evaluations.rules.rows[0].atSource.sites.length,1);
+  assert.equal(check([reply+"120 / cases > 0"],0,fixed).evaluations.status,"proved");
+  assert.equal(check([reply+"120 / (price - cases) > 0"],1,fixed)
+    .evaluations.rules.rows[0].atSource,undefined);
+
+  const two=source.replace("send Carrier.quote(count, timeout: 3s)\n      enter Pricing",
+    "if count > 0 { send Carrier.quote(count, timeout: 3s) enter Pricing } "+
+    "else { send Carrier.quote(3, timeout: 3s) enter Pricing }");
+  const safe=check([minimum],0,two).evaluations.rules;
+  assert.equal(safe.rows[0].atSource.sites.length,2);
+  const stale=structuredClone(safe);
+  stale.rows[0].atSource.sites.pop();
+  assert.equal(checkedRules(stale,safe.digest,1),undefined);
+  for (const bad of [two.replace("count > 0","count >= 0"),two.replace("quote(3,","quote(0,")])
+    assert.equal(check([minimum],1,bad).evaluations.rules.rows[0].atSource,undefined);
 });

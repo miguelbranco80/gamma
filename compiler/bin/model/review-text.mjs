@@ -817,7 +817,7 @@ export function printReview(r, out) {
   if (e.sourceReplay?.change) for (const line of pairedAnswerLines(r,e.sourceReplay.change)) console.log("  "+line);
   printExpressions(e, both);
   for (const side of ["current","previous"]) {
-    const hazard=e[side+"Evaluations"]?.rules?.rows?.find(r=>r.protocol);
+    const hazard=e[side+"Evaluations"]?.rules?.rows?.find(r=>r.protocol && !r.atSource);
     if (hazard && !e[side+"Expressions"]?.firstFailure) {
       const prefix=both?side+" · ":"";
       console.log("  "+prefix+"Rule "+hazard.name+" at line "+hazard.line+" · "+hazard.protocol.message);

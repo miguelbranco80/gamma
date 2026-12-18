@@ -800,7 +800,7 @@ export function issues(r,e,add,remaining,receipt=[],viewHint) {
     const prefix = r.files.length===2 ? label+" · " : "";
     for (const line of viewFailureLines(e[name+"Views"]).slice(0,-1)) add(prefix+line);
     const checked = e[name+"Expressions"]?.firstFailure;
-    const hazard=e[name+"Evaluations"]?.rules?.rows?.find(r=>r.protocol);
+    const hazard=e[name+"Evaluations"]?.rules?.rows?.find(r=>r.protocol && !r.atSource);
     if (hazard && !checked) {
       add(prefix+"Rule "+hazard.name+" at line "+hazard.line+" · "+hazard.protocol.message);
       add("A typed exchange can cause this. No workflow execution confirmed it.");

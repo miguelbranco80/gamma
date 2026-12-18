@@ -927,3 +927,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 855. [A bound on nothing](2026-12-18-a-bound-on-nothing.md) Lead with the fact that the only exit cannot commit, even when an outgoing value has a valid upper bound.
 856. [A false rule and a failed rule](2026-12-18-a-false-rule-and-a-failed-rule.md) Check arithmetic inside the guard in source order and separate it from a clean refusal.
 857. [Could it ever send that?](2026-12-18-could-it-ever-send-that.md) Treat a bad typed exchange as a reason to withhold a strict proof while checking whether the machine can produce it.
+858. [The interface allows zero. Does the program ever send it?](2026-12-18-exclude-requests-at-every-send.md) Keep the unsafe protocol example beside a separate proof about the issuing paths.

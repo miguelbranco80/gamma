@@ -5154,6 +5154,8 @@ Run `node --test 04-bench/automatic/guard-calculations.test.mjs`. The [freight t
 
 The [compiler](../../compiler/src/refine/scalar/guards.rs) keeps calculation safety and truth separately for each rule in source order. [For each typed exchange](../../compiler/bin/model/guard-calculations.mjs), ask if execution can reach the rule, if the calculation can fail and if it can fail under a sufficient bound for string concatenation. A reply uses an admitted request. A rule that is always false can still be safe to evaluate. A later rule can be excluded when the first always refuses.
 
+The interface may admit zero even if the program sends five every time. On an unresolved scalar question the [issuing check](../../compiler/bin/model/guard-calculation-source.mjs) binds the actual request fields and immutable context together at each send. It needs complete checks on the projected branches and assignments. The first solver question asks for a possible invocation. The second asks for a failure on **any** issuing path, including paths through different states. A proof needs `sat` then `unsat`. The rest of the reply stays arbitrary within the earlier rules. Queues, text joins and incomplete projections can leave this question open.
+
 A protocol example uses the generated command or reply checks directly. It may never occur in a workflow. The test also launches the ordinary machine and supplies the corresponding event, obtaining a real claim before handing in a reply. On failure it checks the state and outbox against the pre-decision snapshot. The generic analysis covers the listed remote rules. Omitted and unsupported rules prevent a complete result.
 
 ### Which earlier guards protect this calculation?

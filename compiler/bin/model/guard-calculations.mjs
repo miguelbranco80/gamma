@@ -6,6 +6,8 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ArithmeticError,RefinementError} from "../../../runtime/src/index.ts";
 import {exchange,guardCoverage} from "./guard-evidence.mjs";
+import {atEverySend} from "./guard-calculation-source.mjs";
+import {inductionPlan} from "./induction.mjs";
 import {guardPlan} from "./guard-provenance.mjs";
 import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -118,20 +120,36 @@ export async function guardCalculations(compiler,file,digest,out,count) {
       writeFileSync(join(out,proof.file),script,{flag:"wx"});
     }
     const rows=[];
-    let attempts=0;
-    for (const {check,tests,text} of groups) for (const {row,bad} of tests) {
+    let attempts=0,refinements=0,plan;
+    for (const {check,tests,text} of groups) for (const test of tests) {
+      const {row,bad}=test;
       row.status=answer(expected.slice(3*rows.length,3*rows.length+3));
       if (row.status==="string-margin") row.text=text.condition;
       if (row.status==="open" && attempts++<limits.examples) {
         try {row.protocol=proposal(p,check,bad);}
         catch (e) {row.gap=e.message.slice(0,160);}
       }
+      if (row.status==="open" && refinements++<8) {
+        try {
+          plan??=inductionPlan(compiler,file,digest);
+          const source=atEverySend(plan,check,test,out,rows.length);
+          if (source) row.atSource=source;
+        } catch(e) {row.sourceGap=e.message.slice(0,160);}
+      }
       rows.push(row);
     }
-    Object.assign(result,{proof,rows,status:rows.some(r=>!["proved","excluded"].includes(r.status))?"incomplete":"proved"});
+    Object.assign(result,{proof,rows,status:rows.some(r=>!resolved(r,digest))?"incomplete":"proved"});
     result.evidence=stamp(result);
   } catch (e) {result.error=e.message.slice(0,180);}
   return result;
+}
+
+function resolved(row,digest) {
+  if (row.status==="proved" || row.status==="excluded") return true;
+  const s=row.atSource;
+  return row.status==="open" && s?.digest===digest && s.sites?.length>0 &&
+    /^[a-f0-9]{64}$/.test(s.assignments) && /^[a-f0-9]{64}$/.test(s.proof?.digest) &&
+    same(s.proof.expected,["sat","unsat"]);
 }
 
 export function checkedRules(report,digest,count) {
@@ -146,15 +164,18 @@ export function includeRuleChecks(decisions,report,count) {
   if (!count || decisions.status==="unavailable") return decisions;
   const {status,summary,digest,scope,...details}=decisions;
   const rows=checkedRules(report,digest,count);
-  const suspect=rows?.find(r=>r.protocol)??rows?.find(r=>r.status==="open");
+  const unresolved=rows?.filter(r=>!resolved(r,digest));
+  const suspect=unresolved?.find(r=>r.protocol)??unresolved?.find(r=>r.status==="open");
+  const issued=rows?.filter(r=>r.atSource && resolved(r,digest)).length;
   const conditional=rows?.filter(r=>r.status==="string-margin").length;
   const excluded=rows?.filter(r=>r.status==="excluded").length;
-  const complete=rows && !suspect && !conditional;
+  const complete=unresolved?.length===0;
   const note=!rows?"Incomplete rule analysis.":suspect?
     "Rule "+suspect.name+" at line "+suspect.line+(suspect.protocol?
       " threw on a typed exchange. Reachability unconfirmed.":" may fail during evaluation."):
     conditional?conditional+" rule "+(conditional===1?"calculation requires":"calculations require")+" string limits.":
-    count+" rule "+(count===1?"calculation":"calculations")+" checked"+(excluded?" ("+excluded+" inactive)":"")+".";
+    count+" rule "+(count===1?"calculation":"calculations")+" checked"+(excluded?" ("+excluded+" inactive)":"")+
+      (issued?", "+issued+" safe on every issued request":"")+".";
   const first=suspect??rows?.find(r=>r.status==="string-margin");
   if (first && status!=="failed") details.first={line:first.line,label:first.name,status:first.status};
   // Keep the fixed envelope and trailing count table expected by the CLI.

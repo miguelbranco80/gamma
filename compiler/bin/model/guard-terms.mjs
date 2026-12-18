@@ -32,11 +32,11 @@ function connect(query,fields,translate) {
   return {tests,linked};
 }
 
-export function guardTerms(query,fields,strings,limit,local,joined=false) {
+export function guardTerms(query,fields,strings,limit,local,joined=false,condition="oldAccepts") {
   const {translate}=atoms(query.strings,strings,limit,local);
   const bind=extra=>connect(query,extra,translate);
   const {tests,linked}=bind(fields);
-  tests.push(local("oldAccepts"));
+  tests.push(local(condition));
   // An assertion in a reply query includes admission of its request.
   // Keep it inside this occurrence. A blocked exchange cannot turn an
   // unrelated handler or alternative launch into an impossible case.
