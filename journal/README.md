@@ -868,3 +868,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 796. [One more cut](2026-12-18-one-more-cut.md) Check a running total across decisions even if the only saved field is what remains.
 797. [Sixteen from ten](2026-12-18-sixteen-from-ten.md) An independent meter reproduces both wrong balances. The same final display can hide the extra pour.
 798. [Three questions, two bad guesses](2026-12-18-three-questions-two-bad-guesses.md) We tested a shortlist against unseen programs. Both suggestions in round two were wrong.
+799. [Six books, seven does not](2026-12-18-six-books-seven-doesnt.md) A check that admits four extra copies also limits how large the original order can be.

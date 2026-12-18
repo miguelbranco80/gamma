@@ -32,7 +32,7 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut, viewOut = guardOut, replyOut = guardOut } = {}) {
+export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, keepGuardSource = false, guardOut, viewOut = guardOut, replyOut = guardOut } = {}) {
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
   const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
@@ -49,8 +49,10 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
     for (const v of plan.viewReads.views) for (const arm of v.arms) delete arm.source;
   }
   delete plan.assignmentSource;
-  delete plan.guardSource;
-  delete plan.guardFunctions;
+  if (!keepGuardSource) {
+    delete plan.guardSource;
+    delete plan.guardFunctions;
+  }
   delete plan.source;
   return plan;
 }

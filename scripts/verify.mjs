@@ -633,6 +633,7 @@ const checks = {
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
     gate("Grouped requests with and without explicit guards", process.execPath, "04-bench/automatic/request-audit.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
+    gate("Saved quantities and actual handoffs", process.execPath, "--test", "04-bench/automatic/request-direction.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     const greenhouse=path.join(out,"greenhouse");
     if (gate("Greenhouse readings across SQLite reopens",process.execPath,"04-bench/greenhouse/run.mjs",greenhouse))

@@ -860,6 +860,56 @@ requests and saved results. The [short report](../../compiler/bin/model/reply-in
 omits examples requiring another simultaneous mismatch. A missing
 example cannot establish that the quantity is irrelevant.
 
+### Can the press increase the order?
+
+Compare the number **sent** with the number **saved at the decision**.
+An order can be revised after launch. On the edited PrintDesk below, two
+copies are still saved when the press quotes one or three. Both quotes
+can reach the booking adapter as given.
+
+```sh
+d=$(mktemp -d)
+sed 's/q.run == round.run/q.run.artwork == round.run.artwork/' \
+  04-bench/auto-holdout/dispatch/dispatch.gamma > "$d/app.gamma"
+node 04-bench/automatic/inspect-direction.mjs "$d/app.gamma" "$d/audit"
+z3 "$d/audit/request-direction.smt2"
+node --test 04-bench/automatic/request-direction.test.mjs
+```
+
+[The proof](../../compiler/bin/model/request-direction.mjs) asks about
+the mathematical difference between the sent and saved values. The
+same named record suggests a question. The proof includes every
+issuing site for this handler. The [trials](../../compiler/bin/model/request-direction-run.mjs)
+change one quoted amount at a time, require a matching read and
+commit, and inspect the actual write or its absence in SQLite. Read
+`direction.json` for the candidates, the solver transcript and each
+attempt. `open` permits a difference in the model. A validated handoff
+establishes the example.
+
+[Seven variations](request-direction.test.mjs) give these bounds.
+`M` is the largest Gamma natural number, 9,007,199,254,740,991.
+
+| Required of the offered quantity | Sent minus saved | Offers of 1, 2 and 3 for a saved order of 2 |
+| --- | --- | --- |
+| Same run | 0 | Only 2 books |
+| Same artwork only | −M through M | All three book |
+| At most the saved quantity | −M through 0 | 1 and 2 book |
+| At least the saved quantity | 0 through M | 2 and 3 book |
+| Strictly fewer | −M through −1 | Only 1 books |
+| Strictly more | 1 through M | Only 3 books |
+| At most the saved quantity plus 4 | 4 − M through 4 | All three book |
+
+For the last row, six books and seven does not. To reach this comparison
+the evaluator has to compute the saved quantity plus four. Saving M − 3
+causes overflow before a write. An earlier successful branch of `||` can
+skip this calculation. The [control](request-direction.test.mjs) then
+books zero with M saved. This is why evaluation conditions matter.
+
+Bounds cover well-typed successful issues. Unreachable states can
+weaken them. Neither the bounds nor the examples describe a physical
+print run. [The historical recheck](../auto-holdout/README.md#how-far-can-the-quantity-move)
+separates the question from matching two actual bookings.
+
 ### Which part of the reply changed the decision?
 
 ```sh

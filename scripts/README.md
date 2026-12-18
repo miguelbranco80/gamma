@@ -8,6 +8,8 @@ The [caller tests](refine-reactions.test.mjs) and [two application suites](../04
 
 For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
 
+The `programs` group checks [saved and issued quantities](../04-bench/automatic/README.md#can-the-press-increase-the-order) against seven edits, including an arithmetic check that a short circuit can skip.
+
 The `programs` group also runs [the greenhouse](../04-bench/greenhouse/README.md) with two charging mistakes and a faulty adapter. CI compares both solver files for each version, the settled SQLite commands and the independent meter readings. The saved report includes the four source files and the meter traces.
 
 The generated crash tests run up to four files in parallel, fewer on

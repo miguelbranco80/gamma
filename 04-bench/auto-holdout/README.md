@@ -373,6 +373,27 @@ Each covered 25 related programs, 293 reply fields counting each exit,
 the runs test the common receipt. A changed adapter call alone says
 nothing about successful delivery or the meaning of the new value.
 
+### How far can the quantity move?
+
+After `plan` and `single`, run
+`node 04-bench/auto-holdout/request-direction.mjs "$out"`.
+This [check](request-direction.mjs) compares one booking with the
+quantity saved at selection. It repeated 1,277 Z3 answers on 23
+PrintDesk programs. The previous record comparison already showed
+matching artwork in all 23 and matching quantities in 22. The
+[direction check](../automatic/README.md#can-the-press-increase-the-order)
+proved the same 22 equalities. Both additional retry handlers in
+`80008537` also preserve their own saved quantities.
+
+On `19f44bcc` the old review showed one increase. Either press can
+actually hand off 0, 1, 2, 3 or 9,007,199,254,740,991 copies on a saved
+order of two. Other runs attain the largest possible increase and
+decrease. We held the other inputs fixed within each comparison. These
+are simulated answers with real local handoffs. We have no evidence
+that a particular printing service would provide them. The earlier
+90 of 92 counts two lanes and two fields per program and compares
+pairs of writes. Here each file contributes one initial comparison.
+
 ### Can a receipt confirm another request?
 
 After `plan` and `single` run the following at the repository root.
