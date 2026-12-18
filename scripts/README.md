@@ -8,6 +8,11 @@ The [caller tests](refine-reactions.test.mjs) and [two application suites](../04
 
 For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
 
+The generated crash tests run up to four files in parallel, fewer on
+small machines. Each test still exercises the original worker deadlines
+and process kills. To isolate the [two overlapping callers](../04-bench/automatic/README.md#which-caller-got-the-second-answer),
+run `node --test 04-bench/automatic/batch-recovery.test.mjs`.
+
 The [hosted workflow](../.github/workflows/verify.yml) runs three groups in parallel. Each has 45 minutes for setup, verification and archiving. The final `verify` job requires every group. Individual solver and execution limits still apply. An interrupted or incomplete run has no passing verdict.
 
 ## Tools
