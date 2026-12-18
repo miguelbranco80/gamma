@@ -88,6 +88,7 @@ import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadFull } from "./after-read-text.mjs";
 import { lossAnswerLines } from "./loss-answer-text.mjs";
 import { echoLines } from "./request-echoes.mjs";
+import { directionLines } from "./request-direction-review.mjs";
 import { influenceDetails } from "./reply-influence-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyFull } from "./empty-slots.mjs";
@@ -917,6 +918,7 @@ export function printReview(r, out) {
     for (const line of choiceFull(e.choices)) console.log("  "+line);
     for (const line of launchLines(e)) console.log("  "+line);
     for (const line of recordFull(e.requestRecords)) console.log("  "+line);
+    if (r.status==="analyzed") for (const line of directionLines(e,out)) console.log("  "+line);
     for (const line of updateFull(e.numericUpdates)) console.log("  "+line);
     for (const line of scaleFull(e.scaling)) console.log("  "+line);
     for (const line of carryLines(e.displayCarry,e.currentInduction?.digest)) console.log("  "+line);

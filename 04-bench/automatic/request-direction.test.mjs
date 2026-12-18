@@ -12,7 +12,9 @@ import {influenceExamples} from "../../compiler/bin/model/reply-influence-run.mj
 import {requestEchoes} from "../../compiler/bin/model/request-echoes.mjs";
 import {requestDirections,checkedDirections} from "../../compiler/bin/model/request-direction.mjs";
 import {directionTrials} from "../../compiler/bin/model/request-direction-run.mjs";
-import {describe} from "./inspect-direction.mjs";
+import {describe} from "../../compiler/bin/model/request-direction-text.mjs";
+import {directionLines,reviewDirections} from "../../compiler/bin/model/request-direction-review.mjs";
+import {requestRecords} from "../../compiler/bin/model/request-records.mjs";
 import {fixture,gamma} from "./choice-cases.mjs";
 
 const original=readFileSync(resolve(import.meta.dirname,"../auto-holdout/dispatch/dispatch.gamma"),"utf8");
@@ -129,6 +131,21 @@ machine Stock() uses Conveyor {
   }
 }
 view v1 -> String { Ready(x) => "Before" Moving | Done => "After" }`;
+
+test("a two-site proof needs no read replies or paired trials",async t=>{
+  const {file}=fixture(t,Stock);
+  const f=sourceFacts(gamma,file);
+  const e={currentInduction:f,currentExecutions:{status:"sampled",program:{digest:f.digest}},
+    requestRecords:await requestRecords(gamma,file,f)};
+  e.requestDirections=await reviewDirections(gamma,file,e);
+  assert.equal(e.requestDirections?.status,"analyzed",e.requestDirections?.error);
+  assert.equal(e.requestDirections.trials.attempts,0);
+  assert.match(directionLines(e,null,true).join(" "),/Ship · Proved · saved\.units ≤ Conveyor\.box\.batch\.units ≤ saved\.units \+ 3/);
+  assert.doesNotMatch(directionLines(e).join(" "),/SQLite/);
+  e.currentExecutions.program.digest="different";
+  assert.deepEqual(directionLines(e),[]);
+  assert.equal(await reviewDirections(gamma,file,e),undefined);
+});
 
 test("a second queue site can defeat equality without making the sign arbitrary",async t=>{
   const {rows:[row],file}=await analyze(t,Stock);

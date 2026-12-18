@@ -871,10 +871,21 @@ can reach the booking adapter as given.
 d=$(mktemp -d)
 sed 's/q.run == round.run/q.run.artwork == round.run.artwork/' \
   04-bench/auto-holdout/dispatch/dispatch.gamma > "$d/app.gamma"
+compiler/bin/gamma review "$d/app.gamma" --brief --out "$d/review"
 node 04-bench/automatic/inspect-direction.mjs "$d/app.gamma" "$d/audit"
 z3 "$d/audit/request-direction.smt2"
 node --test 04-bench/automatic/request-direction.test.mjs
 ```
+
+The first command prints one of the controlled comparisons.
+
+> SQLite · With saved.run.copies = 2, the adapter received Press.book.quote.run.copies = 1, 2 or 3.
+
+`report.json` stores the matched replies and calls under
+`evidence.requestDirections.trials`. The proof in `analysis` also works
+when the program has no read replies. The [ordinary report](../../compiler/bin/model/request-direction-review.mjs)
+checks the field inventory and the saved proof files again before printing.
+The research command below it runs just this experiment.
 
 [The proof](../../compiler/bin/model/request-direction.mjs) asks about
 the mathematical difference between the sent and saved values. The

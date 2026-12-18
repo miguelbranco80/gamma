@@ -89,6 +89,7 @@ import { alarmChoiceBrief } from "./alarm-choice-brief.mjs";
 import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { echoForAnswer } from "./request-echoes.mjs";
+import { directionLines } from "./request-direction-review.mjs";
 import { briefInfluence } from "./reply-influence-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
 import { dispatchLines } from "./ownership-dispatch.mjs";
@@ -949,6 +950,8 @@ export function brief(r,out) {
     const effect=canShow && briefInfluence(e,out);
     const show=effect && lines.length+effect.lines.length<=limit && effect.lines.every(s=>short(s)===s);
     if (show) effect.lines.forEach(add);
+    if (canShow && lines.length<limit) for (const line of directionLines(e,out,true))
+      if (short(line)===line) add(line);
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
     if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row,show && effect.x && effect.r);

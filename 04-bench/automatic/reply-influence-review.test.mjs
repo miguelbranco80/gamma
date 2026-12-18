@@ -3,6 +3,7 @@ import {execFileSync} from "node:child_process";
 import {readdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import test from "node:test";
+import {directionLines} from "../../compiler/bin/model/request-direction-review.mjs";
 import {brief} from "../../compiler/bin/model/brief.mjs";
 import {readInfluenceReview,reviewInfluence} from "../../compiler/bin/model/reply-influence-review.mjs";
 import {briefInfluence,influenceDetails} from "../../compiler/bin/model/reply-influence-text.mjs";
@@ -77,12 +78,37 @@ test("a single file shows the later handoff and labels the hypothetical answer",
 });
 
 test("the short finding separates a changed body from a skipped booking",t=>{
-  const {text,details}=review(t,"dispatch/dispatch","q.run == round.run","q.run.artwork == round.run.artwork");
+  const {text,details,e,out}=review(t,"dispatch/dispatch","q.run == round.run","q.run.artwork == round.run.artwork");
   assert.match(text,/Only Press\.quote\.\w+::Offered\.run\.copies changed\. Select sent Press\.book\.quote\.run\.copies 1 → 2/);
   assert.match(text,/views agree if both runs commit on the same later inputs and clocks/);
   assert.match(details,/Select reached Press\.book only for/);
   assert.match(details,/If both queue Press\.book on a matching step, quote\.run\.artwork must agree/);
   assert.match(details,/Only quote\.run\.copies differed/);
+  assert.equal(e.requestDirections?.status,"analyzed",e.requestDirections?.error);
+  assert.match(text,/With saved\.run\.copies = 2, the adapter received Press\.book\.quote\.run\.copies = 1, 2 or 3\./);
+  const lines=directionLines(e,out).join("\n");
+  assert.match(lines,/0 → 0, 1 → 1, 2 → 2, 3 → 3, 9007199254740991 → 9007199254740991/);
+  assert.match(lines,/both limits were reached/);
+  for (const damage of [
+    x=>x.currentInduction.guards.checked--,
+    x=>x.requestRecords.rows.pop(),
+    x=>x.requestRecords.induction="different",
+    x=>x.replyInfluence.examples.results[0].line++,
+    x=>x.requestDirections.analysis.rows[0].bounds.upper="0",
+    x=>x.requestDirections.trials.groups[0].samples[0].offer=77
+  ]) {
+    const bad=structuredClone(e);
+    damage(bad);
+    assert.deepEqual(directionLines(bad,out),[]);
+    assert.deepEqual(directionLines(bad,out,true),[]);
+  }
+  for (const name of ["request-direction","reply-influence","request-echoes"]) {
+    const path=join(out,"current",name+".smt2"),bytes=readFileSync(path);
+    writeFileSync(path,"(check-sat)");
+    assert.deepEqual(directionLines(e,out),[]);
+    writeFileSync(path,bytes);
+  }
+  assert.equal(directionLines(e,out).join("\n"),lines);
 });
 
 test("a conditional exclusion comes from a certificate, never an empty replay list",t=>{
