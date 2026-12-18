@@ -3,6 +3,7 @@
 // link in addition to the loss → caller → read path.
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
+import {typeOf} from "./guard-reference.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {copy,input,link,saved,start} from "./order-formula.mjs";
@@ -53,7 +54,12 @@ export function displayChange(plan,fields,{path,before,after}) {
   if (a!==undefined && b!==undefined) return {index,a,b};
 }
 
-export function interventionScript(p,plan,q,event,fields,{target,tests}) {
+export function interventionPrefix(plan,copies) {
+  const prefix=Array.from({length:copies},(_,i)=>rename(plan.smt,i)).join("\n");
+  return prefix+textEquations(plan,copies,viewLimits.bytes);
+}
+
+export function interventionProblem(p,plan,q,event,fields) {
   requireThat(same(checkedViewFields(plan,p),fields) && fields.every(f=>scalars.has(f.type)),
     "Need every scalar display field");
   const h=callerDuringRead(p,plan,q,event);
@@ -81,9 +87,15 @@ export function interventionScript(p,plan,q,event,fields,{target,tests}) {
   for (const x of a.routes) for (const y of c.routes) {
     const direct=values(a,x),lookup=values(c,y);
     const equal=direct.map((v,i)=>eq(v,lookup[i]));
-    paths.push({when:and([x.when,y.when]),direct,lookup,equal,all:and(equal)});
+    paths.push({when:and([x.when,y.when]),directTag:x.to,direct,lookup,equal,all:and(equal)});
   }
   const some=f=>or(paths.map(s=>and([s.when,f(s)])));
+  return {a,b,c,d,common,issued,some};
+}
+
+export function interventionScript(p,plan,q,event,fields,{target,tests}) {
+  const {a,b,d,common,issued,some}=interventionProblem(p,plan,q,event,fields);
+  const h=d.h;
   const answers=[and([issued,some(()=>"true")]),some(s=>not(s.all)),some(s=>s.all)];
   for (const i of fields.keys()) answers.push(some(s=>not(s.equal[i])),some(s=>s.equal[i]));
 
@@ -94,7 +106,18 @@ export function interventionScript(p,plan,q,event,fields,{target,tests}) {
     requireThat(tests.length<=maxTerms,"Too many proposed caller conditions");
     const t=target && displayChange(plan,fields,target);
     requireThat(!target || t,"Missing public value in the display plan");
-    const facts=tests.map(({key,other,equal,later})=>{
+    const facts=tests.map(({key,other,equal,later,field,op,value})=>{
+      if (field) {
+        const receipt=field==="receipt" || field.startsWith("receipt.");
+        const side=receipt?a:d,k=receipt?"input"+field.slice(7):field;
+        const type=side.h.shape[k];
+        requireThat(plain(k) && (input(k) || start(k)) && side.vars[k] && scalars.has(type),
+          "Missing scalar condition on "+field);
+        const v=literal(plan,typeOf(type),value);
+        requireThat(v!==undefined && (op==="=" || typeof value==="number" && ["<",">","<=",">="].includes(op)),
+          "Unsupported comparison on "+field);
+        return "("+op+" "+side.vars[k]+" "+v+")";
+      }
       if (typeof later==="boolean") {
         requireThat(d.vars.now && b.vars.now,"Missing decision clock");
         const after="(> "+d.vars.now+" "+b.vars.now+")";
@@ -109,7 +132,7 @@ export function interventionScript(p,plan,q,event,fields,{target,tests}) {
     for (const fact of facts) answers.push(and([not(fact),answers[1]]));
     if (t) answers.push(at(s=>not(eq(s.lookup[t.index],t.b))));
   }
-  const prefix=[0,1,2,3].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan,4,viewLimits.bytes);
+  const prefix=interventionPrefix(plan,4);
   const script="; "+plan.digest+"\n; "+JSON.stringify({q,event,target,tests})+
     "\n; 0 direct, 1 loss, 3 caller, 2 read. Independent clocks.\n"+prefix+
     "\n(assert "+common+")\n"+answers.map(query).join("");

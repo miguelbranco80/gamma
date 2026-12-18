@@ -95,3 +95,40 @@ programs in [the tests](review.test.mjs) can require more than one
 condition, allow several public answers or cancel a lookup by
 reentering a state. A disagreement between a proof and the simulated
 execution fails review.
+
+## What if the original receipt never shows the difference?
+
+The desk may care about a recount only when the original load
+exceeded one. Starting at one then trying more recounts will never
+expose the change. [The search](../../../../compiler/bin/model/receipt-intervention-search.mjs)
+can propose a new launch, receipt and caller. Each candidate has to
+make the write, look up the same key and reproduce the difference
+in SQLite. The receipt remains the same across the new direct,
+recovered and edited histories. The search uses a write from startup,
+up to 48 scalar fields and the original short time window. It can
+miss feasible examples.
+
+[New conditions](../../../../compiler/bin/model/receipt-intervention-conditions.mjs)
+are guesses until a separate solver check rules out disagreement
+without them. Up to eight comparisons can enter the final proof.
+Changing one field in every saved example does not make that field
+necessary.
+
+```sh
+b=04-bench/automatic/receipt-study/intervening
+node --test "$b/search.test.mjs"
+node "$b/matrix.mjs"
+```
+
+The [four switches](matrix.mjs) vary the batch check, a minimum
+opening count, a recount of exactly 37 and a rack named night. Each
+of 16 programs has a timeout path and an owner-loss path. Ordinary
+inputs exposed a change on four of those 32 comparisons. Guided
+search exposed the other 28. All 32 had a sufficient condition for
+a specific change given the original public result.
+
+A separate finite table evaluated 96,000 combinations of inputs and
+paths. It found 3,096 differences and no violation of a reported
+necessary or sufficient condition. The table also rejects two false
+claims deliberately inserted into the audit. It cannot replace the
+solver's wider check or confirm what any outside studio stored.

@@ -203,6 +203,11 @@ to Check. A dishonest slip reporting four changes the other way. The
 restart and a worker interruption after the receiver commits. Run
 `node --test 04-bench/automatic/receipt-study/intervening/kiln.test.mjs`.
 
+When the first receipt hides a difference, [a second search](intervening/README.md#what-if-the-original-receipt-never-shows-the-difference)
+can propose another start, slip and caller. Each proposal has to survive
+validation and real dispatch. A manual campaign checks 16 programs and
+both kinds of loss with `node 04-bench/automatic/receipt-study/intervening/matrix.mjs`.
+
 ## Is a missing count the same as zero?
 
 In [Census](../../field-trial/packet/baseline.gamma), `v1.birds` is an

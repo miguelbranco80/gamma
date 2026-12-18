@@ -51,28 +51,30 @@ function checkRun(s,run,mode,event,waitMs) {
     }),"Changed receipt, timing, owner or queued request");
 }
 
-function suggestions(plan,p,h,s,frame,gaps) {
+function suggestions(plan,p,h,s,frame,gaps,preferred) {
   const last=s.recovered.history.inputs[1].event;
   const step={from:h.from,event:h.event,fields:{now:frame.now},references:[s.write.payload,frame.state.value,last.payload]};
   const base=inputsFor(p,step,frame,gaps);
   const seeds=[...eventSamples(plan,step,frame,base)].filter(x=>valid(p,x));
+  if (preferred) seeds.unshift({atMs:frame.now,event:preferred});
   // A request may name a field differently from the caller. Try actual
   // startup values, plus nearby alternatives. The guards still decide.
   const keys=Object.keys(h.shape);
   const more=[];
+  const combine=()=>distinct(preferred?[seeds[0],...more,...seeds]:[...seeds,...more]);
   for (const key of keys.filter(k=>k==="input" || k.startsWith("input."))) for (const other of keys) if (comparable(h,key,other)) {
     const v=observed({start:args(s)},other);
     const values=typeof v==="number"?[v,v+1,v-1]:typeof v==="boolean"?[v,!v]:[v,v+"-2"];
     for (const x of seeds.slice(0,2)) for (const n of values) {
       const payload=substitute(x.event.payload,{[key]:n},["input"]);
       more.push({...x,event:{...x.event,payload}});
-      if (more.length>=48) return distinct([...seeds,...more]);
+      if (more.length>=48) return combine();
     }
   }
-  return distinct([...seeds,...more]);
+  return combine();
 }
 
-export async function interventionRuns(plan,p,fresh,h,s) {
+export async function interventionRuns(plan,p,fresh,h,s,preferred) {
   const history=s.recovered.history,[loss,last]=history.inputs;
   requireThat(s.start.calls.length===1 && s.start.inputs.length<=8 && !s.start.emits.length &&
     s.start.inputs.slice(1).every(i=>p.machine.inputs.events.has(i.event.kind) &&
@@ -103,7 +105,7 @@ export async function interventionRuns(plan,p,fresh,h,s) {
     lost.frame.state.tag===h.from && lost.frame.pending.length===1 && lost.frame.pending[0].readonly,
     "Need one live read after loss and two terminal display decisions");
   const jobs=[];
-  outer: for (const i of suggestions(plan,p,h,s,lost.frame,gaps)) for (const ms of waitMs?[0,1]:[0]) {
+  outer: for (const i of suggestions(plan,p,h,s,lost.frame,gaps,preferred)) for (const ms of waitMs?[0,1]:[0]) {
     const input={atMs:i.atMs+ms,event:{...i.event,eventId:"during-read"}};
     if (!valid(p,input)) continue;
     const edit=next(lost,input);
@@ -147,21 +149,26 @@ export function checkInterventionRuns(s,event,runs) {
   }
 }
 
-export function holdsOn(s,trial,{key,other,equal,later}) {
+export function holdsOn(s,trial,{key,other,equal,later,field,op,value}) {
   if (typeof later==="boolean") return (inserted(trial).input.atMs>s.recovered.history.inputs[0].atMs)===later;
-  const vars={start:args(s),input:inserted(trial).input.event.payload};
+  const vars={start:args(s),input:inserted(trial).input.event.payload,receipt:s.direct.history.inputs[0].event.payload};
+  if (field) {
+    const x=observed(vars,field);
+    check(x!==undefined && typeof x===typeof value,"Missing observed "+field);
+    return op==="="?x===value:op==="<"?x<value:op===">"?x>value:op==="<="?x<=value:op===">=" && x>=value;
+  }
   const left=observed(vars,key),right=observed(vars,other);
   check(left!==undefined && typeof left===typeof right,"Missing observed caller field");
   return (left===right)===equal;
 }
 
-export function interventionProposal(h,s,{edits,lookup}) {
+export function interventionProposal(h,s,{edits,lookup},preferred) {
   const keys=Object.keys(h.shape);
   const before=result(lookup);
   const payload=r=>inserted(r).input.event.payload;
   let best;
   for (const [witness,x] of edits.entries()) {
-    if (same(result(x),before)) continue;
+    if (same(result(x),before) || preferred && !same(payload(x),preferred.payload)) continue;
     const tests=[];
     for (const [control,y] of edits.entries()) if (same(result(y),before)) {
       if (inserted(x).input.atMs!==inserted(y).input.atMs) {

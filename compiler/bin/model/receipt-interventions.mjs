@@ -7,8 +7,10 @@ import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {checkedScript,checkViewBasis} from "./receipt-evidence.mjs";
 import {question} from "./receipt-equation.mjs";
+import {guidedConditions} from "./receipt-intervention-conditions.mjs";
 import {callerDuringRead,displayChange,interventionAnswers,proveIntervention} from "./receipt-intervention-proof.mjs";
 import {checkInterventionRuns,holdsOn,inserted,interventionProposal,interventionRuns,result} from "./receipt-intervention-run.mjs";
+import {checkedAlternative,replayIntervention,seekIntervention} from "./receipt-intervention-search.mjs";
 import {wire} from "./receipt-origin-model.mjs";
 import {change} from "./receipt-run.mjs";
 import {checkedReceiptViews,confirmViews,visible} from "./receipt-views.mjs";
@@ -30,7 +32,11 @@ function publicTarget(plan,fields,runs,{tests,witness}) {
 }
 
 export function confirmIntervention(s,row,fields) {
-  const {runs,event,proposal,answer}=row;
+  const {runs,event,proposal,answer}=row,original=s;
+  if (row.search?.status==="replayed") {
+    s=checkedAlternative(s,row.q,row.search.sample);
+    check(proposal.witness!==undefined,"Solver proposal needs a changed committed view");
+  }
   checkInterventionRuns(s,event,runs);
   const display=run=>fields.map(({path})=>visible({views:result(run)},path));
   const direct=display(runs.direct);
@@ -45,10 +51,15 @@ export function confirmIntervention(s,row,fields) {
     at(runs.edits[witness])===target.after,"The example does not show those public values");
   for (const fact of tests) {
     const x=runs.edits[witness],y=runs.edits[fact.control];
+    if (fact.field && fact.control===undefined) {
+      check(row.search?.status==="replayed" && holdsOn(s,x,fact) && !holdsOn(original,x,fact),
+        "Missing contrast with the original start or receipt");
+      continue;
+    }
     const a=inserted(x).input,b=inserted(y).input;
     const difference=change(a.event.payload,b.event.payload,true);
     const one=typeof fact.later==="boolean"?same(a.event,b.event):
-      a.atMs===b.atMs && difference && ["input",...difference.path].join(".")===wire(fact.key);
+      a.atMs===b.atMs && difference && ["input",...difference.path].join(".")===wire(fact.key??fact.field);
     check(!changed(y) && one && holdsOn(s,x,fact) && !holdsOn(s,y,fact),
       "The control must change just one caller field or its clock");
   }
@@ -81,13 +92,36 @@ export async function receiptInterventions(compiler,file,e,dir) {
       try {
         const h=callerDuringRead(p,plan,q,event),s=anchor(e,q);
         requireThat(s,"Missing matched histories");
-        const runs=await interventionRuns(plan,p,fresh,h,s);
-        const proposal=interventionProposal(h,s,runs);
+        let runs=await interventionRuns(plan,p,fresh,h,s);
+        let proposal=interventionProposal(h,s,runs),search;
+        // Keep the original evidence if the extra search cannot propose
+        // or execute a better example. Never hide a replay discrepancy.
+        if (proposal.witness===undefined) {
+          try {
+            const candidate=seekIntervention(p,plan,q,h,fields,s,runs);
+            const trial=candidate && await replayIntervention(plan,p,fresh,h,q,s,candidate);
+            if (trial) {
+              proposal=interventionProposal(h,trial.sample,trial.runs,trial.preferred);
+              runs=trial.runs;
+              search={status:"replayed",sample:trial.sample};
+            } else search={status:candidate?"rejected":"unreached"};
+          } catch (error) {
+            if (failed(error)) throw error;
+            search={status:"open",reason:error.message.slice(0,140)};
+          }
+        }
+        if (search?.sample) {
+          try {proposal=guidedConditions(p,plan,q,h,fields,s,search.sample,runs,proposal);}
+          catch (error) {
+            if (failed(error)) throw error;
+            search.conditions=error.message.slice(0,140);
+          }
+        }
         const target=publicTarget(plan,fields,runs,proposal);
         if (target) proposal.target=target;
         const finding=proveIntervention(p,plan,q,event,fields,proposal,dir,i);
         const {proof,...answer}=finding;
-        const row={index:i,q,event,proposal,answer,runs,proof};
+        const row={index:i,q,event,proposal,answer,runs,proof,...search && {search}};
         confirmIntervention(s,row,fields);
         rows.push(row);
       } catch (error) {
