@@ -5148,6 +5148,14 @@ The [write check](../../compiler/bin/model/view-safety.mjs) considers each incom
 
 Run `node --test 04-bench/automatic/view-admission.test.mjs`. Six different predicates on five order sizes and five quotes gave 75 refusals and 75 commits. Eleven commits left an unreadable result. All three safe variants were proved safe. Another program needs both an independent check at launch and a reply rule. Moving either boundary by one admits a failure.
 
+### Can evaluating a rule itself fail?
+
+Run `node --test 04-bench/automatic/guard-calculations.test.mjs`. The [freight test](guard-calculations.test.mjs) uses a rate check of `120 / cases > 0`. At 500 cases it refuses the command normally. At zero it throws. A preceding `cases > 0` rule protects the calculation. Checking the same rule afterwards cannot protect it. The reply cases include a check that divides by the difference between a quote and the requested quantity.
+
+The [compiler](../../compiler/src/refine/scalar/guards.rs) keeps calculation safety and truth separately for each rule in source order. [For each typed exchange](../../compiler/bin/model/guard-calculations.mjs), ask if execution can reach the rule, if the calculation can fail and if it can fail under a sufficient bound for string concatenation. A reply uses an admitted request. A rule that is always false can still be safe to evaluate. A later rule can be excluded when the first always refuses.
+
+A protocol example uses the generated command or reply checks directly. It may never occur in a workflow. The test also launches the ordinary machine and supplies the corresponding event, obtaining a real claim before handing in a reply. On failure it checks the state and outbox against the pre-decision snapshot. The generic analysis covers the listed remote rules. Omitted and unsupported rules prevent a complete result.
+
 ### Which earlier guards protect this calculation?
 
 `42 / n` is safe inside a handler whose incoming reply passed `n > 0`. An existing launch rule can protect a later calculation on an immutable argument. The same rule cannot protect the expression that computed its own input. The [additional proof](../../compiler/bin/model/guarded-expressions.mjs) asks about each still-open site separately after successful startup or reply admission. It requires a possible assignment and an impossible failure. A possible assignment may never be reached. No later send guard, migration or local queue participates.

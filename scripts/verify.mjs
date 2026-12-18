@@ -472,7 +472,7 @@ const checks = {
       "04-bench/automatic/decision-translation.test.mjs", "04-bench/automatic/emission.test.mjs",
       "04-bench/automatic/guard-source.test.mjs",
       "04-bench/automatic/assignment-source.test.mjs", "04-bench/automatic/source-assignment-safety.test.mjs", "04-bench/automatic/task-assignments.test.mjs",
-      "04-bench/automatic/view-source.test.mjs", "04-bench/automatic/guard-prefix-safety.test.mjs",
+      "04-bench/automatic/view-source.test.mjs", "04-bench/automatic/guard-prefix-safety.test.mjs", "04-bench/automatic/guard-calculations.test.mjs",
       "04-bench/automatic/receipt-study/view-certificates.test.mjs",
       "04-bench/automatic/assignment-admission.test.mjs", "04-bench/automatic/assignment-local-reply.test.mjs",
       "04-bench/automatic/local-reply-source.test.mjs", "04-bench/automatic/assignment-words.test.mjs");

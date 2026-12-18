@@ -925,3 +925,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 853. [A bounded result and a rollback](2026-12-18-a-bounded-result-and-a-rollback.md) Let CI require the calculations in an unannotated program and reject a reproduced failure under a green control path.
 854. [Every way out](2026-12-18-every-way-out.md) Check possible commits across an entire state, including a loop that runs a million times.
 855. [A bound on nothing](2026-12-18-a-bound-on-nothing.md) Lead with the fact that the only exit cannot commit, even when an outgoing value has a valid upper bound.
+856. [A false rule and a failed rule](2026-12-18-a-false-rule-and-a-failed-rule.md) Check arithmetic inside the guard in source order and separate it from a clean refusal.

@@ -50,6 +50,7 @@ struct Admission {
     answer: String,
     assigned: String,
     typed: String,
+    evaluations: Vec<String>,
 }
 
 impl Inputs<'_> {
@@ -155,6 +156,7 @@ impl Inputs<'_> {
         // reply question already assumes admission of the request.
         let typed = if reply.is_some() { and(&answer) } else { and(&request) };
         let prefix = queue.map(|name| self.prefix(name)).transpose()?;
+        let mut evaluations = vec![];
         for item in p.contract.iter().flat_map(|c| &c.items) {
             let ContractItem::Enforce(rule) = item else { continue };
             if format!("{}.{}", rule.ext, rule.operation) != operation
@@ -181,6 +183,18 @@ impl Inputs<'_> {
             } else {
                 &mut answer
             };
+            // A safe false predicate refuses admission. An undefined predicate
+            // aborts the decision. Preserve that distinction and source order.
+            // The request already passed its own rules before a reply arrives.
+            if rule.reply.as_deref() == reply {
+                evaluations.push(format!(
+                    r#"{{"name":{},"line":{},"safe":{},"accepts":{}}}"#,
+                    json::string(&rule.name),
+                    rule.line,
+                    json::string(&v.ok),
+                    json::string(&v.term)
+                ));
+            }
             domain.extend([v.ok, v.term]);
         }
         Ok(Admission {
@@ -188,6 +202,7 @@ impl Inputs<'_> {
             answer: and(&answer),
             assigned: prefix.map_or("true".into(), |x| x.valid),
             typed,
+            evaluations,
         })
     }
 }
@@ -240,10 +255,11 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
         .collect::<Vec<_>>();
     let source = queue.map_or(String::new(), |name| format!(r#","queue":{}"#, json::string(name)));
     Ok(format!(
-        r#"{{"variables":[{}],"strings":[{}],"joins":[{}],"smt":{}{source}}}"#,
+        r#"{{"variables":[{}],"strings":[{}],"joins":[{}],"smt":{},"oldRules":[{}]{source}}}"#,
         q.variables.join(","),
         json::strings(&q.strings),
         joins.join(","),
-        json::string(&text)
+        json::string(&text),
+        prior.evaluations.join(",")
     ))
 }
