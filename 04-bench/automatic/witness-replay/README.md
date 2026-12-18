@@ -106,6 +106,25 @@ Adding `!seen(Edit)` to the witness disqualifies the edited history.
 A [longer example](required.test.mjs) needs five edits between launch
 and reply. SQLite opens it, but this six-step search returns `E0828`.
 
+### What if the edit restores a second field?
+
+An edit can copy a backup over the selection. An arbitrary backup might
+enable opening. If the backup starts equal to the selection and always
+stays equal, that predicted opening can disappear. The proof tests the
+relation on issue and again after every intervening step. It can restrict
+this check to answers capable of taking the branch for some final stored
+value. The answer, delivery time and immutable arguments have to be the
+same throughout that argument. See `live.blocked[].support` for a useful
+relation and `scope` for its condition.
+
+Run `node 04-bench/automatic/witness-replay/backup-matrix.mjs --both`.
+The [backup experiment](backup-matrix.mjs) tries a copy, its opposite
+and all Boolean updates of the pair. Across 64 programs, 3,840 SQLite
+histories included 64 openings, 2,496 locked outcomes and 1,280 refusals.
+Verification reproduced all 32 programs with an opening and ruled out
+the other 32. A changed update or a stale supporting fact can invalidate
+the proof. See the [controls](required.test.mjs).
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.

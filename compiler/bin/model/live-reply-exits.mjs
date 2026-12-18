@@ -5,12 +5,13 @@
 // Stale replies don't run handlers. Ignoring and deferring do not change
 // saved fields. Treat every stay as a potential survivor, even on a reply.
 import { checkEffects } from "./decision-coverage.mjs";
-import { and, or } from "./induction-logic.mjs";
+import { and, holds, or } from "./induction-logic.mjs";
+import { relationCandidates } from "./induction.mjs";
 import { requireThat } from "./load.mjs";
 import { rename, solve } from "./source-prefix.mjs";
 
-const limits={sites:8,exits:32,stays:32,bytes:4<<20};
-const after=x=>rename(x,"after"), change=x=>rename(x,"change");
+const limits={sites:8,exits:32,stays:32,fields:32,relations:32,bytes:4<<20};
+const after=x=>rename(x,"after"), change=x=>rename(x,"change"), final=x=>rename(x,"final");
 const equal=(a,b)=>"(= "+a+" "+b+")";
 const not=x=>"(not "+x+")";
 const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
@@ -45,7 +46,7 @@ function inventory(plan,h) {
 // The intervening decision has its own payload, receipt and clock.
 // A future accepted exchange must satisfy the ordinary immutable guard.
 // Do not assume any proposed exclusion or link to an earlier saved field.
-function enabled(h,route,{k,r},admission) {
+function enabled(h,bad,{k,r},admission) {
   const links=[admission,change(k.domain),change(r.when)];
   for (const [key,id] of Object.entries(h.vars)) {
     if (key==="saved" || key.startsWith("saved.")) {
@@ -55,7 +56,50 @@ function enabled(h,route,{k,r},admission) {
       if (key.startsWith("start.")) links.push(equal(id,change(k.vars[key])));
     }
   }
-  return and([...links,not(route.when),after(route.when)]);
+  return and([...links,not(bad),after(bad)]);
+}
+
+// If a stay could enable the exit from an arbitrary stored value, try
+// ONE supporting relation from the usual state vocabulary. The bad
+// condition is now "the exit is enabled OR the relation fails". Check
+// that whole condition at issue and across each stay, including changes
+// to fields the reply never reads. Never assume a learned state fact.
+// Fix a hypothetical final value that would take the exit. Only the
+// future answer, context and clock are shared with this value. A real
+// violation must supply one such final value. Other answers (e.g. a
+// receipt that could never activate the exit) need no supporting fact.
+function strengthen(plan,admitted,header,open) {
+  let script=header;
+  const trials=[];
+  for (const c of open) {
+    const i=c.site.handler,h=plan.handlers[i],shape=plan.states.find(s=>s.tag===h.from).shape;
+    if (Object.keys(plan.context).length+c.active.fields.length>limits.fields) continue;
+    const possible=and([final(c.when),...Object.entries(h.vars)
+      .filter(([k])=>k!=="saved" && !k.startsWith("saved.")).map(([,id])=>equal(id,final(id)))]);
+    const admission=and([admitted.plan.handlers[i].domain,possible]);
+    for (const fact of relationCandidates(plan.context,shape,[],[])) {
+      if (trials.length===limits.relations) break;
+      if (typeof fact.b!=="string" || !h.vars[fact.a] || !h.vars[fact.b]) continue;
+      const bad=or([c.when,not(holds(h.vars,fact))]);
+      const base=c.atIssue(and([possible,bad]));
+      const changes=c.active.stays.map(stay=>enabled(h,bad,stay,admission));
+      const query=test(or([base,...changes]));
+      if (script.length+query.length>limits.bytes) break;
+      script+=query;
+      trials.push({c,fact,base,changes});
+    }
+  }
+  if (!trials.length) return [];
+  let answers;
+  try { answers=solve(script,limits).split("\n"); }
+  catch { return []; } // Preserve the ordinary exit checks.
+  if (answers.length!==trials.length || answers.some(x=>!["sat","unsat","unknown"].includes(x))) return [];
+  const found=new Map();
+  for (const [j,{c,fact,base,changes}] of trials.entries())
+    if (answers[j]==="unsat" && !found.has(c))
+      found.set(c,{...c,base,changes,goal:{...c.goal,support:fact,
+        scope:"Only if the same reply, clock and context can enable this exit"}});
+  return [...found.values()];
 }
 
 export function liveReplyExits(plan,admitted,atIssue) {
@@ -76,21 +120,22 @@ export function liveReplyExits(plan,admitted,atIssue) {
     const issue=first?.evidence.sites.find(s=>s.handler===i);
     if (!issue?.initial || issue.requests?.length!==active.issued.length) return;
     const origin=term=>rename(term,"origin"+i);
+    const original=bad=>origin(and([first.plan.handlers[i].domain,bad]));
     header+=origin(first.plan.smt);
     if (header.length+terms>limits.bytes) return;
     for (const [j,r] of h.routes.entries()) {
       if (cases.length>=limits.exits) return;
       const possible=and([handlers[i].domain,r.when]);
-      const base=origin(and([first.plan.handlers[i].domain,r.when]));
+      const base=original(r.when);
       const changes=[];
       terms+=possible.length+base.length;
       for (const stay of active.stays) {
-        const step=enabled(h,r,stay,handlers[i].domain);
+        const step=enabled(h,r.when,stay,handlers[i].domain);
         if (header.length+(terms+=step.length)>limits.bytes) return;
         changes.push(step);
       }
       const goal={exit:j+1,line:r.line,to:r.to};
-      cases.push({site,active,goal,when:r.when,possible,base,changes});
+      cases.push({site,active,goal,when:r.when,possible,base,changes,atIssue:original});
     }
   }
   if (!cases.length) return;
@@ -98,16 +143,24 @@ export function liveReplyExits(plan,admitted,atIssue) {
   const answers=solve(script,limits).split("\n");
   requireThat(answers.length===3*cases.length && answers.every(x=>["sat","unsat","unknown"].includes(x)),
     "Incomplete live reply check");
-  const checks=[];
+  const checks=[],direct=[],open=[];
   for (const [i,c] of cases.entries()) {
-    if (answers[3*i]!=="sat" || answers[3*i+1]!=="unsat" || answers[3*i+2]!=="unsat") continue;
+    if (answers[3*i]!=="sat" || answers[3*i+1]!=="unsat") continue;
+    if (answers[3*i+2]==="unsat") direct.push(c);
+    else if (answers[3*i+2]==="sat") open.push(c);
+  }
+  const extra=open.length?final(plan.smt):"";
+  const supported=strengthen(plan,admitted,header+extra,open);
+  if (supported.length) header+=extra;
+  for (const c of [...direct,...supported]) {
     const {site,goal,active,when}=c,h=handlers[site.handler];
-    const name=h.from+" on "+h.event+" exit "+goal.exit;
+    const bad="enable "+h.from+" on "+h.event+" exit "+goal.exit+
+      (goal.support?" or violate "+JSON.stringify(goal.support)+" within scope":"");
     // Recheck each premise in the final state certificate even if
     // induction could have ruled the state out for another reason.
-    checks.push({label:"Could "+name+" be taken at issue?",term:c.base});
+    checks.push({label:"Could the issuing decision "+bad+"?",term:c.base});
     c.changes.forEach((term,j)=>checks.push({
-      label:"Could "+name+" be enabled by "+JSON.stringify(active.stays[j].exit)+"?",term}));
+      label:"Could "+JSON.stringify(active.stays[j].exit)+" "+bad+"?",term}));
     handlers[site.handler]={...h,domain:and([h.domain,not(when)])};
     (site.live??={issued:active.issued,stays:active.stays.map(s=>s.exit),blocked:[],limits}).blocked.push(goal);
   }

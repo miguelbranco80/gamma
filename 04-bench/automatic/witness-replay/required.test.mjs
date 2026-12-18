@@ -182,12 +182,12 @@ test("the solver proposes inputs, only the corresponding live request can admit 
 
   // The independent choice of a possible send can fit the guard. The
   // actual command on the manual route always carries the requested door.
-  // A proof using only the effect of a single Edit cannot assume
-  // the two saved fields have always agreed.
-  const mirrored=event(limited,"Edit","on Edit => stay Pending(p with { manual: p.original })")
-    .replace("states v1","type Pair { manual: Bool, original: Bool }\nstates v1")
+  // One supporting relation is insufficient when both independent
+  // backup fields must agree to rule out the opening.
+  const mirrored=event(limited,"Edit","on Edit => stay Pending(p with { manual: p.original || p.backup })")
+    .replace("states v1","type Pair { manual: Bool, original: Bool, backup: Bool }\nstates v1")
     .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
-    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, original:manual })")
+    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, original:manual, backup:manual })")
     .replace("if manual && actual","if p.manual && actual");
   const wrong=run(mirrored,1);
   assert.ok(wrong.admission.explored.satisfiable>0);
@@ -470,4 +470,78 @@ test("an alternative beyond the common six-step proposal bound stays unconfirmed
     const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId,claimGen,payload:2});
     assert.equal(step.state.tag,"Open");
   } finally { db.close(); }
+});
+
+test("a live reply can use a second field only after establishing and preserving the relation",t=>{
+  const {dir,save,run}=workspace(t);
+  const mirror=change("stay Pending(p with { manual:p.copy })")
+    .replace("states v1","type Pair { manual: Bool, copy: Bool }\nstates v1")
+    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
+    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, copy:manual })")
+    .replace("if manual && actual","if p.manual && actual");
+  save("owner.policy",opening);
+  const prove=(source,op,dirName)=>{
+    save("office.gamma",source);
+    const r=run(["Reach_opens"],1,["--out",dirName]);
+    assert.deepEqual(r.diagnostics.map(d=>d.code),["E0827"]);
+    const read=f=>readFileSync(join(dir,dirName,f),"utf8");
+    const table=JSON.parse(read("witness-states.json"));
+    const [goal]=table.admissions.sites[0].live.blocked;
+    assert.equal(goal.to,"Open");
+    assert.equal(goal.support.op,op);
+    assert.match(goal.scope,/same reply, clock and context/);
+    assert.deepEqual([goal.support.a,goal.support.b].sort(),["saved.copy","saved.manual"]);
+    return read(table.proof.file);
+  };
+  const smt=prove(mirror,"==","same");
+  const solve=input=>spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  const [,copy]=smt.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; [^\n]*?x(\d+)=saved\.copy/);
+  // Corrupt only the backup. The immediate outcome is still disabled.
+  const unlinked=smt.replaceAll(new RegExp("\\(= xorigin\\d+_"+copy+" xorigin\\d+_\\d+\\)","g"),"true");
+  assert.equal(solve(unlinked),"sat\nsat");
+  const lost=smt.replace(new RegExp("\\(= xafter_"+copy+" xchange_\\d+\\)"),"true");
+  assert.equal(solve(lost),"sat\nsat");
+  prove(mirror.replaceAll("copy:manual","copy:manual == false")
+    .replace("manual:p.copy","manual:p.copy == false"),"!=","inverted");
+  // The copy can become wrong after an edit on the branch that issued
+  // the requested door. No saved state on that branch can make the
+  // accepted answer different from the request. A different hypothetical
+  // receipt cannot stand in for this one.
+  const scoped=prove(mirror.replace("manual:p.copy","manual:p.copy, copy:false"),"==","scoped");
+  const [,input]=scoped.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; [^\n]*?x(\d+)=input\b/);
+  assert.equal(solve(scoped),"sat\nunsat");
+  assert.equal(solve(scoped.replace("(= x"+input+" xfinal_"+input+")","true")),"sat\nsat");
+  for (const [bad,n] of [[mirror.replaceAll("copy:manual","copy:true"),1],
+                          [mirror.replace("manual:p.copy","manual:p.copy, copy:true"),2]]) {
+    save("office.gamma",bad);
+    const e=run(["Example_opens"],0).witnesses[0].execution;
+    assert.equal(e.observed.state,"Open");
+    assert.equal(e.inputs.filter(i=>i.event?.kind==="Edit").length,n);
+    assert.equal(e.inputs.at(-1).event.attemptId,1);
+  }
+});
+
+test("a stored field can agree with the original caller argument across edits",t=>{
+  const {dir,save,run}=workspace(t);
+  const saved=change("stay Pending(p with { manual:p.manual || p.copy != requested })")
+    .replace("states v1","type Pair { manual: Bool, copy: Door }\nstates v1")
+    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
+    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, copy:requested })")
+    .replace("if manual && actual","if p.manual && actual");
+  save("owner.policy",opening);
+  for (const [source,value] of [[saved,"2"],[saved.replace("Nat where self > 0 && self <= 3","String")
+      .replace("check(2,", 'check("annex",'),'"annex"']]) {
+    save("office.gamma",source);
+    const out=value==="2"?"numbers":"text";
+    assert.deepEqual(run(["Reach_opens"],1,["--out",out]).diagnostics.map(d=>d.code),["E0827"]);
+    const table=JSON.parse(readFileSync(join(dir,out,"witness-states.json"),"utf8"));
+    assert.deepEqual(table.admissions.sites[0].live.blocked[0].support,
+      {a:"saved.copy",op:"==",b:"start.requested"});
+    save("office.gamma",source.replaceAll("copy:requested","copy:"+value));
+    const e=run(["Example_opens"],0).witnesses[0].execution;
+    assert.equal(e.observed.state,"Open");
+    assert.equal(e.inputs[1].event.kind,"Edit");
+    assert.equal(e.inputs[2].event.payload,JSON.parse(value));
+  }
 });
