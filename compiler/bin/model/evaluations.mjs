@@ -102,22 +102,24 @@ function safety(plan, model, check, solve, out, induction) {
       row.requiresQueued.operation + " requests queued" : row.status;
     goals.push("; " + where + " L" + row.line + " " + row.label + " (" + note + ")\n" + bad);
   }
+  const rows = sites.map(s => s.row);
   let proof;
   if (goals.length) {
     const premise = standalone ? "; Declared input domains only. No reachable-state assumptions.\n" :
       "; Uses the retained facts checked in induction.smt2 SHA256 " + induction + "\n";
-    const script = premise + header + "; Could one of these checks fail? Expect unsat.\n(assert (or\n" +
+    const inventory=hash(JSON.stringify(rows));
+    const script = premise + "; Listed checks SHA256 " + inventory + "\n" + header +
+      "; Could one of these checks fail? Expect unsat.\n(assert (or\n" +
       goals.join("\n") + "\n))\n(check-sat)\n";
     requireThat(script.length < (16 << 20), "Evaluation certificate too large");
     requireThat(solve(script) === "unsat", "Failed to certify evaluation results");
-    proof = { digest: hash(script), expected: ["unsat"] };
+    proof = { digest: hash(script), expected: ["unsat"], inventory };
     if (!standalone) proof.requires = induction;
     if (out) {
       proof.file = standalone ? "snapshot-evaluations.smt2" : "evaluations.smt2";
       writeFileSync(join(out, proof.file), script, { flag: "wx" });
     }
   }
-  const rows = sites.map(s => s.row);
   const count = status => rows.filter(s => s.status === status).length;
   return { status: "analyzed", proof, sites: rows,
     counts: { total: rows.length, proved: count("proved"), excluded: count("excluded"),

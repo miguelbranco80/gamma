@@ -75,6 +75,7 @@ import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
 import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
+import { evaluationSummary } from "./model/evaluation-summary.mjs";
 import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
 import { callerStrategies,callerConflict } from "./model/caller-strategy.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
@@ -848,6 +849,10 @@ try {
   if (["unverified", "incompatible", "review"].includes(report.status)) {
     const displays = displayProof(compiler, positionals, report.evidence);
     if (displays) report.evidence.displayProof = displays;
+  }
+  for (const side of ["current","previous"]) {
+    const e=report.evidence,facts=e[side+"Induction"];
+    if (facts) e[side+"Evaluations"]=evaluationSummary(facts,e[side+"Expressions"]);
   }
   const starts = workerCalls(report);
   if (starts) report.evidence.workerCalls = starts;

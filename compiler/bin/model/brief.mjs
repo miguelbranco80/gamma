@@ -842,7 +842,15 @@ export function issues(r,e,add,remaining,receipt=[],viewHint) {
     if (bad) {
       add("Bounded model · "+bad.name+" at line "+bad.line+" was violated.");
       if (bad.execution?.summary) add(bad.execution.summary);
-    } else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
+    } else if (c.status==="bounded") {
+      const evaluation=e.currentEvaluations;
+      if (evaluation?.status==="failed") add("The bounded model passed. The failing decision did not commit in SQLite.");
+      else {
+        add("Declared checks passed in the bounded model.");
+        if (c.claims?.some(x=>x.name.startsWith("Live_")) && evaluation &&
+            ["incomplete","unavailable"].includes(evaluation.status)) add(evaluation.summary);
+      }
+    }
     else add("Declared checks · "+c.status);
   }
   for (const x of [e.currentExecutions,e.previousExecutions,e.recoveryEquations,e.recoveryRequestLimits,

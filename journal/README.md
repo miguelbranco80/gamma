@@ -921,3 +921,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 849. [A reply the store accepts](2026-12-18-a-reply-the-store-accepts.md) Solve for initial and reply values together, then test the real claim.
 850. [One decision made both choices](2026-12-18-which-request-was-saved.md) Tie a saved value to the branch that sent a request and test where the argument stops.
 851. [A month in one step](2026-12-18-a-month-in-one-step.md) Follow an actual due time or unanswered read when a short symbolic prefix misses a rollback.
+852. [What must hold for division](2026-12-18-what-must-hold-for-division.md) Distinguish direct proofs, earlier admission, store limits and conditional checks on one list.

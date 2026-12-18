@@ -39,6 +39,13 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
     exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
+  return checkedInductionPlan(plan,digest,{ receipts,events,views,keepGuardSource,guardOut,viewOut,replyOut });
+}
+
+// A public verification can pass the checked snapshot directly. Rebuilding
+// the root file after TLC could otherwise mix two different programs.
+export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,
+    keepGuardSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
   plan.digest = hash(plan.source);
   checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
@@ -336,7 +343,7 @@ export function inductRelations(model, out, file) {
 // the same final conjunction the independent induction pass checked.
 export { candidates as relationCandidates, certificate as relationCertificate };
 
-export function induct(plan, out, { statesOnly = false } = {}) {
+export function induct(plan, out, { statesOnly = false, evaluationsOnly = false } = {}) {
   const model = prepare(plan);
   const { states, operations, guesses, steps } = model;
   const stats = { paths: steps.length, guesses, rounds: 0, checks: model.hints.stats.objectives, thresholds: model.hints.stats };
@@ -362,18 +369,24 @@ export function induct(plan, out, { statesOnly = false } = {}) {
     }
     if (stats.guesses > guesses) infer(model,check,stats,new Set([null,...states.keys()]));
   }
-  model.rules = statesOnly ? [] : prerequisites(model, check, stats);
+  model.rules = statesOnly || evaluationsOnly ? [] : prerequisites(model, check, stats);
   const gaps = [...plan.gaps];
   if (model.skippedTags) gaps.push("Skipped " + model.skippedTags + " constructor tests at the state fact limit");
   if (stats.unresolved) gaps.push("Some state conjectures were unresolved and discarded.");
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
-  if (!statesOnly && stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
+  if (stats.prerequisites?.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
   if (stats.prerequisites?.skippedTriples) gaps.push("Skipped " + stats.prerequisites.skippedTriples + " three-flag assignments at the search limit");
   if (stats.prerequisites?.skippedImplications) gaps.push("Skipped " + stats.prerequisites.skippedImplications + " Boolean implications at the search limit");
   const proof = certify(model, version, out, statesOnly ? "witness-states.smt2" : "induction.smt2");
   const all = [...states.values()];
   if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };
+  const checks = { checks: 0 };
+  const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
+  const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
+  stats.evaluationChecks = checks.checks;
+  if (evaluationsOnly) return { status: "proved", digest: plan.digest, proof, evaluation, gaps,
+    guards:plan.guards, assignments:plan.assignments };
   const requests = operations.map(({ operation, kind }) => {
     const maxima = all.filter(s => !s.excluded).map(s => s.facts.find(f => f.a === count(operation) && f.op === "<=" && Number.isSafeInteger(f.b))?.b);
     const counters = all.flatMap(s => s.facts.filter(f => f.a === count(operation) && f.op === "==")
@@ -389,10 +402,6 @@ export function induct(plan, out, { statesOnly = false } = {}) {
     const item = requests.find(r => r.operation === operation);
     if (n !== null && (item.upperBound === null || n < item.upperBound)) item.withSingleReply = { trigger, upperBound: n };
   }
-  const checks = { checks: 0 };
-  const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
-  const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
-  stats.evaluationChecks = checks.checks;
   const snapshotEvaluation = plan.snapshots ?
     evaluations(plan.snapshots, null, solver({ checks:0 }), solve, out) : undefined;
   const progress = { checks: 0 };
