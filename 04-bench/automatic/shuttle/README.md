@@ -208,3 +208,15 @@ are outside this review. Missing examples and inconclusive comparisons
 give no assurance. The script includes a digest tying its claim and
 observations to the source checks. This detects stale files. It provides
 no authentication against rewriting the entire archive.
+
+### When a reply is called latest
+
+Run `node --test 04-bench/automatic/shuttle/correction-names.test.mjs`.
+The [banner printer](correction-names.test.mjs) queues four after
+the customer asks for three. `Die.estimate::latest` is the name of
+a reply. `latest` on its own refers to the last handled correction.
+Here `caller.Start.initial` can change the order again while the write
+is in flight. After changing it to seven, a receipt giving three sends
+the job for review. A receipt giving seven and echoing the original
+one lets the job finish. When a reply field itself is named `latest`,
+review writes `reply.latest`.

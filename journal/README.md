@@ -914,3 +914,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 842. [Show a change in space](2026-12-18-show-a-change-in-space.md) Keep incomplete formulae, proven comparisons and new SQLite runs together in the short review.
 843. [The door that cannot open](2026-12-18-the-door-that-cannot-open.md) An executable reply check can rule out every source route to a model witness.
 844. [What the witness used](2026-12-18-what-the-witness-used.md) Label the enforced assumptions of source induction separately from an optional send check.
+845. [Two meanings of latest](2026-12-18-two-meanings-of-latest.md) An actual reply tag and the last caller revision can have the same name but different values.

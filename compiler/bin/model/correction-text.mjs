@@ -7,7 +7,14 @@ import {substitute} from "./source-inputs.mjs";
 const op={"<=":"≤",">=":"≥",distinct:"≠"};
 const tail=k=>wire(k).split(".").slice(1).join(".");
 const field=k=>tail(k)||"value";
-const tag=event=>event.split("::")[1];
+// Keep actual names distinct from the history and launch fields. A
+// scalar reply called latest can carry 4 after the caller asked for 3.
+const reserved=name=>/^(latest|start)(\.|$)/i.test(name);
+const caller=event=>reserved(event)?"caller."+event:event;
+const tag=event=>{
+  const name=event.split("::")[1];
+  return reserved(name)?event:name;
+};
 const qual=(name,key)=>name+(tail(key)?"."+tail(key):"");
 const symbol=(q,s)=>s==="start"?wire(q.start):s==="sent"?"the queued amount":"latest";
 
@@ -19,8 +26,11 @@ function equation(choice,reply,{source,field}) {
 }
 
 function condition(choice,row,action) {
-  const tests=(row.sufficient??row.conditions).map(t=>
-    field(t.field)+" "+(op[t.op]??t.op)+" "+symbol(choice,t.source));
+  const terms=row.sufficient??row.conditions;
+  // Qualify the group together to distinguish latest from reply.latest
+  // even when both are actual fields of the same message.
+  const left=terms.some(t=>reserved(field(t.field)))?k=>qual("reply",k):field;
+  const tests=terms.map(t=>left(t.field)+" "+(op[t.op]??t.op)+" "+symbol(choice,t.source));
   const when=row.exact?(tests.length?" exactly when ":" on every such decision"):" requires ";
   return row.event+" in "+row.from.join("/")+" · "+action+when+tests.join(" and ")+".";
 }
@@ -47,12 +57,14 @@ function comparisons(output,queue) {
   for (const [a,b,what] of [[r.atMostLatest,r.atMostReply,"≤"],[r.atLeastLatest,r.atLeastReply,"≥"]]) {
     if (a || b) clauses.push(what+" "+(a && b?"both latest and "+other:a?"latest":other));
   }
-  return "Queued "+output+" "+clauses.join(", ")+". Exact formula open.";
+  const line="Queued "+output+" "+clauses.join(", ")+". Exact formula open.";
+  return line.length<=126?line:line.replace(" equals either "," is either ");
 }
 
 function example(c,queue,operation,obs) {
   const offer=Object.entries(obs.offered).map(([k,v])=>field(k)+" "+v).join(", ");
-  return "SQLite · "+tail(c.start)+" "+obs.start+" → "+c.event+" "+obs.revisions.join(", then ")+
+  const launch=reserved(tail(c.start))?wire(c.start):tail(c.start);
+  return "SQLite · "+launch+" "+obs.start+" → "+caller(c.event)+" "+obs.revisions.join(", then ")+
     " → "+tag(queue.event)+"("+offer+") → "+operation+" "+obs.sent+".";
 }
 
@@ -79,9 +91,10 @@ function lines(q,brief) {
   const {choice:c,operation,sent,rows:[queue,...receipts]}=q.claim;
   const obs=q.trials[0].observed;
   const source=queue.sources[0];
-  const key=c.key?" with "+qual(c.event,c.key.id)+" = "+wire(c.key.start):"";
+  const event=caller(c.event);
+  const key=c.key?" with "+qual(event,c.key.id)+" = "+wire(c.key.start):"";
   const rows=[
-     "Proved on committed steps · latest is the last handled "+qual(c.event,c.input)+key+", or "+wire(c.start)+" before any."
+     "Proved on committed steps · latest is the last handled "+qual(event,c.input)+key+", or "+wire(c.start)+" before any."
   ];
   if (queue.exact || queue.conditions.length) rows.push(condition(c,queue,"queue "+operation));
   const output=qual(operation,sent);
