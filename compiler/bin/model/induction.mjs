@@ -302,6 +302,10 @@ function certificate(model) {
       "\n(and " + guard + "\n     " + invariant(states.get(h.from), pre) +
       "\n     (not " + and(facts) + "))";
   });
+  // A live reply exclusion is conditional on both its issuing decision
+  // and every stay preserving the impossibility of taking the exit.
+  for (const {label,term} of model.replyChecks ?? [])
+    refutations.push("; "+label+"\n"+term);
   // No old state fact or chosen exit may justify a restriction on the
   // incoming event. Check each one against the full validator alone.
   for (const h of model.admissions ?? [])
@@ -359,8 +363,9 @@ export function certifiedInputs(plan,facts) {
 // the same final conjunction the independent induction pass checked.
 export { candidates as relationCandidates, certificate as relationCertificate };
 
-export function induct(plan, out, { statesOnly = false, evaluationsOnly = false } = {}) {
+export function induct(plan, out, { statesOnly = false, evaluationsOnly = false, replyChecks } = {}) {
   const model = prepare(plan);
+  if (statesOnly) model.replyChecks = replyChecks;
   const { states, operations, guesses, steps } = model;
   const stats = { paths: steps.length, guesses, rounds: 0, checks: model.hints.stats.objectives, thresholds: model.hints.stats };
   const check = solver(stats);

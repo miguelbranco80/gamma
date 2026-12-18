@@ -66,6 +66,33 @@ replacement. Reclaim keeps the same request. A caller that can change
 the flag disables this argument. See [the controls](required.test.mjs)
 for that case, another sender, a second claim and a changed proof.
 
+## What can change while waiting for a reply?
+
+An edit arrives after the request for door two. The answer must name the
+door on that request. Compare `stay Pending(true)` and
+`enter Pending(true)`. The first keeps the request. The second retires
+it even when the state name stays the same.
+
+The [live request check](../../../compiler/bin/model/live-reply-exits.mjs)
+asks whether a reply branch could run immediately after **any** send.
+If every send rules it out, could a `stay` make that branch available?
+Keep the future answer and its delivery time fixed for that comparison.
+Give the intervening event its own data and time. A new send starts a
+new check. This argument can cover any number of intervening edits.
+
+Look under `admissions.sites[].live` in `witness-states.json` for the
+issuing paths, intervening steps and blocked branches. The final state
+proof rechecks those conditions. Dropping a necessary link or allowing
+an edit to enable the branch breaks the proof in the [tests](required.test.mjs).
+
+Run `node 04-bench/automatic/witness-replay/live-matrix.mjs`.
+The [32 programs](live-matrix.mjs) try every update of a saved bit from
+the prior bit and a caller bit, with either value allowing the exit.
+The independent SQLite runs cover zero, one and two edits. Of 2,688
+histories, 896 answers were refused, 1,712 ended locked and 80 opened.
+Across the programs Gamma reproduced all 24 possible openings and
+excluded eight. A missing example alone cannot establish an exclusion.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.

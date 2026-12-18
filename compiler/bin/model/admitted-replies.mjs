@@ -1,6 +1,7 @@
 // SQLite validates the specific retired request, immutable context and
 // reply *before* invoking a remote handler. Only this handler can rely on
 // those checks. Never import them into the ordinary rule-free graph.
+import { liveReplyExits } from "./live-reply-exits.mjs";
 import { guardCoverage } from "./guard-evidence.mjs";
 import { guardPlan } from "./guard-provenance.mjs";
 import { initialRequest,requestAlternatives } from "./request-alternatives.mjs";
@@ -39,7 +40,7 @@ export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
 // The witness projection comes from a single checked module. Cross-check
 // every guard against the separate wire inventory before using it. A local
 // queue or paired machine needs a different induction.
-export function witnessReplies(plan,{initial=false}={}) {
+export function witnessReplies(plan,{initial=false,live=false}={}) {
   const {operations,task}=plan.replySchema;
   if (!plan.replyGuards?.length || task || operations.some(o=>o.mode==="local")) return;
   const checks=plan.replyGuards.map(c=>{
@@ -52,6 +53,8 @@ export function witnessReplies(plan,{initial=false}={}) {
   if (initial && !launch) return;
   const result=projectReplies(plan,checks,true,launch);
   if (initial && !result?.evidence.sites.some(s=>s.initial)) return;
+  if (live && result) return liveReplyExits(plan,result,({state,operation,reply,fields})=>
+    projectReplies(plan,checks.filter(c=>c.operation===operation && c.reply===reply),true,{state,operation,fields}));
   return result;
 }
 
@@ -77,7 +80,7 @@ function projectReplies(plan,checks,witness=false,launch) {
     if (launch && h.from===launch.state && target.operation===launch.operation) {
       requireThat(launch.fields.every(k=>h.vars[k]),"Missing saved value in reply");
       saved=Object.fromEntries(launch.fields.map(k=>[k,h.vars[k]]));
-      header+="; Sole launch and matching saved fields "+JSON.stringify(launch)+"\n";
+      header+="; Issuing decision and matching saved fields "+JSON.stringify(launch)+"\n";
     }
     const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length,saved);
     requireThat(!saved || request,"Could not link the initial request");

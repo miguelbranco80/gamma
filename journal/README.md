@@ -932,3 +932,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 860. [What survives a hundred edits to the order?](2026-12-18-carry-the-state-proof-into-the-rule.md) Reuse a checked invariant across any number of edits. A one-character change admits a failing order.
 861. [A counter can skip the bad value](2026-12-18-a-counter-can-skip-the-bad-value.md) Prove which updates preserve a remainder and check the conclusion against 200 SQLite histories.
 862. [Two counters need not have changed at the same time](2026-12-18-counters-need-separate-predecessors.md) Preserve a successful path that a shared predecessor would have hidden.
+863. [An edit while the door request is outstanding](2026-12-18-a-request-can-outlive-an-edit.md) Check whether every issuing path and intervening stay rule out a matching answer.

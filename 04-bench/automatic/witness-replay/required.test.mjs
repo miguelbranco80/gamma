@@ -182,9 +182,14 @@ test("the solver proposes inputs, only the corresponding live request can admit 
 
   // The independent choice of a possible send can fit the guard. The
   // actual command on the manual route always carries the requested door.
-  // A later caller can replace the saved field. The direct launch
-  // relation is no longer available.
-  const wrong=run(event(limited,"Clear","on Clear => stay Pending(false)"),1);
+  // A proof using only the effect of a single Edit cannot assume
+  // the two saved fields have always agreed.
+  const mirrored=event(limited,"Edit","on Edit => stay Pending(p with { manual: p.original })")
+    .replace("states v1","type Pair { manual: Bool, original: Bool }\nstates v1")
+    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
+    .replaceAll("enter Pending(manual)","enter Pending(Pair { manual:manual, original:manual })")
+    .replace("if manual && actual","if p.manual && actual");
+  const wrong=run(mirrored,1);
   assert.ok(wrong.admission.explored.satisfiable>0);
   assert.equal(wrong.status,"unreplayed");
   assert.ok(wrong.gaps.includes("ContractError"));
@@ -308,4 +313,96 @@ test("the initial command cannot stand in for replacements, other paths or concu
   assert.ok(run(["Reach_opens"],1).diagnostics.some(d=>d.code==="E0813"));
   save("office.gamma",limited.replace("on Desk.check::TimedOut => enter Locked","ignore Desk.check::TimedOut"));
   assert.ok(run(["Reach_opens"],1).diagnostics.some(d=>d.code==="E0807"));
+});
+
+const checked=limited.replace("check(3,","check(2,");
+const change=code=>event(checked,"Edit","on Edit => "+code);
+
+test("an accepted reply cannot open immediately or after any number of edits clearing the flag",t=>{
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",opening);
+  const clears=change("stay Pending(false)");
+  save("office.gamma",clears);
+  const r=run(["Reach_opens"],1,["--out","proof"]);
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0827"]);
+  const [w]=r.witnesses;
+  assert.deepEqual([w.modelStatus,w.status,w.sourceCheck.assumedRules],["reached","refuted",["same_door"]]);
+  const read=f=>readFileSync(join(dir,"proof",f),"utf8");
+  const table=JSON.parse(read("witness-states.json"));
+  const [site]=table.admissions.sites;
+  assert.equal(site.initial,undefined);
+  assert.equal(site.live.issued.length,2);
+  assert.deepEqual(site.live.stays.map(s=>s.event),["Edit"]);
+  assert.deepEqual(site.live.blocked.map(b=>b.to),["Open"]);
+  const smt=read(table.proof.file);
+  const solve=input=>spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  // Either missing the saved value on issue or enabling the exit
+  // during a later edit must independently invalidate the certificate.
+  const [,flag]=smt.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; [^\n]*?x(\d+)=saved\b/);
+  const unlinked=smt.replaceAll(new RegExp("\\(= xorigin\\d+_"+flag+" xorigin\\d+_\\d+\\)","g"),"true");
+  assert.equal(solve(unlinked),"sat\nsat");
+  const field="(= xafter_"+flag+" ";
+  assert.equal(solve(smt.replace(field+"false)",field+"true)")),"sat\nsat");
+
+  save("office.gamma",clears.replace("::TimedOut => enter Locked","::TimedOut => enter Open"));
+  const other=run(["Example_opens"],0).witnesses[0];
+  assert.equal(other.sourceCheck.status,"not-excluded");
+  assert.equal(other.execution.inputs.at(-1).event.kind,"Desk.check::TimedOut");
+});
+
+test("all retries and simultaneous attempts must establish the same disabled exit",t=>{
+  const {save,run}=workspace(t);
+  save("owner.policy",opening);
+  const retry=body=>checked.replace("::TimedOut => enter Locked","::TimedOut => { "+body+" }");
+  const issuer="send Desk.check(requested, timeout: 1s)";
+  const pair=checked.replace(issuer,issuer+" "+issuer);
+  for (const source of [retry(dispatch.replace("check(3,","check(2,")),pair,change("enter Pending(true)")]) {
+    save("office.gamma",source);
+    assert.deepEqual(run(["Reach_opens"],1).diagnostics.map(d=>d.code),["E0827"]);
+  }
+  save("office.gamma",retry("send Desk.check(2, timeout: 1s) enter Pending(true)"));
+  const example=run(["Example_opens"],0).witnesses[0].execution;
+  assert.deepEqual(example.inputs.slice(1).map(i=>i.event.attemptId),[1,2]);
+  assert.equal(example.observed.state,"Open");
+});
+
+test("a swap can preserve the decision even when neither individual saved field survives",t=>{
+  const {save,run}=workspace(t);
+  save("owner.policy",opening);
+  const swapped=change("stay Pending(Pair { rear:p.front, front:p.rear })")
+    .replace("states v1","type Pair { front: Nat, rear: Nat }\nstates v1")
+    .replace("Pending(Bool)","Pending(Pair)").replace("state Pending(manual)","state Pending(p)")
+    .replace("enter Pending(manual)","enter Pending(Pair { front:1, rear:1 })")
+    .replace("enter Pending(manual)","enter Pending(Pair { front:1, rear:2 })")
+    .replace("if manual && actual","if p.front == p.rear && actual");
+  save("office.gamma",swapped);
+  assert.equal(run(["Reach_opens"],1).diagnostics[0].code,"E0827");
+  save("office.gamma",swapped.replace("front:p.rear","front:p.front"));
+  const real=run(["Example_opens"],0).witnesses[0].execution;
+  assert.equal(real.inputs[1].event.kind,"Edit");
+  assert.equal(real.inputs[2].event.attemptId,1);
+});
+
+test("the intervening caller supplies its own clock and payload",async t=>{
+  const {save,dir,run}=workspace(t);
+  save("owner.policy",opening);
+  const clock=change("stay Pending(now == 0)").replace("if manual && actual","if manual && now >= 1 && actual");
+  const body=change("stay Pending(revision == 1)").replace("event { Edit }","event { Edit(Door) }")
+    .replace("on Edit =>","on Edit(revision) =>");
+  for (const code of [clock,body]) {
+    save("office.gamma",code);
+    assert.equal(run(["Reach_opens"],0).witnesses[0].sourceCheck.status,"not-excluded");
+    const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
+    let now=0;
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"independent",nowMs:()=>now});
+    try {
+      db.createInstance(m,"id",{requested:1,manual:false});
+      const [{attemptId,claimGen}]=db.claimPendingOutbox("id",now,m.protocol.command);
+      db.dispatchEvent(m,"id",code===clock?{kind:"Edit"}:{kind:"Edit",payload:1});
+      now=1;
+      const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId,claimGen,payload:2});
+      assert.equal(step.state.tag,"Open");
+    } finally { db.close(); }
+  }
 });

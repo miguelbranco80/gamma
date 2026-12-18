@@ -28,17 +28,18 @@ try {
   if (!words && plan.replyGuards?.length) {
     try {
       plan.assignments = checkSourceAssignments(plan);
-      const prove = initial => {
-        const admitted = witnessReplies(plan, { initial });
+      const prove = options => {
+        const admitted = witnessReplies(plan, options);
         if (!admitted) return;
-        return { ...induct(admitted.plan, dir, { statesOnly: true }), admissions: admitted.evidence };
+        const proof = induct(admitted.plan, dir, { statesOnly: true, replyChecks: admitted.checks });
+        return { ...proof, admissions: admitted.evidence };
       };
-      try { result = prove(true); }
+      try { result = prove({initial:true}) ?? prove({live:true}); }
       catch (e) {
         if (e instanceof CoverageError) throw e;
-        skipped = "Omitted saved fields at launch. " + e.message.slice(0, 140);
+        skipped = "Omitted links to saved fields. " + e.message.slice(0, 140);
       }
-      result ??= prove(false);
+      result ??= prove();
     } catch (e) {
       if (e instanceof CoverageError) throw e;
       skipped = "Omitted reply admission from witness induction. " + e.message.slice(0, 140);
