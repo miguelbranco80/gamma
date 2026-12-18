@@ -780,3 +780,53 @@ test("a cancelled call cannot protect the data used by a later resend",t=>{
     assert.deepEqual(e.rows.map(r=>r.status),["Cancelled","Settled"]);
   }
 });
+
+test("the saved validator at a retry must hold at launch and survive each edit",async t=>{
+  const {dir,save,run}=workspace(t);
+  const source=copiedRetry.replace("on Edit => stay Pending(p)",
+    "on Edit => { if p.manual && p.original == 2 { stay Pending(p with { original:2 }) } "+
+    "else { stay Pending(p with { original:1 }) } }");
+  save("owner.policy",opening);
+  save("office.gamma",source);
+  const report=run(["Reach_opens"],1,["--out","types"]);
+  assert.deepEqual(report.diagnostics.map(d=>d.code),["E0827"]);
+  const read=f=>readFileSync(join(dir,"types",f),"utf8");
+  const table=JSON.parse(read("witness-states.json"));
+  const [goal]=table.admissions.sites[0].live.blocked;
+  assert.equal(goal.priorIssues.validator.event,"Edit");
+  const smt=read(table.proof.file);
+  const solve=input=>spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  // Remove only the obligation that connects the next validator to
+  // the actual value written. Both proof corruptions must be visible.
+  const [,field]=smt.match(/; Pending on Edit -> Pending at L\d+\n; [^\n]*?x(\d+)=saved\.original/);
+  const start=smt.replace(new RegExp("\\(= xafter_"+field+" xchange_\\d+\\)"),"true");
+  const changed=smt.replace("(= xafter_"+field+" 1)","true");
+  assert.equal(solve(start),"sat\nsat");
+  assert.equal(solve(changed),"sat\nsat");
+
+  save("office.gamma",source.replace("stay Pending(p with { original:2 })","stay Pending(p with { original:1 })"));
+  const e=run(["Example_opens"],0).witnesses[0].execution;
+  assert.equal(e.observed.state,"Open");
+  assert.deepEqual([e.inputs[0].init.requested,e.inputs.at(-1).event.attemptId,e.inputs.at(-1).event.payload],[2,2,1]);
+
+  // Admit one more door. The otherwise unchanged update ceases to
+  // preserve the requested door. Check it with a real third value.
+  save("office.gamma",source.replace("self <= 2","self <= 3"));
+  assert.equal(run(["Reach_opens"],0).witnesses[0].sourceCheck.status,"not-excluded");
+  const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
+  let now=0;
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"wider",nowMs:()=>now});
+  try {
+    db.createInstance(m,"id",{manual:true,requested:3});
+    const claim=()=>db.claimPendingOutbox("id",now,m.protocol.command)[0];
+    const a=claim();
+    db.dispatchEvent(m,"id",{kind:"Edit"});
+    now=1000;
+    db.dispatchEvent(m,"id",{kind:"Desk.check::TimedOut",attemptId:a.attemptId,claimGen:a.claimGen});
+    const b=claim();
+    assert.deepEqual([a.payload.door,b.payload.door],[3,1]);
+    const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId:b.attemptId,claimGen:b.claimGen,payload:1});
+    assert.equal(step.state.tag,"Open");
+  } finally { db.close(); }
+});

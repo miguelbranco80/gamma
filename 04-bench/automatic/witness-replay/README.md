@@ -172,6 +172,22 @@ The [controls](required.test.mjs) change the initial choice, an
 intervening edit or the value saved at retry. The first two changes
 give a real opening on attempt two. The third needs attempt three.
 
+Sometimes the edit relies on the list of valid doors. If the saved
+door can only be one or two, choosing two when it was two and choosing
+one otherwise preserves the choice. Add door three and that same
+algorithm changes three into one. The checker proves the proposed
+range at entry and after each update. It records the source of that
+predicate in `priorIssues.validator`. The [wider-range control](required.test.mjs)
+opens the wrong door in SQLite on attempt two.
+
+Run `node 04-bench/automatic/witness-replay/retry-matrix.mjs`.
+The [32 programs](retry-matrix.mjs) try every Boolean choice between
+the doors based on the manual flag and previous selection at two
+different points. The independent oracle tracks the saved and sent
+doors separately through up to three timeouts. Among 1,024 histories,
+24 programs admit a wrong opening. Gamma reproduced all 24 and
+proved the other eight impossible.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.

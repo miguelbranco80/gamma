@@ -223,7 +223,8 @@ export function liveReplyExits(plan,admitted,atIssue) {
     // Recheck each premise in the final state certificate even if
     // induction could have ruled the state out for another reason.
     if (c.priorChecks) c.priorChecks.forEach((term,j)=>checks.push({
-      label:"Could "+JSON.stringify(goal.priorIssues.incoming[j])+" allow a request that would "+bad+"?",term}));
+      label:"Could "+JSON.stringify(goal.priorIssues.incoming[j])+
+        (goal.priorIssues.validator?" break the saved validator or":"")+" allow a request that would "+bad+"?",term}));
     else checks.push({label:"Could the issuing decision "+bad+"?",term:c.base});
     c.changes.forEach((term,j)=>checks.push({
       label:"Could "+JSON.stringify(active.stays[j].exit)+" "+bad+"?",term}));
