@@ -98,6 +98,7 @@ import { answerExamples } from "./answer-text.mjs";
 import { echoForAnswer } from "./request-echoes.mjs";
 import { receiptRequirementLines } from "./receipt-asymmetry-text.mjs";
 import { receiptViewHint } from "./receipt-views-text.mjs";
+import { interventionHighlight } from "./receipt-intervention-text.mjs";
 import { directionLines } from "./request-direction-review.mjs";
 import { briefInfluence } from "./reply-influence-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
@@ -952,6 +953,11 @@ export function brief(r,out) {
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
+    }
+    if (canShow && !lines.length && !e.recovery && e.receiptInterventions) {
+      const inserted=interventionHighlight(e,out);
+      if (inserted.length && inserted.length<=limit && inserted.every(s=>short(s)===s))
+        return finish(r,out,[...inserted,"Simulated replies and clocks. What the service stored remains unverified."]);
     }
     const revisions=canShow?correctionLines(e,out,true):[];
     if (lines.length+revisions.length<=limit && revisions.every(s=>short(s)===s)) {

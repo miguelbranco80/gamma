@@ -648,7 +648,8 @@ const checks = {
       "04-bench/automatic/night-plan/review.test.mjs");
     gate("Corrections during a live receipt lookup", process.execPath, "--test",
       "04-bench/automatic/receipt-study/intervening/kiln.test.mjs",
-      "04-bench/automatic/receipt-study/intervening/proof.test.mjs");
+      "04-bench/automatic/receipt-study/intervening/proof.test.mjs",
+      "04-bench/automatic/receipt-study/intervening/review.test.mjs");
     gate("Single receipt edits on direct and recovered paths", process.execPath, "--test",
       "04-bench/automatic/receipt-study/asymmetry.test.mjs", "04-bench/automatic/receipt-study/implication.test.mjs",
       "04-bench/automatic/receipt-study/views.test.mjs", "04-bench/automatic/receipt-study/review-views.test.mjs",

@@ -69,3 +69,29 @@ Run `node --test 04-bench/automatic/receipt-study/intervening/proof.test.mjs`.
 labels, reenter the same state and change the decision clock. This
 check requires every route of the caller to stay in the waiting state
 without a new command, state entry or cancellation.
+
+### See the actual change
+
+```sh
+d=$(mktemp -d)
+b=04-bench/automatic/receipt-study/intervening
+compiler/bin/gamma review "$b/kiln.gamma" --brief --out "$d/report"
+z3 "$d/report/current/receipt-intervention-0.smt2"
+node --test "$b/review.test.mjs"
+```
+
+The [replay](../../../../compiler/bin/model/receipt-intervention-run.mjs)
+holds the live read at its adapter. It checks the saved state,
+arguments, request, receipt, times and claim through the inserted
+decision. The [comparison](../../../../compiler/bin/model/receipt-interventions.mjs)
+requires a prior proof that the direct and immediate displays agree.
+In the short example the machine packed one piece and the caller
+reports two. The lookup still returns one. Filed changes to Check.
+
+Both the timeout and interrupted-owner versions are in
+`evidence.receiptInterventions`. The brief picks a single changed
+example and keeps the scope of the proof beside it. Additional
+programs in [the tests](review.test.mjs) can require more than one
+condition, allow several public answers or cancel a lookup by
+reentering a state. A disagreement between a proof and the simulated
+execution fails review.
