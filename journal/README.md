@@ -835,3 +835,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 763. [One request can settle only once](2026-12-18-one-request-one-settlement.md) An ignored loss spends the only remaining reply. A sibling or a replacement changes the proof.
 764. [Which request timed out?](2026-12-18-which-loss.md) Payout can exclude Cancelled after a check fails, even though a lost cancellation can still finish that way.
 765. [When the explanation stays the same](2026-12-18-the-reason-for-stopping.md) The transfer can still say “stock changed” after changing which answer the caller treats as final.
+766. [The last three examples needed unusual replies](2026-12-18-the-last-open-answers.md) A fresh database read accounted for each of 563 open values. Equal identifiers and a reply for the wrong file mattered.

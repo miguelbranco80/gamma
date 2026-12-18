@@ -221,7 +221,7 @@ supply those.
 ### Which answers can a write loss rule out?
 
 After collecting the single-file history, run
-`node 04-bench/auto-holdout/loss-answers.mjs "$dir"` with the same
+`node 04-bench/auto-holdout/loss-answers.mjs "$out"` with the same
 directory. The [script](loss-answers.mjs) verifies the archived reports
 and sources, rebuilds each eligible [loss proof](../automatic/README.md#can-a-later-refusal-erase-an-earlier-loss)
 and runs Z3 again on the saved certificate.
@@ -235,6 +235,51 @@ Removing those questions would hide 32 exclusions. These totals count
 programs with related edits and include programs with other findings.
 They measure conditional exclusions, with no estimate of how often the
 events occur or whether a business requirement was met.
+
+### Can a caller actually see the other 563 values?
+
+With the same `plan` and `single` results, run the [SQLite audit](loss-histories.mjs).
+
+```sh
+node 04-bench/auto-holdout/loss-histories.mjs "$out" > "$out/loss-histories.jsonl"
+tail -1 "$out/loss-histories.jsonl"
+```
+
+We found all **563** in 128 programs. We ran 777 histories. Of those,
+749 finished after the selected loss. One terminal read can supply several
+examples. The audit repeats the 1,100 solver answers and 506 answers
+for [conditional checks](../automatic/README.md#can-the-action-and-its-explanation-disagree),
+including 420 repeated steps. It rejects any history giving an excluded
+answer. Each terminal example has to survive a fresh read of the worker
+database. The [observer](loss-history-store.mjs) compares the request at
+handoff with the durable claim and accepted reply. Seventeen edits to
+that evidence must each defeat the audit.
+
+| Example that reached an open value | Questions |
+| --- | ---: |
+| [Crates](loss-history-supply.mjs) used a reference or identifier as text, or reported a successful move | 280 |
+| A receipt had an empty reference | 26 |
+| A receipt identified another transfer | 2 |
+| A refusal gave a stopped phase and zero units | 56 |
+| [Other apps](loss-history-run.mjs) with scripted replies | 196 |
+| Two independent fields happened to agree | 2 |
+| A reply named a different file | 1 |
+
+We wrote the schedules by hand. The automatic part derives the exclusions
+and the questions. In Crates the [recipient](supply/sqlite.mjs) keeps its
+own SQLite record. Both revisions deliberately have the same text, which
+can hide a mix-up. The other apps use typed mocks.
+
+Pickup `acfa61` can continue when the lease equals the parcel. Radio
+`c9fe69` needs the track and slot to coincide for this echoing schedule.
+Captions `5949d3` requires distinct names and asks for the English file on
+the French lane. Echoing the request gives `held` before the write.
+A typed reply naming the French file lets the write time out and gives
+`audit`. The distinction matters when deciding what a real adapter can do.
+
+This accounts for the selected values individually across these related
+edits. The result leaves other combinations, real provider behavior and
+eventual completion open.
 
 ### Can a receipt confirm another request?
 

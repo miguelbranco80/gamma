@@ -3876,7 +3876,7 @@ draining. All sixteen histories use the compiled application in SQLite.
 This proves neither that the loss occurs nor that the program finishes.
 The service can record the request with no answer reaching Gamma. The
 check concerns successful managed decisions and reads, with no upgrades
-or external changes to storage. See the [corpus replay](../auto-holdout/README.md#which-answers-can-a-write-loss-rule-out).
+or external changes to storage. In the [historical replay](../auto-holdout/README.md#can-a-caller-actually-see-the-other-563-values), 235 answers were excluded and each of the other 563 had a concrete example with the managed runtime and scripted services.
 
 ### Can the action and its explanation disagree?
 
