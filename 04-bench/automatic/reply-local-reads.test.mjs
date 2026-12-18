@@ -94,6 +94,12 @@ test("the same terminal tag and full field count can describe the wrong ledger e
   const loaded=JSON.parse(readFileSync(join(proof,"report.json"),"utf8"));
   assert.equal(loaded.evidence.replyCoverage.totals.open,0);
   assert.match(brief(loaded),/both show input.posting/);
+  const busy=structuredClone(loaded);
+  busy.evidence.currentEvaluations={status:"incomplete",summary:"Incomplete rule analysis."};
+  const note=brief(busy);
+  assert.match(note,/Incomplete rule analysis/);
+  assert.match(note,/both show input.posting\.\n  SQLite · Changing only input.entry changed the stored result/);
+  assert.ok(note.split("\n").length<=11);
   loaded.evidence.replyLocalReads.rows[0].examples.pop();
   assert.doesNotMatch(brief(loaded),/both show|stored result/);
   for (const e of f.row.examples) {

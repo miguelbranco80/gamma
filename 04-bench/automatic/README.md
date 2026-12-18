@@ -2945,7 +2945,7 @@ Run `compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma --brief` a
 * At the `Recorded` commit both `v2.receipt` and `v2.entry` show `input.posting`. The proved equations give the same source for both fields on every covered return. We compare within a public view because two versions can intentionally expose the same number.
 * In a pair of SQLite histories the bound Writer gets a different entry for one ticket. The caller stores that different entry. Every public view at that commit remains identical. See `examples[].change.kind` equal to `hidden` in `evidence.replyLocalReads.rows[]`. The two histories must agree on the other ticket, all earlier caller inputs and the waiting subject. The remote reply and the local payload must each differ in one field.
 
-The first statement is conditional on commit and a successful read. The second is an example. A service can intentionally keep internal data private. Neither fact by itself makes the program invalid.
+When other checks need attention the brief keeps both lines together before routine facts. The first statement is conditional on commit and a successful read. The second is an example. A service can intentionally keep internal data private. Neither fact by itself makes the program invalid.
 
 ### Same final state, different text
 

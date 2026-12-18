@@ -1025,6 +1025,15 @@ export function brief(r,out) {
     // allowed by an executable guard. The samples themselves use guards.
     const deliveries=!pair && r.status==="analyzed" ? localHighlights(e.replyLocalReads,digest)
       .find(group=>group.every(s=>short(s)===s)) : undefined;
+    // A two-line local example includes an actual stored change that
+    // every public view hid. Reserve both lines before routine facts.
+    // Keep any neighbouring reply table whole or leave it to the report.
+    const hidden=deliveries?.length===2 && lines.length+deliveries.length<=limit;
+    if (hidden) {
+      if (lines.length+deliveries.length+tables.length>limit) tables.length=0;
+      tables.unshift(...deliveries);
+      tables.forEach(add);
+    }
     if (!pair && r.status==="analyzed") for (const line of ticketExamples(e.replyLocalReads,digest,true))
       if (lines.length<limit && short(line)===line) add(line);
     const effect=canShow && briefInfluence(e,out);
@@ -1041,7 +1050,7 @@ export function brief(r,out) {
     // that fits on its own. Charge at most two extra lines, and only
     // for actual restart findings with a complete caller sequence.
     const withRestart=limit+Math.min(2,lines.length-beforeRestart);
-    if (deliveries && lines.length+deliveries.length+tables.length<=withRestart) {
+    if (!hidden && deliveries && lines.length+deliveries.length+tables.length<=withRestart) {
       limit=withRestart;
       tables.push(...deliveries);
     }
