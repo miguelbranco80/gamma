@@ -215,6 +215,9 @@ test("missing or unfamiliar projected controls cannot be explained away as ignor
     ["p.handlers[0].names=[]","open",/names/],
     ["p.handlers[0].names={t1:{cancel:true}}","open",/names/],
     ["p.handlers[0].names={route:'clock'}","open",/names/],
+    ["p.handlers[0].openGuard=false","open",/openGuard/],
+    ["p.handlers[0].openGuard={cancel:true}","open",/openGuard/],
+
     ["p.handlers[0].newEffects=[]","open",/newEffects/],
     ["p.handlers[0].routes[0].newEffects=[]","open",/newEffects/],
     ["p.handlers[0].routes[0].sends.push(p.handlers[0].routes[0].sends[0])","disagreement",/coverage/],

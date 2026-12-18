@@ -91,6 +91,10 @@ map of arithmetic terms to local names. It checks the shape of the map
 and ignores the spellings when computing queue actions. The same test
 puts two possible exits under a named condition and changes one
 entry into a stay. This must still stop the proof.
+A handler marked `openGuard: true` admits both outcomes in the
+scalar analysis. The queue graph checks every exit anyway. It accepts
+that exact marker, rejects malformed values and still fails if the
+two exits disagree on queue actions.
 
 Look at `evidence.writeBatches.control` in `report.json`. For a [small class of programs](../automatic/README.md#which-requests-received-an-answer), [review](../../compiler/bin/model/batch-control.mjs) compares **all** exits from each handler. Their state, entry versus stay, and number of sends have to agree. A stay consumes one live slot and adds at most one. An entry drops all outstanding attempts before queuing up to four. This gives a finite graph even if data values vary without bound. For every reachable tag and queue length it tries each position and reply tag. A node may be idle without being terminal.
 

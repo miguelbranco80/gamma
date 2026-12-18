@@ -37,7 +37,10 @@ function controls({machine:m,layout},plan) {
     const h = plan.handlers.find(h=>h.from===from && h.event===event);
     requireThat(h && unseen.delete(h) && h.line===line && Array.isArray(h.routes) && h.routes.length,
       "Missing decision at L"+line);
-    keys(h,["from","event","line","domain","valid","shape","slots","vars","routes","sites","names","ambient"],"Decision");
+    // The scalar solver may have to admit both outcomes. This graph
+    // already counts every exit, including both sides of such a test.
+    const marker=h.openGuard===true?["openGuard"]:[];
+    keys(h,["from","event","line","domain","valid","shape","slots","vars","routes","sites","names","ambient",...marker],"Decision");
     // Arithmetic names label existing terms only. Do not interpret
     // their spelling as a condition, data source or queue operation.
     requireThat(h.names && typeof h.names==="object" && !Array.isArray(h.names) &&
