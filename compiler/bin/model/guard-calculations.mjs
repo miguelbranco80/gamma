@@ -8,7 +8,7 @@ import {ArithmeticError,RefinementError} from "../../../runtime/src/index.ts";
 import {exchange,guardCoverage} from "./guard-evidence.mjs";
 import {replayRules} from "./guard-calculation-replay.mjs";
 import {atEverySend} from "./guard-calculation-source.mjs";
-import {inductionPlan} from "./induction.mjs";
+import {certifiedInputs,inductionPlan} from "./induction.mjs";
 import {guardPlan} from "./guard-provenance.mjs";
 import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -90,7 +90,7 @@ export function ruleQueries(p,checks) {
   return groups;
 }
 
-export async function guardCalculations(compiler,file,digest,out,count) {
+export async function guardCalculations(compiler,file,digest,out,count,facts) {
   if (count===0) return;
   const result={status:"unavailable",digest,
     scope:"Evaluating enforce predicates on typed exchanges in source order. Earlier checks must accept. "+
@@ -121,7 +121,8 @@ export async function guardCalculations(compiler,file,digest,out,count) {
       writeFileSync(join(out,proof.file),script,{flag:"wx"});
     }
     const rows=[],pending=[];
-    let attempts=0,refinements=0,plan;
+    let attempts=0,refinements=0,plan,premises;
+    const inputs=()=>premises??=certifiedInputs(plan,facts);
     for (const {check,tests,text} of groups) for (const test of tests) {
       const {row,bad}=test;
       row.status=answer(expected.slice(3*rows.length,3*rows.length+3));
@@ -133,9 +134,9 @@ export async function guardCalculations(compiler,file,digest,out,count) {
       if (row.status==="open" && refinements++<8) {
         try {
           plan??=inductionPlan(compiler,file,digest);
-          const source=atEverySend(plan,check,test,out,rows.length);
+          const source=atEverySend(plan,check,test,out,rows.length,inputs);
           if (source) row.atSource=source;
-          else pending.push({check,test});
+          if (!source || source.induction) pending.push({check,test});
         } catch(e) {row.sourceGap=e.message.slice(0,160);}
       }
       rows.push(row);
@@ -177,7 +178,7 @@ function confirmedFailure(run,rows,digest) {
       !/^[a-f0-9]{64}$/.test(f.queryDigest)) return;
   const {operation,reply,label,line}=f.target;
   if (reply && f.event!==operation+"::"+reply) return;
-  if (rows?.some(r=>r.status==="open" && !r.atSource && r.operation===operation &&
+  if (rows?.some(r=>r.status==="open" && r.operation===operation &&
       r.reply===reply && r.name===label && r.line===line)) return f;
 }
 

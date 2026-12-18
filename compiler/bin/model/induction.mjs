@@ -340,6 +340,21 @@ export function inductRelations(model, out, file) {
   return { stats, proof: certify(model, version, out, file) };
 }
 
+// Rebuild the very same certificate before using a state fact in a new
+// query. Keep the original counter declarations and pre-state variables.
+// In particular, a missing count must never turn into a false premise.
+export function certifiedInputs(plan,facts) {
+  if (facts?.status!=="proved" || facts.digest!==plan.digest || !Array.isArray(facts.states) ||
+      !same(facts.proof?.expected,["sat","unsat"])) return;
+  const model=prepare(plan);
+  if (!same([...model.states.keys()],facts.states.map(s=>s.tag))) return;
+  model.states=new Map(facts.states.map(s=>[s.tag,s]));
+  model.rules=facts.prerequisites??[];
+  if (hash(certificate(model))!==facts.proof.digest) return;
+  const before=new Map(model.steps.map(({h,pre})=>[h,invariant(model.states.get(h.from),pre)]));
+  return {header:model.header,before,digest:facts.proof.digest};
+}
+
 // A relation may be certified together with its enclosing rule. Archive
 // the same final conjunction the independent induction pass checked.
 export { candidates as relationCandidates, certificate as relationCertificate };
@@ -386,7 +401,7 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false 
   const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
   const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
   stats.evaluationChecks = checks.checks;
-  if (evaluationsOnly) return { status: "proved", digest: plan.digest, proof, evaluation, gaps,
+  if (evaluationsOnly) return { status: "proved", digest: plan.digest, proof, evaluation, gaps, states:all,
     guards:plan.guards, assignments:plan.assignments };
   const requests = operations.map(({ operation, kind }) => {
     const maxima = all.filter(s => !s.excluded).map(s => s.facts.find(f => f.a === count(operation) && f.op === "<=" && Number.isSafeInteger(f.b))?.b);

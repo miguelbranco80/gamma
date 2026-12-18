@@ -13,7 +13,7 @@ const limits={bytes:4<<20,sites:48};
 const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const local=t=>t.replace(/\b([tx]\d+|oldTyped|oldAccepts|newAccepts)\b/g,"guard_$1");
 
-export function atEverySend(plan,check,test,out,index) {
+export function atEverySend(plan,check,test,out,index,inputs) {
   const {operation,query:q,readonly}=check;
   if (q.queue || q.joins.length) return;
   const {assignments:a,guards:g}=plan;
@@ -31,16 +31,27 @@ export function atEverySend(plan,check,test,out,index) {
     if (!part.linked.some(x=>x.startsWith("request."))) return;
     requireThat(!header || header===part.header,"Different rule definitions across send sites");
     header=part.header;
-    choices.push(and([h.domain,h.valid,r.when,send.when,part.condition]));
+    choices.push({h,when:and([h.domain,h.valid,r.when,send.when,part.condition])});
     sites.push({from:h.from,event:h.event,line:send.line,linked:part.linked});
   }
   if (!sites.length) return;
-  const domain=or(choices);
   const requires={digest:plan.digest,assignments:a.proof.digest,guards:g.proof?.digest,sites};
-  const script="; Conditions at every "+operation+" send for rule "+test.row.name+"\n; "+
-    JSON.stringify(requires)+"\n"+plan.smt+header+ask(domain)+ask(and([domain,local(test.bad)]));
-  const expected=solve(script,limits,4000).split("\n");
-  if (!same(expected,["sat","unsat"])) return;
+  function query(premises) {
+    const domain=or(choices.map(({h,when})=>and([when,premises?.before.get(h)??"true"])));
+    const script="; Conditions at every "+operation+" send for rule "+test.row.name+"\n; "+
+      JSON.stringify(requires)+"\n"+(premises?.header??plan.smt)+header+
+      ask(domain)+ask(and([domain,local(test.bad)]));
+    return {script,expected:solve(script,limits,4000).split("\n")};
+  }
+  let {script,expected}=query();
+  if (!same(expected,["sat","unsat"])) {
+    if (!same(expected,["sat","sat"]) || !sites.some(s=>s.from!==null)) return;
+    const prior=inputs?.();
+    if (!prior) return;
+    requires.induction=prior.digest;
+    ({script,expected}=query(prior));
+    if (!same(expected,["sat","unsat"])) return;
+  }
   const proof={digest:hash(script),expected};
   if (out) {
     proof.file="rule-sends-"+index+".smt2";

@@ -23,7 +23,7 @@ try {
   facts={status:"unverified",error:e.message};
 }
 const decisions=evaluationSummary(facts,run);
-const rules=decisions.digest && await guardCalculations(compiler,file,decisions.digest,dir,count);
+const rules=decisions.digest && await guardCalculations(compiler,file,decisions.digest,dir,count,facts);
 const report=includeRuleChecks(decisions,rules,count);
 if (dir) {
   const proof={summary:report,facts,run};

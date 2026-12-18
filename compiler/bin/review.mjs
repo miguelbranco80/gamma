@@ -359,7 +359,7 @@ async function inspect(name, file, observeWrite, peer) {
   const decisions=evaluationSummary(facts,expressions);
   const count=report.evidence[name+"Contract"]?.runtimeChecks?.length??0;
   const checks=count && decisions.digest ?
-    await guardCalculations(compiler,file,decisions.digest,out && dir,count):undefined;
+    await guardCalculations(compiler,file,decisions.digest,out && dir,count,facts):undefined;
   const evaluations=includeRuleChecks(decisions,checks,count);
   report.evidence[name+"Evaluations"]=evaluations;
   if (evaluations.status==="failed" && !expressions?.firstFailure)

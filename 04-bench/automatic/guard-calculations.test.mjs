@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {fileURLToPath} from "node:url";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
+import {readFileSync} from "node:fs";
+import {certifiedInputs,inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {guardCalculations,checkedRules,includeRuleChecks,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
 import {guardPlan} from "../../compiler/bin/model/guard-provenance.mjs";
@@ -234,5 +236,48 @@ test("a protocol example or a changed replay cannot supply a failing execution",
     const unconfirmed=includeRuleChecks(safe,edited,1);
     assert.equal(unconfirmed.status,"incomplete");
     assert.equal(unconfirmed.failure,undefined);
+  }
+});
+
+test("every stored value can protect a later request, including arbitrarily many order changes",async t=>{
+  const base=source.replace("Plan(Cases)","Plan(Cases) Edit(Cases)")
+    .replace("v1 { Ready ","v1 { Ready(Cases) ").replace("enter Ready","enter Ready(5)")
+    .replace("state Ready {","state Ready(n) {\n    on Edit(x) => if x > 0 { stay Ready(x) } else { stay Ready(n) }")
+    .replace("send Carrier.quote(count,","send Carrier.quote(n,").replace("ignore Plan","ignore Plan ignore Edit");
+  for (const update of ["safe","start","edit"]) {
+    const text=update==="safe"?base:update==="start"?base.replace("Ready(5)","Ready(0)"):base.replace("x > 0","x >= 0");
+    const {file,dir}=fixture(t,text+"\ncontract { "+minimum+" }");
+    const p=invoke(dir,gamma,["verify",file,"--json","--require","Evaluations","--out","proof"]);
+    assert.equal(p.status,update==="safe"?0:1,p.stdout);
+    const v=JSON.parse(p.stdout),a=v.evaluations;
+    const {atSource,protocol}=a.rules.rows[0];
+    assert.equal(protocol.tuple.request.cases,0);
+    if (update==="safe") {
+      const root=dir+"/proof/evaluations";
+      const {facts}=JSON.parse(readFileSync(root+"/checks.json","utf8"));
+      assert.equal(a.status,"proved");
+      assert.equal(atSource.induction,facts.proof.digest);
+      rerunProof(facts,root,["sat","unsat"]);
+      rerunProof(atSource,root,["sat","unsat"]);
+      const plan=inductionPlan(gamma,file,a.digest);
+      assert.equal(certifiedInputs(plan,facts).digest,atSource.induction);
+      const stale=structuredClone(facts);
+      stale.states[0].excluded=!stale.states[0].excluded;
+      assert.equal(certifiedInputs(plan,stale),undefined);
+      const open=await guardCalculations(gamma,file,a.digest,undefined,1,stale);
+      assert.equal(open.status,"incomplete");
+      assert.equal(open.rows[0].atSource,undefined);
+      assert.equal(open.replay.firstFailure,undefined);
+      const brief=invoke(dir,gamma,["review",file,"--json"]);
+      const e=JSON.parse(brief.stdout).evidence;
+      assert.equal(e.currentEvaluations.status,"proved",e.currentEvaluations.summary);
+      assert.equal(e.currentEvaluations.rules.rows[0].atSource.induction,e.currentInduction.proof.digest);
+      continue;
+    }
+    assert.equal(atSource,undefined);
+    assert.equal(a.status,"failed",a.summary);
+    const actions=a.failure.trace.slice(1).map(x=>x.event);
+    assert.deepEqual(actions.map(e=>e.kind),update==="start"?["Plan"]:["Edit","Plan"]);
+    if (update==="edit") assert.equal(actions[0].payload,0);
   }
 });
