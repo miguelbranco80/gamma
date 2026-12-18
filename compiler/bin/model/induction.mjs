@@ -7,9 +7,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkDecisions, CoverageError } from "./decision-coverage.mjs";
 import { checkSourceGuards } from "./guard-source.mjs";
-import { checkSourceAssignments } from "./assignment-source.mjs";
+import { checkLocalReplies, checkSourceAssignments } from "./assignment-source.mjs";
 import { checkSourceViews } from "./view-source.mjs";
-import { hash, requireThat } from "./load.mjs";
+import { hash, requireThat, same } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
 import { requestLimits } from "./request-limits.mjs";
@@ -31,7 +31,7 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut, viewOut = guardOut } = {}) {
+export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut, viewOut = guardOut, replyOut = guardOut } = {}) {
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
   const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
@@ -42,6 +42,7 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   plan.guards = checkSourceGuards(plan,guardOut);
   plan.assignments = checkSourceAssignments(plan,guardOut);
+  if (events) plan.localReplyValues = checkLocalReplies(plan,replyOut);
   if (views && plan.replySchema.views.length) {
     plan.viewProjection = checkSourceViews(plan,viewOut);
     for (const v of plan.viewReads.views) for (const arm of v.arms) delete arm.source;
@@ -412,6 +413,19 @@ export function sourceFacts(compiler, file, out) {
   try {
     plan = inductionPlan(compiler, file, undefined, {guardOut:out});
     const result={...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
+    if (plan.handlers.some(h=>h.routes.some(r=>r.localReplies.length))) {
+      try {
+        const events=inductionPlan(compiler,file,plan.digest,{events:true,replyOut:out});
+        const sites=p=>p.handlers.flatMap(h=>h.routes.map(r=>
+          [h.from,h.event,h.line,r.to,r.line,r.localReplies.length]));
+        if (!same(sites(plan),sites(events)))
+          throw new CoverageError("Event projection has different local reply sites");
+        result.localReplyValues=events.localReplyValues;
+      } catch (error) {
+        if (error instanceof CoverageError) throw error;
+        result.localReplyValues={status:"unverified",error:error.message.slice(0,300)};
+      }
+    }
     if (plan.replySchema.views.length) {
       try {
         const reads=inductionPlan(compiler,file,plan.digest,{views:true,viewOut:out});

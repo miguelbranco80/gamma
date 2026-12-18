@@ -91,11 +91,12 @@ pub(super) fn steps(p: &Program, block: &[Stmt]) -> String {
                 op,
                 subject,
                 value,
+                line,
                 ..
             } => {
                 let key = string(&format!("{external}.{op}"));
                 format!(
-                    r#"{{"reply":{key},"evaluate":[{},{}]}}"#,
+                    r#"{{"reply":{key},"line":{line},"evaluate":[{},{}]}}"#,
                     term(subject),
                     term(value)
                 )

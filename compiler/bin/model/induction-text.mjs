@@ -176,6 +176,12 @@ export function printInduction(r, log = console.log) {
   if (a?.fields) log("  Compared "+a.checked+" of "+a.fields+
     " saved or outgoing values with "+(a.task?"the generated task checkpoints":"the source")+". "+a.inactive+
     " inactive on these paths, "+a.open+" open."+(a.unlisted?" Some declarations could not be enumerated.":""));
+  const replies=r.localReplyValues;
+  if (replies?.fields || replies?.unlisted) log("  Compared "+replies.checked+" of "+replies.fields+
+    " local reply fields with the source, including which item receives the answer. "+
+    replies.inactive+" inactive, "+replies.open+" open."+
+    (replies.unlisted?" Some replies could not be enumerated.":""));
+  if (replies?.status==="unverified") log("  Local reply comparison unavailable.",replies.error);
   const v=r.viewProjection;
   if (v?.pairs) log("  Compared "+v.checked+" of "+v.pairs+
     " public reads with the view code, one per transition and view. "+v.infeasible+" impossible, "+

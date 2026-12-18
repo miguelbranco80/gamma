@@ -19,7 +19,8 @@ function mismatch(header,row) {
   const inputs=Object.entries(row.vars).filter(([,id])=>values.has(id))
     .map(([k,id])=>k+"="+values.get(id));
   const wrong=row.terms.filter(t=>values.get(t.bad)==="true").map(({slot:s})=>
-    (s.operation?s.operation+" #"+s.send+" ":s.to+" ")+s.field);
+    (s.reply?s.operation+" reply #"+s.reply+" L"+s.replyLine+" ":
+      s.operation?s.operation+" #"+s.send+" ":s.to+" ")+s.field);
   throw new CoverageError("Solver values disagree with the source at "+row.at+
     (wrong.length?" for "+wrong.join(", "):"")+(inputs.length?" on scalar inputs "+inputs.join(", "):""));
 }
@@ -28,8 +29,13 @@ export function checkSourceAssignments(plan,out) {
   return withCoverage(()=>compare(plan,out));
 }
 
-function compare(plan,out) {
-  const {fields,handlers,unlisted}=assignments(plan);
+// The event projection keeps the arguments of each local reply.
+export function checkLocalReplies(plan,out) {
+  return withCoverage(()=>compare(plan,out,true));
+}
+
+function compare(plan,out,local=false) {
+  const {fields,handlers,unlisted}=assignments(plan,local);
   const summary={fields,checked:0,inactive:0,open:fields,unlisted,rows:[]};
   if (plan.assignmentSource.task) summary.task=true;
   if (!handlers.length) return summary;
@@ -69,7 +75,7 @@ function compare(plan,out) {
   cache.set(digest,answers);
   summary.proof={digest,expected:[...answers]};
   if (out) {
-    summary.proof.file="source-assignments.smt2";
+    summary.proof.file=local?"source-local-replies.smt2":"source-assignments.smt2";
     writeFileSync(join(out,summary.proof.file),script,{flag:"wx"});
   }
   return summary;

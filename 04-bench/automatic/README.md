@@ -2945,14 +2945,15 @@ remaining 512, including 18 inactive positions. We used the same
 | --- | ---: | ---: | ---: | ---: |
 | Conditions per branching handler | 646 | 0 | 0 | 1,292 |
 | Saved fields, request arguments and timing | 16,434 | 1,358 | 0 | 5,912 |
+| Local reply subjects and answers | 42 | 0 | 0 | 6 |
 | Public reads per exit and view version | 3,865 | 1 | 0 | 15,464 |
 
 Five view arms have no incoming transition. They are listed separately.
 The impossible read follows the false branch of `person == person`.
 The source comparison checks local calculations on the supplied
 domains. For example, the solver can consider a successful lookup
-that a real bank would never return. The table excludes unprojected
-effects such as local reply bodies, database writes and delivery.
+that a real bank would never return. The last two rows use the event and public read projections.
+The table excludes database writes, host decisions and delivery.
 
 In [Payout](../exp2-payout/payout.gamma) changing the order of the
 prefix and the request identifier keeps the approval branch intact.
@@ -2971,11 +2972,12 @@ node 04-bench/automatic/guard-source-audit.mjs --complete --history "$HISTORY" \
 ```
 
 Use a completed [historical run](../auto-holdout/README.md) for
-`$HISTORY`. `--complete` requires both field and read coverage and fails
-on an open comparison or a read without a successful result. Add
-`--mutate` to invert every branch exit, change each checked assignment
-and change one active field of each checked public result. CI does this
-on six programs covering 77 exits, 929 assignments and 103 public reads.
+`$HISTORY`. `--complete` requires field, local reply and read coverage.
+An open comparison or a read without a successful result fails the audit.
+Add `--mutate` to invert every branch exit, change each checked assignment
+or local reply field and change one active field of each checked public result.
+CI does this on six programs covering 77 exits, 929 assignments,
+20 local reply fields and 103 public reads.
 
 ### Where does the record rule apply?
 
@@ -3033,8 +3035,41 @@ node --test 04-bench/automatic/{guard-prefix-safety,assignment-admission,assignm
 
 The comparison uses these conditions to exclude impossible examples.
 It assumes no external service response and does not certify an actual
-commit. The local reply check here tests the declared constraints. A
-reply can carry a different well-typed receipt.
+commit. A reply can carry a different well-typed receipt.
+
+### Who receives which receipt?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --out "$out/writer"
+z3 "$out/writer/current/source-local-replies.smt2"
+node --test 04-bench/automatic/{assignment-local-reply,local-reply-source}.test.mjs
+node 04-bench/automatic/guard-source-audit.mjs --replies --mutate \
+  04-bench/exp4-payments/writer.gamma 04-bench/exp5-publish/indexer.gamma
+```
+
+The [Writer](../exp4-payments/writer.gamma) executes `reply Ledger.record(s.head, receipt)`.
+It may start watching the next payment in the same step. The solver could
+accidentally use the next payment's ID, or return the bank posting reference
+in place of the ledger entry. Both mistakes leave the destination and
+types unchanged.
+
+See `evidence.currentInduction.localReplyValues`. The [comparison](../../compiler/bin/model/assignment-query.mjs)
+uses the event projection, which retains both arguments. It reconstructs the
+source expressions and checks the operation, line, position among sends,
+the condition for issuing each reply and each active field. A second reply
+on the same line has a separate position. The two successful Writer exits
+supply ten fields each. [Indexer](../exp5-publish/indexer.gamma) supplies
+eleven on each of two exits. Rerunning the Writer proof should give two
+`sat` answers for active fields and `unsat` for any difference.
+
+[Negative controls](local-reply-source.test.mjs) include a changed
+projection that passes structural coverage and stops CLI review. A missing
+scalar remains open. An [invalid reply](assignment-local-reply.test.mjs)
+can prevent either argument from being committed. An accurate translation
+can still faithfully describe an incorrect program. Checking the original
+queue, a caller's subsequent actions and a host's attestation requires
+different evidence.
 
 ### What does a task comparison start from?
 

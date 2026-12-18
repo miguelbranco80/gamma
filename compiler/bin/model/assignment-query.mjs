@@ -13,7 +13,7 @@ function check(ok,reason) {
 const timing={timeout:"timeout",safe_until:"safeUntil"};
 
 // Index by original state and event, including straight-line handlers.
-export function assignments(plan) {
+export function assignments(plan,local=false) {
   const {guardSource,assignmentSource:src}=plan;
   check(Array.isArray(guardSource) && Array.isArray(src?.straight) &&
     Array.isArray(src?.schemas?.saved) && Array.isArray(src?.schemas?.sent),"missing source inventory");
@@ -31,6 +31,22 @@ export function assignments(plan) {
     sources.delete(k);
     let count=0;
     for (const r of h.routes) {
+      if (local) {
+        const answers=r.localAnswers??[];
+        check(Array.isArray(answers) && answers.length===r.localReplies.length,
+          "missing or repeated local reply at L"+r.line);
+        for (const a of answers) {
+          check(a && plan.replySchema.operations.some(o=>o.mode==="local" && o.operation===a.operation) &&
+            Number.isSafeInteger(a.line) && a.line>0 && Number.isSafeInteger(a.before) &&
+            a.before>=0 && a.before<=r.sends.length,"unexpected local reply at L"+r.line);
+          const decl=sent.get(a.operation);
+          if (!decl) {unlisted++; continue;}
+          check(decl.kind==="local" && decl.names.length===1,"unexpected reply operation at L"+r.line);
+          if (!decl.reply) {unlisted++; continue;}
+          count+=decl.fields.length+decl.reply.length;
+        }
+        continue;
+      }
       const targets=[saved.get(r.to),...r.sends.map(s=>sent.get(s.operation)?.fields)];
       for (const target of targets) {
         if (!target) unlisted++;
@@ -39,7 +55,7 @@ export function assignments(plan) {
     }
     fields+=count;
     if (count && source && !h.openGuard && !h.routes.some(r=>r.variant))
-      handlers.push({h,source,saved,sent});
+      handlers.push({h,source,saved,sent,local});
   }
   check(!sources.size,"unpaired assignment handler");
   return {fields,unlisted,handlers};
@@ -63,7 +79,7 @@ function argumentsFor(send,call,decl,at) {
 }
 
 export function assignmentQuery(plan,sorts,item) {
-  const {h,source,saved,sent}=item;
+  const {h,source,saved,sent,local}=item;
   const result=sourceCases(plan,sorts,h,source,steps);
   if (!result) return;
   const {at,definitions,domain,cases,actual,define,validate}=result;
@@ -71,10 +87,10 @@ export function assignmentQuery(plan,sorts,item) {
   for (const [index,{node,route,env,path,calls}] of cases.entries()) {
     const where={exit:index+1,line:node.line,to:node.to};
     const needs=[],slots=[],enabled=[];
-    let known=true,ordinal=0;
+    let known=true,ordinal=0,replies=0;
     // Check the entire source computation before giving credit even to
     // one field. A failing sibling can prevent the whole commit.
-    function output(args,names,decl,projected,when,call,remote=false) {
+    function output(args,names,decl,projected,when,call,remote=false,rename=k=>k) {
       if (!decl) {known=false;return;}
       if (!decl.length) return;
       const types=shape(decl),values=new Map();
@@ -98,21 +114,39 @@ export function assignmentQuery(plan,sorts,item) {
         check(value?.type===type,"wrong source type for "+field+" at "+at);
         const selected=active(values,field);
         if (!selected) {known=false;return;}
-        const target=projected(field);
-        const slot={...where,...call,field,represented:target!=null};
+        const key=rename(field),target=projected(key);
+        check(target==null || typeof target==="string","invalid term for "+key+" at "+at);
+        const slot={...where,...call,field:key,represented:target!=null};
         slots.push({slot,when,selected,value,target});
       }
     }
-    output([["saved",node.saved]],env,saved.get(route.to),k=>route.updates[k],"true");
+    output([["saved",node.saved]],env,saved.get(route.to),!local && (k=>route.updates[k]),"true");
     for (const {required,call,reply,env:before,when} of calls) {
       if (reply) {
-        // The protocol validates both halves before saving any sibling.
-        // These inputs restrict feasibility but earn no compared fields.
+        // Check both halves on the same path. Use the original schema
+        // for validation and only rename the projected coordinates.
+        const issued=route.localAnswers?.[replies],guard=route.localReplies[replies++];
+        const id={reply:replies,operation:reply.reply,replyLine:reply.line};
+        if (local) {
+          check(issued?.operation===reply.reply && issued.line===reply.line && issued.before===ordinal,
+            "local reply order or operation at "+at);
+          enabled.push({slot:{...where,...id,field:"presence"},when,other:term(guard)});
+        }
         const decl=sent.get(reply.reply);
         if (decl?.kind!=="local" || decl.names.length!==1 || !decl.reply) {known=false;continue;}
-        const [subject,answer]=reply.evaluate;
-        output([["sent."+decl.names[0],subject]],before,decl.fields,null,when);
-        output([["reply",answer]],before,decl.reply,null,when);
+        const [subject,answer]=reply.evaluate,root="sent."+decl.names[0];
+        for (const [part,prefix,expr,schema] of [
+          ["subject",root,subject,decl.fields],["answer","reply",answer,decl.reply],
+        ]) {
+          const rename=k=>part+k.slice(prefix.length);
+          const values=local && issued[part];
+          if (local) {
+            const keys=new Set(schema.map(([k])=>rename(k)));
+            check(values && typeof values==="object" && !Array.isArray(values) &&
+              Object.keys(values).every(k=>keys.has(k)),"unexpected "+part+" field at "+at);
+          }
+          output([[prefix,expr]],before,schema,local && (k=>values[k]),when,id,false,rename);
+        }
         continue;
       }
       if (!call) {
@@ -129,10 +163,11 @@ export function assignmentQuery(plan,sorts,item) {
         return decl.kind!=="local" && Object.hasOwn(timing,name)?send[timing[name]]:send.fields[k];
       };
       const id={send:ordinal,operation:call.operation};
-      output([...args].map(([key,e])=>["sent."+key,e]),before,decl.fields,send && select,when,id,
+      output([...args].map(([key,e])=>["sent."+key,e]),before,decl.fields,!local && send && select,when,id,
         decl.kind==="read" || decl.kind==="write");
-      if (send) enabled.push({slot:{...where,...id,field:"presence"},when,other:term(send.when)});
+      if (!local && send) enabled.push({slot:{...where,...id,field:"presence"},when,other:term(send.when)});
     }
+    if (local) check(replies===route.localReplies.length,"number of local replies at "+at);
     if (!known) continue;
     check(ordinal===route.sends.length,"number of sends at "+at);
     const live=define("Bool",and(path,...needs));

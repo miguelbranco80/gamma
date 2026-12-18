@@ -16,11 +16,12 @@ import {auditAssignments} from "./assignment-audit.mjs";
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const {positionals,values}=parseArgs({allowPositionals:true,options:{
   history:{type:"string"},mutate:{type:"boolean"},assignments:{type:"boolean"},views:{type:"boolean"},
-  complete:{type:"boolean"}
+  complete:{type:"boolean"},replies:{type:"boolean"}
 }});
-if (values.complete) values.assignments=values.views=true;
+if (values.complete) values.assignments=values.views=values.replies=true;
 const summary={plans:0,invalid:0,handlers:0,exits:0,checks:0,changed:0};
 if (values.assignments) summary.assignments={fields:0,checked:0,inactive:0,open:0,answers:0,changed:0};
+if (values.replies) summary.replies={fields:0,checked:0,inactive:0,open:0,answers:0,changed:0};
 if (values.views) summary.views={pairs:0,checked:0,infeasible:0,noResult:0,open:0,unwritten:0,terminal:0,text:0,answers:0,changed:0};
 function inspect(file,dir) {
   const p=inductionPlan(gamma,file,undefined,{guardOut:dir});
@@ -41,6 +42,17 @@ function inspect(file,dir) {
     assert.deepEqual(input.handlers,p.handlers);
   }
   if (values.assignments) auditAssignments(input,p.assignments,dir,values.mutate,summary.assignments);
+  if (values.replies && p.handlers.some(h=>h.routes.some(r=>r.localReplies.length))) {
+    const events=inductionPlan(gamma,file,p.digest,{events:true,replyOut:dir});
+    const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+    assert.equal(hash(raw.source),p.digest);
+    checkDecisions(raw);
+    assert.deepEqual(raw.handlers,events.handlers);
+    assert.deepEqual(raw.handlers.map(h=>h.routes.map(r=>r.localReplies.length)),
+      p.handlers.map(h=>h.routes.map(r=>r.localReplies.length)));
+    auditAssignments(raw,events.localReplyValues,dir,values.mutate,summary.replies,true);
+    if (values.complete) assert.equal(events.localReplyValues.open,0,file+" has unexamined local replies");
+  }
   if (values.views) auditViews(gamma,file,dir,p,values.mutate,summary.views);
   if (values.complete) {
     assert.equal(p.assignments.open,0,file+" has unexamined fields");
@@ -91,5 +103,6 @@ if (values.history) {
 assert.ok(summary.plans>0,"Pass one or more programs or --history DIRECTORY");
 if (values.mutate) assert.equal(summary.changed,summary.exits);
 if (values.assignments && values.mutate) assert.equal(summary.assignments.changed,summary.assignments.checked);
+if (values.replies && values.mutate) assert.equal(summary.replies.changed,summary.replies.checked);
 if (values.views && values.mutate) assert.equal(summary.views.changed,summary.views.checked);
 console.log(summary);

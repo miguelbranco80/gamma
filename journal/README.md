@@ -848,3 +848,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 776. [A faithful copy of the wrong text](2026-12-18-a-faithful-copy.md) The last 19 fields were constructed strings. The customer can see an exact copy of a mistake made earlier.
 777. [Which file did the catalogue get?](2026-12-18-which-file.md) A handler can demand a different answer from the request it sent. The short review can now name both fields.
 778. [How many copies did we book?](2026-12-18-copies-after-restart.md) In three replays the customer sees the same success while the later write changes.
+779. [Which receipt goes back?](2026-12-18-which-receipt.md) Writer can acknowledge a payment and start watching the next one in a single step. Each local answer needs its own check.
