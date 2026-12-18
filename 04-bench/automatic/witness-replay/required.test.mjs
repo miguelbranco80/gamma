@@ -123,3 +123,79 @@ process.exit(r.status ?? 1);
   assert.equal(wrong.execution.observed.state,"Empty");
   assert.equal(right.execution.status,"replayed");
 });
+
+const dispatch = `if manual { send Desk.check(requested, timeout: 1s) enter Pending(manual) }
+    else { send Desk.check(3, timeout: 1s) enter Pending(manual) }`;
+const doors = `module Clearance
+version 1
+type Door = Nat where self > 0 && self <= 3
+external Desk { send readonly check(door: Door, timeout: Duration) -> Released(Door) | TimedOut }
+states v1 { Pending(Bool) terminal Open terminal Locked }
+machine Clearance(requested: Door) uses Desk {
+  init(manual: Bool) => { ${dispatch} }
+  state Pending(manual) {
+    on Desk.check::Released(actual) => {
+      if actual != requested { enter Open } else { enter Locked }
+    }
+    on Desk.check::TimedOut => enter Locked
+  }
+}
+view v1 -> String { Pending(_) => "pending" Open => "open" Locked => "locked" }
+contract { enforce same_door on Desk.check::Released(door, actual) => actual == door }`;
+
+function clearance(t) {
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",'contract { witness opens: view(v1) == "open" }');
+  return (source,status=0,noSolver=false)=>{
+    save("office.gamma",source);
+    if (noSolver) save("z3","#!/bin/sh\nexit 127\n",0o755);
+    const env=noSolver ? {...process.env,PATH:dir+":"+process.env.PATH} : process.env;
+    const r=run(["Example_opens"],status,[],env);
+    assert.deepEqual(r.diagnostics.map(d=>d.code),status ? ["E0828"] : []);
+    assert.equal(r.witnesses[0].modelStatus,"reached");
+    return r.witnesses[0].execution;
+  };
+}
+
+test("the solver proposes inputs, only the corresponding live request can admit the answer",t=>{
+  const run=clearance(t);
+  const one=run(doors);
+  assert.equal(one.status,"replayed");
+  assert.ok(one.explored.admission>0 && one.explored.sqlite>0);
+  assert.equal(one.inputs[0].init.manual,false);
+  assert.notEqual(one.inputs[0].init.requested,3);
+  assert.equal(one.inputs[1].event.payload,3);
+  const both=run(doors.replace(dispatch,
+    "send Desk.check(requested, timeout: 1s) send Desk.check(3, timeout: 1s) enter Pending(manual)"));
+  assert.deepEqual(both.inputs[1].event,{kind:"Desk.check::Released",payload:3,attemptId:2,claimGen:1});
+  assert.equal(both.observed.state,"Open");
+  assert.equal(both.proof.holds,true);
+
+  // The independent choice of a possible send can fit the guard. The
+  // actual command on the manual route always carries the requested door.
+  const wrong=run(doors.replace("if actual != requested","if manual && actual != requested"),1);
+  assert.ok(wrong.admission.explored.satisfiable>0);
+  assert.equal(wrong.status,"unreplayed");
+  assert.ok(wrong.gaps.includes("ContractError"));
+  assert.equal(wrong.explored.sqlite,0);
+  assert.equal(wrong.proof,undefined);
+});
+
+test("solve a joint start and reply after ordinary examples, retaining the original alternative and blocking a missing solver",t=>{
+  const run=clearance(t);
+  const other=run(doors.replace("::TimedOut => enter Locked","::TimedOut => enter Open"));
+  assert.equal(other.status,"other-execution");
+  assert.equal(other.inputs[1].event.kind,"Desk.check::TimedOut");
+  assert.equal(other.admission,undefined);
+  const text=doors.replace("Nat where self > 0 && self <= 3","String").replace("check(3,", 'check("gate",')
+    .replace("if actual != requested",'if actual != "gate"')
+    .replace("=> actual == door",'=> actual == "other" && requested == "sector-3"');
+  const exact=run(text);
+  assert.ok(exact.explored.admission>0 && exact.explored.sqlite>0);
+  assert.equal(exact.inputs[0].init.requested,"sector-3");
+  assert.equal(exact.inputs[1].event.payload,"other");
+  assert.equal(exact.observed.state,"Open");
+  const absent=run(text,1,true);
+  assert.equal(absent.status,"unreplayed");
+  assert.equal(absent.proof,undefined);
+});

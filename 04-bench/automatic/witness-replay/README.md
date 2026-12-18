@@ -33,6 +33,32 @@ node --test 04-bench/automatic/witness-replay/required.test.mjs
 
 The named witness has to exist and hold in both the model and an actual committed example. Another path satisfying the full formula is sufficient. Check `exampleRequired` in the JSON. `E0828` means an example was required and none was supplied. A source proof ruling out every candidate gives `E0827`. If execution contradicts a recorded exclusion, `E0829` blocks the ordinary check too. These [controls](required.test.mjs) include a missing worker, a rejected send, a renamed promise and a changed exclusion.
 
+## Finding a permitted reply
+
+The [ordinary search](../../../compiler/bin/model/witness-search.mjs)
+can try many well-typed replies and miss the only permitted one.
+After those attempts, a [joint query](../../../compiler/bin/model/witness-admission-inputs.mjs)
+can select startup and reply values for one short model trace. It
+considers each candidate request origin. Only the actual claim in a
+fresh store can supply the attempt and accept the response.
+
+Inspect `execution.admission`. The optional search considers at most
+six steps, twelve paths, eight assignments and 256 additional
+decisions. Its replays share the existing allowance of sixteen SQLite
+runs. Unsupported control paths, local peers, omitted predicates or
+inconsistent assignments can leave the example unresolved.
+
+Run `node 04-bench/automatic/witness-replay/permit-matrix.mjs`.
+The [matrix](permit-matrix.mjs) changes the issuing branch, the branch
+allowed to open and whether the selection flag is saved. Independent
+SQLite checks on all 24 programs cover 576 histories. The earlier
+compiler at `1e5d41fe` left all 24 unresolved. With reply admission
+and joint search, the first run reproduced all 14 possible openings
+and excluded eight of ten impossible ones. The other two require
+linking the saved flag to the command actually in flight. Use
+`--observe` to record a compiler's results without requiring those
+improvements.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.

@@ -11,6 +11,7 @@ import { beforeHandoff } from "./scripted-peer.mjs";
 import { evaluate, endpoints, modelStep } from "./witness-condition.mjs";
 import { committed } from "./witness-store.mjs";
 import { localSample } from "./witness-local.mjs";
+import { admittedPaths, limits as admissionLimits, seeds as admissionSeeds } from "./witness-admission-inputs.mjs";
 
 export const bounds = { arguments:8, payloads:8, probes:3, replay:4, elapsedMs:30*86400000,
   steps:32, guided:4096, alternate:1024, extraDepth:8, sqlite:16 };
@@ -32,13 +33,15 @@ export async function search(compiler, file, p, term, witness) {
   }
   const stats=row.explored={ guided:0, alternate:0, matched:0, sqlite:0 };
   const gaps=new Set(), root={ path:[], sent:[], trace:[] };
-  let plain, words;
+  let plain, words, proposal;
   function* choices(prior, guided) {
-    const mode=words?"text":guided?"guided":"alternate";
-    const seeds=prior.frame ? actions([p],[prior.frame],bounds,gaps) : starts([p],bounds);
+    const mode=proposal?"admission":words?"text":guided?"guided":"alternate";
+    const limit=proposal?admissionLimits.attempts:words?textLimits.attempts:bounds[mode];
+    const seeds=proposal ? admissionSeeds(p,proposal,prior,gaps) :
+      prior.frame ? actions([p],[prior.frame],bounds,gaps) : starts([p],bounds);
     const inputs=guided ? replySeeds(model[prior.trace.length],seeds) : seeds;
     for (const { input, execute } of candidates([p],words?words.enrich(inputs):inputs,bounds.probes)) {
-      if (stats[mode]>=(words?textLimits.attempts:bounds[mode]) || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
+      if (stats[mode]>=limit || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
       stats[mode]++;
       const {event}=input;
       if (guided && (event?.kind ?? "init")!==model[prior.trace.length]?.event) continue;
@@ -124,8 +127,22 @@ export async function search(compiler, file, p, term, witness) {
     try { return await guided(root); }
     finally { words=undefined; }
   }
+  // Leave existing examples, including other paths, first in line.
+  // Every proposal goes through the same evaluator and SQLite transaction.
+  async function byAdmission() {
+    if (stats.sqlite>=bounds.sqlite) return;
+    for (const suggestion of admittedPaths(compiler,file,p,model,row,gaps)) {
+      if (stats.admission>=admissionLimits.attempts || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
+      proposal=suggestion;
+      visited.clear();
+      try {
+        const result=await guided(root);
+        if (result) return result;
+      } finally { proposal=undefined; }
+    }
+  }
   try {
-    const result=await guided(root) ?? await byText() ?? await alternate();
+    const result=await guided(root) ?? await byText() ?? await alternate() ?? await byAdmission();
     if (result) return { ...row, ...result, gaps:[...gaps] };
     return { ...row,status:"unreplayed",gaps:[...gaps],reason:"No committed witness in the bounded search" };
   } catch (e) { return { ...row,reason:e.message,gaps:[...gaps] }; }

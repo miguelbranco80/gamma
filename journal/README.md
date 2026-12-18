@@ -918,3 +918,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 846. [Zero workers](2026-12-18-zero-workers.md) The blind build farm catches a lost order for zero and a response just beyond the examples.
 847. [One more than we asked for](2026-12-18-one-more-than-we-asked-for.md) A weaker relation and a better example cover two gaps from the build farm.
 848. [Recorded without a request](2026-12-18-recorded-without-a-request.md) Check the actual settled read and empty queue when an equal count skips the write.
+849. [A reply the store accepts](2026-12-18-a-reply-the-store-accepts.md) Solve for initial and reply values together, then test the real claim.
