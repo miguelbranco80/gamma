@@ -55,6 +55,19 @@ fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Resu
     Ok(prog)
 }
 
+// The binary must never write an artifact or a verification plan after a
+// translation failure. Source values may contain private data.
+#[cold]
+fn compiler_error(line: usize, reason: &'static str) -> ! {
+    #[cfg(test)]
+    panic!("internal compiler error at Gamma line {line}: {reason}");
+    #[cfg(not(test))]
+    {
+        eprintln!("internal compiler error at Gamma line {line}: {reason}");
+        process::exit(1)
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() == 2 && matches!(args[1].as_str(), "--help" | "-h" | "help") {

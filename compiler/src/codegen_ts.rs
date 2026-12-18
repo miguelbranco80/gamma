@@ -1,6 +1,9 @@
 mod field_reads;
-mod protocol;
 pub(crate) mod modules;
+mod protocol;
+mod readback;
+#[cfg(test)]
+mod readback_tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
@@ -966,11 +969,11 @@ fn ts_variant(tag: &str, payload: &VariantPayload) -> String {
 fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &BTreeSet<String>, scope: Option<&str>) -> String {
     match payload {
         TransitionPayload::Unit => format!("{{ tag: \"{}\" }}", tag),
-        TransitionPayload::Expr(e) => format!("{{ tag: \"{}\", value: {} }}", tag, scoped_expr(e, sealed_records, scope)),
+        TransitionPayload::Expr(e) => format!("{{ tag: \"{}\", value: {} }}", tag, render_expr(e, sealed_records, scope)),
         TransitionPayload::Fields(fs) => {
             let body: Vec<String> = fs
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), scoped_expr(v, sealed_records, scope)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), render_expr(v, sealed_records, scope)))
                 .collect();
             format!("{{ tag: \"{}\", value: {{ {} }} }}", tag, body.join(", "))
         }
@@ -1206,6 +1209,13 @@ fn emit_transition(
     match tr {
         Exit::Commit { target, payload, line, entered, timer, .. } => {
             let next_expr = emit_variant_value(&target.tag, payload, sealed_records, None);
+            if !readback::Reader::new(&next_expr, sealed_records, None).state(&target.tag, payload)
+            {
+                crate::compiler_error(
+                    *line,
+                    "emitted TypeScript state disagrees with its transition",
+                );
+            }
             let timers = match timer {
                 Some(t) => format!("[{{ name: \"{}\", delayMs: {} }}] as TimerSpec[]", t.event_name, t.duration_ms),
                 None if *entered => "[] as TimerSpec[]".into(),
@@ -1247,7 +1257,19 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
 }
 
 fn scoped_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&str>) -> String {
-    let emit = |expr: &Expr| scoped_expr(expr, sealed_records, scope);
+    let output = render_expr(expr, sealed_records, scope);
+    if !readback::Reader::new(&output, sealed_records, scope).expression(expr) {
+        crate::compiler_error(
+            expr.line(),
+            "emitted TypeScript expression disagrees with its source",
+        );
+    }
+    output
+}
+
+// Descendants are checked as part of the enclosing expression, once.
+fn render_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&str>) -> String {
+    let emit = |expr: &Expr| render_expr(expr, sealed_records, scope);
     match expr {
         Expr::Ident { name, .. } => {
             if name == "now" { "nowMs".to_string() } else { local_ident(name) }
