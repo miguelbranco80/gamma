@@ -894,3 +894,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 822. [Checking the count while we wait](2026-12-18-checking-the-count-while-we-wait.md) The execution audit independently counts both signs, including deferred steps, and contradicts five damaged equations.
 823. [Can the restarted desk count the shelf?](2026-12-18-can-the-restarted-desk-count-the-shelf.md) The worker exits before or after moving two headsets. All seven desk tables agree after restart. A separate locker read distinguishes the histories.
 824. [When does the old reading disappear?](2026-12-18-when-does-the-old-reading-disappear.md) The one-file review can now find two distinct readings that leave identical rows and pinpoint which decision lost the distinction.
+825. [A bus for eighteen](2026-12-18-a-bus-for-eighteen.md) A quote describes fourteen passengers and twenty seats. The corrected party has eighteen. Two incorrect bookings had identical short reviews.

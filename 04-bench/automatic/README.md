@@ -1031,6 +1031,14 @@ SQLite histories. Relative to the two originals, five of 20 and four of
 relationships. Edits to timing or acknowledgement can preserve every
 one of them.
 
+### How many seats went to the depot?
+
+A teacher asks for 14, corrects to 18, and receives an offer of
+20 seats. [The shuttle](shuttle/README.md) can keep all three numbers
+straight. The independent trial records 37 mismatches in five edits,
+11 invisible on the final school display. Run
+`node --test 04-bench/automatic/shuttle/shuttle.test.mjs`.
+
 ### What if both routes show the wrong number?
 
 [Compare the two paths](receipt-study/README.md#is-a-missing-count-the-same-as-zero)

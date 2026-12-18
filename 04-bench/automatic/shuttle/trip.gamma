@@ -1,0 +1,64 @@
+module SchoolShuttle
+version 1
+
+type Size = Nat where self > 0 && self <= 48
+type Offer { bus: String, asked: Size, seats: Size }
+type Receipt { passengers: Size }
+type Board { message: String, party: Option<Size> }
+
+event { Correct { passengers: Size } }
+external Depot {
+  send readonly quote(trip: String, passengers: Size, timeout: Duration)
+    -> Offered(Offer) | Unavailable | TimedOut
+  send book(trip: String, bus: String, passengers: Size, timeout: Duration)
+    -> Confirmed(Receipt) | Declined | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Finding(Size)
+  Booking(Size)
+  terminal Ready(Size)
+  terminal Full
+  terminal Check
+}
+
+machine Shuttle(trip: String, initial: Size) uses Depot {
+  init() => {
+    send Depot.quote(trip, initial, timeout: 2m)
+    enter Finding(initial)
+  }
+
+  state Finding(party) {
+    on Correct(c) => stay Finding(c.passengers)
+    on Depot.quote::Offered(o) => {
+      if o.asked != initial { enter Check }
+      else {
+        if o.seats < party { enter Full }
+        else {
+          send Depot.book(trip, o.bus, party, timeout: 1m)
+          enter Booking(party)
+        }
+      }
+    }
+    on Depot.quote::Unavailable => enter Full
+    on Depot.quote::TimedOut => enter Check
+  }
+
+  state Booking(party) {
+    ignore Correct
+    on Depot.book::Confirmed(r) => {
+      if r.passengers == party { enter Ready(party) }
+      else { enter Check }
+    }
+    on Depot.book::Declined => enter Full
+    on Depot.book::{TimedOut | UncertainCrash} => enter Check
+  }
+}
+
+view v1 -> Board {
+  Finding(n) => Board { message: "Looking", party: Some(n) }
+  Booking(n) => Board { message: "Booking", party: Some(n) }
+  Ready(n) => Board { message: "Ready", party: Some(n) }
+  Full => Board { message: "Full", party: None }
+  Check => Board { message: "Call depot", party: None }
+}

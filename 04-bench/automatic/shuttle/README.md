@@ -1,0 +1,87 @@
+# How many seats did we actually reserve?
+
+A school asks for a shuttle for 14. Four more people join. Now the
+teacher needs 18. The depot offers a 20-seat bus and confirms that the
+original request was for 14. Book 18.
+
+[The program](trip.gamma) keeps that first number to check the quote,
+accepts corrections until booking starts, and checks the reservation
+before showing Ready. The same trip can legitimately involve three
+different counts. All have the same type.
+
+From the repository root after the standard setup with Node 24, Rust,
+Java, TLC and Z3, run
+
+```sh
+npm ci
+npm run build:compiler
+b=04-bench/automatic/shuttle
+node --test "$b/shuttle.test.mjs"
+d=$(mktemp -d)
+node "$b/reviews.mjs" "$d/reviews" original
+cat "$d/reviews/brief/pair/original/review.txt"
+node "$b/follow.mjs" "$d/reviews" "$d/replayed"
+```
+
+Omit `original` for all 26 invocations. Every invocation gets its own
+directory with [one source file or two](reviews.mjs). No command reads
+the expected results. The [six edits](edits.mjs) each replace one
+expression. The final one is equivalent.
+
+## What the school and depot saw
+
+[Twenty independent schedules](cases.json) give, in order, a name,
+opening count, corrections, quote, booking reply, expected booking
+request, seats recorded by the depot, message, displayed count and
+an optional correction after booking began. A quote pair contains
+the original count echoed by the provider and the bus capacity. A
+numeric confirmation overrides the count requested. A dropped reply
+can leave a real reservation at the test depot.
+
+[The host](trial.mjs) claims the quote before dispatching corrections.
+It checks the generated screen, opens the machine store twice more,
+inspects settled commands and checks a separate SQLite booking record.
+A command over capacity receives a refusal. The [test](shuttle.test.mjs)
+also tries a depot that records one more seat than it reports.
+
+| Edit | Failing schedules | Wrong request | Wrong depot record | Same final screen despite a mismatch |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged | 0 | 0 | 0 | 0 |
+| Book the original count | 10 | 10 | 7 | 4 |
+| Book capacity | 10 | 10 | 7 | 3 |
+| Test fit against the first count | 3 | 3 | 2 | 1 |
+| Compare quote echo with the latest count | 12 | 11 | 10 | 3 |
+| Accept a partial confirmation | 2 | 0 | 0 | 0 |
+| Reverse the operands and the comparator | 0 | 0 | 0 | 0 |
+
+Of the 37 mismatches across 100 schedules with a single bad edit,
+eleven leave the expected final screen intact. After a change from
+16 to 23, a bus with 20 seats should be declined immediately. Testing
+the old count sends a request for 23. The depot refuses it. The screen
+says Full either way.
+
+A different edit sends the correct request for 15 and the provider
+really reserves 14. The school sees Ready for 15. A check of the
+outgoing command alone misses this failure. In the separate adapter
+control the command and receipt both say 18, the notice says Ready
+for 18 and only the depot table reveals 19.
+
+## Read the change through to the depot
+
+At `842af940`, every single file was analyzed.
+Comparing releases reported all five bad edits changed and the rewrite
+preserved. The short single-file reviews of `original` and `capacity`
+were identical. In the opening example the first reserves 14, the
+second 20. The full single-file reviews name the two different sources.
+
+The short paired review of `partial` showed Call depot changing to
+Ready. The full review explained why that mattered. The group grew
+from one to two and the depot confirmed only one seat.
+
+[Follow the paired examples](follow.mjs) to see the effect in fresh
+stores. The script checks both source digests and replays the reported
+inputs. When a trace stops at a request, the test depot finishes the
+trip by accepting an order that fits and declining one that doesn't.
+The output records both the reported difference and that additional
+simulation. The script handles the witness shapes seen in this study.
+A different search result can require reviewing a new shape.

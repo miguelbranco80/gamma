@@ -1,0 +1,22 @@
+[
+  ["exact",21,[],[21,21],"echo",21,21,"Ready",21],
+  ["spare",17,[],[17,24],"echo",17,17,"Ready",17],
+  ["grew",14,[18],[14,20],"echo",18,18,"Ready",18],
+  ["shrunk",24,[19],[24,20],"echo",19,19,"Ready",19],
+  ["noRoom",16,[23],[16,20],"echo",null,null,"Full",null],
+  ["changedTwice",34,[29,16],[34,30],"echo",16,16,"Ready",16],
+  ["backToOriginal",12,[18,12],[12,16],"echo",12,12,"Ready",12],
+  ["wrongEchoMatchesNew",12,[15],[15,18],"echo",null,null,"Call depot",null],
+  ["wrongEcho",12,[15],[11,30],"echo",null,null,"Call depot",null],
+  ["wrongAndSmall",21,[19],[18,15],"echo",null,null,"Call depot",null],
+  ["partlyConfirmed",18,[],[18,24],17,18,17,"Call depot",null],
+  ["tooLate",14,[18],[14,20],"echo",18,18,"Ready",18,20],
+  ["supplierDeclines",15,[13],[15,20],"Declined",13,null,"Full",null],
+  ["confirmationLost",11,[13],[11,13],"TimedOut",13,13,"Call depot",null],
+  ["noOffer",15,[11],"Unavailable","echo",null,null,"Full",null],
+  ["noAnswer",15,[17],"TimedOut","echo",null,null,"Call depot",null],
+  ["downThenUp",24,[17,20],[24,30],"echo",20,20,"Ready",20],
+  ["wholeBus",1,[48],[1,48],"echo",48,48,"Ready",48],
+  ["correctedPartial",12,[15],[12,15],14,15,14,"Call depot",null],
+  ["tooManyConfirmed",12,[10],[12,18],11,10,11,"Call depot",null]
+]
