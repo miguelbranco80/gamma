@@ -18,6 +18,7 @@ import { shortHandle } from "./handle-contrast.mjs";
 import { shortRetry } from "./retry-contrast-text.mjs";
 import { shortOrdering } from "./ordering-contrast-text.mjs";
 import { shortStop } from "./stop-contrast-text.mjs";
+import {terminalAmountLines} from "./terminal-amount-text.mjs";
 import {receiptOriginLines} from "./receipt-origin-text.mjs";
 import {offeredRecordLines} from "./offered-record.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
@@ -944,6 +945,8 @@ export function brief(r,out) {
       const [change]=offeredRecordLines(e,digest,{changesOnly:true});
       if (change && short(change)===change) add(change);
     }
+    if (canShow) for (const line of terminalAmountLines(e,out,true))
+      if (lines.length<limit && short(line)===line) add(line);
     if (canShow && e.receiptOrigins) {
       const change=receiptOriginLines(e,digest,{changesOnly:true}).find(s=>short(s)===s);
       if (change) add(change);

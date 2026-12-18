@@ -1006,7 +1006,23 @@ an extra attempt or a hidden count also prevents the blanket claim.
 
 ```sh
 node --test 04-bench/automatic/terminal-amounts.test.mjs 04-bench/automatic/terminal-amount-atlas.test.mjs
+node --test 04-bench/automatic/terminal-amount-review.test.mjs
+
+d=$(mktemp -d)
+sed 's/Some(s.entry.birds)/Some(if s.entry.birds > 0 { s.entry.birds - 1 } else { 0 })/' \
+  04-bench/field-trial/packet/baseline.gamma > "$d/app.gamma"
+compiler/bin/gamma review "$d/app.gamma" --brief --out "$d/report"
+z3 "$d/report/current/terminal-amounts-0.smt2"
 ```
+
+The [one-file test](terminal-amount-review.test.mjs) has no policy,
+expected answer or prior source. The review chose 100 and showed
+99 on both paths. The proved formula was
+`v1.birds.value = max(0, Atlas.submit.entry.birds − 1)`.
+When only lookup has the subtraction, the full report shows a
+different equation for each reply and an upper bound across both.
+All these conclusions concern successful reads on a fresh run.
+The choice of the right number stays with the reviewer.
 
 ### Which request does an accepted receipt match?
 

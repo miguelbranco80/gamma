@@ -75,6 +75,7 @@ import { updateFull } from "./numeric-updates.mjs";
 import { textChoiceFull } from "./text-choice.mjs";
 import { scaleFull } from "./scale-law.mjs";
 import {offeredRecordLines} from "./offered-record.mjs";
+import {terminalAmountLines} from "./terminal-amount-text.mjs";
 import {receiptOriginLines} from "./receipt-origin-text.mjs";
 import {receiptCriterionLines} from "./receipt-criteria.mjs";
 import {replyContrastLines} from "./reply-contrasts-text.mjs";
@@ -945,6 +946,7 @@ export function printReview(r, out) {
       for (const line of offeredRecordLines(e,e.currentInduction?.digest)) console.log("  "+line);
       for (const line of claimRuleLines(e.claimContrast,e.currentInduction?.digest)) console.log("  "+line);
       for (const line of matchRuleLines(e.matchContrast,e.currentInduction?.digest)) console.log("  "+line);
+    if (r.status==="analyzed") for (const line of terminalAmountLines(e,out)) console.log("  "+line);
     for (const line of textChoiceFull(e.textChoices)) console.log("  "+line);
     printRequestDates(e.requestDates);
     printTimers(e.currentTimers);

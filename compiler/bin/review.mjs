@@ -2,6 +2,7 @@
 // comparison without a difference can never pass the two-release check.
 import { pairedAnswer } from "./model/paired-answer.mjs";
 import { replyContrasts } from "./model/reply-contrasts.mjs";
+import { terminalAmounts } from "./model/terminal-amounts.mjs";
 import { receiptOrigins } from "./model/receipt-origin.mjs";
 import { offeredOrders } from "./model/offered-record.mjs";
 import { quantities } from "./model/quantity.mjs";
@@ -541,6 +542,12 @@ async function review(files, recover, peer) {
   if (!both && e.currentExecutions?.status==="sampled") {
     const losses=await lossAnswerProof(compiler,candidate,e,out && join(out,"current"));
     if (losses) e.lossAnswers=losses;
+    const terminal=await terminalAmounts(compiler,candidate,e,out && join(out,"current"));
+    if (terminal) e.terminalAmounts=terminal;
+    if (terminal?.status==="disagreement") {
+      report.error=terminal.error;
+      return "failed";
+    }
     const requests=e.currentInduction?.requests;
     if (!requests || requests.some(r=>r.kind==="read")) {
       const echoes=await requestEchoes(compiler,candidate,e.currentExecutions.program.digest,out && join(out,"current"));

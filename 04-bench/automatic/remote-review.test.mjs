@@ -51,6 +51,7 @@ for (const seconds of [5,4]) test("the lookup gets "+seconds+"s even after reope
   const e=report.evidence, digest=e.currentInduction.digest;
   assert.equal(report.status,"analyzed");
   assert.match(full,/Remote reply decisions · 7 of 7/);
+  assert.match(full,/Published requires one earlier Atlas\.submit queue\. v1\.birds\.value = Atlas\.submit\.entry\.birds\./);
   const compact=decisionLines(report).join("\n");
   for (const text of [full,compact]) {
     for (const trigger of ["TimedOut","UncertainCrash"]) {
