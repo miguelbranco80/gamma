@@ -13,22 +13,24 @@ import {rename} from "./source-prefix.mjs";
 
 const primitive=t=>["Int","Nat","Bool","Duration","Instant","String"].includes(t);
 const test=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
-const prior=s=>rename(s.replace(/\bg(\d+)_/g,"p$1_"),0);
+const prior=i=>s=>rename(s.replace(/\bg(\d+)_/g,i?"p"+i+"_$1_":"p$1_"),i);
+const savedKey=k=>k==="saved" || k.startsWith("saved.");
 
 // In a finite prefix, pick the last entry from elsewhere or the last
 // change to these saved fields. Init is an entry. Later self steps with
 // identical values cannot change those fields or the launch context.
 // Clocks, pending requests and delivery are unconstrained here. Unknown
 // coordinates and possibly uncommittable predecessors stay in the union.
-function after(h,all,kind) {
+function after(h,all,kind,{field,prior}) {
   const cases=[];
-  const saved=Object.keys(h.vars).filter(k=>k==="saved" || k.startsWith("saved."));
+  const selected=field?k=>k===field:savedKey;
+  const saved=Object.keys(h.vars).filter(selected);
   for (const prev of all) {
     if (prev.r.to!==h.from) continue;
     const before=prev[kind],terms=[prior(before.selected)];
     for (const [key,id] of Object.entries(h.vars)) {
       const value=key.startsWith("start.")?prev.h.vars[key]:
-        key==="saved" || key.startsWith("saved.")?before.saved[key]:undefined;
+        selected(key)?before.saved[key]:undefined;
       if (value!==undefined) terms.push("(= "+id+" "+prior(value)+")");
     }
     if (prev.h.from===h.from && saved.length &&
@@ -80,15 +82,28 @@ export function exitQuery(plan,state,bytes) {
   }
   const header=plan.smt+"\n"+defs.join("\n")+"\n";
   const residues=openingResidues(entries,state,header,bytes);
+  const multi=entries.some(e=>e.h.from===state && Object.keys(e.h.vars).filter(savedKey).length>1);
+  return questions({state,entries,header,residues,bytes,digest:plan.digest,timers:plan.timers,
+    strings:reference.sourceWords},multi?residues.map(f=>f.field):[]);
+}
+
+function questions(args,fields) {
+  const {state,entries,header,residues,bytes,digest,timers,strings}=args;
   const proof=residues.length && residueProof(entries,state,residues);
-  const preamble="; Successful exit? "+plan.digest+"\n"+header+prior(header)+(proof?proof.definitions:"");
+  // A self step may change unrelated data after the last change to a
+  // counter. Keep the full predecessor AND a fresh witness per counter.
+  // The latter shares only that value and the immutable launch context.
+  const origins=[undefined,...fields].map((field,i)=>({field,prior:prior(i)}));
+  const preamble="; Successful exit? "+digest+"\n"+header+
+    origins.map(o=>o.prior(header)).join("")+(proof?proof.definitions:"");
   const exits=[];
   let script=preamble;
   for (const {h,r,source,projection} of entries) {
     if (h.from!==state || r.to===state) continue;
     const constraints=proof?[proof.at(h)]:[];
-    const typed=and([source.selected,after(h,entries,"source"),...constraints]);
-    const projected=and([projection.selected,after(h,entries,"projection"),...constraints]);
+    const from=side=>origins.map(o=>after(h,entries,side,o));
+    const typed=and([source.selected,...from("source"),...constraints]);
+    const projected=and([projection.selected,...from("projection"),...constraints]);
     // An unsat success check proves BOTH the induction and absence of a
     // successful exit. The loss disjunct must remain outside the exit path.
     const success=(path,side)=>proof?or([proof.lost[side],path]):path;
@@ -99,9 +114,10 @@ export function exitQuery(plan,state,bytes) {
       (proof?"; Each success question also asks for any counterexample to that projection's congruences.\n":"")+
       [typed,success(and([typed,source.safe]),"source"),projected,
         success(and([projected,projection.safe]),"projection"),both].map(test).join("");
+    if (script.length>bytes && fields.length) return questions(args,[]);
     requireThat(script.length<=bytes,"Exit query limit");
-    const timer=plan.timers.find(t=>t.state===state && t.event===h.event);
-    exits.push({row,h,both,minimum:timer?.delayMs??0,strings:reference.sourceWords});
+    const timer=timers.find(t=>t.state===state && t.event===h.event);
+    exits.push({row,h,both,minimum:timer?.delayMs??0,strings});
   }
   requireThat(exits.length>0 && exits.length<=16,"Expected one to sixteen exit routes");
   return {preamble,exits,script,residues};

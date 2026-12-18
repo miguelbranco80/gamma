@@ -250,6 +250,35 @@ test("look through idle steps but keep a changing branch of the same self handle
   assert.deepEqual(await run(escape.file,2,true),{tag:"Closed",value:-11});
 });
 
+test("look past a changing flag without merging independent last changes",async t=>{
+  const extra=thirds.replace("version 1","version 1\nevent { Jump }")
+    .replace("elapsed: Int","elapsed: Int, flag: Bool")
+    .replace("elapsed: 0","elapsed: 0, flag: false")
+    .replace("elapsed + 3","elapsed + 3, flag: s.flag")
+    .replace("on Tick","on Jump => stay Waiting { elapsed: s.elapsed, flag: !s.flag }\n    on Tick");
+  const stuck=await check(t,extra,impossible);
+  assert.deepEqual(stuck.r.closed.residues,[{field:"saved.elapsed",modulus:3,remainder:0}]);
+  assert.deepEqual(await run(stuck.file,3,true),{tag:"Waiting",value:{elapsed:6,flag:true}});
+  const {q,plan}=query(stuck.file);
+  // With no room for extra witnesses, fall back to the weaker query.
+  const smaller=exitQuery(plan,"Waiting",q.script.length-1);
+  assert.deepEqual(solve(smaller.script,limits).split("\n"),possible);
+
+  // The same Tick handler changes elapsed only below 6, when it writes
+  // 0 to flag. Another Tick at 6 sets flag to 2. Merging the witnesses
+  // or equating both outputs with each step would hide the real exit.
+  const split=extra.replace("flag: Bool","flag: Int").replace("flag: false","flag: 0")
+    .replace("flag: s.flag","flag: 0")
+    .replace("stay Waiting { elapsed: s.elapsed, flag: !s.flag }","enter Closed(budget / (budget - budget))")
+    .replace("let left = 6 - s.elapsed\n        enter Closed(budget / left)",
+      "if s.flag > 0 { enter Closed(1) } else { enter Waiting { elapsed: s.elapsed, flag: 2 } }");
+  const open=await check(t,split,[...impossible,...possible]);
+  assert.equal(open.r.closed,undefined);
+  assert.deepEqual(query(open.file).q.residues.map(f=>f.modulus),[3,2]);
+  assert.deepEqual(await run(open.file,3),{tag:"Waiting",value:{elapsed:6,flag:2}});
+  assert.deepEqual(await run(open.file,4),{tag:"Closed",value:1});
+});
+
 test("both outcomes of an actual read preserve the same counter or allow a real exit",async t=>{
   for (const stride of [3,4]) {
     const source=meter.replace("count >= 40","count >= 6").replace("40 - s.count","6 - s.count")
