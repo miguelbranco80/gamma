@@ -33,6 +33,8 @@ At `2aff719` [the tint bench](../tint/reading.md) exposed six mistakes that prod
 
 ## Reading a review
 
+[The observatory](night-plan/README.md) runs seven programs against the scheduler's own SQLite ledger. Requiring one extra minute only on a direct grant sends three good allocations to the desk. Putting the catalogue identifier in the filter field loses twelve slots even though the worker judges every honest receipt correctly.
+
 [Can Gamma guess which receipt checks you meant?](receipt-study/README.md) In the second trial, the two suggestions were both wrong. The one missing guard was left out. The ranking experiment runs separately from `gamma review`. Even a good example of two different identifiers needs an explanation of what those identifiers represent. A separate [four-run comparison](receipt-study/README.md#does-one-route-accept-what-the-other-refuses) isolates an existing requirement on only one path.
 
 Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.

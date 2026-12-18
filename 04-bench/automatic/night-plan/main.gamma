@@ -1,0 +1,60 @@
+module NightPlan
+version 1
+
+type Target { catalog: String, filter: String }
+type Slot { request: String, sky: Target, minutes: Nat, autoGuide: Bool, manualGuide: Bool }
+
+external Scheduler {
+  send allot(request: String, sky: Target, minutes: Nat, timeout: Duration)
+    -> Granted(Slot) | Full | TimedOut | UncertainCrash
+  send readonly retrieve(request: String, timeout: Duration)
+    -> Located(Slot) | Absent | TimedOut
+}
+
+states v1 {
+  Booking
+  Checking
+  terminal Scheduled
+  terminal Investigate
+}
+
+machine NightPlan(code: String, target: Target, minimum: Nat) uses Scheduler {
+  init() => {
+    send Scheduler.allot(code, target, minimum, timeout: 5s)
+    enter Booking
+  }
+
+  state Booking {
+    on Scheduler.allot::Granted(s) => {
+      if s.request == code && s.sky == target && s.minutes >= minimum &&
+         (s.autoGuide || s.manualGuide) {
+        enter Scheduled
+      } else {
+        enter Investigate
+      }
+    }
+    on Scheduler.allot::Full => enter Investigate
+    on Scheduler.allot::{TimedOut | UncertainCrash} => {
+      send Scheduler.retrieve(code, timeout: 5s)
+      enter Checking
+    }
+  }
+
+  state Checking {
+    on Scheduler.retrieve::Located(s) => {
+      if s.request == code && s.sky == target && s.minutes >= minimum &&
+         (s.autoGuide || s.manualGuide) {
+        enter Scheduled
+      } else {
+        enter Investigate
+      }
+    }
+    on Scheduler.retrieve::{Absent | TimedOut} => enter Investigate
+  }
+}
+
+view v1 -> String {
+  Booking | Checking => "Pending"
+  Scheduled => "Scheduled"
+  Investigate => "Contact the desk"
+}
