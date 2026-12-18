@@ -912,3 +912,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 840. [Two limits and a choice](2026-12-18-two-limits-and-a-choice.md) Checking an inequality can succeed even when the equation stays open.
 841. [Space for exactly seventy-one](2026-12-18-space-for-exactly-seventy-one.md) Vary the reply, then solve for a different correction history when the short run hides a mistake.
 842. [Show a change in space](2026-12-18-show-a-change-in-space.md) Keep incomplete formulae, proven comparisons and new SQLite runs together in the short review.
+843. [The door that cannot open](2026-12-18-the-door-that-cannot-open.md) An executable reply check can rule out every source route to a model witness.

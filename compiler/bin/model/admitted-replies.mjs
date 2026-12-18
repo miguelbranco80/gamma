@@ -33,23 +33,48 @@ export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
   const raw=guardPlan(compiler,[file,file]);
   requireThat(hash(raw.before)===plan.digest && raw.before===raw.after,"Different reply rule build");
   guardCoverage([p,p],raw.checks);
-  const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...raw.checks.flatMap(c=>c.query?.strings??[])])];
+  return projectReplies(plan,raw.checks);
+}
+
+// The witness projection comes from a single checked module. Cross-check
+// every guard against the separate wire inventory before using it. A local
+// queue or paired machine needs a different induction.
+export function witnessReplies(plan) {
+  const {operations,task}=plan.replySchema;
+  if (!plan.replyGuards?.length || task || operations.some(o=>o.mode==="local")) return;
+  const checks=plan.replyGuards.map(c=>{
+    const targets=operations.filter(o=>o.operation===c.operation && o.tags.includes(c.reply));
+    requireThat(targets.length===1 && ["read","write"].includes(targets[0].mode) && c.rules.length,
+      "Missing guarded reply in the witness inventory");
+    return {...c,readonly:targets[0].mode==="read"};
+  });
+  return projectReplies(plan,checks,true);
+}
+
+function projectReplies(plan,checks,witness=false) {
+  // State induction does not assume the full validator on saved fields.
+  // Keep that discipline for each potential origin of a request as well.
+  const origin=witness ? {...plan,handlers:plan.handlers.map(h=>({...h,valid:"true"}))} : plan;
+  const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
   const allocate=names(plan),sites=[];
   let header="";
   const handlers=plan.handlers.map((h,i)=>{
-    const target=raw.checks.find(c=>c.reply && h.event===c.operation+"::"+c.reply);
+    const target=checks.find(c=>c.reply && h.event===c.operation+"::"+c.reply);
     const q=target?.query;
     if (!q || q.queue || q.joins?.length) return h;
     requireThat(sites.length<limits.instances,"Too many reply guards");
     const shape=Object.fromEntries(Object.entries(h.shape).filter(([k])=>k==="input"||k.startsWith("input.")));
     const values=new Map([...cells("reply.value",shape,h.vars),...cells("context",plan.context,h.vars)]);
     const part=guardTerms(q,values,strings,limits.literals,allocate());
+    if (witness) header+="; Fresh "+h.from+" on "+h.event+" after "+JSON.stringify(target.rules)+"\n";
     header+=part.header;
     requireThat(header.length<=limits.bytes,"Reply guard budget exhausted");
-    const request=requestAlternatives(plan,target,part.bind,allocate(),limits,limits.bytes-header.length);
+    const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length);
     header+=request?.header??"";
-    sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites});
-    return {...h,valid:and([h.valid,part.condition,request?.condition??"true"])};
+    sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites,
+      ...witness ? {rules:target.rules} : {}});
+    const premise=witness ? "domain" : "valid";
+    return {...h,[premise]:and([h[premise],part.condition,request?.condition??"true"])};
   });
   if (!sites.length) return;
   return {plan:{...plan,handlers,strings,smt:plan.smt+header},evidence:{sites,limits}};

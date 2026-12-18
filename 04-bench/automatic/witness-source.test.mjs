@@ -415,3 +415,113 @@ view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }`;
   assert.equal(yes.execution.status,"replayed");
   await decisions(join(dir,"match.gamma"),[["a","Reject","no"],["b","Accept","yes"]]);
 });
+
+const permit = `module Clearance
+version 1
+type Door = Nat where self > 0 && self <= 3
+external Desk { send readonly check(door: Door, timeout: Duration) -> Released(Door) | TimedOut }
+states v1 { Pending terminal Open terminal Locked }
+machine Clearance(requested: Door) uses Desk {
+  init() => { send Desk.check(requested, timeout: 1s) enter Pending }
+  state Pending {
+    on Desk.check::Released(actual) => {
+      if actual != requested { enter Open } else { enter Locked }
+    }
+    on Desk.check::TimedOut => enter Locked
+  }
+}
+contract {
+  enforce same_door on Desk.check::Released(door, actual) => actual == requested
+  witness opens: in Open
+}`;
+
+test("an exchange check excludes the only way in. Preserve TLC and recheck the whole induction", async t => {
+  const { save, dir, json, invoke } = fixture(t);
+  save("permit.gamma",permit);
+  const r = json(["verify","permit.gamma","--require","Reach_opens","--out","archive"],1);
+  const [w] = r.witnesses;
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0827"]);
+  assert.deepEqual([r.status,r.controlStatus,w.status,w.modelStatus],["unverified","bounded","refuted","reached"]);
+  assert.equal(w.trace.at(-1).state,"Open");
+  assert.deepEqual(w.sourceCheck.excludedStates,["Open"]);
+  const table = JSON.parse(read(join(dir,"archive","witness-states.json")));
+  const [site] = table.admissions.sites;
+  assert.deepEqual([site.from,site.event,site.rules[0].name],["Pending","Desk.check::Released","same_door"]);
+  assert.deepEqual(site.linked.sort(),["context.requested","reply.value"]);
+  const proof = read(join(dir,"archive",table.proof.file));
+  assert.equal(createHash("sha256").update(proof).digest("hex"),w.sourceCheck.certificate);
+  const solve = input => spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(proof),"sat\nunsat");
+  // Unlink the actual reply from the checked value in the Open branch alone.
+  const [,input] = proof.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; (x\d+)=input\b/);
+  assert.equal(solve(proof.replace(new RegExp("\\(= "+input+" x\\d+\\)"),"true")),"sat\nsat");
+  assert.match(invoke(["review","permit.gamma","--brief"],1),/E0827.*Reach_opens/);
+
+  // Exhaust the independent wire values. A denial leaves the original
+  // claim available for a matching reply. Each timeout is a separate case.
+  const { bindings: { clearanceMachine:m } } = await compile(gamma,join(dir,"permit.gamma"));
+  let now = 0;
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"permit",nowMs:()=>now});
+  t.after(()=>db.close());
+  for (const requested of [1,2,3]) for (const answer of [1,2,3,null]) {
+    const id = requested+"-"+answer;
+    db.createInstance(m,id,{requested});
+    const [cmd] = db.claimPendingOutbox(id,now,m.protocol.command);
+    const { attemptId,claimGen } = cmd;
+    const release = payload => db.dispatchEvent(m,id,{kind:"Desk.check::Released",attemptId,claimGen,payload});
+    if (answer === null) {
+      now += 1000;
+      assert.equal(db.dispatchEvent(m,id,{kind:"Desk.check::TimedOut",attemptId,claimGen}).state.tag,"Locked");
+    } else {
+      if (requested !== answer) {
+        assert.throws(()=>release(answer),{name:"ContractError"});
+        assert.ok(db.ownsClaim(cmd));
+      }
+      assert.equal(release(requested).state.tag,"Locked");
+    }
+  }
+});
+
+test("each possible request origin and every other incoming path must be excluded", t => {
+  const { save, json } = fixture(t);
+  const multiple = permit.replace("=> actual == requested","=> actual == door")
+    .replace("requested: Door","requested: Door, manual: Bool")
+    .replace("send Desk.check(requested, timeout: 1s) enter Pending",
+      "if manual { send Desk.check(2, timeout: 1s) enter Pending } else { send Desk.check(requested, timeout: 1s) enter Pending }");
+  save("same.gamma",multiple.replace("check(2,","check(requested,"));
+  assert.equal(json(["verify","same.gamma"],1).witnesses[0].status,"refuted");
+  for (const source of [multiple,permit.replace("::TimedOut => enter Locked","::TimedOut => enter Open"),
+    permit.replace("actual != requested","actual == requested"),permit.replace(/  enforce[^\n]+\n/,"")]) {
+    save("possible.gamma",source);
+    const [w] = json(["verify","possible.gamma","--require","Example_opens"],0).witnesses;
+    assert.equal(w.sourceCheck.status,"not-excluded");
+    assert.ok(["replayed","other-execution"].includes(w.execution.status));
+  }
+  save("invariant.gamma",permit.replace("witness opens: in Open","invariant shut: always (in Open ==> in Locked)"));
+  const r = json(["verify","invariant.gamma"],1);
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0807"]);
+  assert.equal(r.claims[0].sourceCheck.status,"all-excluded");
+});
+
+test("keep an alternate public answer and distinguish an unsupported guard from a refutation", t => {
+  const { save, json } = fixture(t);
+  const named = permit.replace("states v1 { Pending terminal Open terminal Locked }",
+      "type Decision = Release | Refuse\nstates v1 { Pending terminal Done(Decision) }")
+    .replaceAll("enter Open","enter Done(Release)").replaceAll("enter Locked","enter Done(Refuse)")
+    .replace("\ncontract",'\nview v1 -> String { Pending => "waiting" Done(d) => match d { Release => "yes" Refuse => "no" } }\ncontract')
+    .replace("in Open",'view(v1) == "yes"');
+  save("public.gamma",named);
+  const [only] = json(["verify","public.gamma"],1).witnesses;
+  assert.deepEqual(only.sourceCheck.excludedStates,[]);
+  assert.deepEqual(only.sourceCheck.excludedResults,["Done.Release"]);
+  save("either.gamma",named.replace('view(v1) == "yes"','view(v1) == "yes" || view(v1) == "no"'));
+  const [either] = json(["verify","either.gamma","--require","Example_opens"],0).witnesses;
+  assert.deepEqual(either.sourceCheck.excludedResults,["Done.Release"]);
+  assert.equal(either.sourceCheck.status,"not-excluded");
+  save("opaque.gamma",permit.replace("Nat where self > 0 && self <= 3","String")
+    .replace("=> actual == requested",'=> actual + "#" == requested + "#"'));
+  const [open] = json(["verify","opaque.gamma","--require","Reach_opens"],0).witnesses;
+  assert.equal(open.sourceCheck.status,"not-excluded");
+  const r = json(["verify","opaque.gamma","--require","Example_opens"],1);
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0828"]);
+});

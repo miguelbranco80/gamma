@@ -861,6 +861,8 @@ fn build(
         ),
         if matches!(projection, Projection::Views) {
             view_expressions::read(p) + &view_reads::read(p)
+        } else if matches!(projection, Projection::Witnesses) {
+            reply_schema::witness_guards(p)
         } else {
             String::new()
         },

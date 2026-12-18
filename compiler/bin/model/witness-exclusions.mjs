@@ -5,7 +5,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { induct } from "./induction.mjs";
 import { checkSourceGuards } from "./guard-source.mjs";
-import { checkDecisions } from "./decision-coverage.mjs";
+import { checkDecisions, CoverageError } from "./decision-coverage.mjs";
+import { checkSourceAssignments } from "./assignment-source.mjs";
+import { witnessReplies } from "./admitted-replies.mjs";
 import { hash, requireThat } from "./load.mjs";
 
 try {
@@ -15,10 +17,29 @@ try {
   // The word witness has its own sequence variables and equations.
   // Those equations are outside the additional scalar comparison.
   // Never use them as premises for a claim of independent agreement.
-  if (!/^\(declare-const w\d+_\d+ \(Seq Int\)\)$/m.test(plan.smt)) checkSourceGuards(plan);
+  const words = /^\(declare-const w\d+_\d+ \(Seq Int\)\)$/m.test(plan.smt);
+  if (!words) checkSourceGuards(plan);
   delete plan.source;
   const dir = process.argv[2];
-  const result = induct(plan, dir, { statesOnly: true });
+  // This is still one induction over every incoming transition. Only
+  // the exact guarded reply handler can assume exchange admission. If a
+  // stronger query exceeds its budget, try the original projection.
+  let result, skipped;
+  if (!words && plan.replyGuards?.length) {
+    try {
+      checkSourceAssignments(plan);
+      const admitted = witnessReplies(plan);
+      if (admitted) {
+        result = induct(admitted.plan, dir, { statesOnly: true });
+        result.admissions = admitted.evidence;
+      }
+    } catch (e) {
+      if (e instanceof CoverageError) throw e;
+      skipped = "Omitted reply admission from witness induction. " + e.message.slice(0, 140);
+    }
+  }
+  result ??= induct(plan, dir, { statesOnly: true });
+  if (skipped) result.gaps.push(skipped);
   const { digest, proof, states } = result;
   requireThat(states.every(s => typeof s.excluded === "boolean"), "Missing source exclusion");
   // Send one row per state and per projected terminal result. Rust

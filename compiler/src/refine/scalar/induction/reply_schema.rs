@@ -2,11 +2,59 @@
 //! projections and reachable paths. Keep named types compact, including
 //! shared subrecords. A view field stops at the outermost sum or container.
 use crate::{
-    ast::{ExternalOp, MachineDecl, Program, TypeDecl},
+    ast::{ContractItem, ExternalOp, MachineDecl, Program, TypeDecl},
     checker::Checker,
     codegen_ts::modules::libraries,
     json::string,
 };
+
+// Use the checked module from verification. A second read of the source
+// might see a different policy, executable or set of imports.
+pub(super) fn witness_guards(p: &Program) -> String {
+    let mut rules = std::collections::BTreeMap::<_, Vec<String>>::new();
+    for item in p.contract.iter().flat_map(|c| &c.items) {
+        let ContractItem::Enforce(rule) = item else {
+            continue;
+        };
+        if !rule.signature(p).is_some_and(|s| !s.local) {
+            continue;
+        }
+        let operation = format!("{}.{}", rule.ext, rule.operation);
+        rules
+            .entry((operation, rule.reply.as_deref()))
+            .or_default()
+            .push(format!(
+                r#"{{"name":{},"line":{}}}"#,
+                string(&rule.name),
+                rule.line
+            ));
+        if rules.len() > 64 {
+            return String::new();
+        }
+    }
+    let mut checks = vec![];
+    for ((operation, reply), names) in &rules {
+        let Some(reply) = reply else { continue };
+        // The two equal sides share one request, reply and context. An
+        // unsupported predicate contributes no admission assumption.
+        if let Ok(query) = crate::refine::guard_query(p, p, operation, Some(reply)) {
+            let prior = rules.get(&(operation.clone(), None));
+            let used = prior
+                .into_iter()
+                .flatten()
+                .chain(names)
+                .cloned()
+                .collect::<Vec<_>>();
+            checks.push(format!(
+                r#"{{"operation":{},"reply":{},"rules":[{}],"query":{query}}}"#,
+                string(operation),
+                string(reply),
+                used.join(",")
+            ));
+        }
+    }
+    format!(r#""replyGuards":[{}],"#, checks.join(","))
+}
 
 pub(super) fn read(p: &Program, m: &MachineDecl) -> String {
     let mut views = vec![];
