@@ -633,7 +633,8 @@ const checks = {
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
     gate("Grouped requests with and without explicit guards", process.execPath, "04-bench/automatic/request-audit.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
-    gate("Telescope scheduling and process exits", process.execPath, "--test", "04-bench/automatic/night-plan/compare.test.mjs", "04-bench/automatic/night-plan/oracle.test.mjs");
+    gate("Telescope scheduling and process exits", process.execPath, "--test", "04-bench/automatic/night-plan/compare.test.mjs", "04-bench/automatic/night-plan/oracle.test.mjs",
+      "04-bench/automatic/night-plan/review.test.mjs");
     gate("Single receipt edits on direct and recovered paths", process.execPath, "--test", "04-bench/automatic/receipt-study/asymmetry.test.mjs");
     gate("Saved quantities and actual handoffs", process.execPath, "--test", "04-bench/automatic/request-direction.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;

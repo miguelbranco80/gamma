@@ -48,7 +48,7 @@ A digital release may legitimately need a different check. The
 examples establish what happens under simulated answers. They do
 not prove that both services mean the same thing by the shared field.
 
-The [controls](asymmetry.test.mjs) include a refusal at an executable
+[Ordinary review](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary) now shows the proved condition alongside the four runs. The [controls](asymmetry.test.mjs) include a refusal at an executable
 guard, a hidden tag difference, two alternative approvals and an
 unrelated lookup. The search stops at 8 candidate paths, 6 prefix
 assignments, 24 scalar fields, 192 questions or 16 examples. Silence

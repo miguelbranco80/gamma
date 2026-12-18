@@ -872,3 +872,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 800. [The press can change the order](2026-12-18-the-press-can-change-the-order.md) A one-file review holds the order fixed and shows the amounts handed to the adapter.
 801. [Change one receipt on both routes](2026-12-18-change-one-receipt-on-both-routes.md) The scan packed a different pane. The direct answer stopped it. Four runs isolate each field.
 802. [The right decision lost twelve slots](2026-12-18-the-right-decision-lost-twelve-slots.md) Seven scheduler programs, 231 fresh histories and a separate record of what the telescope actually granted.
+803. [The extra minute](2026-12-18-the-extra-minute.md) An unrelated mismatch was true. It displaced the explanation that mattered.

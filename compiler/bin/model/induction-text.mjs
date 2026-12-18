@@ -28,7 +28,7 @@ const symbol = { "==": "=", "!=": "≠", "<=": "≤", ">=": "≥", "<": "<", ">"
 const input = (x, event) => typeof x === "string" ? x.replace(/^input(?=\.|$)/, () => event)
   .replace(/\.#(Some|Ok|Err|as_(\w+))(?=\.|$)/g, (_,arm,named) => "." + (named ?? arm)) : x;
 
-function predicate(f, event) {
+export function predicate(f, event) {
   let a = input(f.a, event);
   const b = input(f.b, event);
   if (tagSlot(a)) return tagTest(a,b);

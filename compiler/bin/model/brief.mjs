@@ -89,6 +89,7 @@ import { alarmChoiceBrief } from "./alarm-choice-brief.mjs";
 import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { echoForAnswer } from "./request-echoes.mjs";
+import { receiptRequirementLines } from "./receipt-asymmetry-text.mjs";
 import { directionLines } from "./request-direction-review.mjs";
 import { briefInfluence } from "./reply-influence-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
@@ -468,14 +469,14 @@ function fieldLines(e) {
     (same(read.handle,w.handle) ? " All fields matched." : "")];
 }
 
-function notable(e,r,add,remaining,callerLines,detail=add,stop,followed) {
+function notable(e,r,add,remaining,callerLines,detail=add,stop,followed,shownReceipt) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   const lost=lostRequestLine(e,e.currentInduction?.digest);
   if (lost) add(lost);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);
-  for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
+  if (!shownReceipt) for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
     const s = r.samples.find(x=>x.difference);
     if (s) {
       const {before,after,path:p} = s.difference;
@@ -572,7 +573,11 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop,followed) {
   const covered=followed && answer?.field && answer.row.state===followed.state &&
     answer.row.event===followed.event && answer.row.to===followed.to && answer.row.lines.includes(followed.line) &&
     answer.field.answer===followed.field && answer.field.request===followed.field;
-  if (answer?.rank<=1 && !covered) add(reply(answer,e));
+  // A different, unrelated mismatch on this same exit makes a poor
+  // explanation for the controlled comparison. It remains in full review.
+  const sameExit=shownReceipt && answer?.field && [shownReceipt.direct,shownReceipt.recovered].includes(answer.row.event) &&
+    answer.row.to===shownReceipt.target;
+  if (answer?.rank<=1 && !covered && !sameExit) add(reply(answer,e));
   terminal(e,add,stop);
   lossFields(e,add);
   unused(e,add);
@@ -683,7 +688,7 @@ function expressionReplay(f,room) {
   return ["See the full review for the "+trace.length+" replay steps."];
 }
 
-export function issues(r,e,add,remaining) {
+export function issues(r,e,add,remaining,receipt=[]) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (r.files.length===1) {
     for (const line of eventStopLines(e,true)) add(line);
@@ -700,13 +705,15 @@ export function issues(r,e,add,remaining) {
       refusal.rule.name)+" L"+refusal.rule.line+".");
   if (e.writerCompletion?.status==="blocked" && e.startRules)
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
+  const specific=receipt.length && remaining()>=receipt.length && receipt.every(s=>short(s)===s);
+  if (specific) receipt.forEach(add);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
     for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
     const pair=requestComparisonLines(e,{brief:true});
     if (pair.length===2 && pair.every(s=>short(s)===s)) pair.forEach(add);
   }
-  if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
+  if (!specific && r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
     // A fresh-run comparison may cover a later write missed by the direct reply.
     const all=tokenWriteLines(e,{brief:true,omitDirect:true,acrossOnly:true});
     const pairs=all.length>=2 ? all.slice(0,2) : tokenPairLines(e,{brief:true});
@@ -891,7 +898,9 @@ export function brief(r,out) {
     callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
   let eventLines = [], readLines = [], savedLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
-  issues(r,e,add,()=>limit-lines.length);
+  const receipt=!pair && r.status==="analyzed"?receiptRequirementLines(e,out,true):[];
+  issues(r,e,add,()=>limit-lines.length,receipt);
+  const shownReceipt=receipt.length && receipt.every(s=>lines.includes(s)) && e.receiptAsymmetry.rows[0];
   if (!pair && r.status==="analyzed" && e.startRules?.claim?.assignment) {
     const row=checkedInitial(e,e.currentInduction?.digest);
     if (row?.queue && short(row.queue)===row.queue) add(row.queue);
@@ -954,7 +963,7 @@ export function brief(r,out) {
       if (short(line)===line) add(line);
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
-    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row,show && effect.x && effect.r);
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row,show && effect.x && effect.r,shownReceipt);
     const beforeRestart=lines.length;
     recovery(e,r,add);
     // Asking for restart trials should not discard an entire sequence

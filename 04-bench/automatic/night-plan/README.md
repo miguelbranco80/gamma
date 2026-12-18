@@ -94,3 +94,24 @@ result is retrospective. It covers the three edits that treat a
 receipt differently after loss. Changes **b** and **d** need other
 questions. Both routes can make the same mistake. Real allocations
 still require a trustworthy observation of the scheduler.
+
+## Can a reviewer see the exact boundary?
+
+`compiler/bin/gamma review "$d/e.gamma" --brief` now starts with
+a condition and a controlled example. The generated ticket need not
+have the same duration as the independent worker's ticket.
+
+> Proved · Booking on Scheduler.allot::Granted (L31) needs reply.minutes > start.minimum for Scheduled.
+>
+> SQLite · start.minimum = 1. Both reached Scheduled with minutes = 2.
+>
+> Changing only minutes changed only the direct answer (2 → 1).
+>
+> Same receipt · v1 was "Contact the desk" directly and "Scheduled" after lookup.
+
+The first line describes successful entries through that handler.
+The next three describe four executions. Run
+`node --test 04-bench/automatic/night-plan/review.test.mjs` to check
+the duration, filter and guiding explanations, including a damaged
+solver file. See `evidence.receiptAsymmetry` in `report.json` for
+the timeout and reopening cases.

@@ -131,7 +131,8 @@ export async function receiptAsymmetry(compiler,file,facts) {
   const source=receiptSource(facts);
   if (!source) return;
   const rows=[],gaps=new Set(),stats={assignments:0,queries:0,replays:0,timeouts:0,reopens:0,reads:0};
-  const report={digest:facts.digest,source,stats,rows,bounds};
+  const report={digest:facts.digest,source,stats,rows,bounds,
+    scope:"A proved entry condition in one handler and four controlled SQLite histories per row. Simulated services. Clocks can differ between routes. No provider guarantee, shared key assumption or required outcome."};
   const finish=()=>{
     const r={...report,status:rows.length?"sampled":"open",gaps:[...gaps]};
     const sealed={...r,evidence:stamp(r)};
