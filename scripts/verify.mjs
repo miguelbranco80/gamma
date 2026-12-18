@@ -643,7 +643,7 @@ const checks = {
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
     gate("One reply in both releases", process.execPath, "--test",
       "04-bench/automatic/night-plan/paired-answer.test.mjs", "04-bench/automatic/paired-reversal.test.mjs",
-      "04-bench/automatic/receipt-study/release-flags.test.mjs");
+      "04-bench/automatic/receipt-study/release-flags.test.mjs", "04-bench/automatic/paired-path.test.mjs");
     gate("Telescope scheduling and process exits", process.execPath, "--test", "04-bench/automatic/night-plan/compare.test.mjs", "04-bench/automatic/night-plan/oracle.test.mjs",
       "04-bench/automatic/night-plan/review.test.mjs");
     gate("Single receipt edits on direct and recovered paths", process.execPath, "--test",

@@ -183,7 +183,7 @@ export async function pairedAnswer(compiler,files,r) {
   }
 }
 
-export function pairedAnswerLines(r,d) {
+export function pairedAnswerLines(r,d,traceShown=false) {
   try {
     const p=r.evidence.pairedAnswer;
     if (!d || p?.status!=="sampled" || p.evidence!==identity(p) || p.basis!==selection(r,d)?.basis ||
@@ -195,7 +195,9 @@ export function pairedAnswerLines(r,d) {
     const {event,atMs}=p.inputs.at(-1),view=p.path.slice(6);
     if (p.switches) {
       const clock=p.adjustedClock?" (waited for timeout)":"";
-      const history="SQLite · "+event.kind+" at "+atMs+" ms"+clock+" · "+JSON.stringify(event.payload);
+      const history=traceShown && !p.adjustedClock && same(p.inputs,d.trace)?
+        "SQLite · Kept the same requests and times. Changed only the last reply.":
+        "SQLite · "+event.kind+" at "+atMs+" ms"+clock+" · "+JSON.stringify(event.payload);
       const tests=[];
       for (const [result,rows] of Map.groupBy(p.switches,x=>x.result)) {
         const names=rows.map(x=>x.field);

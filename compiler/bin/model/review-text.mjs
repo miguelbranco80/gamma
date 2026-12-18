@@ -1,4 +1,5 @@
 import { pairedAnswerLines } from "./paired-answer.mjs";
+import { pairedDecision } from "./paired-path.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { replyTotalLines } from "./reply-total-text.mjs";
 import { replyBalanceLines } from "./reply-balance-text.mjs";
@@ -569,7 +570,11 @@ function printSourceReplay(change) {
 
 function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
-  if (c) printChange(c, !!e.search?.change);
+  if (c) {
+    printChange(c, !!e.search?.change);
+    const request=pairedDecision(r,c)?.request;
+    if (request) console.log("  "+request);
+  }
   if (!e.sourceReplay?.change) for (const line of pairedAnswerLines(r,c)) console.log("  "+line);
   printBoundReplay(e.boundReplay);
   for (const line of cutoffSummary(e,duration)?.lines ?? []) console.log("  "+line);

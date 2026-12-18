@@ -85,3 +85,21 @@ trip by accepting an order that fits and declining one that doesn't.
 The output records both the reported difference and that additional
 simulation. The script handles the witness shapes seen in this study.
 A different search result can require reviewing a new shape.
+
+### What fits in the paired brief
+
+With [the input path](../../../compiler/bin/model/paired-path.mjs), the
+five short reviews now give every startup value, correction and reply
+in the changed example. The five reports together grew from 26 to 35
+lines. In the partial case both releases have a booking for two
+pending when the depot confirms one. In the capacity case the same
+offer of two seats for one person leads to different orders. All five
+examples keep exactly the original inputs and differences.
+
+Run `node --test 04-bench/automatic/paired-path.test.mjs`. The test
+recovers inputs from the printed text and checks both real outboxes,
+including the attempt number. A separate example answers the second
+of two calls to the same service. An incomplete build reference,
+omitted enforcement or a stale replay digest suppresses the detail.
+Long values or paths may still get the compact summary. These counts
+measure what a reader can reconstruct. Reading time remains unmeasured.

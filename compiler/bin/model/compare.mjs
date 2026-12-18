@@ -140,6 +140,15 @@ function run(pair, frames, input, trackers) {
     ? delta({ ...a.observation, views: null }, { ...b.observation, views: null }) ?? read
     : delta(a.observation, b.observation);
   if (change) {
+    // Keep the request that was pending just before the differing
+    // decision. This field, like the difference, must match on replay.
+    // Several attempts can share an operation. Never match by name alone.
+    const event=input.event;
+    if (event?.attemptId && event.claimGen===1 && pair.every(p=>p.checks)) {
+      const [left,right]=frames.map(f=>f.pending.find(c=>c.attemptId===event.attemptId));
+      if (left?.kind===event.kind.split("::")[0] && left.payload!==undefined && sameValue(left,right))
+        change.replyTo={kind:left.kind,attemptId:left.attemptId,payload:left.payload};
+    }
     // For a public caller, every live state must handle, defer or ignore
     // the event. Match the first decision to its generated source table,
     // before any state entry or FIFO replay. Timers and replies can be

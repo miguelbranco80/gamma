@@ -13,7 +13,7 @@ const view=(rule,flags)=>{
   return (rule>>n)&1?"Open":"Closed";
 };
 
-async function inspect(t,a,b,guard="") {
+async function inspect(t,a,b,guard="",fullTrace=false) {
   const {file,dir}=fixture(t,program(a,0)+guard);
   const other=join(dir,"next.gamma"),files=[file,other];
   writeFileSync(other,program(b,0)+guard);
@@ -46,7 +46,13 @@ async function inspect(t,a,b,guard="") {
       assert.deepEqual(s.answers,[p.answers[Number(s.result==="current")],p.answers[Number(s.result==="current")]]);
     }
   }
-  const lines=pairedAnswerLines(report,d);
+  const lines=pairedAnswerLines(report,d,fullTrace);
+  if (fullTrace) {
+    const payload=JSON.stringify(d.trace.at(-1).event.payload);
+    assert.equal(result.stdout.split(payload).length,2,result.stdout);
+    assert.match(lines[0],/Kept the same requests and times/);
+    assert.ok(pairedAnswerLines(report,d)[0].includes(payload));
+  }
   assert.equal(lines.length,2);
   for (const line of lines) assert.ok(result.stdout.includes(line) && line.length<=124,result.stdout);
   const changed=structuredClone(report);
@@ -80,4 +86,10 @@ test("flipping a nested reply field preserves all earlier events and skips tagge
   assert.deepEqual(changes[0].changed[0],inputs[0]);
   assert.deepEqual(changes[0].changed[1].event.payload,{...flags,rack:{signal:false}});
   assert.equal(flags.rack.signal,true);
+});
+
+test("a complete replay prints the final flags once and keeps the one-at-a-time controls",async t=>{
+  const {p}=await inspect(t,150,105,"",true);
+  assert.equal(p.switches.length,3);
+  assert.ok(p.switches.every(s=>s.result==="swapped"));
 });

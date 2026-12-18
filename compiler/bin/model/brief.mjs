@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { pairedAnswerLines } from "./paired-answer.mjs";
+import { pairedDecision } from "./paired-path.mjs";
 import { localHighlights,ticketExamples } from "./reply-local-reads.mjs";
 import { replyTotalLines } from "./reply-total-text.mjs";
 import { replyBalanceLines } from "./reply-balance-text.mjs";
@@ -117,7 +118,7 @@ const last = xs => xs?.at(-1);
 const first = (xs,n=3) => xs.slice(0,n).join(", ")+(xs.length>n?" and "+(xs.length-n)+" more":"");
 const path = p => Array.isArray(p) ? p.join(".") : p;
 const field = p => String(path(p)).replace(/^views\./,"").replace(/^result\./,"");
-function difference(d) {
+function difference(d,detail=false) {
   if (d.readFailure) {
     const name = field(d.path), a = d.before.failed, b = d.after.failed;
     if (!a) return name+" returned a value before. The candidate read failed with "+b+".";
@@ -126,6 +127,11 @@ function difference(d) {
   }
   if (/^timers\[\d+\]\.due(?:AtMs)?$/.test(d.path) && [d.before,d.after].every(Number.isSafeInteger))
     return field(d.path)+" changed from "+when(d.before)+" to "+when(d.after)+".";
+  const key=detail && d.operation && /^pending\[\d+\]\.payload\.(.+)$/.exec(d.path)?.[1];
+  if (key) {
+    const line="Pending "+d.operation+" · "+key+" changed from "+JSON.stringify(d.before)+" to "+JSON.stringify(d.after)+".";
+    if (short(line)===line) return line;
+  }
   const a = value(d.before), b = value(d.after);
   return (d.operation ? d.operation+" " : "")+field(d.path)+
     (a===b ? " differs. See the full values in the report." : " changed from "+a+" to "+b+".");
@@ -136,7 +142,7 @@ const callerEvent = event => event?.kind && !event.kind.includes("::") &&
 
 // The absent deferred flag alone cannot distinguish handling from
 // ignoring. Use only the action recorded on both runs of this decision.
-function pairedAction(d) {
+function pairedAction(d,detail=false) {
   const {caller:c, before, after, operation} = d;
   const event=last(d.trace)?.event;
   if (d.path==="deferred" && callerEvent(event) && c?.event===event.kind && (before===true)!==(after===true)) {
@@ -151,8 +157,12 @@ function pairedAction(d) {
   if (/^pending\[\d+\]$/.test(d.path) && operation) {
     const added=same(before,{absent:true}), request=added ? after : before;
     if ((added || same(after,{absent:true})) && request?.kind===operation && Number.isSafeInteger(request.attemptId)) {
-      const line="Only the "+(added?"new":"previous")+" version had "+operation+" #"+request.attemptId+" pending.";
-      if (short(line)===line) return line;
+      const line="Only the "+(added?"new":"previous")+" version had "+operation+" #"+request.attemptId+" pending";
+      if (detail && request.payload!==undefined) {
+        const full=line+" with "+JSON.stringify(request.payload)+".";
+        if (short(full)===full) return full;
+      }
+      if (short(line+".")===line+".") return line+".";
     }
   }
 }
@@ -196,13 +206,7 @@ function comparison(r,e,add,remaining) {
   const counts = r.status==="changed" && limitReplay(e,when);
   const summary = r.status==="changed" && cutoffSummary(e,when);
   const timed = summary && summary.lines.length<=remaining() ? summary : undefined;
-  const paired=d && d===e.search?.change && e.search.status==="changed" && e.search.enforcement==="included" &&
-    d.kind==="decision" && d.replayed===true &&
-    e.search.replayDigest===hash(JSON.stringify([e.search.before?.digest,e.search.after?.digest,d])) &&
-    [["previous","before"],["current","after"]].every(([side,key])=>{
-      const digest=e[side+"Executions"]?.program?.digest ?? e[side+"Induction"]?.digest;
-      return !digest || digest===e.search[key]?.digest;
-    });
+  const paired=pairedDecision(r,d,short,when);
   // An opaque queue index sometimes repeats the exact field and values
   // from a checked earlier rule. Prefer the named operation and replay.
   const prior=priorRequestLines(e,value,true);
@@ -217,16 +221,24 @@ function comparison(r,e,add,remaining) {
     const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
     const steps = events?.map(x => old && x.replies?.length ? x.replies.map(answer).join(" + ") :
       x.event?.kind ?? (x.init ? "start" : x.claimAtMs!=null ? "dispatch" : "pump"));
-    const change=(paired && pairedAction(d)) || difference(d);
+    const path=paired?.path;
+    // Leave the accompanying command and the two reply controls intact.
+    const reserved=Number(!!d.publicChange)+(e.pairedAnswer?2:0);
+    const detailed=path && 1+path.length+reserved<=remaining();
+    const change=(paired && pairedAction(d,detailed)) || difference(d,detailed);
     add((old?"On reopening saved work, ":"")+(d.publicChange ? difference(d.publicChange) : change));
     if (old && last(d.prefix)?.partial) {
       const { settled, reply, outstanding } = last(d.prefix).partial;
       add("Before upgrade, "+settled.kind+" returned "+answer(reply)+" while "+outstanding.kind+" was outstanding.");
     }
-    if (steps?.length) add((paired && callerReplay(d.trace)) || "Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
+    if (detailed) {
+      path.forEach(add);
+      if (paired.request && remaining()>reserved) add(paired.request);
+    }
+    else if (steps?.length) add((paired && callerReplay(d.trace)) || "Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
       (last(events).atMs!=null ? " at "+when(last(events).atMs) : ""));
     if (d.publicChange) add(change);
-    const answers=pairedAnswerLines(r,d);
+    const answers=pairedAnswerLines(r,d,!!detailed);
     if (answers.length<=remaining() && answers.every(s=>short(s)===s)) answers.forEach(add);
     if (d.event && d.rolledBack) {
       add(d.event.kind+" · both transactions rolled back. The caller got different errors.");
