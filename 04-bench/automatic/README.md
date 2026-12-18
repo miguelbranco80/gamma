@@ -1052,6 +1052,12 @@ schedules and an independently scored recipient make 405 histories.
 Run `node --test 04-bench/automatic/cold-store/key/cold-store.test.mjs`.
 The [separate comparisons](cold-store/key/README.md#compare-the-amounts-separately) check both limits and the choice of quantity even when an equation remains open. In [the new reports](cold-store/key/README.md#reading-the-new-reports), changing only the space from four to three makes a booking fall from three to two. The owner can decide if that is a mistake.
 
+The [worker pool](worker-pool/README.md) needs at least as many
+workers as active leases. The [blind comparison](worker-pool/RESULTS.md)
+checks a missed request for zero, a skipped resize and a response
+larger than the queued amount. Run
+`node --test 04-bench/automatic/worker-pool/key/worker-pool.test.mjs`.
+
 ### What if both routes show the wrong number?
 
 [Compare the two paths](receipt-study/README.md#is-a-missing-count-the-same-as-zero)

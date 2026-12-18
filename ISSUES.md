@@ -125,6 +125,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Was the order reduced to fit?** (`0fee4a8b`, `6e336836`) On the [known nine programs](04-bench/automatic/cold-store/key/README.md#compare-the-amounts-separately), separate checks establish all 17 true conditions. A change of reply and a search for a different history give examples of all ten violations. [The original blind result](04-bench/automatic/cold-store/key/README.md#results-at-1e5d41fe) was 15 and seven.
 
+- [ ] **Missing an update to zero and an oversized response.** In the [build farm](04-bench/automatic/worker-pool/RESULTS.md), ignoring zero leaves a saved target at least as large as the last order. Equality alone misses that bound. The example responses stop at four for a command of four. A tie at three goes directly to Recorded and skips the command. Test all three cases.
+
 - [ ] **Changing the order after dispatch.** The [banner printer](04-bench/automatic/shuttle/README.md#when-a-reply-is-called-latest) receives an amendment after queueing. The rule follows the later correction. Default receipt examples still use the value at queueing. Derive a comparison with and without an intervening amendment.
 
 - [ ] **Which part of the history explains a quantity?** [Four of the nine](04-bench/automatic/cold-store/key/README.md#reading-the-new-reports) still lack an equation in review. One keeps the largest order. Another chooses by comparing the initial order and space but can send a later quantity. Seek readable checks across additional histories without guessing a business rule.

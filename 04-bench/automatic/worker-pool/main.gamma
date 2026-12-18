@@ -1,0 +1,51 @@
+module BuildFarm
+version 1
+
+type Workers = Nat where self <= 512
+event { Retarget { workers: Workers } }
+
+external Controller {
+  send readonly occupancy(pool: String, timeout: Duration) -> Busy(Workers) | Offline | TimedOut
+  send resize(pool: String, workers: Workers, timeout: Duration) -> Accepted(Workers) | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Counting(Workers)
+  Applying(Workers)
+  terminal Recorded
+  terminal Stopped
+  terminal Check
+}
+
+machine BuildFarm(pool: String, requested: Workers) uses Controller {
+  init() => {
+    send Controller.occupancy(pool, timeout: 15s)
+    enter Counting(requested)
+  }
+
+  state Counting(wanted) {
+    on Retarget(e) => stay Counting(e.workers)
+    on Controller.occupancy::Busy(occupied) => {
+      let target = if wanted < occupied { occupied } else { wanted }
+      send Controller.resize(pool, target, timeout: 15s)
+      enter Applying(target)
+    }
+    on Controller.occupancy::{Offline | TimedOut} => enter Stopped
+  }
+
+  state Applying(pending) {
+    ignore Retarget
+    on Controller.resize::Accepted(actual) => {
+      if actual == pending { enter Recorded } else { enter Check }
+    }
+    on Controller.resize::Refused => enter Stopped
+    on Controller.resize::{TimedOut | UncertainCrash} => enter Check
+  }
+}
+
+view v1 -> String {
+  Counting | Applying => "Pending"
+  Recorded => "Recorded"
+  Stopped => "Stopped"
+  Check => "Check"
+}
