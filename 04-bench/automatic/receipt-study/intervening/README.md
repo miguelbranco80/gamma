@@ -47,3 +47,25 @@ change in how the desk handles Recount. Those findings left open what a
 single intervention could change with the exact same slip. The desk
 owner has to decide whether Filed certifies what was packed or what
 someone last counted.
+
+## Can a single input change the decision?
+
+[Compare four decisions](../../../../compiler/bin/model/receipt-intervention-proof.mjs)
+with one shared receipt. The direct answer and the loss see identical
+initial data. The loss supplies a state for the caller. The caller
+supplies the state that finally sees the receipt. No second link can
+force the read to see the old state. Four independent clocks allow the
+recount to matter even one millisecond later.
+
+For this program any difference needs the same batch and a different
+count. When the direct answer would show Filed, those two conditions
+force the recovered answer to show Check. Other programs can have
+additional requirements, or a choice between several different
+answers. The conclusion concerns two committed paths and successful
+reads. It assumes the same receipt on both paths.
+
+Run `node --test 04-bench/automatic/receipt-study/intervening/proof.test.mjs`.
+[Controls](proof.test.mjs) add a missing condition, allow two rejection
+labels, reenter the same state and change the decision clock. This
+check requires every route of the caller to stay in the waiting state
+without a new command, state entry or cancellation.
