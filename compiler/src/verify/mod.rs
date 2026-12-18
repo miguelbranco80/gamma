@@ -2,6 +2,7 @@
 //! infrastructure errors both block the build. Only a complete run passes.
 mod coverage;
 mod declared;
+mod evaluations;
 mod forward;
 pub(crate) use forward::exchange_terms;
 pub(crate) use forward::{batch_moves, check_release_keys};
@@ -125,6 +126,7 @@ struct Report<'a> {
     control_status: Option<&'static str>,
     outcome_json: Option<String>,
     outcome_summary: Option<String>,
+    evaluations: Option<evaluations::Checks>,
 }
 
 impl Report<'_> {
@@ -247,7 +249,8 @@ impl Report<'_> {
             }
         };
         if !opts.automatic && self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none()
-            && self.windows.is_empty() && self.agreements.is_empty() {
+            && self.windows.is_empty() && self.agreements.is_empty()
+            && !opts.required.iter().any(|r| r == evaluations::REQUIREMENT) {
             self.issue(
                 "E0805",
                 machine.decl.line,
@@ -268,6 +271,7 @@ impl Report<'_> {
         self.deferred_timers = model.deferred_timers;
         self.projection = projection::Projection::read(&program, &model);
         for required in &opts.required {
+            if required == evaluations::REQUIREMENT { continue; }
             if let Some(name) = required.strip_prefix("Example_") {
                 if self.witnesses.iter().any(|w| w.name.strip_prefix("Reach_") == Some(name)) {
                     continue;
@@ -428,6 +432,9 @@ impl Report<'_> {
         self.check_witnesses(opts, &module, file_name, &model.views);
         self.sample_witnesses(&module, file_name);
         self.check_examples();
+        if mode == Mode::Normal && !opts.automatic && self.status == "bounded" {
+            self.check_evaluations(opts, &module, file_name);
+        }
         Ok(())
     }
 }
@@ -524,6 +531,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         control_status: None,
         outcome_json: None,
         outcome_summary: None,
+        evaluations: None,
     };
     let output = opts
         .out

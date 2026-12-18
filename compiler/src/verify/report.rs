@@ -129,7 +129,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"policyPreservation":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"policyPreservation":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}{}{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -164,13 +164,17 @@ impl Report<'_> {
             self.outcome_json.as_deref().unwrap_or("null"),
             self.items.as_ref().map_or_else(String::new, |i| format!(r#","items":{i}"#)),
             self.lineage.as_ref().map_or_else(String::new, |a| format!(r#","requestSources":{}"#, a.json())),
-            self.automatic.as_ref().map_or_else(String::new, |a| format!(r#","automatic":{}"#, a.json()))
+            self.automatic.as_ref().map_or_else(String::new, |a| format!(r#","automatic":{}"#, a.json())),
+            self.evaluations.as_ref().map_or_else(String::new, |e| format!(r#","evaluations":{}"#, e.json))
         )
     }
 
     pub(super) fn print(&self) {
         println!("{}  {}", self.status.to_uppercase(), self.file);
         if let Some(summary) = &self.outcome_summary { println!("  {summary}"); }
+        if let Some(e) = &self.evaluations {
+            if self.status == "bounded" { println!("  {}", e.summary); }
+        }
         if let Some(status) = self.control_status {
             if self.outcome_json.is_some() {
                 println!("  Outcome scope: one order per example, one delayed request, trusted recipient.");

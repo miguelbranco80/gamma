@@ -1029,7 +1029,26 @@ To check the per-operation request maxima independently, pass the archive to the
 
 The [assumptions and bounds](#assumptions-and-bounds) apply throughout. A local writer is allowed to stop answering. A remote timeout is an answer. A caller who repeatedly resets a timer can prevent it firing. Any open guard can admit an abstract path that a real input would never take. See the [22-program experiment](../04-bench/automatic/README.md) for examples.
 
+## Can the decision commit?
+
+Suppose the only way to finish is `enter Done(42 / n)`. The control graph can show a path to `Done`. A reading of zero still prevents that transaction from committing.
+
+With [TLC, Node 24 and Z3](../scripts/README.md#tools), try these commands after building the compiler. Use a fresh output directory.
+
+```sh
+compiler/bin/gamma verify 04-bench/exp4-payments/writer.gamma --require Live_find_receipt --require Evaluations --out writer-report
+node --test 04-bench/automatic/verify-evaluations.test.mjs
+```
+
+A bounded `verify` with a liveness property now also checks [decision calculations](bin/model/verify-evaluations.mjs), whether the property comes from the program or a separate policy. A failure reproduced with guards in the generated program and a fresh SQLite store stops CI with `E0830`. The JSON retains `controlStatus: "bounded"` and the individual TLC results. `evaluations.failure.trace` shows the executed inputs. The overall job is `unverified`. A finite failure on one input does not refute every way to finish. When the calculation analysis itself is unavailable, including a missing solver, `E0831` blocks the job.
+
+**Stricter CI.** Pass `--require Evaluations`, even on a machine with no contract. It requires a nonempty inventory with no unsupported, conditional or open rows, and complete checks on projected guards and assignments. A row can be proved safe, unreachable, safe after admission or beyond the fresh store's attempt capacity. Those last two results depend on the executable checks or the store limit. Other outcomes stop the job with `E0831`. Ordinary liveness checks display unresolved counts and can still pass in the bounded model.
+
+With `--out` inspect `evaluations/checks.json` for the rows, assumptions, certificates and any replay. In the example, rerun `z3 writer-report/evaluations/induction.smt2` and expect `sat` then `unsat`. Run `z3 writer-report/evaluations/evaluations.smt2` and expect `unsat`. The checks cover the listed decision expressions in fresh instances, with validated inputs. Helper bodies, views, migrations, unlisted calculations, storage failures, deliveries and business correctness need separate evidence.
+
 ## Checking a contract
+
+For liveness, also install Node 24 and Z3 as described [above](#can-the-decision-commit).
 
 CI [builds a pinned revision](../scripts/README.md#tools) with Ant and JDK 21. For a local binary, install a JDK and run `npm run tools:tlc` from the checkout with curl for [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). For offline installation, supply `TLC_ARCHIVE` pointing at the same release. To use another jar, set `TLC_JAR` to its absolute path. Run the following after building the compiler at the root.
 

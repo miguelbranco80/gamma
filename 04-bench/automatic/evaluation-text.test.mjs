@@ -141,7 +141,13 @@ contract { liveness done: always (in Waiting ~> is_terminal) }`;
 test("a text guard hides a valid start whose only timer cannot commit",async t=>{
   const {dir,file}=setup(t,routes);
   const verify=invoke(dir,gamma,["verify",file,"--require","Live_done","--json"]);
-  assert.equal(JSON.parse(verify.stdout).status,"bounded");
+  const report=JSON.parse(verify.stdout);
+  assert.equal(verify.status,1);
+  assert.equal(report.status,"unverified");
+  assert.equal(report.controlStatus,"bounded");
+  assert.equal(report.claims.find(c=>c.name==="Live_done").status,"bounded");
+  assert.deepEqual(report.diagnostics.map(d=>d.code),["E0830"]);
+  assert.equal(report.evaluations.failure.replayed,true);
   const review=invoke(dir,gamma,["review",file,"--out","report","--brief"]);
   assert.equal(review.status,1,review.stdout);
   assert.match(review.stdout,/SQLite with guards .*Waiting on Tick .*division by zero/);
