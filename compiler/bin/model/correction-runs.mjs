@@ -1,14 +1,15 @@
 import {bounds} from "./correction-history.mjs";
 import {auditCorrection,read} from "./correction-observations.mjs";
-import {correctionSearch} from "./correction-search.mjs";
+import {comparisonSearch,correctionSearch} from "./correction-search.mjs";
 import {checkEarly} from "./early-input-run.mjs";
 import {eventTransaction} from "./event-transaction.mjs";
 import {same} from "./load.mjs";
 import {directReplyStep} from "./reply-prefixes.mjs";
-import {inputsFor,valid} from "./source-inputs.mjs";
+import {inputsFor,substitute,valid} from "./source-inputs.mjs";
 
 function step(p,previous,proposal,gaps) {
-  for (const x of inputsFor(p,proposal,previous,gaps)) if (valid(p,x) && x.atMs===0) {
+  const inputs=proposal.fixed?[proposal.fixed]:inputsFor(p,proposal,previous,gaps);
+  for (const x of inputs) if (valid(p,x) && x.atMs===0) {
     const s=directReplyStep(p,previous,x,gaps);
     if (!s || s.observation.emits.length || s.frame.timers.length || s.frame.deferred.length ||
         proposal.to && s.frame.state.tag!==proposal.to) continue;
@@ -73,4 +74,49 @@ export async function correctionRuns(plan,p,claim,stats) {
     }
     return trials;
   }
+}
+
+// Repeat the actual prefix at the boundary before trying new histories.
+// Substitute only the selected reply field. A different legal reply
+// might decline the order, in which case there is no quantity to show.
+function* neighbors(first,field) {
+  const copy=first.commits.map(({input})=>({fixed:input}));
+  const {fixed:x}=copy.pop();
+  const latest=first.observed.latest;
+  for (const n of [latest-1,latest,latest+1]) if (Number.isSafeInteger(n)) {
+    const payload=substitute(x.event.payload,{[field]:n},["input"]);
+    if (!same(x.event.payload,payload))
+      yield [...copy,{fixed:{...x,event:{...x.event,payload}}}];
+  }
+}
+
+function covered({latest,sent,offered},field) {
+  const b=offered[field];
+  return [latest<b?"smaller":latest>b?"larger":"equal",
+    ...sent!==latest?[sent>latest?"atMostLatest":"atLeastLatest"]:[],
+    ...sent!==b?[sent>b?"atMostReply":"atLeastReply"]:[],
+    ...sent!==latest && sent!==b?["oneOf"]:[]];
+}
+
+export async function comparisonRuns(plan,p,claim,first,stats) {
+  const [row]=claim.rows;
+  if (row.relations.length!==1) return [];
+  const [{field,...answers}]=row.relations,trials=[],gaps=new Set();
+  const missing=new Set([...Object.keys(answers).filter(k=>!answers[k]),"smaller","equal","larger"]);
+  function mark(t) {
+    const before=missing.size;
+    for (const goal of covered(t.observed,field)) missing.delete(goal);
+    return missing.size<before;
+  }
+  mark(first);
+  for (const search of [neighbors(first,field),comparisonSearch(plan,claim,stats,missing)]) {
+    for (const suggestion of search) {
+      if (!missing.size || stats.stores>=bounds.stores) return trials;
+      const path=build(p,suggestion,gaps);
+      if (!path || path.at(-1).frame.pending[0].kind!==claim.operation) continue;
+      const t=await run(p,path,claim,stats);
+      if (mark(t)) trials.push(t);
+    }
+  }
+  return trials;
 }

@@ -90,3 +90,22 @@ answer survived replay of the proof in Z3. Changing any of the five
 reported comparison answers, including the two reverse bounds, breaks
 the check against the saved proof answers. A missing proof leaves the
 question open until a real run shows what went wrong.
+
+## Look for a counterexample
+
+Run `node --test 04-bench/automatic/cold-store/key/comparisons.test.mjs`.
+The [test](comparisons.test.mjs) reads the actual requests and the
+history of each order. Across 31 retained histories with simulated
+replies it exposes all ten distinct violations on this known set. In a
+new control the only failing order is 71 with space for exactly 71.
+The solver finds the pair. Adding an executable guard which rejects
+that reply removes the example.
+
+[Replay](../../../../compiler/bin/model/correction-runs.mjs) first
+holds the prefix fixed and tries replies near the latest correction.
+[Path search](../../../../compiler/bin/model/correction-search.mjs)
+can then look for a different history, including a reduction, and a
+command violating a comparison left open by the proof. Only a real
+pending command in a fresh SQLite store supplies evidence. These
+comparisons currently need a single numeric reply field. A failed
+search leaves the condition open.

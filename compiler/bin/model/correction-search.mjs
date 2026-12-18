@@ -27,7 +27,7 @@ function* prefixes(plan,{choice,rows,operation}) {
   }
 }
 
-function suggest(plan,path,{choice:{start,input,key},rows},stats) {
+function problem(plan,path,{choice:{start,input,key},rows,sent}) {
   const q=query(path,plan,{elapsedMs:0,exampleMagnitude:128});
   const header=path.map((_,i)=>rename(plan.smt,i)).join("\n")+"\n";
   const last=path.length-1;
@@ -36,11 +36,11 @@ function suggest(plan,path,{choice:{start,input,key},rows},stats) {
   const fields=rows[0].fields.map(k=>term(last,k));
   const required=[q.test,rename(path[last].r.sends[0].when,last),"(distinct "+values.join(" ")+")"];
   if (key) for (let i=1;i<last;i++) required.push("(= "+term(i,key.id)+" "+term(0,key.start)+")");
-  const separate=or(fields.map(f=>"(distinct "+[f,...values].join(" ")+")"));
-  const small=and([...values.map((v,i)=>"(= "+v+" "+(i+1)+")"),
-    ...fields.map(v=>"(<= 1 "+v+" "+(values.length+1)+")")]);
-  const preferences=[and([small,separate]),and([q.small,separate]),small,q.small,"true"];
-  const prefix=header+"(assert "+and(required)+")\n";
+  return {q,values,fields,queued:rename(path[last].r.sends[0].fields[sent],last),
+    prefix:header+"(assert "+and(required)+")\n"};
+}
+
+function suggest(path,{q,prefix},preferences,stats) {
   const tests=solve(prefix+preferences.map(ask).join(""),bounds).split("\n");
   requireThat(tests.length===preferences.length && tests.every(x=>["sat","unsat","unknown"].includes(x)),
     "Missing correction preferences");
@@ -66,7 +66,35 @@ export function* correctionSearch(plan,claim,stats) {
   for (const path of prefixes(plan,claim)) {
     if (stats.paths>=bounds.paths || stats.assignments>=bounds.assignments) return;
     stats.paths++;
-    const suggestion=suggest(plan,path,claim,stats);
+    const task=problem(plan,path,claim),{q,fields,values}=task;
+    const separate=or(fields.map(f=>"(distinct "+[f,...values].join(" ")+")"));
+    const small=and([...values.map((v,i)=>"(= "+v+" "+(i+1)+")"),
+      ...fields.map(v=>"(<= 1 "+v+" "+(values.length+1)+")")]);
+    const suggestion=suggest(path,task,[and([small,separate]),and([q.small,separate]),small,q.small,"true"],stats);
     if (suggestion) yield suggestion;
+  }
+}
+
+// Try to refute one unproved relation at a time. Prefer a decrease
+// and a third quantity because an increasing example can hide both.
+// The caller removes goals only after observing the write in SQLite.
+export function* comparisonSearch(plan,claim,stats,missing) {
+  for (const path of prefixes(plan,claim)) {
+    if (!missing.size || stats.paths>=bounds.paths || stats.assignments>=bounds.assignments) return;
+    stats.paths++;
+    const task=problem(plan,path,claim);
+    const {q,values,fields:[b],queued:n}=task,a=values.at(-1);
+    const third="(and (distinct "+n+" "+a+") (distinct "+n+" "+b+"))";
+    const goals={atMostLatest:"(> "+n+" "+a+")",atMostReply:"(> "+n+" "+b+")",oneOf:third,
+      atLeastLatest:"(< "+n+" "+a+")",atLeastReply:"(< "+n+" "+b+")",
+      smaller:"(< "+a+" "+b+")",equal:"(= "+a+" "+b+")",larger:"(> "+a+" "+b+")"};
+    const compact=and([...values,b].map(v=>"(<= 1 "+v+" 9)"));
+    const decrease="(> "+values.at(-2)+" "+a+")";
+    for (const goal of missing) {
+      if (stats.assignments>=bounds.assignments) return;
+      const preferences=[and([compact,decrease,third]),and([compact,decrease]),compact,q.small,"true"];
+      const suggestion=suggest(path,task,preferences.map(p=>and([goals[goal],p])),stats);
+      if (suggestion) yield suggestion;
+    }
   }
 }
