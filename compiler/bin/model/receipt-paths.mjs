@@ -35,6 +35,8 @@ function attempt(p,frame,input,gaps) {
   }
 }
 
+export {attempt as receiptStep};
+
 function reply(c,tag,atMs,payload) {
   const event = { kind:c.kind+"::"+tag,attemptId:c.attemptId,claimGen:1 };
   if (payload !== undefined) event.payload = payload;
@@ -113,6 +115,16 @@ function route(p,inputs,stats,gaps,proof,loss) {
     if (!step) return;
     prefix.push(step);
   }
+  const interrupted=interruptReceipt(p,prefix,stats,gaps,loss);
+  if (!interrupted) return;
+  const {write,read}=interrupted;
+  const args = parameters(p,write), lookup = parameters(p,read);
+  const matching = match(args,lookup) ?? receiptFields(p,proof,write,read,args,lookup);
+  if (!matching) { gaps.add("unmatched lookup arguments"); return; }
+  return { ...interrupted,args,matching };
+}
+
+export function interruptReceipt(p,prefix,stats,gaps,loss) {
   const { frame } = prefix.at(-1), [write] = frame.pending;
   if (frame.pending.length !== 1 || write.readonly || (write.safeUntilMs != null && write.safeUntilMs <= frame.now) ||
       !p.machine.inputs.replies.has(write.kind+"::"+loss)) return;
@@ -128,10 +140,7 @@ function route(p,inputs,stats,gaps,proof,loss) {
   if (!read?.readonly || lost.frame.pending.length !== 1 || !same(lost.queued,[[read]])) return;
   stats.reads++;
   if (write.kind.split(".")[0] !== read.kind.split(".")[0]) { gaps.add("different services"); return; }
-  const args = parameters(p,write), lookup = parameters(p,read);
-  const matching = match(args,lookup) ?? receiptFields(p,proof,write,read,args,lookup);
-  if (!matching) { gaps.add("unmatched lookup arguments"); return; }
-  return { prefix,frame,write,lost,read,args,matching };
+  return { prefix,frame,write,lost,read };
 }
 
 function* trials(p,r,stats,gaps) {

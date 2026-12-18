@@ -870,3 +870,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 798. [Three questions, two bad guesses](2026-12-18-three-questions-two-bad-guesses.md) We tested a shortlist against unseen programs. Both suggestions in round two were wrong.
 799. [Six books, seven does not](2026-12-18-six-books-seven-doesnt.md) A check that admits four extra copies also limits how large the original order can be.
 800. [The press can change the order](2026-12-18-the-press-can-change-the-order.md) A one-file review holds the order fixed and shows the amounts handed to the adapter.
+801. [Change one receipt on both routes](2026-12-18-change-one-receipt-on-both-routes.md) The scan packed a different pane. The direct answer stopped it. Four runs isolate each field.

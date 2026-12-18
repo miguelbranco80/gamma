@@ -1,0 +1,47 @@
+module Gallery
+version 1
+
+type Release { station: String, batch: String, marked: Bool, slip: String }
+type Badge { text: String, pass: String }
+
+external LoanDesk {
+  send checkOut(transfer: String, office: String, timeout: Duration)
+    -> Printed(Release) | Refused | UncertainCrash | TimedOut
+  send readonly find(transfer: String, timeout: Duration)
+    -> Found(Release) | Unknown | TimedOut
+}
+
+states v1 { Filing Finding terminal Released(String) terminal Manual }
+
+machine Loan(transfer: String, branch: String) uses LoanDesk {
+  init() => {
+    send LoanDesk.checkOut(transfer, branch, timeout: 4s)
+    enter Filing
+  }
+  state Filing {
+    on LoanDesk.checkOut::Printed(r) => {
+      if r.marked && r.batch == transfer && r.station == branch {
+        enter Released(r.slip)
+      } else { enter Manual }
+    }
+    on LoanDesk.checkOut::Refused => enter Manual
+    on LoanDesk.checkOut::{TimedOut | UncertainCrash} => {
+      send LoanDesk.find(transfer, timeout: 4s)
+      enter Finding
+    }
+  }
+  state Finding {
+    on LoanDesk.find::Found(r) => {
+      if r.batch == transfer && r.station == branch {
+        enter Released(r.slip)
+      } else { enter Manual }
+    }
+    on LoanDesk.find::{Unknown | TimedOut} => enter Manual
+  }
+}
+
+view v1 -> Badge {
+  Filing | Finding => Badge { text: "Hold", pass: "" }
+  Released(s) => Badge { text: "Travel", pass: s }
+  Manual => Badge { text: "Ask", pass: "" }
+}

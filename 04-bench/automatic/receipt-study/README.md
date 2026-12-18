@@ -15,6 +15,46 @@ After seeing round one, we collapsed nested questions and tried reusing a condit
 
 The [tests](propose.test.mjs) also run the 22 executables from the [stripped corpus](../bare.mjs). Round one produced six questions across three programs. Round two produced five across two. In both, four questions recovered known equalities in Publish and Archive. The suggested publication decision compared the receipt bit with a prior request bit. An independent SQLite adapter produced all eight truth combinations of that suggestion and the two original receipt conditions. The substitution fails even when the receipt identifies the right ticket.
 
+## Does one route accept what the other refuses?
+
+A different question needs no guess about the programmer's policy.
+Find two identical replies that take the direct and recovery routes
+to the same terminal and public answer. Now change **one field** in
+both copies. The field must violate a proved condition for entering
+that terminal on one route. That route must produce another terminal
+and a different public answer. The other must keep both.
+
+The [search](../../../compiler/bin/model/receipt-edit.mjs) asks about
+four decisions at once. It holds the start, the saved data and each
+route's clock fixed across the edit. The two routes may see different
+clocks. The [check](../../../compiler/bin/model/receipt-asymmetry.mjs)
+requires the same service, a unique shared reply type and at least
+one launch field proved and observed on both commands. It replays
+all four histories through the generated program, including runtime
+guards. For a timeout, the adapter deadline passes. For an uncertain
+crash, a new owner opens the file with the write in flight.
+
+| Example | One changed field | Route requiring the condition | Other route |
+| --- | --- | --- | --- |
+| [Cutting](cutting.gamma) | Pattern, tint or thickness | Direct answer requires the ordered design | Scan still packs |
+| [Exchange](exchange.gamma) | Permit | Direct answer requires the original permit | Reprint still issues |
+| [Weigh](weigh.gamma) | Vehicle | Lookup requires the original vehicle | Direct answer still clears |
+| [Gallery](gallery.gamma) | Marked bit | Printed release requires the mark | Lookup still allows travel |
+
+The first two programs were already known when we designed this
+experiment. Weigh and Gallery were targeted tests of the two directions.
+These six edits each survived both kinds of loss, for 48 SQLite runs.
+A digital release may legitimately need a different check. The
+examples establish what happens under simulated answers. They do
+not prove that both services mean the same thing by the shared field.
+
+The [controls](asymmetry.test.mjs) include a refusal at an executable
+guard, a hidden tag difference, two alternative approvals and an
+unrelated lookup. The search stops at 8 candidate paths, 6 prefix
+assignments, 24 scalar fields, 192 questions or 16 examples. Silence
+leaves the question open. A check missing from *both* paths cannot
+be found this way.
+
 ## Reproduce
 
 Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
@@ -22,7 +62,7 @@ Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/propose.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

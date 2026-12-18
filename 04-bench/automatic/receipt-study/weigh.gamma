@@ -1,0 +1,55 @@
+module Weigh
+version 1
+
+type Docket { docket: String, vehicle: String, tare: Nat, gross: Nat, printed: Bool }
+type Board { state: String, vehicle: String }
+
+external Scale {
+  send weigh(booking: String, truck: String, kg: Nat, timeout: Duration)
+    -> Recorded(Docket) | Fault | TimedOut | UncertainCrash
+  send readonly docket(booking: String, timeout: Duration) -> Located(Docket) | Missing | TimedOut
+}
+
+states v1 {
+  Recording
+  Recovering
+  terminal Cleared(String)
+  terminal Inspect
+}
+
+machine Weigh(token: String, van: String, cargo: Nat) uses Scale {
+  init() => {
+    send Scale.weigh(token, van, cargo, timeout: 5s)
+    enter Recording
+  }
+  state Recording {
+    on Scale.weigh::Recorded(d) => {
+      if d.docket == token && d.gross >= d.tare && d.gross - d.tare == cargo {
+        enter Cleared(van)
+      } else {
+        enter Inspect
+      }
+    }
+    on Scale.weigh::{TimedOut | UncertainCrash} => {
+      send Scale.docket(token, timeout: 5s)
+      enter Recovering
+    }
+    on Scale.weigh::Fault => enter Inspect
+  }
+  state Recovering {
+    on Scale.docket::Located(d) => {
+      if d.vehicle == van && d.docket == token && d.gross >= d.tare && d.gross - d.tare == cargo {
+        enter Cleared(van)
+      } else {
+        enter Inspect
+      }
+    }
+    on Scale.docket::{Missing | TimedOut} => enter Inspect
+  }
+}
+
+view v1 -> Board {
+  Recording | Recovering => Board { state: "Wait", vehicle: "" }
+  Cleared(vehicle) => Board { state: "Release", vehicle: vehicle }
+  Inspect => Board { state: "Check", vehicle: "" }
+}
