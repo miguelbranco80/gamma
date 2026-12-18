@@ -1,3 +1,4 @@
+import { pairedAnswerLines } from "./paired-answer.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { replyTotalLines } from "./reply-total-text.mjs";
 import { inputRangeLines } from "./input-ranges.mjs";
@@ -565,6 +566,7 @@ function printSourceReplay(change) {
 function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
   if (c) printChange(c, !!e.search?.change);
+  if (!e.sourceReplay?.change) for (const line of pairedAnswerLines(r,c)) console.log("  "+line);
   printBoundReplay(e.boundReplay);
   for (const line of cutoffSummary(e,duration)?.lines ?? []) console.log("  "+line);
   if (e.upgrade) {
@@ -770,15 +772,16 @@ function candidateExamples(e, both) {
     const counts = [
       [e.orders?.differences.length, "order differences"],
       [e.repeatedCallers?.witnesses.length, "repeated submissions"],
-      [e.writeOutcomes?.callers.length, "examples of callers retiring requests"],
+      [e.writeOutcomes?.callers.length, "examples of callers retiring requests", "example of a caller retiring a request"],
       [e.writeOutcomes?.answers.length, "matching terminal answers"],
       [e.receiptPaths?.samples.filter(s => s.difference).length, "receipt differences"],
-      [e.reopenedReceipts?.samples.filter(s => s.difference).length, "receipt differences after reopening"],
+      [e.reopenedReceipts?.samples.filter(s => s.difference).length, "receipt differences after reopening", "receipt difference after reopening"],
       [pairs?.pairs.length, "same-answer comparisons"],
       [pairs?.crossedFields?.length, "crossed fields"],
     ].filter(([n]) => n);
     if (counts.length) {
-      console.log("  Within the candidate alone ·", counts.map(([n,s]) => n + " " + (n === 1 ? s.slice(0,-1) : s)).join(", ") + ".");
+      console.log("  Within the candidate alone ·", counts.map(([n,plural,singular=plural.slice(0,-1)]) =>
+        n + " " + (n===1 ? singular : plural)).join(", ") + ".");
       console.log("    Run gamma review on the candidate alone for examples.");
     }
     if (e.orders?.error || pairs?.error) console.log("  Some candidate examples unavailable. See --json.");
@@ -799,6 +802,7 @@ export function printReview(r, out) {
   if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
   for (const line of guardLines(e.guardDomain)) console.log(" ",line);
   printSourceReplay(e.sourceReplay?.change);
+  if (e.sourceReplay?.change) for (const line of pairedAnswerLines(r,e.sourceReplay.change)) console.log("  "+line);
   printExpressions(e, both);
   for (const name of ["current","previous"]) {
     const views=e[name+"Views"];

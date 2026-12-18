@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { pairedAnswerLines } from "./paired-answer.mjs";
 import { localHighlights,ticketExamples } from "./reply-local-reads.mjs";
 import { replyTotalLines } from "./reply-total-text.mjs";
 import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
@@ -220,6 +221,8 @@ function comparison(r,e,add,remaining) {
     if (steps?.length) add((paired && callerReplay(d.trace)) || "Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
       (last(events).atMs!=null ? " at "+when(last(events).atMs) : ""));
     if (d.publicChange) add(change);
+    const answers=pairedAnswerLines(r,d);
+    if (answers.length<=remaining() && answers.every(s=>short(s)===s)) answers.forEach(add);
     if (d.event && d.rolledBack) {
       add(d.event.kind+" · both transactions rolled back. The caller got different errors.");
       add("Before · "+d.before.message);

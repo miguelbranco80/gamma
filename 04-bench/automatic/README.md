@@ -33,7 +33,7 @@ At `2aff719` [the tint bench](../tint/reading.md) exposed six mistakes that prod
 
 ## Reading a review
 
-[The observatory](night-plan/README.md) runs seven programs against the scheduler's own SQLite ledger. Requiring one extra minute only on a direct grant sends three good allocations to the desk. Putting the catalogue identifier in the filter field loses twelve slots even though the worker judges every honest receipt correctly.
+[The observatory](night-plan/README.md) runs seven programs against the scheduler's own SQLite ledger. Requiring one extra minute only on a direct grant sends three good allocations to the desk. Putting the catalogue identifier in the filter field loses twelve slots even though the worker judges every honest receipt correctly. [Comparing to the earlier program](night-plan/README.md#what-if-both-routes-lose-the-same-check) exposes a missing proposal check shared by both paths.
 
 [Can Gamma guess which receipt checks you meant?](receipt-study/README.md) In the second trial, the two suggestions were both wrong. The one missing guard was left out. The ranking experiment runs separately from `gamma review`. Even a good example of two different identifiers needs an explanation of what those identifiers represent. A separate [four-run comparison](receipt-study/README.md#does-one-route-accept-what-the-other-refuses) isolates an existing requirement on only one path. [Every pair of decisions on two flags](receipt-study/README.md#two-flags-and-every-pair-of-rules) tests whether the approach can find every such distinction in a finite family.
 

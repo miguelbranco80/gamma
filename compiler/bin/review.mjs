@@ -1,5 +1,6 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
+import { pairedAnswer } from "./model/paired-answer.mjs";
 import { replyContrasts } from "./model/reply-contrasts.mjs";
 import { receiptOrigins } from "./model/receipt-origin.mjs";
 import { offeredOrders } from "./model/offered-record.mjs";
@@ -808,6 +809,14 @@ try {
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
   report.status = await watchingGuards(()=>review(positionals, values.recover, values.peer));
+  if (positionals.length===2 && report.status==="changed") {
+    const example=await pairedAnswer(compiler,positionals,report);
+    if (example) report.evidence.pairedAnswer=example;
+    if (example?.status==="disagreement") {
+      report.status="failed";
+      report.error=example.error;
+    }
+  }
   // A fact about displayed answers can never change the release verdict.
   if (["unverified", "incompatible", "review"].includes(report.status)) {
     const displays = displayProof(compiler, positionals, report.evidence);

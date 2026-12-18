@@ -874,3 +874,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 802. [The right decision lost twelve slots](2026-12-18-the-right-decision-lost-twelve-slots.md) Seven scheduler programs, 231 fresh histories and a separate record of what the telescope actually granted.
 803. [The extra minute](2026-12-18-the-extra-minute.md) An unrelated mismatch was true. It displaced the explanation that mattered.
 804. [When left needs right](2026-12-18-when-left-needs-right.md) A two-flag test found 64 missed distinctions. Two new proof questions recovered all 64.
+805. [The wrong proposal code](2026-12-18-the-wrong-proposal-code.md) Holding the outgoing calls fixed, a second receipt can make both releases agree. It can also swap both answers.

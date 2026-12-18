@@ -78,6 +78,13 @@ test("no difference alerts for identical fresh starts", t => {
   assert.match(text, /^PRESERVED.*\n[^]*Proved equal fresh decisions[^]*Within the candidate alone/);
   assert.doesNotMatch(text, /100 → 1|Two runs with the same Approve|Order matters at/);
   assert.ok(e.currentExecutions.authorityPairs.pairs.some(p => p.event === "Approve"));
+  const counts = structuredClone(r);
+  counts.evidence.writeOutcomes = { callers:[{}], answers:[] };
+  counts.evidence.reopenedReceipts = { samples:[{difference:true}] };
+  assert.match(render(counts),/1 example of a caller retiring a request, .*1 receipt difference after reopening/);
+  counts.evidence.writeOutcomes.callers.push({});
+  counts.evidence.reopenedReceipts.samples.push({difference:true});
+  assert.match(render(counts),/2 examples of callers retiring requests, .*2 receipt differences after reopening/);
 });
 
 test("a caller can lose a prerequisite before a write", t => {

@@ -115,3 +115,49 @@ The next three describe four executions. Run
 the duration, filter and guiding explanations, including a damaged
 solver file. See `evidence.receiptAsymmetry` in `report.json` for
 the timeout and reopening cases.
+
+## What if both routes lose the same check?
+
+Version **b** never needs the grant's proposal code. Comparing the two
+routes has nothing to say about the missing test. Compare to the previous
+program.
+
+```sh
+d=$(mktemp -d)
+node 04-bench/automatic/night-plan/variants.mjs "$d"
+compiler/bin/gamma review "$d/main.gamma" "$d/b.gamma" --brief --out "$d/pair"
+```
+
+This example exits with code 1. The first version sent the reader
+to the desk. The second scheduled the slot.
+
+> SQLite · Scheduler.allot::Granted at 0 ms · start.code = "code-1", request = "request-1".
+>
+> Changing only request to "code-1" gave v1 "Scheduled" in both versions.
+
+The [comparison](../../../compiler/bin/model/paired-answer.mjs) takes
+the public difference already found and tries to make the versions
+agree on another receipt. Every call must stay the same, including
+the request, attempted delivery and clock. A modeled early timeout
+can be tried again at the actual deadline. Both versions must
+reproduce the original difference on that schedule **before** trying
+the new receipt. All four executions run in guarded SQLite. A guard
+can leave no usable second sample. Up to two edits and twelve attempts
+may be checked on a serial history of up to six inputs.
+
+The same technique isolates the filter in **a**, the extra minute in
+**e**, and each way to establish guiding in **f**. The command change
+in **d** prevents a comparison holding the write constant. The shared
+helper in **c** preserved behavior. Check `evidence.pairedAnswer` in
+the saved report for the commits, calls and clocks.
+
+The two versions of the [room calendar](../paired-reversal.test.mjs)
+both finish in the same state. Changing whether the returned owner
+matches the submitted key exchanges their complete public answers.
+[That test](../../../compiler/bin/model/paired-reversal.mjs) checks
+the full swap. Reversing only the label while some other field
+differs is insufficient.
+
+```sh
+node --test 04-bench/automatic/night-plan/paired-answer.test.mjs 04-bench/automatic/paired-reversal.test.mjs
+```
