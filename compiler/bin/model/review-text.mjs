@@ -17,6 +17,7 @@ import { remoteLines } from "./remote-rule-text.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { deferralLines } from "./caller-deferrals.mjs";
+import {callerAmountLines} from "./caller-amount-text.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
 import { messagePairLines } from "./event-message.mjs";
@@ -954,6 +955,7 @@ export function printReview(r, out) {
     printRenewals(e.currentRenewals);
     printTimerPaths(e.currentTimerPaths);
     printBoundaries(e.currentBoundaries,value);
+    if (r.status==="analyzed") for (const line of callerAmountLines(e,out)) console.log("  "+line);
     printInduction(e.currentInduction);
     for (const line of stateInputLines(e.currentInduction,e.currentExecutions,true)) console.log("  "+line);
     for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);

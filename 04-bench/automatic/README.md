@@ -1008,7 +1008,20 @@ same badge. Another selects the larger number.
 ```sh
 node --test 04-bench/automatic/caller-amount-proof.test.mjs 04-bench/automatic/caller-amounts.test.mjs
 node 04-bench/automatic/caller-amount-history.mjs
+node --test 04-bench/automatic/caller-amount-review.test.mjs
+d=$(mktemp -d)
+sed 's/stay Waiting(first with { birds: c.birds })/stay Waiting(first)/' \
+  04-bench/field-trial/packet/baseline.gamma > "$d/app.gamma"
+compiler/bin/gamma review "$d/app.gamma" --out "$d/report" --brief
+z3 "$d/report/current/caller-amounts-0.smt2"
 ```
+
+The [short report](caller-amount-review.test.mjs) inserts a new
+submission while holding the earlier inputs fixed. For 0 then 1,
+both versions queue 0. Insert 1 from the first observer just before
+the final report. The original now queues 1. The edited version
+still queues 0. The test also checks both this mistake and a
+subtraction in the display in the same file.
 
 The [historical run](caller-amount-history.mjs) reconstructs 21 Census
 and 13 Stocktake files. A fresh analysis of each file produced a rule

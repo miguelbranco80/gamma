@@ -20,6 +20,7 @@ import { eventCoverage } from "./model/event-coverage.mjs";
 import { blockedAlarms } from "./model/blocked-alarm.mjs";
 import { blockedReplies,checkedBlockedReplies } from "./model/blocked-reply.mjs";
 import { checkedJointRefusals,eventMultiple } from "./model/event-multiple.mjs";
+import { callerAmounts } from "./model/caller-amounts.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
@@ -566,6 +567,12 @@ async function review(files, recover, peer) {
     if (retries) e.retryHandoffs = retries;
     if (retries?.status==="disagreement") {
       report.error = retries.error;
+      return "failed";
+    }
+    const selected=await callerAmounts(compiler,candidate,e,out && join(out,"current"));
+    if (selected) e.callerAmounts=selected;
+    if (selected?.status==="disagreement") {
+      report.error=selected.error;
       return "failed";
     }
     const follow = await afterRead(compiler,candidate,e,out && join(out,"current"));

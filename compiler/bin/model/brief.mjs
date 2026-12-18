@@ -9,6 +9,7 @@ import { launchIntervalLines } from "./launch-intervals.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
+import {callerAmountLines} from "./caller-amount-text.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { clockTies } from "./clock-contrast-text.mjs";
@@ -951,6 +952,8 @@ export function brief(r,out) {
       const change=receiptOriginLines(e,digest,{changesOnly:true}).find(s=>short(s)===s);
       if (change) add(change);
     }
+    const matched=canShow ? callerAmountLines(e,out,true) : [];
+    if (lines.length+matched.length<=limit && matched.every(s=>short(s)===s)) matched.forEach(add);
     const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
     if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))
       difference.forEach(add);
