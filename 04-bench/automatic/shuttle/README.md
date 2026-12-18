@@ -144,3 +144,26 @@ necessary condition can still be insufficient. The checks consider
 valid committed decisions after a fresh start. They cannot establish
 that a given path can actually run, that another system honors a
 request, or that the school wants that particular rule.
+
+### A live read with two revisions
+
+Run `node --test 04-bench/automatic/shuttle/read-live.test.mjs`. The
+[search](../../../compiler/bin/model/correction-search.mjs) prefers
+distinct numbers. The [runner](../../../compiler/bin/model/correction-runs.mjs)
+requires the quote to be dispatched before the first correction and
+to survive both changes. The [observations](../../../compiler/bin/model/correction-observations.mjs)
+check requests, attempts, commands and input order after every commit,
+then evaluate each claimed comparison directly on those values.
+
+In all seven programs one became two, then three. The service offered
+four seats. One run stopped with the booking pending. Four fresh runs
+continued with one, two, three or four confirmed. The desk asked for
+one seat in Original and four in Capacity. Both announced Ready for
+three and told the school to call the depot on an exact receipt for
+their order. Partial announced Ready for one, two and three. These
+35 runs use simulated replies. [The independent trial](trial.mjs)
+separately measures what was recorded at the depot.
+
+All inputs use time zero. Contracts remain enabled. When the selected
+ticket is blocked or no distinct numeric example fits, this search
+can remain empty.

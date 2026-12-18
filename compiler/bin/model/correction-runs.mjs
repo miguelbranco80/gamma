@@ -1,0 +1,76 @@
+import {bounds} from "./correction-history.mjs";
+import {auditCorrection,read} from "./correction-observations.mjs";
+import {correctionSearch} from "./correction-search.mjs";
+import {checkEarly} from "./early-input-run.mjs";
+import {eventTransaction} from "./event-transaction.mjs";
+import {same} from "./load.mjs";
+import {directReplyStep} from "./reply-prefixes.mjs";
+import {inputsFor,valid} from "./source-inputs.mjs";
+
+function step(p,previous,proposal,gaps) {
+  for (const x of inputsFor(p,proposal,previous,gaps)) if (valid(p,x) && x.atMs===0) {
+    const s=directReplyStep(p,previous,x,gaps);
+    if (!s || s.observation.emits.length || s.frame.timers.length || s.frame.deferred.length ||
+        proposal.to && s.frame.state.tag!==proposal.to) continue;
+    return s;
+  }
+}
+
+// The quote must survive each correction with its attempt and contents
+// unchanged. Actual handoff before the first edit is checked in SQLite.
+function build(p,suggestion,gaps) {
+  const steps=[];
+  for (const [i,proposal] of suggestion.entries()) {
+    const previous=steps.at(-1)?.frame;
+    const s=step(p,previous,proposal,gaps),last=i===suggestion.length-1;
+    if (!s || s.frame.pending.length!==1 || s.queued[0].length!==Number(!i || last)) return;
+    const [q]=s.frame.pending;
+    if (q.safeUntilMs!=null || !!q.readonly===last || i && !last && !same(q,previous.pending[0])) return;
+    steps.push(s);
+  }
+  return steps;
+}
+
+async function run(p,path,claim,stats) {
+  stats.stores++;
+  const {commits,requests,calls}=await eventTransaction(p,path,0,{validation:true,claimBefore:1});
+  checkEarly(same(commits.map(c=>c.input),path.map(s=>s.input)),"Different committed correction inputs");
+  const trial={commits,requests,calls};
+  return {...trial,observed:auditCorrection(claim,trial)};
+}
+
+function* confirmations(p,path,claim,gaps) {
+  const {choice,rows}=claim;
+  const start=read(path[0].input.init,choice.start);
+  const latest=read(path.at(-2).input.event.payload,choice.input);
+  const frame=path.at(-1).frame,ordered=read(frame.pending[0].payload,claim.sent);
+  const values=new Set([latest,ordered,start,latest-1,latest+1]);
+  const seen=new Set();
+  for (const {event,fields,from} of rows.slice(1)) {
+    if (seen.has(event) || !from.includes(frame.state.tag)) continue;
+    seen.add(event);
+    for (const field of fields) for (const n of values) if (Number.isSafeInteger(n)) {
+      const reply=step(p,frame,{event,fields:{now:0,[field]:n}},gaps);
+      if (!reply || reply.frame.pending.length || reply.queued[0].length ||
+          read(reply.input.event.payload,field)!==n || !p.machine.terminalTags.has(reply.frame.state.tag)) continue;
+      yield [...path,reply];
+    }
+  }
+}
+
+export async function correctionRuns(plan,p,claim,stats) {
+  const gaps=new Set();
+  for (const suggestion of correctionSearch(plan,claim,stats)) {
+    const path=build(p,suggestion,gaps);
+    if (!path || stats.stores>=bounds.stores) continue;
+    const prefix=await run(p,path,claim,stats),trials=[prefix];
+    for (const extended of confirmations(p,path,claim,gaps)) {
+      if (trials.length>=7 || stats.stores>=bounds.stores) break;
+      if (trials.some(t=>same(t.commits.at(-1).input,extended.at(-1).input))) continue;
+      const answer=await run(p,extended,claim,stats);
+      checkEarly(same(answer.commits.slice(0,-1),prefix.commits),"Confirmation changed the common prefix");
+      trials.push(answer);
+    }
+    return trials;
+  }
+}

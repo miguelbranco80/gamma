@@ -898,3 +898,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 826. [What was pending when the depot replied?](2026-12-18-what-was-pending-when-the-depot-replied.md) Keep both orders in the same replay and print the numbers on short paths.
 827. [Three pieces or four?](2026-12-18-three-pieces-or-four.md) Keep the studio record and receipt fixed and let one caller speak during lookup.
 828. [Which count must agree?](2026-12-18-which-count-must-agree.md) Use induction to keep a caller's revisions separate from the amount actually ordered.
+829. [The order can disagree with Ready](2026-12-18-the-order-can-disagree-with-ready.md) Hold the read claim through two revisions, then vary the confirmation in fresh stores.
