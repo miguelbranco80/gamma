@@ -45,6 +45,36 @@ export function declarations(plan) {
   return sorts;
 }
 
+// The scalar projection overapproximates concatenation with fresh
+// results. Compare choices on the consistent interpretation of those
+// results. Replace only fresh declarations with definitions. No condition
+// on a program input and no assumption about what the function returns.
+export function comparisonHeader(plan,rows) {
+  if (!rows.some(r=>r.text)) return plan.smt+"\n";
+  const inputs=new Set(plan.handlers.flatMap(h=>Object.values(h.vars)));
+  const joins=new Map();
+  for (const [out,left,right] of plan.joins) {
+    check(/^x\d+$/.test(out) && !inputs.has(out) && !joins.has(out),"expected a fresh text result");
+    check([left,right].every(x=>/^[xt]?\d+$/.test(x)),"expected plain concatenation operands");
+    joins.set(out,"(appendText "+left+" "+right+")");
+  }
+  const lines=["(declare-fun appendText (Int Int) Int)"];
+  const known=new Set();
+  for (const line of plan.smt.trim().split("\n")) {
+    const name=/^\((?:declare-const|define-fun) ([xt]\d+) /.exec(line)?.[1];
+    if (joins.has(name)) {
+      check(line==="(declare-const "+name+" Int)" &&
+        (joins.get(name).match(/\b[xt]\d+\b/g)??[]).every(x=>known.has(x)),
+        "expected an acyclic text definition");
+      lines.push("(define-fun "+name+" () Int "+joins.get(name)+")");
+      joins.delete(name);
+    } else lines.push(line);
+    known.add(name);
+  }
+  check(!joins.size,"missing text output");
+  return lines.join("\n")+"\n";
+}
+
 export function guardQuery(plan,sorts,h,source) {
   const {inputs,bindings,tree}=source;
   const at=(h.from?h.from+" on "+h.event:"init")+" L"+h.line;
@@ -112,6 +142,7 @@ export function guardQuery(plan,sorts,h,source) {
   if (!walk(tree,names,"true")) return;
   check(index===h.routes.length,"extra exit at "+at);
   errors.push("(not "+term(h.domain)+")","(not "+term(h.valid)+")");
-  return {at,vars:h.vars,query:[...definitions,"(assert "+and(...domain)+")","(check-sat)",
+  const text=definitions.some(d=>d.includes("(appendText "));
+  return {at,vars:h.vars,text,query:[...definitions,"(assert "+and(...domain)+")","(check-sat)",
     "(assert (or "+errors.join(" ")+"))","(check-sat)"].join("\n")+"\n"};
 }

@@ -6,7 +6,7 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {CoverageError} from "./decision-coverage.mjs";
 import {hash} from "./load.mjs";
-import {declarations,guardQuery} from "./guard-query.mjs";
+import {declarations,guardQuery,comparisonHeader} from "./guard-query.mjs";
 
 const cache=new Map();
 function solve(script) {
@@ -50,10 +50,17 @@ function compare(plan,out) {
   const summary={branches:branches.length,checked:0,rows:[]};
   if (!Array.isArray(plan.guardSource)) throw new CoverageError("Missing source guard inventory");
   if (!plan.guardSource.length) return summary;
-  const sorts=declarations(plan),rows=[];
+  const sorts=declarations(plan),rows=[],remaining=new Map();
+  const key=(state,h)=>JSON.stringify([state,h.event,h.line]);
+  for (const h of branches) {
+    const name=key(h.from,h);
+    if (remaining.has(name)) throw new CoverageError("Repeated projected handler at L"+h.line);
+    remaining.set(name,h);
+  }
   for (const source of plan.guardSource) {
-    const h=branches.find(x=>x.line===source.line && x.from===source.state && x.event===source.event);
-    if (!h) throw new CoverageError("Missing source branch at L"+source.line);
+    const name=key(source.state,source),h=remaining.get(name);
+    if (!h) throw new CoverageError("Missing or repeated branch at L"+source.line);
+    remaining.delete(name);
     // Receipt alternatives partition a single source exit. Deliberate
     // overapproximations may admit both arms. Leave those checks open.
     if (h.routes.some(r=>r.variant) || plan.gaps.some(g=>/^(Either test result|Unknown match arm)/.test(g))) continue;
@@ -61,7 +68,7 @@ function compare(plan,out) {
     if (row) rows.push(row);
   }
   if (!rows.length) return summary;
-  const header=plan.smt+"\n";
+  const header=comparisonHeader(plan,rows);
   const script=header+rows.map(r=>"(push 1)\n"+r.query+"(pop 1)\n").join("");
   if (script.length>16<<20) return summary;
   const digest=hash(script);
@@ -74,7 +81,7 @@ function compare(plan,out) {
     const [domain,difference]=answers.slice(2*i,2*i+2);
     const checked=domain==="sat" && difference==="unsat";
     if (checked) summary.checked++;
-    summary.rows.push({at:row.at,domain,difference});
+    summary.rows.push({at:row.at,domain,difference,...row.text?{text:"consistent concatenations"}:{}});
   }
   if (cache.size>=32) cache.clear();
   cache.set(digest,answers);

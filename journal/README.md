@@ -831,3 +831,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 759. [Which helper did we call?](2026-12-18-which-helper.md) Independent evaluation through nested calls and record fields raised branch coverage to 472 of 646.
 760. [The same handler can read two different words](2026-12-18-two-different-words.md) A new cross-check made a valid exclusion disappear. Keep the separate sequence proof intact.
 761. [No order, no quantity](2026-12-18-no-order-no-quantity.md) Compare direct matches, including nested choices on pending work and records with refined payloads.
+762. [A decision can agree and still book the wrong quote](2026-12-18-which-quote.md) Reran 1,292 answers and inverted each of 1,586 exits separately. A different quote can lead to the same exit.

@@ -265,7 +265,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Sequence witnesses and scalar comparisons (`6629436f`).** The extra comparison introduced in `a9b98455` tried to read word witnesses as plain integer and Boolean definitions. The [sequence proof](04-bench/automatic/README.md#can-this-terminal-actually-give-that-answer) checks two successive inputs again.
 
-- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Calls with scalar results and matches on input values now have a separate evaluation. Computed choices and assignments at exits can still be shared assumptions. A clean inventory of exits alone cannot check these.
+- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Computed choices now have a separate evaluation. Two offers can reach the same booking exit and still disagree about the winner. Check the fields sent and stored there.
+
+- [ ] **An alias can hide an optional input.** `type Marker = Option<Int>` removes the tag and payload from the scalar plan. [The control](04-bench/automatic/guard-source.test.mjs) keeps an unrelated integer test from causing a failed review. The affected independent check remains open. A clean inventory of exits alone cannot check these.
 
 - [ ] **What can we tell callers after losing a write reply?** [Excluding a terminal answer](04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss) now covers all later successful decisions for selected public values. Resetting the retry count, changing a threshold and changing only the display each lose the payout exclusion. A lost proof can also come from weaker reasoning. Which open answers can a caller actually observe?
 

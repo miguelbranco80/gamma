@@ -468,6 +468,14 @@ const checks = {
     controlMutations();
     gate("Decision lowering checked against the original source", process.execPath, "--test",
       "04-bench/automatic/decision-translation.test.mjs", "04-bench/automatic/guard-source.test.mjs");
+    gate("Compare source choices and invert every projected exit", process.execPath,
+      "04-bench/automatic/guard-source-audit.mjs","--mutate",
+      "04-bench/exp1-scheduler/scheduler.gamma",
+      "04-bench/exp2-payout/payout.gamma",
+      "04-bench/exp4-payments/writer.gamma",
+      "04-bench/auto-holdout/dispatch/dispatch.gamma",
+      "04-bench/depot/packet/baseline.gamma",
+      "04-bench/exp15-counter/original.gamma");
     const ordered = "verify::coverage::tests::ordered_mutants::equal_routes_still_need_every_position_and_ordered_fairness";
     const checks = spawnSync("cargo", ["test", "--locked", "--manifest-path", "compiler/Cargo.toml", ordered,
       "--", "--ignored", "--exact", "--nocapture"], { encoding:"utf8" });

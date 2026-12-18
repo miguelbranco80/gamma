@@ -2783,7 +2783,7 @@ inside the output folder if present. Each checked handler should have
 `evidence.currentInduction.guards.rows`.
 
 The [source evaluator](../../compiler/bin/model/guard-reference.mjs)
-follows pure calls with scalar results, including arguments with record
+follows pure calls with scalar and structured results, including arguments with record
 fields, function-local bindings and nested calls inside an imported
 module. The caller can define another helper with the same name.
 In [Tint](../tint/tint.gamma), the first test checks the batch. A
@@ -2805,9 +2805,46 @@ This is a comparison of scalar conditions where their arithmetic
 succeeds. It uses the parsed and typed program, safe integer semantics,
 the solver's literal numbering for strings and Z3. A numeric identifier
 for a string in a diagnostic denotes an equality class. The input may
-be unreachable. Unrepresented calls, computed alternatives, tasks, receipt partitions,
+be unreachable. Unrepresented calls, tasks, receipt partitions,
 missing terms and unresolved solver checks leave coverage open.
 The check says nothing about the values assigned on each exit.
+
+### How many choices did we compare?
+
+In [Dispatch](../auto-holdout/dispatch/dispatch.gamma), a helper filters
+each quote, another chooses one and a match decides whether to book.
+In [Payout](../exp2-payout/payout.gamma), the approval helper constructs
+a string and returns a result. Repeated joins have fresh variables in
+the scalar projection. For this comparison alone we replace each fresh
+declaration with an application of the same arbitrary two-argument
+function. Equal ingredients in the same order must yield equal text.
+There is no assumption about which text, whether the approval is
+genuine or what sizes the runtime can allocate. Results relying on
+this interpretation are marked under `guards.rows[].text`.
+
+The [audit](guard-source-audit.mjs) checks that each credited handler
+has a distinct source row and reruns the proof from disk. From a built
+checkout, use these commands. The last one also needs a completed
+[historical single run](../auto-holdout/README.md) in `$HISTORY`.
+
+```sh
+node 04-bench/automatic/guard-source-audit.mjs --mutate 04-bench/exp2-payout/payout.gamma
+node 04-bench/automatic/guard-source-audit.mjs --mutate --history "$HISTORY" \
+  $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+| Standard scalar plans | Programs | Branching handlers checked |
+| --- | ---: | ---: |
+| Shipped machines and tasks | 61 | 106 / 106 |
+| Historical versions passing static checks | 189 | 540 / 540 |
+
+Two historical programs failed static checks. The counts include
+repeated definitions in related versions. All 1,292 solver answers
+repeated. Inverting each of the 1,586 projected exits one at a time
+always failed. This is a test of this collection and this projection.
+A receipt analysis may subdivide a single exit. A task may have
+no branching handlers visible here. A helper could still choose
+the wrong quote even if both versions enter `Booking`.
 
 ### Did every branch reach the proof?
 

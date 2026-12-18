@@ -263,3 +263,81 @@ test("a reply while both checks are live can neither skip nor repeat the other t
   h.routes[1].when=h.routes[1].when.replace(bit,h.vars["saved.budget.#isSome"]);
   assert.throws(()=>compare(p),/Checks.run_budget::Pass/);
 });
+
+test("a text comparison uses the requested identity consistently for both approval exits",()=>{
+  const file=resolve(import.meta.dirname,"../exp2-payout/payout.gamma");
+  const p=raw(file),h=p.handlers.find(h=>h.event==="Approve");
+  const r=compare(p).rows.find(r=>r.at.includes("Approve"));
+  assert.equal(r.text,"consistent concatenations");
+  assert.equal(r.domain,"sat");
+  assert.equal(r.difference,"unsat");
+  const who=h.vars["input.who"],req=h.vars["start.req"];
+  const uses=p.joins.filter(([,a,b])=>b===who);
+  assert.ok(uses.length>1);
+  for (const use of uses) use[2]=req;
+  assert.throws(()=>compare(p),/Approve/);
+  for (const [out,left,right] of [[req,"0","1"],[uses[0][0],"1","2"],["x999999","0","1"]]) {
+    const q=raw(file);
+    q.joins.push([out,left,right]);
+    assert.throws(()=>compare(q),CoverageError);
+  }
+  const q=raw(file);
+  q.joins[0][1]=q.joins[0][0];
+  assert.throws(()=>compare(q),/acyclic/);
+});
+
+test("computed alternatives preserve the offer cutoff and the scheduler fallback",()=>{
+  const file=resolve(import.meta.dirname,"../auto-holdout/dispatch/dispatch.gamma");
+  const p=raw(file),h=p.handlers.find(h=>h.event==="Select");
+  assert.equal(compare(p).rows.find(r=>r.at.includes("Select")).difference,"unsat");
+  const cost=h.vars["saved.hill.#Some.cents"],budget=h.vars["saved.budget"];
+  assert.throws(()=>compare(edit(p,"(<= "+cost+" "+budget+")","(< "+cost+" "+budget+")")),/Select/);
+  const q=raw(resolve(import.meta.dirname,"../exp1-scheduler/scheduler.gamma"));
+  const row=compare(q).rows.find(r=>r.at.startsWith("init "));
+  assert.equal(row.domain,"sat");
+  assert.equal(row.difference,"unsat");
+  assert.throws(()=>compare(edit(q," 3600000)"," 3600001)")),/init/);
+});
+
+test("checking one handler twice cannot hide a different handler",t=>{
+  const file=join(temp(t),"duo.gamma");
+  writeFileSync(file,`module Duo
+version 1
+event {
+  First(Int)
+  Second(Int)
+}
+states v1 { Waiting terminal Done(Int) }
+machine Duo() {
+  init() => enter Waiting
+  state Waiting {
+    on First(x) => if x > 10 { enter Done(1) } else { enter Done(0) }
+    on Second(y) => if y > 20 { enter Done(1) } else { enter Done(0) }
+  }
+}
+`);
+  const p=raw(file);
+  assert.equal(compare(p).checked,2);
+  const q=edit(p,"(> x3 20)","(>= x3 20)");
+  assert.throws(()=>compare(q),/Second.*input=20/);
+  q.guardSource[1]=structuredClone(q.guardSource[0]);
+  assert.throws(()=>compare(q),/repeated branch/);
+  p.handlers.push(structuredClone(p.handlers[1]));
+  assert.throws(()=>compare(p),/Repeated projected handler/);
+});
+
+test("an unprojected alias cannot turn an unrelated comparison into a disagreement",t=>{
+  const file=join(temp(t),"generic.gamma");
+  writeFileSync(file,`module Generic
+version 1
+type Marker = Option<Int>
+states v1 { terminal Yes terminal No }
+machine Generic(x: Int, extra: Marker) {
+  init() => if x > 0 { enter Yes } else { enter No }
+}
+`);
+  const result=sourceFacts(gamma,file);
+  assert.equal(result.status,"proved",result.error);
+  assert.equal(result.guards.branches,1);
+  assert.equal(result.guards.checked,0);
+});

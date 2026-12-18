@@ -91,8 +91,11 @@ and `match` alternatives. A payload must meet its refinements whenever
 its alternative is present.
 The [comparison](bin/model/guard-query.mjs) asks Z3 whether the solver
 could select different exits or exclude an input where the original
-condition evaluates. Calls to supported scalar helpers use each
-function's own parameters, local bindings and defining module.
+condition evaluates. Calls to supported helpers use each function's
+parameters, locals and defining module, even when the result selects
+another branch. For assembled strings we compare the same computation
+on both sides under consistent concatenations. The comparison assumes
+neither that a provider sent the right text nor that it will accept it.
 A disagreement stops review. An empty domain earns
 no credit. See `evidence.currentInduction.guards` for the number of
 branching handlers checked and [the experiment](../04-bench/automatic/README.md#could-a-test-be-wrong-by-one).

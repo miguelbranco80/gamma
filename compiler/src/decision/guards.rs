@@ -28,6 +28,38 @@ fn expression(e: &Expr) -> Option<String> {
         {
             format!("[{},{},{}]", string(op), expression(lhs)?, expression(rhs)?)
         }
+        Expr::Variant { tag, payload, .. } => {
+            let value = match payload {
+                TransitionPayload::Unit => "null".into(),
+                TransitionPayload::Expr(value) => expression(value)?,
+                TransitionPayload::Fields(_) => return None,
+            };
+            format!(r#"["variant",{},{value}]"#, string(tag))
+        }
+        Expr::Match {
+            scrutinee, arms, ..
+        } => {
+            let choices = arms
+                .iter()
+                .map(|arm| {
+                    let name = arm
+                        .binding
+                        .as_deref()
+                        .map(string)
+                        .unwrap_or_else(|| "null".into());
+                    Some(format!(
+                        "[{},{name},{}]",
+                        string(&arm.tag),
+                        expression(&arm.body)?
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            format!(
+                r#"["match",{},[{}]]"#,
+                expression(scrutinee)?,
+                choices.join(",")
+            )
+        }
         Expr::RecordLit { fields, .. } => {
             let values = fields
                 .iter()
@@ -211,6 +243,13 @@ impl Inputs {
         if depth > 4 || aliases > 12 || self.declarations.len() >= 64 {
             return None;
         }
+        // The current solver plan omits generic aliases, including
+        // aliases for Option and Result. Never compare against a
+        // different set of input variables.
+        if aliases > 0 && !ty.args.is_empty() {
+            return None;
+        }
+
         match (ty.name.as_str(), ty.args.as_slice()) {
             ("Option", [some]) if predicates.is_empty() => {
                 self.flag(key, "Some")?;
@@ -384,9 +423,6 @@ fn function(owner: &Program, f: &FnDecl) -> Option<String> {
     params.fields(owner, "arg", &f.params, 0)?;
     let mut result = Inputs::default();
     result.scalar(owner, "return", &f.ret_ty, 0, &mut vec![])?;
-    if result.declarations.len() != 1 || !result.declarations[0].starts_with(r#"["return","#) {
-        return None;
-    }
     let names = f.params.iter().map(|p| string(&p.name)).collect::<Vec<_>>();
     Some(format!(
         r#"{{"module":{},"name":{},"params":[{}],"inputs":[{}],"result":[{}],"body":{}}}"#,

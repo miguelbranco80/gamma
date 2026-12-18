@@ -74,65 +74,136 @@ export function conditions(plan,define) {
     return tests;
   }
 
-  function actual(expr,names,module=helpers.module,depth=0) {
-    if (typeof expr==="string") return fields(names,expr);
-    if (Array.isArray(expr) && expr[0]==="record") {
-      const members=[];
-      for (const [key,init] of expr[1]) {
-        const part=actual(init,names,module,depth+1);
-        if (!part.length) return [];
-        for (const [path,v] of part) members.push(["."+key+path,v]);
-      }
-      return members;
+  // A value is a list of relative field paths. The empty path is a
+  // scalar. Keep evaluation separate from reading a particular field.
+  const safety=items=>and(...new Set(items.map(([,v])=>v.safe)));
+  function checked(items,...extra) {
+    if (!items.length) return [];
+    const ok=define("Bool",and(safety(items),...extra));
+    return items.map(([path,v])=>[path,{...v,safe:ok}]);
+  }
+  function choose(test,yes,no) {
+    if (!test || !yes.length || yes.length!==no.length) return [];
+    const right=new Map(no),items=[];
+    const ite=(l,r)=>"(ite "+test.id+" "+l+" "+r+")";
+    const safe=define("Bool",and(test.safe,ite(safety(yes),safety(no))));
+    for (const [key,v] of yes) {
+      const other=right.get(key);
+      if (other?.type!==v.type) return [];
+      items.push([key,value(v.type,define(v.type,ite(v.id,other.id)),safe)]);
     }
-    const v=expression(expr,names,module,depth);
+    return items;
+  }
+
+  function variant(tag,payload,schema) {
+    // Use the declared return type to fill inactive coordinates. A
+    // complete active payload must be present before adding any filler.
+    if (!schema) return [];
+    const items=[];
+    const leaves=new Map(payload);
+    const option=tag==="Some" || tag==="None",result=tag==="Ok" || tag==="Err";
+    const flag=".#is"+(option?"Some":result?"Ok":"_"+tag);
+    const prefix=".#"+(option||result?"":"as_")+tag;
+    if (!schema.has(flag)) return [];
+    for (const [key,type] of schema) {
+      if (key===flag) {
+        items.push([key,value("Bool",String(!["None","Err"].includes(tag)))]);
+      } else if (key===prefix || key.startsWith(prefix+".")) {
+        const path=key.slice(prefix.length),v=leaves.get(path);
+        if (v?.type!==type) return [];
+        items.push([key,v]);
+        leaves.delete(path);
+      } else items.push([key,value(type,type==="Bool"?"false":"0")]);
+    }
+    return leaves.size?[]:items;
+  }
+
+  function actual(e,names,module=helpers.module,depth=0,schema) {
+    if (++work>8192 || depth>48) return [];
+    if (typeof e==="string") return fields(names,e);
+    if (Array.isArray(e)) {
+      const [op,x,y,z]=e;
+      const nested=(expr,env=names,shape)=>actual(expr,env,module,depth+1,shape);
+      if (op==="record") {
+        const members=[];
+        for (const [key,init] of x) {
+          const part=nested(init);
+          if (!part.length) return [];
+          for (const [path,v] of part) members.push(["."+key+path,v]);
+        }
+        return members;
+      }
+      if (op==="variant") {
+        const payload=y===null?[]:nested(y);
+        if (y!==null && !payload.length) return [];
+        return variant(x,payload,schema);
+      }
+      if (op==="call") return module?call(x??module,y,z,names,module,depth+1):[];
+      if (op==="if") return choose(expression(x,names,module,depth+1),
+        nested(y,names,schema),nested(z,names,schema));
+      if (op==="block") {
+        const local=new Map(names),safe=[];
+        for (const [name,expr] of x) {
+          const values=nested(expr,local);
+          if (!values.length) return [];
+          safe.push(safety(values));
+          bind(local,name,values);
+        }
+        return checked(nested(y,local,schema),...safe);
+      }
+      if (op==="match") {
+        const subject=nested(x);
+        if (!subject.length) return [];
+        let result;
+        // The source type checker requires an exhaustive, disjoint
+        // match. On the last remaining arm its test must hold.
+        for (const [tag,name,body] of y.toReversed()) {
+          const arm=select(subject,tag),local=new Map(names);
+          if (!arm) return [];
+          if (name) bind(local,name,arm.body);
+          const current=nested(body,local,schema);
+          result=result?choose(value("Bool",arm.test),current,result):current;
+          if (!result.length) return [];
+        }
+        return checked(result,safety(subject));
+      }
+    }
+    const v=leaf(e,names,module,depth);
     return v?[["",v]]:[];
   }
 
   function call(owner,name,args,outer,module,depth) {
     const defs=helpers.definitions.filter(f=>f.module===owner && f.name===name && f.params.length===args.length);
-    if (defs.length!==1) return;
+    if (defs.length!==1) return [];
     const [f]=defs,local=new Map(),safe=[];
     for (const [i,arg] of args.entries()) {
       const values=actual(arg,outer,module,depth);
-      if (!values.length) return;
+      if (!values.length) return [];
       safe.push(...values.map(([,v])=>v.safe));
       bind(local,f.params[i],values);
     }
     const params=new Map([...local].map(([k,v])=>["arg."+k,v]));
-    if (params.size!==f.inputs.length) return;
+    if (params.size!==f.inputs.length) return [];
     const admitted=validate(f.inputs,params);
-    if (!admitted) return;
-    const result=expression(f.body,local,owner,depth);
-    if (!result) return;
-    const returned=validate(f.result,new Map([["return",result]]));
-    if (!returned) return;
-    return value(result.type,result.id,define("Bool",and(...safe,...admitted,result.safe,...returned)));
+    if (!admitted) return [];
+    const schema=new Map(f.result.map(([k,t])=>[k.slice("return".length),typeOf(t)]));
+    const result=actual(f.body,local,owner,depth,schema);
+    if (!result.length || result.length!==schema.size) return [];
+    const returned=validate(f.result,new Map(result.map(([k,v])=>["return"+k,v])));
+    if (!returned) return [];
+    return checked(result,...safe,...admitted,...returned);
   }
 
-  function expression(e,names,module=helpers.module,depth=0) {
-    if (++work>8192 || depth>48) return;
+  function expression(e,names,module,depth) {
+    const items=actual(e,names,module,depth);
+    if (items.length===1 && items[0][0]==="") return items[0][1];
+  }
+
+  function leaf(e,names,module,depth) {
     if (Number.isSafeInteger(e)) return value("Int",integer(e));
     if (typeof e==="boolean") return value("Bool",String(e));
-    if (typeof e==="string") return names.get(e);
     if (!Array.isArray(e)) return;
     const [op,x,y,z]=e;
-    if (op==="call") {
-      if (module) return call(x??module,y,z,names,module,depth+1);
-      return;
-    }
-    if (op==="block") {
-      const local=new Map(names),safe=[];
-      for (const [name,expr] of x) {
-        const values=actual(expr,local,module,depth+1);
-        if (!values.length) return;
-        safe.push(...values.map(([,v])=>v.safe));
-        bind(local,name,values);
-      }
-      const v=expression(y,local,module,depth+1);
-      if (v) return value(v.type,v.id,define("Bool",and(...safe,v.safe)));
-      return;
-    }
     if (op==="literal") {
       const i=plan.strings.indexOf(x);
       if (i>=0) return value("String",String(i));
@@ -158,11 +229,8 @@ export function conditions(plan,define) {
       return value(a.type,define(a.type,"("+(op==="!"?"not":"-")+" "+a.id+")"),a.safe);
     const b=expression(y,names,module,depth+1);
     if (!b) return;
-    if (op==="if") {
-      const c=expression(z,names,module,depth+1);
-      if (c) return value(b.type,define(b.type,"(ite "+a.id+" "+b.id+" "+c.id+")"),
-        define("Bool",and(a.safe,"(ite "+a.id+" "+b.safe+" "+c.safe+")")));
-      return;
+    if (op==="+" && a.type==="String" && b.type==="String") {
+      return value("String",define("String","(appendText "+a.id+" "+b.id+")"),and(a.safe,b.safe));
     }
     const relation=symbol.get(op)??op;
     if (!["+","-","*","/","<","<=",">",">=","=","distinct","and","or"].includes(relation)) return;
