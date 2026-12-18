@@ -15,8 +15,10 @@ import {auditAssignments} from "./assignment-audit.mjs";
 
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const {positionals,values}=parseArgs({allowPositionals:true,options:{
-  history:{type:"string"},mutate:{type:"boolean"},assignments:{type:"boolean"},views:{type:"boolean"}
+  history:{type:"string"},mutate:{type:"boolean"},assignments:{type:"boolean"},views:{type:"boolean"},
+  complete:{type:"boolean"}
 }});
+if (values.complete) values.assignments=values.views=true;
 const summary={plans:0,invalid:0,handlers:0,exits:0,checks:0,changed:0};
 if (values.assignments) summary.assignments={fields:0,checked:0,inactive:0,open:0,answers:0,changed:0};
 if (values.views) summary.views={pairs:0,checked:0,infeasible:0,noResult:0,open:0,unwritten:0,terminal:0,text:0,answers:0,changed:0};
@@ -40,6 +42,11 @@ function inspect(file,dir) {
   }
   if (values.assignments) auditAssignments(input,p.assignments,dir,values.mutate,summary.assignments);
   if (values.views) auditViews(gamma,file,dir,p,values.mutate,summary.views);
+  if (values.complete) {
+    assert.equal(p.assignments.open,0,file+" has unexamined fields");
+    assert.equal(summary.views.open,0,file+" has unexamined views");
+    assert.equal(summary.views.noResult,0,file+" has a view without a successful result");
+  }
   if (!branches) return;
   const path=join(dir,proof.file);
   assert.equal(hash(readFileSync(path)),proof.digest,file);

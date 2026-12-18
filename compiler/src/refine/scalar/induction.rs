@@ -193,6 +193,12 @@ enum Projection {
     Events,
 }
 
+impl Projection {
+    fn keeps_appends(self) -> bool {
+        matches!(self, Self::Standard | Self::Views | Self::Events)
+    }
+}
+
 struct Plan<'a> {
     p: &'a Program,
     record_tests: &'a crate::checker::equalities::Index<'a>,
@@ -385,11 +391,11 @@ impl Plan<'_> {
                 self.fields(dest, &mut result, env, updates);
             }
             _ => {
-                // An event rule describes values if this decision committed.
-                // Retain the source append atom for a direct binding, field
-                // or argument here only. Other analyses still see it as
-                // unknown. No inference about totality or earlier steps.
-                let append = matches!(self.projection, Projection::Events)
+                // A fresh result per append keeps the scalar projection
+                // unconstrained. A separate comparison links it to the
+                // source words. Witness and receipt queries use their
+                // own treatment of text shared across executions.
+                let append = self.projection.keeps_appends()
                     && self.text.is_none()
                     && matches!(expr, Expr::BinOp { op, .. } if op == "+");
                 if append {

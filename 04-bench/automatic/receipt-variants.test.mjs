@@ -174,7 +174,7 @@ test("an expression choosing a terminal constructor must preserve every guarded 
   assert.equal(opaque.agreement.rows[0].status,"unsupported");
 });
 
-test("matching assembled room details need every join, including text absent from a scalar projection",async t=>{
+test("matching assembled room details need every join in both scalar and receipt projections",async t=>{
   const dir = scratch(t), file = join(dir,"rooms.gamma");
   writeFileSync(file,stripped("04-bench/exp6-first-use/rooms/main.gamma"));
   const p = await enforcedProgram(bin,file);
@@ -201,8 +201,19 @@ test("matching assembled room details need every join, including text absent fro
     assert.match(script.toString(),/declare-fun joinText/);
     assert.deepEqual(invoke(dir,"z3",[row.proof.file]).stdout.trim().split(/\r?\n/),["sat","unsat"]);
     const q = question(s);
-    assert.throws(()=>checkEquation(p,prior,q),/fully represented|Incomplete terminal/);
-    assert.equal(checkEquation(p,{...plan,joins:[]},q).status,"open");
+    for (const model of [prior,plan]) {
+      // The ordinary scalar plan now includes both returned strings.
+      // Recreate the old omission on each side of the equation.
+      assert.equal(checkEquation(p,model,q).status,"proved");
+      for (const event of [q.direct,q.recovered]) {
+        const partial=structuredClone(model);
+        const result=partial.handlers.find(h=>h.event===event).routes[0].updates;
+        assert.ok(Object.hasOwn(result,"saved.detail"));
+        delete result["saved.detail"];
+        assert.throws(()=>checkEquation(p,partial,q),/fully represented|Incomplete terminal/);
+      }
+      assert.equal(checkEquation(p,{...model,joins:[]},q).status,"open");
+    }
   }
 });
 

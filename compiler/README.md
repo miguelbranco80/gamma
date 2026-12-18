@@ -109,6 +109,7 @@ destinations or operations for which the source shape was unavailable.
 When `assignments.task` is true, the [comparison starts at generated checkpoints](../04-bench/automatic/README.md#what-does-a-task-comparison-start-from). [The compiler](src/task/check.rs) also checks each checkpoint against the original `await` and its handlers before discarding the task. This structural check covers the current encoding, which retains all prior wait results.
 `evidence.currentInduction.viewProjection` compares [the public result](../04-bench/automatic/README.md#does-the-model-show-the-right-amount) for each transition and view. It assumes the saved fields and counts successful calculations only.
 [Earlier statements](../04-bench/automatic/README.md#which-calculations-can-actually-run) can stop a branch from running. Remote timeouts and the declared constraints on a local reply can then stop the save.
+The [coverage audit](../04-bench/automatic/README.md#which-projected-values-are-still-open) includes projected strings assembled from multiple pieces. Each append has a fresh value. Only a comparison that relates it to its ingredients may rely on that relationship.
 These are checks of the translation on local inputs. Reaching the handler,
 admitting the decision and delivering a request still need separate evidence.
 

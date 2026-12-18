@@ -2900,10 +2900,10 @@ short circuit that avoids the failure. The [audit](assignment-audit.mjs)
 counts each field on each exit, including repeated sends. It inverts a
 Boolean or changes one encoded value by one and requires a disagreement.
 
-Across the 250 standard plans above, the first pass checked 15,940
-of 17,792 positions. Another 1,340 were inactive or locally impossible.
-512 stayed open. We repeated all 5,647 solver answers. The six programs
-selected by CI had 925 checked values. All 925 changes were caught.
+The first pass covered 15,940 of 17,792 positions. Another 1,340
+were inactive or locally impossible. We repeated all 5,647 solver
+answers and caught 925 changes. See [the expanded comparison](#which-projected-values-are-still-open)
+for the 512 that originally stayed open.
 
 A local example for the computation can come from an unreachable state.
 Text checks now include the sequence constraints above. The shared
@@ -2914,6 +2914,49 @@ establish that a path is real.
 The source comparison trusts parsing, type checking, the primitive
 domains and Z3. It does not simulate resource exhaustion, runtime
 authorization, delivery, host code or a database transaction.
+
+### Which projected values are still open?
+
+The first pass covered 15,940 positions. Checking the generated task
+checkpoints, rules on whole records and assembled text closed the
+remaining 512, including 18 inactive positions. We used the same
+250 programs and counted a field once per syntactic exit and send.
+
+| Comparison | Checked | Inactive or impossible | Open | Solver answers replayed |
+| --- | ---: | ---: | ---: | ---: |
+| Conditions per branching handler | 646 | 0 | 0 | 1,292 |
+| Saved fields, request arguments and timing | 16,434 | 1,358 | 0 | 5,912 |
+| Public reads per exit and view version | 3,865 | 1 | 0 | 15,464 |
+
+Five view arms have no incoming transition. They are listed separately.
+The impossible read follows the false branch of `person == person`.
+The source comparison checks local calculations on the supplied
+domains. For example, the solver can consider a successful lookup
+that a real bank would never return. The table excludes unprojected
+effects such as local reply bodies, database writes and delivery.
+
+In [Payout](../exp2-payout/payout.gamma) changing the order of the
+prefix and the request identifier keeps the approval branch intact.
+In [Pi](../exp7-pi/proposal.gamma) the original command and both lookup
+paths need the two message parts in order. In [Rooms](../exp6-first-use/rooms/main.gamma)
+the detail depends on the result. The [tests](assignment-words.test.mjs)
+exercise the direct and recovered text. A wrong detail can pass a
+faithful copy into the final view. This is why we compare assignments
+and views separately.
+
+```sh
+node --test 04-bench/automatic/{assignment-words,receipt-variants}.test.mjs
+node 04-bench/automatic/guard-source-audit.mjs --complete --mutate 04-bench/exp2-payout/payout.gamma
+node 04-bench/automatic/guard-source-audit.mjs --complete --history "$HISTORY" \
+  $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+Use a completed [historical run](../auto-holdout/README.md) for
+`$HISTORY`. `--complete` requires both field and read coverage and fails
+on an open comparison or a read without a successful result. Add
+`--mutate` to invert every branch exit, change each checked assignment
+and change one active field of each checked public result. CI does this
+on six programs covering 77 exits, 929 assignments and 103 public reads.
 
 ### Where does the record rule apply?
 

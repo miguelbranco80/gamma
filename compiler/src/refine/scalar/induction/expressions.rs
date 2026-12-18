@@ -68,8 +68,8 @@ impl Plan<'_> {
 
     // An opaque concatenation in a guard need not hide a result's
     // other fields. Give each join a fresh arbitrary value while
-    // evaluating the expression. Only event rules use an exact append
-    // as a candidate equation for a committed result.
+    // evaluating the expression. A returned append also has an entry
+    // in the join table for consumers that check the actual words.
     pub(super) fn result_fields(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
         let first_join = self.q.text_joins.len();
         let previous = self.text.replace(super::text::Text::default());
@@ -77,12 +77,12 @@ impl Plan<'_> {
         let text = std::mem::replace(&mut self.text, previous).unwrap();
         let mut fields = value.map(|v| v.at(dest)).unwrap_or_default();
         if text.has_joins() {
-            // An event equation may refer to the exact append returned by
-            // this expression. The consumer still needs a complete tree of
+            // Keep a direct append returned by this expression. A consumer
+            // looking for an event equation still needs a complete tree of
             // literals and handler inputs. An opaque choice between joins
             // or a join elsewhere in the body supplies no such equation.
             let exact = |v: &Value| {
-                matches!(self.projection, super::Projection::Events)
+                self.projection.keeps_appends()
                     && v.kind == Kind::Text
                     && self.q.text_joins[first_join..]
                         .iter()

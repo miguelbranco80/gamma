@@ -845,3 +845,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 773. [A receipt from the wrong wait](2026-12-18-a-receipt-from-the-wrong-wait.md) We made the compiler confuse two strings after recovery. The solver agreed with the mistake. Checking before discarding the task caught it.
 774. [An answer before the save](2026-12-18-an-answer-before-the-save.md) A bad division can stop the branch. A zero timeout lets the branch run and stops the save. A Writer can lose both callers at once.
 775. [Where revision zero is allowed](2026-12-18-revision-zero.md) A submission needs a positive revision. The empty sheet it replaces starts at zero. Checking one as the other would lose the first edit.
+776. [A faithful copy of the wrong text](2026-12-18-a-faithful-copy.md) The last 19 fields were constructed strings. The customer can see an exact copy of a mistake made earlier.
