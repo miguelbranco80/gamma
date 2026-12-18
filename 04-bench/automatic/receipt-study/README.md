@@ -136,6 +136,24 @@ Run `node 04-bench/automatic/receipt-study/three-flags.mjs` from the root
 to repeat the full experiment. Four or more relevant flags, earlier
 callers or guards can leave further cases open.
 
+## When does one flag reverse a release?
+
+[Compare two releases](release-flags.test.mjs). Each refuses one
+reading, but they disagree about the top sensor. In an observed case
+only the top sensor was on. The previous release opened and the next
+closed. Turning on either other sensor made both open. Turning off
+the top one exchanged the answers.
+
+This check starts with a difference already found by the paired
+review. If requirements and matching request fields supplied no
+second example, try flipping individual flags on the final receipt.
+Keep all prior calls, earlier responses and clocks fixed. Recheck
+both programs with the same changed input. Accept only the complete
+terminal answer from one side on both, or an exact exchange of both
+answers. The search shares the existing allowance of 12 attempted
+edits. A runtime guard can rule out an otherwise useful flip. See
+`evidence.pairedAnswer.switches` under `--out`.
+
 ## What if the two answers never agree?
 
 Let a lock display “Open” when its left sensor is on. A second route
@@ -252,7 +270,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,three-flags,views,review-views,view-certificates,view-witness,text,optional}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,three-flags,release-flags,views,review-views,view-certificates,view-witness,text,optional}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

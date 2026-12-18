@@ -9,7 +9,7 @@ import {change} from "./receipt-run.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {directReplyStep} from "./reply-prefixes.mjs";
 import {valid} from "./source-inputs.mjs";
-import {reversalEdits,reversalLines} from "./paired-reversal.mjs";
+import {flagEdits,reversalEdits,reversalLines} from "./paired-reversal.mjs";
 import {terminal} from "./write-observer.mjs";
 
 const sides=["previous","current"];
@@ -136,35 +136,46 @@ export async function pairedAnswer(compiler,files,r) {
     const base=await pair(programs,inputs);
     if (!base || !base.answers.every((answer,i)=>same(d.path.split(".").reduce((x,k)=>x?.[k],answer),
       i?d.after:d.before))) return;
-    const seen=new Set(),controls=[];
+    // Cache both successful and refused attempts. A flip can be suggested
+    // by an entry condition and later explain a complete reversal.
+    const seen=new Map(),controls=[];
+    async function retry(inputs) {
+      const key=JSON.stringify(inputs);
+      if (seen.has(key)) return seen.get(key);
+      if (seen.size>=12) return;
+      const trial=await pair(programs,inputs);
+      const result=trial && same(trial.inputs,inputs) && same(base.calls,trial.calls)?trial:undefined;
+      seen.set(key,result);
+      return result;
+    }
     outer:for (const hint of hints) for (const edit of edits(base,hint)) {
-      const key=JSON.stringify(edit.changed);
-      if (seen.has(key) || controls.some(c=>c.field===edit.field)) continue;
-      if (seen.size>=12 || controls.length>=2) break outer;
-      seen.add(key);
-      const next=await pair(programs,edit.changed);
-      if (!next || !same(next.inputs,edit.changed) || !same(base.calls,next.calls) ||
-          !next.answers.every(a=>a.tag===hint.target) || !same(next.answers[0],next.answers[1]) ||
+      if (controls.some(c=>c.field===edit.field)) continue;
+      if (controls.length>=2) break outer;
+      const next=await retry(edit.changed);
+      if (!next || !next.answers.every(a=>a.tag===hint.target) || !same(next.answers[0],next.answers[1]) ||
           !same(next.answers[0],base.answers[1-hint.who])) continue;
       controls.push({field:edit.field,before:edit.a,after:edit.v,inputs:next.inputs,
         changed:sides[hint.who],answers:next.answers,...(edit.fixed && {fixed:edit.fixed})});
     }
     let reversed;
     if (!controls.length) for (const {changed,...edit} of reversalEdits(base)) {
-      if (seen.size>=12) break;
-      const key=JSON.stringify(changed);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const next=await pair(programs,changed);
-      if (!next || !same(next.inputs,changed) || !same(base.calls,next.calls) ||
-          !same(next.answers,base.answers.toReversed())) continue;
+      const next=await retry(changed);
+      if (!next || !same(next.answers,base.answers.toReversed())) continue;
       reversed={...edit,inputs:next.inputs,answers:next.answers};
       break;
     }
-    if (!controls.length && !reversed) return;
+    const switches=[];
+    if (!controls.length && !reversed) for (const {changed,...edit} of flagEdits(base)) {
+      const next=await retry(changed);
+      if (!next) continue;
+      const match=base.answers.findIndex(x=>next.answers.every(a=>same(x,a)));
+      if (match<0 && !same(next.answers,base.answers.toReversed())) continue;
+      switches.push({...edit,result:sides[match]??"swapped",inputs:next.inputs,answers:next.answers});
+    }
+    if (!controls.length && !reversed && !switches.length) return;
     const report={status:"sampled",digests,basis:selected.basis,path:d.path,
       calls:base.calls,inputs:base.inputs,answers:base.answers,attempts:seen.size,controls,...reversed && {reversed},
-      adjustedClock:!same(inputs,base.inputs),
+      ...(switches.length && {switches}),adjustedClock:!same(inputs,base.inputs),
       scope:"Fresh SQLite runs with guards and simulated replies. Serial requests only. Timeouts run at the configured deadline. A matching example gives no general equivalence or service guarantee."};
     return {...report,evidence:identity(report)};
   } catch (err) {
@@ -182,6 +193,20 @@ export function pairedAnswerLines(r,d) {
       return lines.every(x=>x.length<=124)?lines:[];
     }
     const {event,atMs}=p.inputs.at(-1),view=p.path.slice(6);
+    if (p.switches) {
+      const clock=p.adjustedClock?" (waited for timeout)":"";
+      const history="SQLite · "+event.kind+" at "+atMs+" ms"+clock+" · "+JSON.stringify(event.payload);
+      const tests=[];
+      for (const [result,rows] of Map.groupBy(p.switches,x=>x.result)) {
+        const names=rows.map(x=>x.field);
+        const effect=result==="swapped"?"answers swapped":
+          "both gave "+view+" "+JSON.stringify(result==="previous"?d.before:d.after);
+        const choices=names.length===1?names[0]:names.slice(0,-1).join(", ")+" or "+names.at(-1);
+        tests.push(choices+" → "+effect);
+      }
+      const lines=[history,"One flag flipped at a time · "+tests.join(". ")+"."];
+      return lines.every(x=>x.length<=124)?lines:[];
+    }
     const [a,b]=p.controls;
     const result=JSON.stringify(a.changed==="previous"?d.after:d.before);
     const alternative=b && a.field!==b.field && a.changed===b.changed &&

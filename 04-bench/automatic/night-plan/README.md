@@ -152,8 +152,11 @@ the request, attempted delivery and clock. A modeled early timeout
 can be tried again at the actual deadline. Both versions must
 reproduce the original difference on that schedule **before** trying
 the new receipt. All four executions run in guarded SQLite. A guard
-can leave no usable second sample. Up to two edits and twelve attempts
-may be checked on a serial history of up to six inputs.
+can leave no usable second sample. The search keeps up to two edits
+guided by entry conditions. If neither those nor a swap guided by a
+request field works, it tries [individual reply flags](../receipt-study/README.md#when-does-one-flag-reverse-a-release).
+The three searches share twelve attempts on a serial history of up
+to six inputs.
 
 The same technique isolates the filter in **a**, the extra minute in
 **e**, and each way to establish guiding in **f**. The command change
