@@ -1,6 +1,6 @@
-// The opening is a real SQLite commit. The later state is deliberately
-// synthetic. Its local refusal checks the ordinary generated decision,
-// never reachability, elapsed time, the queue or an actual failed commit.
+// A local refusal checks the ordinary generated decision, never reachability,
+// elapsed time, the queue or an actual failed commit. A real SQLite launch
+// or a separate committed prefix has to supply reachability.
 import {ArithmeticError,RefinementError,SqliteGammaStore} from "../../../runtime/src/index.ts";
 import {compile,requireThat,same} from "./load.mjs";
 import {model} from "./solver-values.mjs";
@@ -11,8 +11,13 @@ export async function openingMachine(compiler,file,plan,state) {
   const {bindings,digest}=await compile(compiler,file);
   const machines=Object.values(bindings).filter(x=>x?.protocol && typeof x.step==="function");
   const [m]=machines;
-  requireThat(digest===plan.digest && machines.length===1 && !m.local &&
-    !m.protocol.guarded && !m.keyedReplies?.size,"Expected the same standalone build without guards or keyed replies");
+  requireThat(digest===plan.digest && machines.length===1,"Expected the same standalone build");
+  return checkMachine(m,plan,state);
+}
+
+export function checkMachine(m,plan,state) {
+  requireThat(!m.local && !m.protocol.guarded && !m.keyedReplies?.size,
+    "Expected a standalone build without guards or keyed replies");
   const opening=m.source.states[state];
   const pairs=plan.handlers.filter(h=>h.from===state).map(h=>[h.event,h.line]);
   requireThat(opening && !m.terminalTags.has(state) && !opening.defer.length &&
@@ -21,7 +26,7 @@ export async function openingMachine(compiler,file,plan,state) {
   return m;
 }
 
-export function example(m,{h,both,minimum,strings},preamble,bounds) {
+export function hypothetical(m,{h,both,minimum,strings},preamble,bounds) {
   const variables=Object.entries(h.vars).map(([field,id])=>({field,id,
     type:h.shape[field]==="Bool"?"boolean":h.shape[field]==="String"?"string":"number"}));
   const request="(get-value ("+variables.map(v=>v.id).join(" ")+"))\n";
@@ -34,13 +39,6 @@ export function example(m,{h,both,minimum,strings},preamble,bounds) {
   m.protocol.arguments(init);
   m.protocol.context(ctx);
   requireThat(same(ctx,init),"Expected immutable scalar launch fields");
-  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"first",nowMs:()=>0});
-  let atStart;
-  try {
-    db.createInstance(m,"sample",init);
-    atStart=db.getState("sample").state;
-    requireThat(atStart.tag===h.from,"A fresh SQLite launch did not enter this state");
-  } finally {db.close();}
   const tag=h.from,kind=h.event,atMs=fields.now;
   const value=substitute(undefined,fields,["saved"]);
   const state=value===undefined?{tag}:{tag,value};
@@ -59,7 +57,18 @@ export function example(m,{h,both,minimum,strings},preamble,bounds) {
     m.protocol.decision(m.version,result,ctx);
   } catch (e) {
     if (!(e instanceof ArithmeticError || e instanceof RefinementError)) throw e;
-    return {launch:{init,state:atStart,atMs:0},synthetic:{state,event,atMs,name:e.name,message:e.message}};
+    return {hypotheticalInit:init,synthetic:{state,event,atMs,name:e.name,message:e.message}};
   }
   throw Error("The generated decision accepted a supposedly impossible exit input");
+}
+
+export function example(m,exit,preamble,bounds) {
+  const {hypotheticalInit:init,synthetic}=hypothetical(m,exit,preamble,bounds);
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"first",nowMs:()=>0});
+  try {
+    db.createInstance(m,"sample",init);
+    const state=db.getState("sample").state;
+    requireThat(state.tag===exit.h.from,"A fresh SQLite launch did not enter this state");
+    return {launch:{init,state,atMs:0},synthetic};
+  } finally {db.close();}
 }

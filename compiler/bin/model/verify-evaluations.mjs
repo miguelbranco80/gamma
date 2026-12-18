@@ -4,20 +4,20 @@
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkedInductionPlan,induct} from "./induction.mjs";
-import {checkOpening,checkedClosure} from "./blocked-exits.mjs";
+import {checkOpening,checkedClosure,checkReached} from "./blocked-exits.mjs";
 import {expressionReplay} from "./expression-replay.mjs";
 import {evaluationSummary} from "./evaluation-summary.mjs";
 import {guardCalculations,includeRuleChecks} from "./guard-calculations.mjs";
 
-const [compiler,file,n,root]=process.argv.slice(2);
+const [compiler,file,n,root,candidates]=process.argv.slice(2);
 const count=Number(n);
 if (!Number.isSafeInteger(count) || count<0) throw Error("Missing rule inventory");
 const dir=root && join(root,"evaluations");
-let facts,run;
+let facts,run,plan;
 try {
   const input=JSON.parse(readFileSync(0,"utf8"));
   if (dir) mkdirSync(dir);
-  const plan=checkedInductionPlan(input,undefined,{guardOut:dir});
+  plan=checkedInductionPlan(input,undefined,{guardOut:dir,keepGuardSource:true,keepAssignmentSource:true});
   facts=induct(plan,dir,{evaluationsOnly:true});
   run=await expressionReplay(compiler,file,facts,dir);
 } catch (e) {
@@ -30,16 +30,25 @@ const report=includeRuleChecks(decisions,rules,count);
 // out progress even when the concrete search never got to the timer.
 // Rust decides whether a declared formula requires a change of state.
 const opening=report.status==="incomplete" ? await checkOpening(compiler,file,facts,dir) : undefined;
-const closed=checkedClosure(opening,report.digest);
+const initial=checkedClosure(opening,report.digest);
+const reached=!initial && report.status==="incomplete" && candidates ?
+  await checkReached(compiler,file,facts,dir,plan,candidates.split(",")) : undefined;
+const closed=initial??checkedClosure(reached,report.digest,true);
 if (dir) report.archive="evaluations/checks.json";
 const extra=[];
 if (closed) {
-  report.blockedExit={state:closed.state,proof:opening.proof.digest};
-  report.summary+=" "+opening.closed.claim;
-  extra.push(closed.state,opening.proof.digest);
+  const evidence=reached??opening;
+  const proof=evidence.proof.digest;
+  report.blockedExit={state:closed.state,proof};
+  report.summary+=" "+evidence.closed.claim;
+  extra.push(closed.state,proof);
+  if (reached) {
+    report.blockedExit.prefix=reached.prefix.digest;
+    extra.push(reached.prefix.digest);
+  }
 }
 if (dir) {
-  const proof={summary:report,facts,run,...closed?{opening}:{}};
+  const proof={summary:report,facts,run,...initial?{opening}:{},...reached?{reached}:{}};
   writeFileSync(join(dir,"checks.json"),JSON.stringify(proof)+"\n",{flag:"wx"});
 }
 const line=report.first?.line??0;

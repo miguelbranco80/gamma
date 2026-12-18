@@ -944,3 +944,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 872. [A retry can remember a conditional choice](2026-12-18-retry-a-conditional-choice.md) The original door matters only on the manual path. Test the saved choice on entry and after every possible update.
 873. [One more valid door breaks the proof](2026-12-18-only-two-doors.md) A two-door update can rely on a proved range. Widening it to three admits a real wrong opening.
 874. [A declined order has no receipt](2026-12-18-a-declined-order-has-no-receipt.md) Exclude impossible payment fields while checking every real send. A one-cent mutation brings the problem back.
+875. [A promise can fail after the first order](2026-12-18-progress-after-a-real-order.md) The verifier can now check a later trap or one of several opening choices against real SQLite execution.

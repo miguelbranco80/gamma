@@ -12,6 +12,7 @@ pub(super) struct Checks {
     status: String,
     line: usize,
     closed: Option<String>,
+    reached: bool,
     pub summary: String,
     pub json: String,
 }
@@ -46,6 +47,7 @@ impl Checks {
         let json = fields.next()?;
         // An optional closure names the exact final evidence field. A state
         // mentioned inside a trace or an arbitrary payload has no effect.
+        let mut reached = false;
         let closed = if let Some(state) = fields.next() {
             let proof = fields.next()?;
             if status != "incomplete"
@@ -56,8 +58,17 @@ impl Checks {
             {
                 return None;
             }
+            let prefix = if let Some(hash) = fields.next() {
+                if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                reached = true;
+                format!(r#","prefix":{}"#, string(hash))
+            } else {
+                String::new()
+            };
             let suffix = format!(
-                r#","blockedExit":{{"state":{},"proof":{}}}}}"#,
+                r#","blockedExit":{{"state":{},"proof":{}{prefix}}}}}"#,
                 string(state),
                 string(proof)
             );
@@ -106,20 +117,28 @@ impl Checks {
         Some(Self {
             status: status.into(),
             closed,
+            reached,
             line,
             summary: summary.into(),
             json: json.into(),
         })
     }
 
-    fn run(file: &str, plan: &str, rules: usize, out: Option<&Path>) -> Result<Self, String> {
+    fn run(
+        file: &str,
+        plan: &str,
+        rules: usize,
+        out: Option<&Path>,
+        targets: &[&str],
+    ) -> Result<Self, String> {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/model/verify-evaluations.mjs");
         let mut child = Command::new("node")
             .arg(script)
             .arg(std::env::current_exe().map_err(|e| e.to_string())?)
             .arg(file)
             .arg(rules.to_string())
-            .args(out)
+            .arg(out.unwrap_or_else(|| Path::new("")))
+            .arg(targets.join(","))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -139,8 +158,8 @@ impl Checks {
     }
 }
 
-// With a successful launch and no possible change of tag, every
-// successful decision stays in the same nonterminal state. Values in
+// Once a committed run reaches a tag with no possible change of tag,
+// every successful decision stays in that nonterminal state. Values in
 // that state, event history and pending work may still change.
 fn fixed_truth(formula: &Formula, state: &str) -> Option<bool> {
     use Formula::*;
@@ -161,14 +180,52 @@ fn needs_exit(formula: &Formula, state: &str) -> bool {
         if fixed_truth(a, state) == Some(true) && fixed_truth(b, state) == Some(false))
 }
 
+// Only look for a later obstruction to an actual promise. A text assumption
+// may exclude a proposed history. Weak fairness constrains the continuation
+// but cannot make an impossible state change commit.
+fn required_exits<'a>(module: &'a Module<'_>) -> Vec<&'a str> {
+    let Some(contract) = &module.program.contract else {
+        return vec![];
+    };
+    if contract
+        .items
+        .iter()
+        .any(|item| matches!(item, ContractItem::Assumes { .. }))
+    {
+        return vec![];
+    }
+    let required = |tag: &str| {
+        contract.items.iter().any(|item| {
+            matches!(item, ContractItem::Liveness { formula, .. } if needs_exit(formula, tag))
+        })
+    };
+    module
+        .program
+        .state_versions
+        .iter()
+        .filter(|v| v.version == module.program.version)
+        .flat_map(|v| &v.states)
+        .filter(|s| !s.is_terminal && required(&s.tag))
+        .map(|s| s.tag.as_str())
+        .collect()
+}
+
 impl Report<'_> {
     pub(super) fn check_evaluations(&mut self, opts: &Options, module: &Module, label: &str) {
         let strict = opts.required.iter().any(|r| r == REQUIREMENT);
         if !strict && !self.claims.iter().any(|(k, _)| k.starts_with("Live_")) {
             return;
         }
-        let result = crate::refine::induction_plan(module, label)
-            .and_then(|p| Checks::run(self.file, &p, self.enforced.len(), opts.out.as_deref()));
+        let targets = required_exits(module);
+        let result = crate::refine::induction_plan(module, label).and_then(|p| {
+            Checks::run(
+                self.file,
+                &p,
+                self.enforced.len(),
+                opts.out.as_deref(),
+                &targets,
+            )
+        });
         let checks = match result {
             Ok(c) => c,
             Err(e) => {
@@ -184,14 +241,16 @@ impl Report<'_> {
                 .state_versions
                 .iter()
                 .find(|v| v.version == module.program.version);
-            if !current.is_some_and(|v| v.states.iter().any(|s| s.tag == *state && !s.is_terminal))
+            if (checks.reached && !targets.contains(&state.as_str()))
+                || !current
+                    .is_some_and(|v| v.states.iter().any(|s| s.tag == *state && !s.is_terminal))
             {
                 self.control_status = Some("bounded");
                 self.status = "unverified";
                 self.issue(
                     "E0831",
                     0,
-                    "The exit check named an unknown or terminal state.".into(),
+                    "The exit check named an ineligible state.".into(),
                 );
                 return;
             }
@@ -205,8 +264,13 @@ impl Report<'_> {
                     if needs_exit(formula, state) {
                         self.control_status = Some("bounded");
                         self.status = "unverified";
+                        let entry = if checks.reached {
+                            format!("A fresh SQLite run reaches {state}. From there")
+                        } else {
+                            format!("After a fresh launch in {state}")
+                        };
                         self.issue("E0832", *line, format!(
-                            "Live_{name} requires leaving {state}. After a fresh launch in {state}, no successful decision can leave it. The control model passed. See evaluations.blockedExit."
+                            "Live_{name} requires leaving {state}. {entry}, no successful decision can leave it. The control model passed. See evaluations.blockedExit."
                         ));
                     }
                 }
@@ -249,6 +313,24 @@ mod tests {
             record.replace(&id, "0"),
             record.replace("incomplete", "empty"),
             record.replace(&format!("\t{id}\n"), "\n"),
+        ] {
+            assert!(Checks::read(&bad).is_none());
+        }
+    }
+
+    #[test]
+    fn a_reached_exit_binds_a_separate_prefix() {
+        let proof = "1".repeat(64);
+        let prefix = "2".repeat(64);
+        let json = r#"{"status":"incomplete","summary":"open","digest":"HASH","blockedExit":{"state":"Live","proof":"HASH","prefix":"TRACE"}}"#
+            .replace("HASH", &proof).replace("TRACE", &prefix);
+        let record = format!("incomplete\t9\topen\t{json}\tLive\t{proof}\t{prefix}\n");
+        assert!(Checks::read(&record).unwrap().reached);
+        for bad in [
+            record.replace(&format!("\t{prefix}\n"), "\n"),
+            record.replace(&format!("\t{prefix}\n"), &format!("\t{proof}\n")),
+            record.replace(&prefix, "0"),
+            record.replace("prefix", "launch"),
         ] {
             assert!(Checks::read(&bad).is_none());
         }
