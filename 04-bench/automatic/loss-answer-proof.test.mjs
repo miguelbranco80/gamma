@@ -238,3 +238,38 @@ test("the terminal state can hold several different public tags, including one c
   assert.equal(found.excludes(save,tag("Cancelled")),false);
   assert.equal(found.excludes(save,tag("Unavailable")),true);
 });
+
+test("losing a check fixes the drain destination, losing its cancellation can still end Cancelled",async t=>{
+  for (const changed of [false,true]) {
+    const body=changed?payout.replace('target: ToRejected("checks_timed_out")',"target: ToCancelled"):payout;
+    const {bindings:{payoutFlowMachine:m},excludes}=await inspect(t,body);
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"drain",nowMs:()=>0});
+    try {
+      for (const which of ["budget","compliance"]) {
+        const check="Checks.run_"+which, cancel="Checks.cancel_"+which;
+        assert.equal(excludes(check,display("Cancelled")),!changed);
+        assert.equal(excludes(check,display("Rejected")),changed);
+        assert.equal(excludes(cancel,display("Cancelled")),false);
+        for (const loss of ["TimedOut","UncertainCrash"]) for (const early of [true,false]) {
+          const id=which+loss+early;
+          db.createInstance(m,id,{req:id,amount:100});
+          const claim=()=>db.claimPendingOutbox(id,0,m.protocol.command);
+          const send=e=>db.dispatchEvent(m,id,e);
+          const reply=({kind,attemptId,claimGen},tag)=>send({kind:kind+"::"+tag,attemptId,claimGen,
+            ...(tag==="UncertainCrash"&&{payload:{attemptId}})});
+          const run=claim().find(c=>c.kind===check);
+          if (early) assert.equal(send({kind:"Cancel"}).state.tag,"Draining");
+          assert.equal(reply(run,loss).duplicate,early);
+          const drains=claim();
+          assert.equal(drains.length,2);
+          assert.equal(reply(drains.find(c=>c.kind===cancel),loss).state.tag,"Draining");
+          assert.equal(reply(drains.find(c=>c.kind!==cancel),"Drained").state.tag,"Draining");
+          assert.equal(send({kind:"Cancel"}).state.tag,"Draining");
+          const retry=claim();
+          assert.deepEqual(retry.map(c=>c.kind),[cancel]);
+          assert.equal(reply(retry[0],"Drained").state.tag,early||changed?"Cancelled":"Rejected");
+        }
+      }
+    } finally {db.close();}
+  }
+});

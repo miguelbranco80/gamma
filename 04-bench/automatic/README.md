@@ -3860,6 +3860,20 @@ exercise batches of one, two and four requests. Lowering the required
 number of confirmations, issuing a replacement or entering the same
 state again can each change the result.
 
+Which loss matters in [Payout](../exp2-payout/payout.gamma)? Losing
+the budget check or compliance check records `ToRejected` as the
+destination after draining the outstanding work. Repeating a cancellation
+request cannot change it to `ToCancelled`. Losing the cancellation
+request itself is different. A caller could already have asked to
+cancel. A late reply to the original check in that history is stale.
+
+To establish that distinction the proof can keep a tag from a stored
+choice. Every entry to the state and every subsequent step has to
+establish it. The [controls](loss-answer-proof.test.mjs) change just the
+saved destination, then exercise both checks, two kinds of loss, a
+cancellation before the lost reply and a replacement request during
+draining. All sixteen histories use the compiled application in SQLite.
+
 This proves neither that the loss occurs nor that the program finishes.
 The service can record the request with no answer reaching Gamma. The
 check concerns successful managed decisions and reads, with no upgrades

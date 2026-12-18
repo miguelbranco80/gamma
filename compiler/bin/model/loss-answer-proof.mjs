@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEffects,CoverageError} from "./decision-coverage.mjs";
 import {inductRelations,inductionPlan,relationCandidates,relationCertificate} from "./induction.mjs";
-import {and,invariant,numeric,or} from "./induction-logic.mjs";
+import {and,invariant,numeric,or,tagSlot} from "./induction-logic.mjs";
 import {hash,requireThat,same,wireKey} from "./load.mjs";
 import {checkedAnswers} from "./read-answers.mjs";
 import {freshReplyStates} from "./reply-fifo.mjs";
@@ -216,6 +216,15 @@ function history(plan,operations) {
     if (guesses>=limit.facts) break;
     facts.push(fact);
     guesses++;
+  }
+  for (const [s,facts] of extra) {
+    // Only outer tags are unconditional. A nested tag may be absent.
+    for (const [a,type] of Object.entries(s.slots??{})) if (type==="Bool" && tagSlot(a) &&
+        a.indexOf("#")===a.lastIndexOf("#") && guesses+2<=limit.facts &&
+        plan.handlers.every(h=>h.from!==s.tag || typeof h.vars[a]==="string")) {
+      facts.push({a,op:"==",b:true},{a,op:"==",b:false});
+      guesses+=2;
+    }
   }
   return {header:plan.smt+pending.declarations,steps,states,endings,operations:[],rules:[]};
 }

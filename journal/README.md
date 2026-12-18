@@ -833,3 +833,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 761. [No order, no quantity](2026-12-18-no-order-no-quantity.md) Compare direct matches, including nested choices on pending work and records with refined payloads.
 762. [A decision can agree and still book the wrong quote](2026-12-18-which-quote.md) Reran 1,292 answers and inverted each of 1,586 exits separately. A different quote can lead to the same exit.
 763. [One request can settle only once](2026-12-18-one-request-one-settlement.md) An ignored loss spends the only remaining reply. A sibling or a replacement changes the proof.
+764. [Which request timed out?](2026-12-18-which-loss.md) Payout can exclude Cancelled after a check fails, even though a lost cancellation can still finish that way.
