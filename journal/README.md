@@ -936,3 +936,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 864. [The shortest model path left out the edit](2026-12-18-an-extra-edit-before-the-answer.md) Find a different committed history for the same full requirement without increasing the search budget.
 865. [What if an edit reads the backup?](2026-12-18-an-order-can-restore-a-backup.md) A fact about two fields can prevent an impossible answer after any number of edits.
 866. [A caller can stay silent for a month](2026-12-18-a-declared-caller-can-stay-silent.md) An optional caller had disabled the long timer search even when the caller never acted.
+867. [When the promise requires leaving a state](2026-12-18-a-promise-that-needs-an-exit.md) Use the existing exit proof in CI even when the timer and a pending read defeat replay.

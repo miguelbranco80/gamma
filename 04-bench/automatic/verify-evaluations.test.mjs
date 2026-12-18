@@ -128,3 +128,55 @@ test("an optional caller can stay silent while a later timer throws",t=>{
   const repair=verify(t,program("ignore Ping").replace("enter Taking(0)","enter Taking(10)"));
   assert.equal(repair.run(0,["--require","Live_finishes"]).evaluations.failure,undefined);
 });
+
+const market=`module Market
+version 1
+external Stock { send readonly quote(timeout: Duration) -> Read | TimedOut }
+states v1 { Holding(Int) terminal Closed(Int) }
+machine Market uses Stock {
+  init() => {
+    send Stock.quote(timeout: 3s)
+    enter Holding(0)
+  }
+  state Holding(n) after 31d => Close {
+    on Stock.quote::{Read | TimedOut} => stay Holding(n)
+    on Close => enter Closed(420 / n)
+  }
+}`;
+const mustLeave="contract { liveness finishes: always (in Holding ~> in Closed) }";
+
+test("a required exit has no successful decision even when competing work stops replay",t=>{
+  for (const policy of [false,true]) {
+    const {run,dir,save}=verify(t,policy?market:market+"\n"+mustLeave);
+    if (policy) save("owner.policy",mustLeave.replace("in Holding ~> in Closed","!is_terminal ~> is_terminal"));
+    const r=run(1,[...policy?["--policy","owner.policy"]:[],"--require","Live_finishes","--out","proof"]);
+    assert.deepEqual(r.diagnostics.map(x=>x.code),["E0832"],JSON.stringify(r.diagnostics));
+    assert.match(r.diagnostics[0].message,/Live_finishes requires leaving Holding/);
+    assert.equal(r.controlStatus,"bounded");
+    assert.equal(r.claims[0].status,"bounded");
+    assert.equal(r.evaluations.status,"incomplete");
+    assert.equal(r.evaluations.failure,undefined);
+    assert.equal(r.evaluations.blockedExit.state,"Holding");
+    const path=join(dir,"proof","evaluations");
+    const {opening,run:search}=JSON.parse(readFileSync(join(path,"checks.json"),"utf8"));
+    assert.equal(search.firstFailure,undefined);
+    assert.equal(opening.digest,r.evaluations.digest);
+    assert.equal(opening.proof.digest,r.evaluations.blockedExit.proof);
+    assert.equal(opening.observations[0].launch.state.tag,"Holding");
+    assert.equal(opening.observations[0].synthetic.name,"ArithmeticError");
+    rerunProof(opening,path,["sat","unsat","sat","unsat","sat"]);
+  }
+});
+
+test("a proof about one tag cannot defeat an unrelated promise or survive an actual escape",t=>{
+  const check=(program,formula)=>verify(t,program+"\n"+formula).run(0,["--require","Live_finishes"]);
+  const allowed=check(market,mustLeave.replace("in Holding ~> in Closed","in Holding ~> in Holding"));
+  assert.equal(allowed.evaluations.blockedExit.state,"Holding");
+  const repair=check(market.replace("Holding(0)","Holding(10)"),mustLeave);
+  assert.equal(repair.evaluations.blockedExit,undefined);
+  const shortcut=check(market.replace("stay Holding(n)","enter Closed(1)"),mustLeave);
+  assert.equal(shortcut.evaluations.blockedExit,undefined);
+  const strictOnly=verify(t,market).run(1,strict);
+  assert.deepEqual(strictOnly.diagnostics.map(d=>d.code),["E0831"]);
+  assert.equal(strictOnly.evaluations.blockedExit.state,"Holding");
+});

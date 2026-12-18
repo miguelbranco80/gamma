@@ -1,6 +1,7 @@
 //! A control path can reach a terminal state even when the generated
 //! decision cannot commit. Keep both results when that happens.
 use super::*;
+use crate::ast::Formula;
 use crate::json::string;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -10,6 +11,7 @@ pub(super) const REQUIREMENT: &str = "Evaluations";
 pub(super) struct Checks {
     status: String,
     line: usize,
+    closed: Option<String>,
     pub summary: String,
     pub json: String,
 }
@@ -42,6 +44,30 @@ impl Checks {
         let line = fields.next()?.parse::<usize>().ok()?;
         let summary = fields.next()?;
         let json = fields.next()?;
+        // An optional closure names the exact final evidence field. A state
+        // mentioned inside a trace or an arbitrary payload has no effect.
+        let closed = if let Some(state) = fields.next() {
+            let proof = fields.next()?;
+            if status != "incomplete"
+                || state.is_empty()
+                || !state.chars().all(|c| c == '_' || c.is_alphanumeric())
+                || proof.len() != 64
+                || !proof.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return None;
+            }
+            let suffix = format!(
+                r#","blockedExit":{{"state":{},"proof":{}}}}}"#,
+                string(state),
+                string(proof)
+            );
+            if !json.ends_with(&suffix) {
+                return None;
+            }
+            Some(state.to_owned())
+        } else {
+            None
+        };
         let prefix = format!(
             r#"{{"status":{},"summary":{},"#,
             string(status),
@@ -79,6 +105,7 @@ impl Checks {
         }
         Some(Self {
             status: status.into(),
+            closed,
             line,
             summary: summary.into(),
             json: json.into(),
@@ -112,6 +139,28 @@ impl Checks {
     }
 }
 
+// With a successful launch and no possible change of tag, every
+// successful decision stays in the same nonterminal state. Values in
+// that state, event history and pending work may still change.
+fn fixed_truth(formula: &Formula, state: &str) -> Option<bool> {
+    use Formula::*;
+    let truth = |f: &Formula| fixed_truth(f, state);
+    match formula {
+        InState(name, _) => Some(name == state),
+        IsTerminal(_) => Some(false),
+        Not(f, _) => Some(!truth(f)?),
+        And(a, b, _) => Some(truth(a)? && truth(b)?),
+        Or(a, b, _) => Some(truth(a)? || truth(b)?),
+        Implies(a, b, _) => Some(!truth(a)? || truth(b)?),
+        _ => None,
+    }
+}
+
+fn needs_exit(formula: &Formula, state: &str) -> bool {
+    matches!(formula, Formula::LeadsTo(a, b, _)
+        if fixed_truth(a, state) == Some(true) && fixed_truth(b, state) == Some(false))
+}
+
 impl Report<'_> {
     pub(super) fn check_evaluations(&mut self, opts: &Options, module: &Module, label: &str) {
         let strict = opts.required.iter().any(|r| r == REQUIREMENT);
@@ -129,9 +178,44 @@ impl Report<'_> {
                 return;
             }
         };
-        if checks.status == "failed"
-            || checks.status == "unavailable"
-            || strict && checks.status != "proved"
+        if let Some(state) = &checks.closed {
+            let current = module
+                .program
+                .state_versions
+                .iter()
+                .find(|v| v.version == module.program.version);
+            if !current.is_some_and(|v| v.states.iter().any(|s| s.tag == *state && !s.is_terminal))
+            {
+                self.control_status = Some("bounded");
+                self.status = "unverified";
+                self.issue(
+                    "E0831",
+                    0,
+                    "The exit check named an unknown or terminal state.".into(),
+                );
+                return;
+            }
+            for item in module.program.contract.iter().flat_map(|c| &c.items) {
+                if let ContractItem::Liveness {
+                    name,
+                    formula,
+                    line,
+                } = item
+                {
+                    if needs_exit(formula, state) {
+                        self.control_status = Some("bounded");
+                        self.status = "unverified";
+                        self.issue("E0832", *line, format!(
+                            "Live_{name} requires leaving {state}. After a fresh launch in {state}, no successful decision can leave it. The control model passed. See evaluations.blockedExit."
+                        ));
+                    }
+                }
+            }
+        }
+        if self.status == "bounded"
+            && (checks.status == "failed"
+                || checks.status == "unavailable"
+                || strict && checks.status != "proved")
         {
             self.control_status = Some("bounded");
             self.status = "unverified";
@@ -149,6 +233,38 @@ impl Report<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_closed_exit_requires_matching_evidence() {
+        let id = "1".repeat(64);
+        let json = r#"{"status":"incomplete","summary":"open","digest":"HASH","blockedExit":{"state":"Live","proof":"HASH"}}"#.replace("HASH", &id);
+        let record = format!("incomplete\t9\topen\t{json}\tLive\t{id}\n");
+        assert_eq!(
+            Checks::read(&record).unwrap().closed.as_deref(),
+            Some("Live")
+        );
+        for bad in [
+            record.replace("\tLive\t", "\tDone\t"),
+            record.replace("blockedExit", "trace"),
+            record.replace(&id, "0"),
+            record.replace("incomplete", "empty"),
+            record.replace(&format!("\t{id}\n"), "\n"),
+        ] {
+            assert!(Checks::read(&bad).is_none());
+        }
+    }
+
+    #[test]
+    fn closed_progress_must_depend_on_the_state_tag() {
+        use Formula::*;
+        let left = || Box::new(InState("Live".into(), 1));
+        let check = |a, b| needs_exit(&LeadsTo(a, Box::new(b), 1), "Live");
+        assert!(check(left(), IsTerminal(1)));
+        assert!(check(left(), Not(left(), 1)));
+        assert!(!check(left(), InState("Live".into(), 1)));
+        assert!(!check(left(), Seen("Edit".into(), 1)));
+        assert!(!check(Box::new(IsTerminal(1)), Not(left(), 1)));
+    }
 
     #[test]
     fn strict_results_require_a_nonempty_complete_inventory() {

@@ -4,6 +4,7 @@
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkedInductionPlan,induct} from "./induction.mjs";
+import {checkOpening,checkedClosure} from "./blocked-exits.mjs";
 import {expressionReplay} from "./expression-replay.mjs";
 import {evaluationSummary} from "./evaluation-summary.mjs";
 import {guardCalculations,includeRuleChecks} from "./guard-calculations.mjs";
@@ -25,10 +26,21 @@ try {
 const decisions=evaluationSummary(facts,run);
 const rules=decisions.digest && await guardCalculations(compiler,file,decisions.digest,dir,count,facts);
 const report=includeRuleChecks(decisions,rules,count);
+// A single failure takes priority. Otherwise the exit proof can rule
+// out progress even when the concrete search never got to the timer.
+// Rust decides whether a declared formula requires a change of state.
+const opening=report.status==="incomplete" ? await checkOpening(compiler,file,facts,dir) : undefined;
+const closed=checkedClosure(opening,report.digest);
+if (dir) report.archive="evaluations/checks.json";
+const extra=[];
+if (closed) {
+  report.blockedExit={state:closed.state,proof:opening.proof.digest};
+  report.summary+=" "+opening.closed.claim;
+  extra.push(closed.state,opening.proof.digest);
+}
 if (dir) {
-  const proof={summary:report,facts,run};
-  report.archive="evaluations/checks.json";
+  const proof={summary:report,facts,run,...closed?{opening}:{}};
   writeFileSync(join(dir,"checks.json"),JSON.stringify(proof)+"\n",{flag:"wx"});
 }
 const line=report.first?.line??0;
-console.log([report.status,line,report.summary,JSON.stringify(report)].join("\t"));
+console.log([report.status,line,report.summary,JSON.stringify(report),...extra].join("\t"));
