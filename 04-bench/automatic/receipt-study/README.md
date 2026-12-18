@@ -127,6 +127,29 @@ together, including the loss kind and the lookup state.
 See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
 for an example where the reverse direction fails.
 
+## How do we test the display proof?
+
+Run `node 04-bench/automatic/receipt-study/display-audit.mjs` from the
+repository root after building. The [audit](display-audit.mjs) checks
+four public fields, comparing the compiled client with the solver.
+No input comes from the solver. There are 24 programs initialized from
+a machine parameter and 24 with a separate starting snapshot. Each
+gets 16 examples, once directly and once after timeout.
+
+At `6ba0685c` the audit classified 18 displays as equal, six as
+different and 24 as open. Across 1,536 SQLite histories, 2,350 solver
+answers were rechecked. The audit checked 1,632 proved directions
+against the observed values. These were 816 symmetric pairs. We
+exercise one-way implications separately. No observed pair contradicted
+a conclusion. A missed proof included regrouping a concatenation.
+
+[Three incorrect translations](view-witness.test.mjs) force the same
+clock, forget a saved flag or transpose the pieces of a label. Each
+produces a false equality and each conflicts with an actual display.
+Reversing the words also produces a false implication. CI runs these
+controls. The larger experiment runs separately. The proof and the
+compiled client share a compiler, and the service is simulated.
+
 ## Which proof used this string?
 
 Adding the words shown on the display can change the internal numbers
@@ -146,7 +169,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.
