@@ -67,7 +67,7 @@ function verify(t,source,exit,policy) {
 
 // No use of solver inputs or generated counterexamples. Dispatch by hand,
 // verify the due date and check rollback or the actual terminal result.
-async function outcome(file,limit,order,remaining=0,release=false) {
+async function outcome(file,limit,order,remaining=0,schedule=[]) {
   const {bindings:{tariffMachine:m}}=await compile(gamma,file);
   let now=0;
   const db=new SqliteGammaStore({dbPath:":memory:",bootId:"direct",nowMs:()=>now});
@@ -86,7 +86,7 @@ async function outcome(file,limit,order,remaining=0,release=false) {
   try {
     db.createInstance(m,"x",{limit});
     if (order!==undefined) assert.ok(db.dispatchEvent(m,"x",{kind:"Order",payload:order}).accepted);
-    if (release) fire("Release",2000);
+    for (const [kind,delay] of schedule) fire(kind,delay);
     if (state().tag==="Holding") {
       assert.equal(state().value,remaining);
       fire("Close",duration,remaining===0);
@@ -104,7 +104,8 @@ test("an actual caller or one alternative launch can reach a required but imposs
     assert.equal(r.controlStatus,"bounded");
     assert.equal(r.evaluations.status,"incomplete");
     assert.equal(r.evaluations.failure,undefined);
-    assert.deepEqual(r.evaluations.blockedExit,{state:"Holding",proof:reached.proof.digest,prefix:reached.prefix.digest});
+    assert.deepEqual(r.evaluations.blockedExit,{state:"Holding",proof:reached.proof.digest,
+      prefix:reached.prefix.digest,states:viaCaller?["Draft","Holding"]:["Holding"]});
     assert.equal(checkedClosure(reached,r.evaluations.digest),undefined);
     assert.equal(checkedClosure(reached,r.evaluations.digest,true).state,"Holding");
     const trace=reached.prefix.trace;
@@ -154,6 +155,33 @@ const timer=caller.replace("Draft Holding","Draft Checking(Instant) Holding")
   }
   state Holding`);
 
+test("the trigger can be earlier, but a completed obligation must stay discharged",async t=>{
+  // An even shorter path reaches the same trap without triggering either
+  // promise. The other route commits two distinct timers before arrival.
+  const chain=timer.replace("Draft Checking", "Draft Accepted Checking")
+    .replace("enter Checking(now + 2s)","enter Accepted")
+    .replace("} else { enter Closed(1) }","} else { enter Holding(0) }")
+    .replace("state Checking",`state Accepted after 1s => Prepare {
+      ignore Order
+      on Prepare => enter Checking(now + 2s)
+    }
+    state Checking`)
+    .replace("in Holding ~> in Closed","in Accepted ~> in Closed");
+  const mixed=chain.replace("contract {","contract { liveness handoff: always (in Accepted ~> in Checking)");
+  const {file,report:r,reached}=verify(t,mixed,1);
+  assert.equal(r.claims.length,2);
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0832"]);
+  assert.match(r.diagnostics[0].message,/Live_finishes requires leaving Holding.*reaches Accepted/);
+  assert.deepEqual(r.evaluations.blockedExit.states,["Draft","Accepted","Checking","Holding"]);
+  assert.deepEqual(reached.prefix.trace.map(s=>s.event?.kind),[undefined,"Order","Prepare","Release"]);
+  const holding={tag:"Holding",value:0};
+  assert.deepEqual(await outcome(file,3,3),holding);
+  assert.deepEqual(await outcome(file,40,40,0,[["Prepare",1000],["Release",2000]]),holding);
+  const fulfilled=verify(t,chain.replace("~> in Closed","~> in Checking"),0);
+  assert.equal(fulfilled.report.evaluations.blockedExit,undefined);
+  assert.equal(fulfilled.reached,undefined);
+});
+
 async function inspect(t,code) {
   const {file}=fixture(t,code);
   const plan=inductionPlan(gamma,file,undefined,{keepAssignmentSource:true,keepGuardSource:true});
@@ -162,6 +190,21 @@ async function inspect(t,code) {
   const reached=checkedClosure(report,plan.digest,true) && report;
   return {file,reached,answers:report.proof.expected};
 }
+
+test("a locally blocked exit is harmless when entry itself rolls back",async t=>{
+  const failure=await inspect(t,caller.replace("enter Holding(0)",
+    "let fee = 420 / (amount - limit) enter Holding(fee - fee)"));
+  assert.deepEqual(failure.answers,blocked);
+  assert.equal(failure.reached,undefined);
+  const {bindings:{tariffMachine:m}}=await compile(gamma,failure.file);
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"rollback",nowMs:()=>0});
+  try {
+    db.createInstance(m,"x",{limit:13});
+    assert.throws(()=>db.dispatchEvent(m,"x",{kind:"Order",payload:13}),ArithmeticError);
+    assert.deepEqual(db.getState("x").state,{tag:"Draft"});
+    assert.deepEqual(db.findDueTimers("x",duration),[]);
+  } finally {db.close();}
+});
 
 test("a locally selectable predecessor can require an impossible firing time",async t=>{
   const due=await inspect(t,timer);
@@ -172,8 +215,8 @@ test("a locally selectable predecessor can require an impossible firing time",as
   assert.equal(step.event.payload.at,due.reached.prefix.trace[1].atMs+2000);
   assert.ok(step.atMs>=step.event.payload.at);
   assert.equal(early.reached,undefined);
-  assert.deepEqual(await outcome(due.file,50,50,0,true),{tag:"Holding",value:0});
-  assert.deepEqual(await outcome(early.file,50,50,0,true),{tag:"Closed",value:1});
+  assert.deepEqual(await outcome(due.file,50,50,0,[["Release",2000]]),{tag:"Holding",value:0});
+  assert.deepEqual(await outcome(early.file,50,50,0,[["Release",2000]]),{tag:"Closed",value:1});
 });
 
 test("a typed reply still needs a real handoff with the same live attempt",async t=>{
@@ -195,6 +238,19 @@ test("a typed reply still needs a real handoff with the same live attempt",async
   assert.equal(calls[0].kind,"Stock.quote");
   assert.deepEqual(trace[2].event,{kind:"Stock.quote::Read",attemptId:calls[0].attemptId,claimGen:calls[0].claimGen});
   assert.equal(absent.reached,undefined);
+  const {bindings:{tariffMachine:m}}=await compile(gamma,live.file);
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"reply",nowMs:()=>0});
+  try {
+    db.createInstance(m,"x",{limit:42});
+    assert.ok(db.dispatchEvent(m,"x",{kind:"Order",payload:42}).accepted);
+    const [{attemptId,claimGen}]=db.claimPendingOutbox("x",0,m.protocol.command);
+    const read=generation=>db.dispatchEvent(m,"x",{kind:"Stock.quote::Read",attemptId,claimGen:generation});
+    assert.equal(read(claimGen+1).accepted,false);
+    assert.equal(db.getState("x").state.tag,"Waiting");
+    assert.ok(read(claimGen).accepted);
+    assert.equal(read(claimGen).accepted,false);
+    assert.deepEqual(db.getState("x").state,{tag:"Holding",value:0});
+  } finally {db.close();}
 });
 
 test("another entry or a second handler can still lead to a real exit",async t=>{

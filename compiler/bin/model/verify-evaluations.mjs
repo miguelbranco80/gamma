@@ -9,15 +9,16 @@ import {expressionReplay} from "./expression-replay.mjs";
 import {evaluationSummary} from "./evaluation-summary.mjs";
 import {guardCalculations,includeRuleChecks} from "./guard-calculations.mjs";
 
-const [compiler,file,n,root,candidates]=process.argv.slice(2);
+const [compiler,file,n,root]=process.argv.slice(2);
 const count=Number(n);
 if (!Number.isSafeInteger(count) || count<0) throw Error("Missing rule inventory");
 const dir=root && join(root,"evaluations");
-let facts,run,plan;
+let facts,run,plan,targets;
 try {
   const input=JSON.parse(readFileSync(0,"utf8"));
   if (dir) mkdirSync(dir);
-  plan=checkedInductionPlan(input,undefined,{guardOut:dir,keepGuardSource:true,keepAssignmentSource:true});
+  targets=input.targets;
+  plan=checkedInductionPlan(input.plan,undefined,{guardOut:dir,keepGuardSource:true,keepAssignmentSource:true});
   facts=induct(plan,dir,{evaluationsOnly:true});
   run=await expressionReplay(compiler,file,facts,dir);
 } catch (e) {
@@ -31,8 +32,8 @@ const report=includeRuleChecks(decisions,rules,count);
 // Rust decides whether a declared formula requires a change of state.
 const opening=report.status==="incomplete" ? await checkOpening(compiler,file,facts,dir) : undefined;
 const initial=checkedClosure(opening,report.digest);
-const reached=!initial && report.status==="incomplete" && candidates ?
-  await checkReached(compiler,file,facts,dir,plan,candidates.split(",")) : undefined;
+const reached=!initial && report.status==="incomplete" && targets?.length ?
+  await checkReached(compiler,file,facts,dir,plan,targets) : undefined;
 const closed=initial??checkedClosure(reached,report.digest,true);
 if (dir) report.archive="evaluations/checks.json";
 const extra=[];
@@ -44,7 +45,8 @@ if (closed) {
   extra.push(closed.state,proof);
   if (reached) {
     report.blockedExit.prefix=reached.prefix.digest;
-    extra.push(reached.prefix.digest);
+    report.blockedExit.states=reached.prefix.trace.map(s=>s.state.tag);
+    extra.push(reached.prefix.digest,report.blockedExit.states.join(","));
   }
 }
 if (dir) {

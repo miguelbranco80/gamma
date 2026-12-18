@@ -12,7 +12,7 @@ pub(super) struct Checks {
     status: String,
     line: usize,
     closed: Option<String>,
-    reached: bool,
+    history: Vec<String>,
     pub summary: String,
     pub json: String,
 }
@@ -38,6 +38,11 @@ fn complete_counts(json: &str) -> Option<bool> {
     Some(total > 0 && total == accounted && gaps == 0 && pairs.next().is_none())
 }
 
+fn state_list<T: AsRef<str>>(tags: &[T]) -> String {
+    let names = tags.iter().map(|s| string(s.as_ref())).collect::<Vec<_>>();
+    format!("[{}]", names.join(","))
+}
+
 impl Checks {
     fn read(text: &str) -> Option<Self> {
         let mut fields = text.strip_suffix('\n')?.split('\t');
@@ -47,7 +52,7 @@ impl Checks {
         let json = fields.next()?;
         // An optional closure names the exact final evidence field. A state
         // mentioned inside a trace or an arbitrary payload has no effect.
-        let mut reached = false;
+        let mut history = Vec::new();
         let closed = if let Some(state) = fields.next() {
             let proof = fields.next()?;
             if status != "incomplete"
@@ -62,8 +67,15 @@ impl Checks {
                 if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return None;
                 }
-                reached = true;
-                format!(r#","prefix":{}"#, string(hash))
+                history = fields.next()?.split(',').map(str::to_owned).collect();
+                if history.len() > 9 || history.last()? != state {
+                    return None;
+                }
+                format!(
+                    r#","prefix":{},"states":{}"#,
+                    string(hash),
+                    state_list(&history)
+                )
             } else {
                 String::new()
             };
@@ -117,7 +129,7 @@ impl Checks {
         Some(Self {
             status: status.into(),
             closed,
-            reached,
+            history,
             line,
             summary: summary.into(),
             json: json.into(),
@@ -129,7 +141,7 @@ impl Checks {
         plan: &str,
         rules: usize,
         out: Option<&Path>,
-        targets: &[&str],
+        targets: &[String],
     ) -> Result<Self, String> {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/model/verify-evaluations.mjs");
         let mut child = Command::new("node")
@@ -138,13 +150,13 @@ impl Checks {
             .arg(file)
             .arg(rules.to_string())
             .arg(out.unwrap_or_else(|| Path::new("")))
-            .arg(targets.join(","))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("cannot run decision checks with Node ({e})"))?;
-        let sent = child.stdin.take().unwrap().write_all(plan.as_bytes());
+        let request = format!(r#"{{"plan":{plan},"targets":[{}]}}"#, targets.join(","));
+        let sent = child.stdin.take().unwrap().write_all(request.as_bytes());
         let reply = child.wait_with_output().map_err(|e| e.to_string())?;
         if sent.is_ok() && reply.status.success() {
             if let Some(checks) = std::str::from_utf8(&reply.stdout).ok().and_then(Self::read) {
@@ -180,10 +192,29 @@ fn needs_exit(formula: &Formula, state: &str) -> bool {
         if fixed_truth(a, state) == Some(true) && fixed_truth(b, state) == Some(false))
 }
 
+// The trigger and every later committed state must falsify the goal.
+// An unknown observation breaks the suffix as surely as a fulfilled goal.
+// The last tag stays fixed. There, the same tag-only argument keeps the
+// goal false on every future successful decision.
+fn pending<'a>(formula: &Formula, history: &'a [String]) -> Option<&'a str> {
+    let Formula::LeadsTo(_, goal, _) = formula else {
+        return None;
+    };
+    for tag in history.iter().rev() {
+        if fixed_truth(goal, tag) != Some(false) {
+            return None;
+        }
+        if needs_exit(formula, tag) {
+            return Some(tag);
+        }
+    }
+    None
+}
+
 // Only look for a later obstruction to an actual promise. A text assumption
 // may exclude a proposed history. Weak fairness constrains the continuation
 // but cannot make an impossible state change commit.
-fn required_exits<'a>(module: &'a Module<'_>) -> Vec<&'a str> {
+fn required_exits(module: &Module<'_>) -> Vec<String> {
     let Some(contract) = &module.program.contract else {
         return vec![];
     };
@@ -194,20 +225,38 @@ fn required_exits<'a>(module: &'a Module<'_>) -> Vec<&'a str> {
     {
         return vec![];
     }
-    let required = |tag: &str| {
-        contract.items.iter().any(|item| {
-            matches!(item, ContractItem::Liveness { formula, .. } if needs_exit(formula, tag))
-        })
-    };
-    module
+    let tags: Vec<_> = module
         .program
         .state_versions
         .iter()
         .filter(|v| v.version == module.program.version)
         .flat_map(|v| &v.states)
-        .filter(|s| !s.is_terminal && required(&s.tag))
+        .filter(|s| !s.is_terminal)
         .map(|s| s.tag.as_str())
-        .collect()
+        .collect();
+    let mut patterns = vec![];
+    for item in &contract.items {
+        let ContractItem::Liveness { formula, .. } = item else {
+            continue;
+        };
+        let Formula::LeadsTo(_, goal, _) = formula else {
+            continue;
+        };
+        let starts: Vec<_> = tags.iter().filter(|s| needs_exit(formula, s)).collect();
+        if starts.is_empty() {
+            continue;
+        }
+        let waiting: Vec<_> = tags
+            .iter()
+            .filter(|s| fixed_truth(goal, s) == Some(false))
+            .collect();
+        patterns.push(format!(
+            r#"{{"starts":{},"waiting":{}}}"#,
+            state_list(&starts),
+            state_list(&waiting)
+        ));
+    }
+    patterns
 }
 
 impl Report<'_> {
@@ -241,10 +290,16 @@ impl Report<'_> {
                 .state_versions
                 .iter()
                 .find(|v| v.version == module.program.version);
-            if (checks.reached && !targets.contains(&state.as_str()))
-                || !current
-                    .is_some_and(|v| v.states.iter().any(|s| s.tag == *state && !s.is_terminal))
-            {
+            let reached = !checks.history.is_empty();
+            let history = if reached {
+                checks.history.as_slice()
+            } else {
+                std::slice::from_ref(state)
+            };
+            let valid = |tag: &String| {
+                current.is_some_and(|v| v.states.iter().any(|s| s.tag == *tag && !s.is_terminal))
+            };
+            if (reached && targets.is_empty()) || !history.iter().all(valid) {
                 self.control_status = Some("bounded");
                 self.status = "unverified";
                 self.issue(
@@ -261,10 +316,14 @@ impl Report<'_> {
                     line,
                 } = item
                 {
-                    if needs_exit(formula, state) {
+                    if let Some(trigger) = pending(formula, history) {
                         self.control_status = Some("bounded");
                         self.status = "unverified";
-                        let entry = if checks.reached {
+                        let entry = if trigger != state {
+                            format!(
+                                "A fresh SQLite run reaches {trigger}, then {state}. From there"
+                            )
+                        } else if reached {
                             format!("A fresh SQLite run reaches {state}. From there")
                         } else {
                             format!("After a fresh launch in {state}")
@@ -322,13 +381,15 @@ mod tests {
     fn a_reached_exit_binds_a_separate_prefix() {
         let proof = "1".repeat(64);
         let prefix = "2".repeat(64);
-        let json = r#"{"status":"incomplete","summary":"open","digest":"HASH","blockedExit":{"state":"Live","proof":"HASH","prefix":"TRACE"}}"#
+        let json = r#"{"status":"incomplete","summary":"open","digest":"HASH","blockedExit":{"state":"Live","proof":"HASH","prefix":"TRACE","states":["New","Live"]}}"#
             .replace("HASH", &proof).replace("TRACE", &prefix);
-        let record = format!("incomplete\t9\topen\t{json}\tLive\t{proof}\t{prefix}\n");
-        assert!(Checks::read(&record).unwrap().reached);
+        let record = format!("incomplete\t9\topen\t{json}\tLive\t{proof}\t{prefix}\tNew,Live\n");
+        assert_eq!(Checks::read(&record).unwrap().history, ["New", "Live"]);
         for bad in [
-            record.replace(&format!("\t{prefix}\n"), "\n"),
-            record.replace(&format!("\t{prefix}\n"), &format!("\t{proof}\n")),
+            record.replace("\tNew,Live", ""),
+            record.replace("New,Live", "Live,New"),
+            record.replace("New,Live", "Other,Live"),
+            record.replace(&format!("\t{prefix}\t"), &format!("\t{proof}\t")),
             record.replace(&prefix, "0"),
             record.replace("prefix", "launch"),
         ] {
@@ -346,6 +407,28 @@ mod tests {
         assert!(!check(left(), InState("Live".into(), 1)));
         assert!(!check(left(), Seen("Edit".into(), 1)));
         assert!(!check(Box::new(IsTerminal(1)), Not(left(), 1)));
+    }
+
+    #[test]
+    fn only_an_unbroken_pending_suffix_counts() {
+        use Formula::*;
+        let claim = |b| LeadsTo(Box::new(InState("Asked".into(), 1)), Box::new(b), 1);
+        let tags = [
+            "Asked".to_string(),
+            "Sent".to_string(),
+            "Holding".to_string(),
+        ];
+        assert_eq!(pending(&claim(IsTerminal(1)), &tags), Some("Asked"));
+        assert_eq!(pending(&claim(IsTerminal(1)), &tags[1..]), None);
+        for tag in &tags {
+            assert_eq!(pending(&claim(InState(tag.clone(), 1)), &tags), None);
+        }
+        let maybe = And(
+            Box::new(InState("Sent".into(), 1)),
+            Box::new(Seen("Ack".into(), 1)),
+            1,
+        );
+        assert_eq!(pending(&claim(maybe), &tags), None);
     }
 
     #[test]

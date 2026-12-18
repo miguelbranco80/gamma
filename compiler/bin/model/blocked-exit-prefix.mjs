@@ -39,7 +39,7 @@ export function checkedPrefix({digest,state,prefix}) {
     stamp(digest,state,prefix)===prefix.digest;
 }
 
-export async function enter(compiler,file,plan,state) {
+export async function enter(compiler,file,plan,state,eligible) {
   const targets=plan.handlers.filter(h=>h.from!==state)
     .flatMap(h=>h.routes.filter(r=>r.to===state).map(r=>({h,r})));
   const stats={explored:{assignments:0}},gaps=new Set();
@@ -70,6 +70,7 @@ export async function enter(compiler,file,plan,state) {
     }
   }
   for (const {steps} of proposals(plan,targets,stats,gaps,bounds)) {
+    if (eligible && !eligible(steps.map(s=>s.to))) continue;
     if (!p) {
       p=await enforcedProgram(compiler,file,await enforcedProgram(compiler,file));
       requireThat(p.info.digest===plan.digest,"Build changed before prefix replay");

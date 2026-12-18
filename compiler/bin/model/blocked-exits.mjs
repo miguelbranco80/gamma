@@ -22,8 +22,8 @@ export function blockedExits(compiler,file,digest,out) {
   return analyze(compiler,file,digest,out);
 }
 
-export function reachedExit(compiler,file,plan,state,out) {
-  return analyze(compiler,file,plan.digest,out,{state,plan});
+export function reachedExit(compiler,file,plan,state,out,eligible) {
+  return analyze(compiler,file,plan.digest,out,{state,plan,eligible});
 }
 
 async function analyze(compiler,file,digest,out,target) {
@@ -48,7 +48,7 @@ async function analyze(compiler,file,digest,out,target) {
     if (out) proof.file=target?"reached-exits.smt2":"opening-exits.smt2";
     Object.assign(report,{state,rows,proof});
     if (rows.some(r=>r.status==="blocked") && rows.every(r=>r.status!=="open")) {
-      const run=target && await enter(compiler,file,plan,state);
+      const run=target && await enter(compiler,file,plan,state,target.eligible);
       const m=run?.machine??await openingMachine(compiler,file,plan,state);
       const observe=run?hypothetical:example;
       const observations=[];
@@ -116,9 +116,20 @@ export async function checkOpening(compiler,file,facts,out) {
 export async function checkReached(compiler,file,facts,out,plan,targets) {
   if (!targets?.length || facts?.status!=="proved" || !facts.digest || plan?.digest!==facts.digest) return;
   const open=facts.evaluation?.sites?.filter(s=>["open","unsupported"].includes(s.status))??[];
-  const candidates=[...new Set(open.map(s=>s.from).filter(s=>s && targets.includes(s)))];
+  // Search hints only. Rust checks the formula again against every real
+  // committed tag, including the one where the obligation first arose.
+  const eligible=tags=>targets.some(({starts,waiting})=>{
+    for (const tag of tags.toReversed()) {
+      if (!waiting.includes(tag)) break;
+      if (starts.includes(tag)) return true;
+    }
+    return false;
+  });
+  const possible=s=>targets.some(rule=>rule.waiting.includes(s));
+  const candidates=[...new Set(open.map(s=>s.from).filter(possible))];
+  candidates.sort((a,b)=>Number(eligible([b]))-Number(eligible([a])));
   for (const state of candidates.slice(0,4)) {
-    const report=await reachedExit(compiler,file,plan,state,out);
+    const report=await reachedExit(compiler,file,plan,state,out,eligible);
     if (checkedClosure(report,plan.digest,true)) return report;
   }
 }

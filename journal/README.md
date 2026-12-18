@@ -945,3 +945,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 873. [One more valid door breaks the proof](2026-12-18-only-two-doors.md) A two-door update can rely on a proved range. Widening it to three admits a real wrong opening.
 874. [A declined order has no receipt](2026-12-18-a-declined-order-has-no-receipt.md) Exclude impossible payment fields while checking every real send. A one-cent mutation brings the problem back.
 875. [A promise can fail after the first order](2026-12-18-progress-after-a-real-order.md) The verifier can now check a later trap or one of several opening choices against real SQLite execution.
+876. [Which promise is still pending?](2026-12-18-which-promise-remains.md) The same final state can follow no promise, a fulfilled handoff or an outstanding completion.
