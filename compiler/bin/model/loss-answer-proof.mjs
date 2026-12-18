@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEffects,CoverageError} from "./decision-coverage.mjs";
 import {inductRelations,inductionPlan,relationCandidates,relationCertificate} from "./induction.mjs";
-import {and,invariant,or} from "./induction-logic.mjs";
+import {and,invariant,numeric,or} from "./induction-logic.mjs";
 import {hash,requireThat,same,wireKey} from "./load.mjs";
 import {checkedAnswers} from "./read-answers.mjs";
 import {freshReplyStates} from "./reply-fifo.mjs";
@@ -104,6 +104,58 @@ function selectors(plan,p,fields,reads) {
   return rows;
 }
 
+// Count Pending and Dispatched attempts together. Matching replies take
+// one. A stay may cancel more. Retaining those siblings overestimates
+// what is live. Entry drops all the old attempts, even on re-entry.
+// Lease changes never issue a new attempt. Ordinary ignores can be
+// skipped because they only decrease the actual count.
+function requests(moves,operations) {
+  // Skip this extra bookkeeping on ordinary unconditional send/receive
+  // paths. Omitting a counter only allows more replies in the model.
+  const tracked=new Set();
+  for (const [op,{silent}] of operations) if (silent.size) tracked.add(op);
+  const incoming=Map.groupBy(moves,m=>m.r.to);
+  for (const {h} of moves) if (h.event?.includes("::")) {
+    const op=h.event.split("::")[0];
+    if ((incoming.get(h.from)??[]).some(({r})=>!r.entered ||
+        !r.sends.some(s=>s.operation===op && s.when==="true"))) tracked.add(op);
+  }
+  const methods=Array.from(tracked,(op,i)=>({op,key:"live("+op+")",variable:"live"+i}));
+  const declarations=methods.map(({variable,key})=>"; "+key+"\n(declare-const "+variable+" Int)\n").join("");
+  function* candidates({tag,shape}) {
+    for (const {op,key:a} of methods) {
+      const counts=(incoming.get(tag)??[]).map(({r})=>r.sends.filter(s=>s.operation===op).length);
+      const batch=Math.max(0,...counts);
+      yield {a,op:"<=",b:0};
+      if (batch) yield {a,op:"<=",b:1};
+      if (batch>1) {
+        // If the machine saves how many arrived, their sum with the
+        // live count can still be bounded after multiple partial stays.
+        for (const b of [batch,batch-1]) {
+          if (b>1) yield {a,op:"<=",b};
+          for (const [plus,type] of Object.entries(shape)) if (numeric(type)) yield {a,plus,op:"<=",b};
+        }
+      }
+    }
+  }
+  function update(h,r,ignored) {
+    const pre={...h.vars},post={...r.updates},guards=[h.domain,r.when];
+    for (const {op,key,variable} of methods) {
+      const old=h.from===null?"0":variable;
+      // An ignored loss before this decision and the reply handled by
+      // this decision must have retired different matching attempts.
+      const take=Number(ignored===op)+Number(!!h.event?.startsWith(op+"::"));
+      if (h.from!==null) guards.push("(>= "+old+" "+take+")");
+      const kept=r.entered?"0":take?"(- "+old+" "+take+")":old;
+      const issued=r.sends.filter(s=>s.operation===op).map(s=>"(ite "+s.when+" 1 0)");
+      pre[key]=old;
+      post[key]=issued.length?"(+ "+kept+" "+issued.join(" ")+")":kept;
+    }
+    return {pre,post,guard:and(guards)};
+  }
+  return {declarations,candidates,update};
+}
+
 // The unmarked copy overapproximates *all* prefixes. On each handled
 // loss also start a marked copy at the very destination of that exit.
 // Every subsequent decision in the copy stays marked, including other
@@ -113,24 +165,27 @@ function history(plan,operations) {
   const names=new Map(plan.states.map(s=>[s.tag,s]));
   const numbers=[...new Set([0,1,2,...plan.constants.filter(n=>n>=0 && n<=32).slice(0,8)])];
   let guesses=0;
+  const moves=plan.handlers.flatMap(h=>h.routes.map(r=>({h,r})));
+  const pending=requests(moves,operations), extra=[];
   function state(op,tag) {
     const key=op?op+"/"+tag:tag;
     if (!states.has(key)) {
       const s=names.get(tag);
       const facts=s.terminal ? [] : relationCandidates({},s.shape,[],numbers).filter(f=>typeof f.b!=="string");
       requireThat((guesses+=facts.length)<=limit.facts,"Too many saved-value candidates");
+      if (!s.terminal) extra.push([s,facts]);
       states.set(key,{tag:key,excluded:true,facts});
     }
     return key;
   }
-  const moves=plan.handlers.flatMap(h=>h.routes.map(r=>({h,r})));
-  function add({h,r},before,after) {
+  function add({h,r},before,after,ignored) {
     requireThat(steps.length<limit.steps && h.domain && r.when,"Missing or excessive decision paths");
     if (h.from!==null) requireThat(Object.keys(names.get(h.from).shape).every(k=>typeof h.vars[k]==="string"),
       "Incomplete saved values before a decision");
     const from=h.from===null?null:state(before,h.from), to=state(after,r.to);
-    const item={h:{from,event:h.event,vars:h.vars},r:{to,line:r.line},pre:h.vars,post:r.updates,
-      guard:and([h.domain,r.when]),id:"lossDecision"+steps.length};
+    const {pre,post,guard}=pending.update(h,r,ignored);
+    const event=ignored?"(ignored "+ignored+" loss) then "+h.event:h.event;
+    const item={h:{from,event,vars:pre},r:{to,line:r.line},pre,post,guard,id:"lossDecision"+steps.length};
     steps.push(item);
     if (after && names.get(r.to).terminal) {
       requireThat(r.entered,"Unexpected terminal stay");
@@ -144,10 +199,10 @@ function history(plan,operations) {
     const reached=new Set();
     // An ignored reply consumes the live claim but preserves state and
     // saved fields. The next explicit decision can be ANY exit from
-    // that state. It may be in the same transaction. We do not assume
-    // the old claim can actually exist for every such saved value.
+    // that state. Fold this settlement into the next explicit move.
+    // If that move is itself a loss, marking that second loss suffices.
     for (const m of moves) if (losses.includes(m.h.event) || silent.has(m.h.from)) {
-      add(m,null,operation);
+      add(m,null,operation,losses.includes(m.h.event)?null:operation);
       reached.add(m.r.to);
     }
     // Closure under *all* handlers, including timers and buffered callers.
@@ -156,7 +211,13 @@ function history(plan,operations) {
       reached.add(m.r.to);
     }
   }
-  return {header:plan.smt,steps,states,endings,operations:[],rules:[]};
+  // Extra guesses never displace the original saved-state vocabulary.
+  for (const [s,facts] of extra) for (const fact of pending.candidates(s)) {
+    if (guesses>=limit.facts) break;
+    facts.push(fact);
+    guesses++;
+  }
+  return {header:plan.smt+pending.declarations,steps,states,endings,operations:[],rules:[]};
 }
 
 function prove(plan,operations,answers,out) {

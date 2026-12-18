@@ -176,7 +176,73 @@ machine Light() uses Tower {
   assert.equal(proof.ignored.length,2);
   const rows=checkedLossAnswers(proof,digest,dir);
   assert.equal(rows.find(x=>x.selector.state==="Unknown").excluded,false);
-  // The state-based argument alone does not know that the only live
-  // request was consumed. Keep the second question open too.
-  assert.equal(rows.find(x=>x.selector.state==="Done").excluded,false);
+  // A successful reply would need a second matching request.
+  assert.equal(rows.find(x=>x.selector.state==="Done").excluded,true);
+});
+
+// Can all lamps be confirmed after a loss? A second command, a lower
+// threshold, and reissuing the lost request each change the answer.
+for (const [total,needed,action,canFinish] of [
+  [1,1,"stay",false],
+  [1,1,"retry",true],
+  [2,1,"ignore",true],
+  [2,1,"stay",true],
+  [2,1,"enter",false],
+  [2,2,"retry",true],
+  [2,2,"ignore",false],
+  [4,4,"stay",false],
+  [4,4,"ignore",false],
+  [4,3,"ignore",true],
+]) test(`confirm ${needed} of ${total} after ${action}`,async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"gamma-batch-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,"batch.gamma");
+  const send="send Tower.light(timeout: 1s)";
+  const handler=action==="ignore"?"ignore Tower.light::TimedOut\n    ignore Tower.light::UncertainCrash":
+    "on Tower.light::{TimedOut | UncertainCrash} => "+
+    (action==="retry"?"{ "+send+" stay Waiting(n) }":action+" Waiting(n)");
+  writeFileSync(file,`module Batch
+version 1
+external Tower { send light(timeout: Duration) -> Lit | TimedOut | UncertainCrash }
+states v1 { Waiting(Nat) terminal Done terminal Unknown }
+machine Batch() uses Tower {
+  init() => { ${(send+" ").repeat(total)}enter Waiting(0) }
+  state Waiting(n) after 2s => GiveUp {
+    on Tower.light::Lit => if n + 1 >= ${needed} { enter Done } else { stay Waiting(n + 1) }
+    ${handler}
+    on GiveUp => enter Unknown
+  }
+}
+`);
+  const {bindings:{batchMachine:m},digest}=await compile(bin,file);
+  const proof=await lossAnswerProof(bin,file,{currentInduction:{digest}},dir);
+  assert.equal(proof.status,"analyzed",proof.error);
+  const rows=checkedLossAnswers(proof,digest,dir);
+  assert.equal(rows.find(x=>x.selector.state==="Done").excluded,!canFinish);
+  assert.equal(rows.find(x=>x.selector.state==="Unknown").excluded,false);
+
+  // Settle one real claim before, in between or after its siblings.
+  // The very same claim cannot later settle as Lit. A replacement can.
+  for (const loss of [timeout,crash]) for (let before=0;before<needed;before++) {
+    let now=0;
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"batch",nowMs:()=>now});
+    try {
+      db.createInstance(m,"B",{});
+      const claim=()=>db.claimPendingOutbox("B",now,m.protocol.command);
+      const settle=({attemptId,claimGen},tag)=>db.dispatchEvent(m,"B",{kind:light+"::"+tag,attemptId,claimGen,
+        ...(tag===crash&&{payload:{attemptId}})});
+      const cmds=claim();
+      assert.equal(cmds.length,total);
+      for (const c of cmds.slice(0,before)) assert.equal(settle(c,"Lit").state.tag,"Waiting");
+      assert.equal(settle(cmds[before],loss).accepted,true);
+      assert.equal(settle(cmds[before],"Lit").duplicate,true);
+      const fresh=claim();
+      assert.equal(fresh.length,Number(action==="retry"));
+      for (const c of [...cmds.slice(before+1),...fresh]) assert.equal(settle(c,"Lit").duplicate,action==="enter");
+      now=2000;
+      for (const {name,timerId,dueAtMs} of db.findDueTimers("B",now))
+        db.dispatchEvent(m,"B",{kind:name,timerId,payload:{at:dueAtMs}});
+      assert.equal(db.getState("B").state.tag,canFinish?"Done":"Unknown");
+    } finally {db.close();}
+  }
 });

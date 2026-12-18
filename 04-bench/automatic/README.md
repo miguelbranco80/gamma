@@ -3832,16 +3832,33 @@ before anyone can claim that a caller can see it.
 A loss counts when the store settles a live write, including an
 explicitly ignored timeout or uncertain crash. An ignored event
 preserves the saved state. For each such state the proof includes
-every possible next decision, including a timer. It can leave answers
-open that need a second live request. A stale reply to an already
-cancelled request cannot count as a settlement.
+every possible next decision, including a timer. A stale reply to an
+already cancelled request cannot count as a settlement.
+
+For operations where a state can outlive a request, track an upper
+bound on the pending and dispatched requests together. An accepted
+reply spends one. An ignored loss followed by a reply to the same
+operation needs two distinct requests. Entering a state retires the
+old requests, even on re-entry. Staying can keep siblings alive.
+New sends count after that step. Assuming extra siblings survive an
+explicit cancellation is safe for an exclusion, though it can leave
+an answer open.
+
+For a batch of four, Gamma can infer that the number of confirmations
+already saved plus the number of requests still available after a loss
+is at most three. The bound has to survive every step, including
+another loss or a replacement send. No bound on the number of steps
+is a premise. The extra counts exist only in the proof.
 
 Run `node --test 04-bench/automatic/lantern.test.mjs`. In the
 [lamp controller](lantern.gamma) a lost unlock and a lost lighting
 command give different guarantees. The [test](lantern.test.mjs)
 adds a second place that can send the lighting command. Ignoring a
 timeout there still lets the timer report `dark`. The runner also
-checks recovery with a newly opened SQLite store.
+checks recovery with a newly opened SQLite store. Ten small variants
+exercise batches of one, two and four requests. Lowering the required
+number of confirmations, issuing a replacement or entering the same
+state again can each change the result.
 
 This proves neither that the loss occurs nor that the program finishes.
 The service can record the request with no answer reaching Gamma. The
