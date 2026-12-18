@@ -92,5 +92,6 @@ test("a one-sided history that cannot queue proves no source or exact gate",asyn
   assert.equal(booking.possible,false);
   assert.equal(booking.exact,false);
   assert.deepEqual(booking.sources,[]);
+  assert.deepEqual(booking.relations,[]);
   assert.deepEqual(booking.conditions,[]);
 });

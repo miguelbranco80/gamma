@@ -72,3 +72,21 @@ A follow-up trial with revisions 4, 3 used opening quantity and space
 pairs (1, 2), (1, 3), (1, 5) and (5, 4). The expected loads are
 2, 3, 3 and 3. Those four schedules exposed every violation. They
 were chosen after looking at the results.
+
+## Compare the amounts separately
+
+Run `node --test 04-bench/automatic/cold-store/key/relations.test.mjs`.
+The [test](relations.test.mjs) supplies only one source at a time to
+the [induction](../../../../compiler/bin/model/correction-proof.mjs).
+It checks each queued amount against the last handled correction and
+the number in the read reply. It also asks if the amount equals one
+of them. A rule can hold without an exact formula for the amount.
+
+After seeing the key we added these general comparisons. The proof
+engine establishes all 17 true conditions across these nine programs.
+Version a always chooses one of the two numbers and can exceed either.
+Version c fits both limits yet can send a third number. Each true
+answer survived replay of the proof in Z3. Changing any of the five
+reported comparison answers, including the two reverse bounds, breaks
+the check against the saved proof answers. A missing proof leaves the
+question open until a real run shows what went wrong.

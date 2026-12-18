@@ -45,6 +45,16 @@ function expression({pre},choice,{source,field}) {
   return minmax(source==="min"?"<=":">=",pre[latest],pre[field]);
 }
 
+// These questions are independent. An amount can fit both limits and
+// still lose a unit, or equal one of two operands and exceed the other.
+const comparisons={
+  atMostLatest:(n,a,b)=>rel("<=",n,a),
+  atMostReply:(n,a,b)=>rel("<=",n,b),
+  oneOf:(n,a,b)=>or([rel("=",n,a),rel("=",n,b)]),
+  atLeastLatest:(n,a,b)=>rel(">=",n,a),
+  atLeastReply:(n,a,b)=>rel(">=",n,b)
+};
+
 function explain(m,goal,choice,index) {
   const {terminal,event}=goal;
   const parts=m.steps.filter(s=>s.h.event===event);
@@ -68,6 +78,9 @@ function explain(m,goal,choice,index) {
   for (const source of sources)
     script+="; Different from "+JSON.stringify(source)+"?\n"+
       query(some(true,s=>wrong(s.send.fields[m.sent],expression(s,choice,source))));
+  if (!terminal) for (const field of goal.fields) for (const [name,test] of Object.entries(comparisons))
+    script+="; Can the queued number break "+name+" with "+field+"?\n"+
+      query(some(true,s=>negate(test(s.send.fields[m.sent],s.pre[latest],s.pre[field]))));
   for (const test of tests)
     script+="; Fails on target or alternative? "+JSON.stringify(test)+"\n"+
       query(some(true,s=>negate(compare(s,test))))+query(some(false,s=>negate(compare(s,test))));
@@ -93,13 +106,17 @@ function interpret(goals,answers,final) {
     const {tests,sources}=candidates(goal);
     const possible=!excluded(),alternative=!excluded(),unique=excluded();
     const equal=sources.filter(excluded);
+    const relations=goal.terminal?[]:goal.fields.map(field=>({
+      field,...Object.fromEntries(Object.keys(comparisons).map(name=>[name,excluded()]))
+    }));
     const necessary=tests.filter(()=>{
       const required=excluded(),always=excluded();
       return required && !always;
     });
     // Keep the strongest comparison for each pair.
     const conditions=necessary.filter((x,i)=>!necessary.slice(0,i).some(t=>t.field===x.field && t.source===x.source));
-    return {...goal,possible,alternative,unique,sources:possible?equal:[],conditions:possible?conditions:[]};
+    return {...goal,possible,alternative,unique,sources:possible?equal:[],conditions:possible?conditions:[],
+      relations:possible?relations:[]};
   });
   if (final) for (const row of rows) {
     row.exact=excluded() && row.possible;

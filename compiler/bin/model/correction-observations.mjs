@@ -25,6 +25,12 @@ function facts(row,data,yes,inputs) {
       source==="reply"?v:data[source];
     checkEarly(data.sent===expected,"Queued value contradicts a correction equation");
   }
+  if (yes) for (const fact of row.relations) {
+    const {latest,sent}=data,offer=values[fact.field];
+    checkEarly((!fact.atMostLatest || sent<=latest) && (!fact.atMostReply || sent<=offer) &&
+      (!fact.atLeastLatest || sent>=latest) && (!fact.atLeastReply || sent>=offer) &&
+      (!fact.oneOf || sent===latest || sent===offer),"Queued value contradicts a correction comparison");
+  }
   return values;
 }
 

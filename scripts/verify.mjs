@@ -647,7 +647,7 @@ const checks = {
     gate("Telescope scheduling and process exits", process.execPath, "--test", "04-bench/automatic/night-plan/compare.test.mjs", "04-bench/automatic/night-plan/oracle.test.mjs",
       "04-bench/automatic/night-plan/review.test.mjs");
     gate("Cold store recipient histories and interrupted pickups", process.execPath, "--test",
-      "04-bench/automatic/cold-store/key/cold-store.test.mjs");
+      "04-bench/automatic/cold-store/key/cold-store.test.mjs", "04-bench/automatic/cold-store/key/relations.test.mjs");
     gate("Corrections during a live receipt lookup", process.execPath, "--test",
       "04-bench/automatic/receipt-study/intervening/kiln.test.mjs",
       "04-bench/automatic/receipt-study/intervening/proof.test.mjs",
