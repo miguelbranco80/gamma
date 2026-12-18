@@ -57,6 +57,11 @@ export async function search(compiler, file, p, term, witness) {
       if (!step.frame) continue;
       const observed=step.steps.map((s,i)=>i?s:{...s,input});
       if (guided && !observed.every((s,i)=>modelStep(model[prior.trace.length+i],s))) continue;
+      if (proposal?.other) {
+        const target=proposal.steps[prior.trace.length], [s]=observed;
+        if (observed.length!==1 || s.deferred || s.ignored ||
+            s.state!==target.to || s.event!==(target.event??"init")) continue;
+      }
       const trace=[...prior.trace,...observed];
       if (guided) stats.matched=Math.max(stats.matched,trace.length);
       const sent=[...prior.sent,...step.queued.flat().map(c=>c.kind)];
@@ -81,16 +86,17 @@ export async function search(compiler, file, p, term, witness) {
   }
   // Never use matching state names as evidence that a view predicate held.
   const visited=new Set();
-  async function guided(prior) {
-    for (const next of choices(prior,true)) {
-      if (next.trace.length===model.length) {
-        const result=await accept(next,true);
+  async function follow(prior,exact=true) {
+    const length=exact?model.length:proposal.steps.length;
+    for (const next of choices(prior,exact)) {
+      if (next.trace.length===length) {
+        const result=await accept(next,exact);
         if (result) return result;
-      } else if (!next.terminal) {
+      } else if (next.trace.length<length && !next.terminal) {
         const key=JSON.stringify([next.trace.length,next.frame,next.check.atoms]);
         if (visited.has(key)) continue;
         visited.add(key);
-        const result=await guided(next);
+        const result=await follow(next,exact);
         if (result) return result;
       }
     }
@@ -124,7 +130,7 @@ export async function search(compiler, file, p, term, witness) {
     if (!words.enrich) { words=undefined; return; }
     stats.text=0;
     visited.clear();
-    try { return await guided(root); }
+    try { return await follow(root); }
     finally { words=undefined; }
   }
   // Leave existing examples, including other paths, first in line.
@@ -136,13 +142,13 @@ export async function search(compiler, file, p, term, witness) {
       proposal=suggestion;
       visited.clear();
       try {
-        const result=await guided(root);
+        const result=await follow(root,!proposal.other);
         if (result) return result;
       } finally { proposal=undefined; }
     }
   }
   try {
-    const result=await guided(root) ?? await byText() ?? await alternate() ?? await byAdmission();
+    const result=await follow(root) ?? await byText() ?? await alternate() ?? await byAdmission();
     if (result) return { ...row, ...result, gaps:[...gaps] };
     return { ...row,status:"unreplayed",gaps:[...gaps],reason:"No committed witness in the bounded search" };
   } catch (e) { return { ...row,reason:e.message,gaps:[...gaps] }; }

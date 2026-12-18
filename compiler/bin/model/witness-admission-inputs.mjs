@@ -1,5 +1,5 @@
 // An incoming rule may require an exact value which the data samples
-// never tried. Ask for joint inputs only on an unreplayed TLC path.
+// never tried. Try the unreplayed TLC path before other predecessors.
 // The solver doesn't own the queue and cannot supply an attempt ID.
 import { admittedReplies } from "./admitted-replies.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -9,13 +9,20 @@ import { prefixLimits, proposals } from "./source-prefix.mjs";
 export const limits = { ...prefixLimits, steps:6, frontier:128, goals:8, perGoal:6,
   paths:12, assignments:8, attempts:256, bytes:4<<20 };
 
-function goals(plan,trace) {
+function goals(plan,trace,other=false) {
   const matches = ({h,r},i) => i>=0 && h.from===(i ? trace[i-1].state : null) &&
     (h.event ?? "init")===trace[i].event && r.to===trace[i].state;
   const last = trace.length-1;
   // Keep all alternatives to the same state, including different hidden
   // choices of the command body in a single handler.
-  const predecessors = (tail,prior) => prior.filter(candidate=>matches(candidate,last-tail.length));
+  const predecessors = (tail,prior) => {
+    if (!other) return prior.filter(candidate=>matches(candidate,last-tail.length));
+    // A launch before the exact remaining suffix would repeat the first
+    // search. A different prefix reaching the same suffix is still useful.
+    if (tail.length===last && tail.every((step,i)=>matches(step,i+1)))
+      return prior.filter(({h})=>h.from!==null);
+    return prior;
+  };
   return plan.handlers.flatMap(h=>h.routes.map(r=>({h,r,predecessors}))).filter(goal=>matches(goal,last));
 }
 
@@ -30,6 +37,15 @@ export function* admittedPaths(compiler,file,p,trace,row,gaps) {
     const report = row.admission = {limits,explored:{assignments:0}};
     row.explored.admission=0;
     yield* proposals(admitted.plan,goals(admitted.plan,trace),report,gaps,limits);
+    // Spend only the remaining allowance, and only when the same final
+    // reply is guarded. Do not turn a changed path into a TLC replay.
+    const paths=limits.paths-report.explored.paths, assignments=limits.assignments-report.explored.assignments;
+    if (!paths || !assignments || row.explored.admission>=limits.attempts ||
+        !admitted.evidence.sites.some(s=>s.event===trace.at(-1).event && s.from===trace.at(-2)?.state)) return;
+    const remaining={...limits,paths,assignments};
+    const other=report.other={limits:remaining,explored:{assignments:0}};
+    for (const input of proposals(admitted.plan,goals(admitted.plan,trace,true),other,gaps,remaining))
+      yield {...input,other:true};
   } catch (e) {
     gaps.add("Reply input search unavailable. "+e.message.slice(0,140));
   }

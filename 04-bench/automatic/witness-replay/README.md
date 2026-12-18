@@ -38,15 +38,19 @@ The named witness has to exist and hold in both the model and an actual committe
 The [ordinary search](../../../compiler/bin/model/witness-search.mjs)
 can try many well-typed replies and miss the only permitted one.
 After those attempts, a [joint query](../../../compiler/bin/model/witness-admission-inputs.mjs)
-can select startup and reply values for one short model trace. It
-considers each candidate request origin. Only the actual claim in a
-fresh store can supply the attempt and accept the response.
+can select startup and reply values for a short model trace. It
+considers each candidate request origin. When the last event is a
+guarded reply, the remaining budget can also cover other paths to that
+event. Only the actual claim in a fresh store can supply the attempt
+and accept the response. A different history has to satisfy the entire
+witness. It appears as `other-execution`.
 
 Inspect `execution.admission`. The optional search considers at most
 six steps, twelve paths, eight assignments and 256 additional
 decisions. Its replays share the existing allowance of sixteen SQLite
-runs. Unsupported control paths, local peers, omitted predicates or
-inconsistent assignments can leave the example unresolved.
+runs. See `execution.admission.other` for attempts using other paths.
+Unsupported control paths, local peers, omitted predicates or inconsistent
+assignments can leave the example unresolved.
 
 Run `node 04-bench/automatic/witness-replay/permit-matrix.mjs`.
 The [matrix](permit-matrix.mjs) changes the issuing branch, the branch
@@ -92,6 +96,15 @@ The independent SQLite runs cover zero, one and two edits. Of 2,688
 histories, 896 answers were refused, 1,712 ended locked and 80 opened.
 Across the programs Gamma reproduced all 24 possible openings and
 excluded eight. A missing example alone cannot establish an exclusion.
+
+Repeat the experiment with
+`node 04-bench/automatic/witness-replay/live-matrix.mjs --clock`.
+Only an edit at 0 ms can change the bit. The answer must arrive at 1 ms.
+The shorter model trace omits the edit. The joint search found all 24
+possible openings on different histories and retained all eight exclusions.
+Adding `!seen(Edit)` to the witness disqualifies the edited history.
+A [longer example](required.test.mjs) needs five edits between launch
+and reply. SQLite opens it, but this six-step search returns `E0828`.
 
 ## Does this state still own a handle?
 

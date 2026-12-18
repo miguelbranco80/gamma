@@ -1,6 +1,7 @@
 // Manual campaign. All Boolean updates of a saved bit given a caller bit,
 // with either saved value eligible for release. Requires a local build,
 // Node 24, TLC and Z3. --observe records earlier search misses as well.
+// --clock also requires the decision-changing edit at 0 and reply at 1.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -11,13 +12,14 @@ import { ContractError, SqliteGammaStore } from "../../../runtime/src/index.ts";
 
 const gamma=resolve(import.meta.dirname,"../../../compiler/bin/gamma");
 const dir=mkdtempSync(join(tmpdir(),"live-matrix-"));
-const observe=process.argv.includes("--observe");
+const observe=process.argv.includes("--observe"),clock=process.argv.includes("--clock");
 const bits=[false,true],paths=[[],...bits.map(x=>[x]),...bits.flatMap(x=>bits.map(y=>[x,y]))];
 
 function program(mask,allowed) {
   const terms=["manual == false && bit == false","manual == false && bit",
     "manual && bit == false","manual && bit"];
   const update=terms.filter((_,i)=>mask&(1<<i)).map(s=>"("+s+")").join(" || ")||"false";
+  const selection=clock?"(now == 0 && ("+update+")) || (now != 0 && manual)":update;
   return `module Clearance
 version 1
 type Door = Nat where self > 0 && self <= 2
@@ -30,9 +32,9 @@ machine Clearance(requested: Door) uses Desk {
     else { send Desk.check(${allowed?"2":"requested"}, timeout: 1s) enter Pending(selected) }
   }
   state Pending(manual) {
-    on Edit(bit) => stay Pending(${update})
+    on Edit(bit) => stay Pending(${selection})
     on Desk.check::Released(actual) => {
-      if (manual == ${allowed}) && actual != requested { enter Open } else { enter Locked }
+      if (manual == ${allowed}) && actual != requested${clock?" && now == 1":""} { enter Open } else { enter Locked }
     }
     on Desk.check::TimedOut => enter Locked
   }
@@ -53,6 +55,7 @@ async function samples(file,mask,allowed) {
   try {
     for (const selected of bits) for (const requested of [1,2]) for (const path of paths) for (const value of [1,2,null]) {
       const id=String(++counts.runs),door=selected===allowed?requested:2;
+      if (clock) now=0;
       db.createInstance(m,id,{selected,requested});
       const [cmd]=db.claimPendingOutbox(id,now,m.protocol.command);
       assert.equal(cmd.payload.door,door);
@@ -65,6 +68,7 @@ async function samples(file,mask,allowed) {
       assert.ok(db.ownsClaim(cmd));
       const {attemptId,claimGen}=cmd;
       if (value===null) now+=1000;
+      else if (clock) now=1;
       const event=value===null ? {kind:"Desk.check::TimedOut",attemptId,claimGen} :
         {kind:"Desk.check::Released",attemptId,claimGen,payload:value};
       if (value!==null && value!==door) {
@@ -110,7 +114,9 @@ try {
       assert.equal(inputs[0].init.selected,!allowed);
       const answer=inputs.at(-1).event;
       assert.deepEqual(answer,{kind:"Desk.check::Released",attemptId:1,claimGen:1,payload:2});
-      const saved=inputs.slice(1,-1).reduce((s,step)=>next(mask,s,step.event.payload),!allowed);
+      if (clock) assert.equal(inputs.at(-1).atMs,1);
+      const saved=inputs.slice(1,-1).reduce((s,step)=>clock && step.atMs!==0 ?
+        s:next(mask,s,step.event.payload),!allowed);
       assert.equal(saved,allowed);
     }
     rows.push({allowed,mask,possible,...counts,result});

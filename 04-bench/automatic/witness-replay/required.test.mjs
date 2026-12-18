@@ -406,3 +406,68 @@ test("the intervening caller supplies its own clock and payload",async t=>{
     } finally { db.close(); }
   }
 });
+
+test("a different schedule can establish the example, only when the complete witness holds",t=>{
+  const {save,run}=workspace(t);
+  const clock=change("stay Pending(now == 0)").replace("if manual && actual","if manual && now == 1 && actual");
+  save("office.gamma",clock);
+  save("owner.policy",opening);
+  const [w]=run(["Example_opens"],0).witnesses;
+  const e=w.execution,{other,explored,limits}=e.admission;
+  assert.equal(e.status,"other-execution");
+  assert.deepEqual(w.trace.map(s=>s.event),["init","Desk.check::Released"]);
+  assert.deepEqual(e.inputs.map(i=>[i.atMs,i.event?.kind]),[[0,undefined],[0,"Edit"],[1,"Desk.check::Released"]]);
+  assert.equal(e.proof.holds,true);
+  assert.equal(e.inputs[0].init.manual,false);
+  assert.equal(e.inputs[2].event.payload,2);
+  assert.equal(e.inputs[2].event.attemptId,1);
+  assert.ok(other.explored.assignments>0 && e.explored.sqlite>0);
+  assert.ok(explored.paths+other.explored.paths<=limits.paths);
+  assert.ok(explored.assignments+other.explored.assignments<=limits.assignments);
+  assert.ok(e.explored.admission<=limits.attempts && e.explored.sqlite<=e.bounds.sqlite);
+
+  save("owner.policy",opening.replace('"open"', '"open" && !seen(Edit)'));
+  const miss=run(["Example_opens"],1);
+  assert.deepEqual(miss.diagnostics.map(d=>d.code),["E0828"]);
+  const failure=miss.witnesses[0].execution;
+  assert.equal(failure.status,"unreplayed");
+  assert.ok(failure.admission.other.explored.assignments>0);
+  assert.equal(failure.explored.sqlite,0);
+
+  save("owner.policy",opening);
+  save("office.gamma",clock.replace("stay Pending(now == 0)",
+    "{ send Desk.check(2, timeout: 1s) enter Pending(now == 0) }"));
+  const replacement=run(["Example_opens"],0).witnesses[0].execution;
+  assert.equal(replacement.status,"other-execution");
+  assert.equal(replacement.inputs[2].event.attemptId,2);
+  assert.deepEqual(replacement.rows.map(r=>r.status),["Cancelled","Settled"]);
+});
+
+test("an alternative beyond the common six-step proposal bound stays unconfirmed",async t=>{
+  const {dir,save,run}=workspace(t);
+  const threshold=n=>change("stay Pending(count + 1)")
+    .replace("Pending(Bool)","Pending(Nat)").replace("state Pending(manual)","state Pending(count)")
+    .replace("init(manual: Bool)","init()").replace(dispatch.replace("check(3,","check(2,"),
+      "send Desk.check(2, timeout: 1s) enter Pending(0)")
+    .replace("if manual && actual","if count == "+n+" && now == 1 && actual");
+  save("owner.policy",opening);
+  save("office.gamma",threshold(4));
+  const reached=run(["Example_opens"],0).witnesses[0].execution;
+  assert.equal(reached.status,"other-execution");
+  assert.equal(reached.inputs.length,6);
+  save("office.gamma",threshold(5));
+  const longer=run(["Example_opens"],1);
+  assert.deepEqual(longer.diagnostics.map(d=>d.code),["E0828"]);
+  assert.ok(longer.witnesses[0].execution.gaps.includes("steps"));
+  const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
+  let now=0;
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"longer",nowMs:()=>now});
+  try {
+    db.createInstance(m,"id",{requested:1});
+    const [{attemptId,claimGen}]=db.claimPendingOutbox("id",now,m.protocol.command);
+    for (let i=0;i<5;i++) db.dispatchEvent(m,"id",{kind:"Edit"});
+    now=1;
+    const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId,claimGen,payload:2});
+    assert.equal(step.state.tag,"Open");
+  } finally { db.close(); }
+});
