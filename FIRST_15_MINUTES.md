@@ -74,10 +74,12 @@ Expect `CHANGED` and a nonzero exit. The report gives you the input and the two 
 
 ```text
 v1 changed from "Unknown parcel" to "Printing label".
-Replay · start → Desk.check::Missing at 0ms
+Replay · start {"operation":"[\"scope\",\"request-1\"]","parcel":"parcel-1"} → Desk.check::Missing #1 at 0ms
+Before the reply · both had Desk.check #1 pending with {"parcel":"parcel-1"}.
+Only the new version had Desk.issue #2 pending with {"key":"[\"scope\",\"request-1\"]","parcel":"parcel-1"}.
 ```
 
-The comparison uses just the two programs. The shop decides which answer it wants. Run `npm run verify` to check that choice with Java and TLC. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
+Both versions checked the same parcel. Only the edited one queued a label when the check returned Missing. The generated operation ID is the same one the new label uses. The comparison uses just the two programs. The shop decides which answer it wants. Run `npm run verify` to check that choice with Java and TLC. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
 
 **Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. The policy checks event order. [The outcome file](compiler/starter/main.outcomes.json) checks the request, commit and label through recovery. For another failing edit, try `Desk.lookup("other", timeout: 5s)` in place of the lookup. Expect `AuthorizedLookup`. Restore the original lookup before continuing. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
 

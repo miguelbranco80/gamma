@@ -80,7 +80,15 @@ test("the documented edit passes static checks, fails the desk test and has a TL
   const review = execute(dir, "gamma", ["review","before.gamma","main.gamma","--brief"], 1);
   assert.match(review, /CHANGED/);
   assert.match(review, /"Unknown parcel" to "Printing label"/);
-  assert.match(review, /start → Desk.check::Missing/);
+  const start=/Replay · start (\{.*\}) → Desk\.check::Missing #1 at 0ms/.exec(review);
+  assert.ok(start,review);
+  const operation=JSON.stringify(["scope","request-1"]),parcel="parcel-1";
+  assert.deepEqual(JSON.parse(start[1]),{operation,parcel});
+  const pending=/both had Desk\.check #1 pending with (\{.*\})\./.exec(review);
+  const extra=/Only the new version had Desk\.issue #2 pending with (\{.*\})\./.exec(review);
+  assert.ok(pending && extra,review);
+  assert.deepEqual(JSON.parse(pending[1]),{parcel});
+  assert.deepEqual(JSON.parse(extra[1]),{key:operation,parcel});
   assert.match(execute(dir, "npm", ["test"], 1), /Unknown parcel/);
   const bad = verify(1);
   assert.equal(bad.status, "counterexample");
