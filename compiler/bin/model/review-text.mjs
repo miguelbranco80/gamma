@@ -1,4 +1,5 @@
 import { earlyInputLines } from "./early-inputs.mjs";
+import { replyTotalLines } from "./reply-total-text.mjs";
 import { inputRangeLines } from "./input-ranges.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { taskReadLines } from "./reply-task-reads.mjs";
@@ -900,6 +901,7 @@ export function printReview(r, out) {
     for (const line of remoteLines(e.remoteRules,e.currentInduction?.digest)) console.log("  "+line);
     for (const show of [followupLines,openFollowups])
       for (const line of show(e.followupAdmission,e.currentInduction?.digest)) console.log("  "+line);
+    if (r.status==="analyzed") for (const line of replyTotalLines(e,false,out)) console.log("  "+line);
     const assignments=[...assignmentSummary(e.replyAssignments,e.currentInduction?.digest),
       ...helperSummary(e.replyHelpers,e.currentInduction?.digest),
       ...variantSummary(e.replyVariants,e.currentInduction?.digest)];

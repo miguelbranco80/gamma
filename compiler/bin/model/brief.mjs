@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { localHighlights,ticketExamples } from "./reply-local-reads.mjs";
+import { replyTotalLines } from "./reply-total-text.mjs";
 import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
 import {priorReplyLines} from "./prior-replies.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
@@ -917,6 +918,10 @@ export function brief(r,out) {
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
+    }
+    if (canShow) for (const line of replyTotalLines(e,true,out)) {
+      if (lines.length>=limit || short(line)!==line) break;
+      add(line);
     }
     if (canShow && e.offeredRecords) {
       const [change]=offeredRecordLines(e,digest,{changesOnly:true});

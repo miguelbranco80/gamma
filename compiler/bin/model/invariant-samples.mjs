@@ -2,6 +2,7 @@
 // candidate generation code is shared with the induction pass.
 import { rankingAudit } from "./ranking-audit.mjs";
 import { requestLimitAudit } from "./request-limit-audit.mjs";
+import { replyTotalAudit } from "./reply-total-audit.mjs";
 import { wireKey } from "./load.mjs";
 
 export function observed(vars, field) {
@@ -61,6 +62,7 @@ export function invariantAudit(proof, stats) {
   const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0, outgoing: 0 };
   const progress = rankingAudit(proof.ranking, observed, sampled);
   const limits = requestLimitAudit(proof.requestLimits, observed, sampled);
+  const totals = replyTotalAudit(proof.replyTotals, observed, sampled);
   return (step, previous) => {
     const checked = limits?.(step, previous);
     if (checked?.miss) return checked;
@@ -91,7 +93,7 @@ export function invariantAudit(proof, stats) {
           sampled.outgoing++;
         }
       }
-      const mismatch = progress?.(snapshot, prior, counts);
+      const mismatch = progress?.(snapshot, prior, counts) ?? totals?.(snapshot, prior, counts);
       if (mismatch) return { miss: mismatch };
       before = next;
       if (handled && event.kind.includes("::")) increment("handled(" + event.kind.split("::")[0] + ")");

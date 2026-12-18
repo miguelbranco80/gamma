@@ -865,3 +865,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 793. [The same score, with one old question resolved](2026-12-18-same-score-extra-evidence.md) Two loans, one pending return or two. The historical totals can conceal the difference.
 794. [The booking behind the screen](2026-12-18-the-booking-behind-the-screen.md) A changed quote can change whether we book, how much we book, or neither. Initially every screen stays the same.
 795. [One copy or two](2026-12-18-one-copy-or-two.md) The brief review can show the exact booked quantity and a separate proof about what the user sees.
+796. [One more cut](2026-12-18-one-more-cut.md) Check a running total across decisions even if the only saved field is what remains.

@@ -5049,6 +5049,38 @@ With Z3 on PATH, run `node --test 04-bench/automatic/pure-matches.test.mjs` and 
 
 In a [finite comparison](pure-match-audit.mjs), 24 programs each received 156 inputs. SQLite committed 3,132 and rejected 612. The symbolic calculation agreed with the result or fault in all 3,744 cases. We left unselected payloads unconstrained. This exercise does not establish total coverage of value shapes, runtime guards or time.
 
+### Does the balance subtract every reading?
+
+A workshop starts with a roll of material. A cut can use less than
+requested. After a second cut the difference between subtracting every
+measurement and subtracting just the latest one becomes visible.
+
+Run `node --test 04-bench/automatic/reply-totals.test.mjs`. The
+[induction](../../compiler/bin/model/reply-totals.mjs) searches for a
+starting natural number and one saved amount in each live state. For
+one reply and one pair of states, it tries counting a field from either
+the answer or the state just before that answer. The accounting exists
+only in the proof. A running sum adds each amount. A second possibility
+retains only the latest one. Both start at zero.
+
+At initialization and on every possible step, the proposed balance
+plus that quantity must equal the original amount. In particular,
+refusal, deferred input and an additional branch to the same destination
+must preserve the equation. Every terminal without a balance is listed
+as a place where observation stops. The [execution check](../../compiler/bin/model/reply-total-audit.mjs)
+separately recomputes the quantity on each generated history, including
+intermediate FIFO decisions. The tests change the equation, the charged
+field, a waiting value and the Z3 files.
+
+See `evidence.currentInduction.replyTotals`. In a review with `--out`,
+rerun `current/induction.smt2` and `current/reply-totals.smt2` with Z3.
+For each retained equation the latter checks for an abstract start,
+a possible positive counted step and a violation. Expect `sat`, `sat`,
+`unsat`. A satisfiable step alone does not establish reachability.
+The search limits candidates to 128 and candidate and step combinations
+to 4,096. A missing equation says nothing about compliance. The proof
+covers committed fresh decisions. A meter can report the wrong amount.
+
 ### How much can we send?
 
 Run this with Node 24, the compiler, Z3 and TLC.
