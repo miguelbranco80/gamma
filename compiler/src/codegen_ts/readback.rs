@@ -26,6 +26,7 @@ impl<'a> Reader<'a> {
         self.read(e).is_some() && self.text.is_empty()
     }
 
+    #[cfg(test)]
     pub(super) fn state(mut self, tag: &str, payload: &TransitionPayload) -> bool {
         self.variant(tag, payload).is_some() && self.text.is_empty()
     }

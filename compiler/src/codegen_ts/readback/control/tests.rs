@@ -178,3 +178,188 @@ machine Retry {
     let module = Module::lower(&p).unwrap();
     emit_typescript(&module, "test.gamma", "@gamma/runtime");
 }
+
+#[test]
+fn the_previous_binding_supplies_the_initializer_but_not_the_continuation() {
+    let mut names = BTreeSet::from(["selected".into()]);
+    let (mut text, mut depth) = (String::new(), 4);
+    crate::codegen_ts::emit_let(
+        &mut text,
+        &mut depth,
+        &mut names,
+        "selected",
+        "g$selected.next",
+        1,
+    );
+    let valid = |s: &str| declaration(s, "selected", "g$selected.next", 4, true);
+    assert_eq!(depth, 6);
+    assert!(valid(&text));
+    assert!(!valid(text.lines().next().unwrap()));
+    assert!(!valid(&text.replace("g$selected.next", "g$selected.prev")));
+    assert!(!valid(&text.replace(" = $let4", " = $let2")));
+    assert!(!valid(&text.replace("const g$selected", "const g$other")));
+}
+
+#[test]
+fn a_return_preserves_the_enter_flag_queues_and_exact_timer() {
+    let p = checked(
+        r#"
+module Tick
+version 1
+states v1 { Waiting(Int) terminal Done }
+machine Tick {
+    init(seed: Int) => enter Waiting(seed)
+    state Waiting(n) after 4s => Wake {
+        on Wake => { enter Done }
+    }
+}
+"#,
+    );
+    let module = Module::lower(&p).unwrap();
+    let ts = emit_typescript(&module, "test.gamma", "@gamma/runtime");
+    let commit = &module.machine.as_ref().unwrap().initial.exit;
+    let text = ts
+        .lines()
+        .map(str::trim_start)
+        .find(|s| s.starts_with("return { nextState:"))
+        .unwrap();
+    let valid = |s: &str, local| Reader::new(s, &BTreeSet::new(), None).commit(commit, local);
+    assert!(valid(text, false));
+    assert!(!valid(text, true));
+    assert!(valid(&text.replace("timers:", "transfers, timers:"), true));
+    for (old, new) in [
+        ("entered: true", "entered: false"),
+        ("emits,", "emits: [],"),
+        ("outboxCmds,", "outboxCmds: [],"),
+        ("cancelledAttempts,", ""),
+        ("Waiting", "Done"),
+        ("g$seed", "0"),
+        ("Wake", "Wait"),
+        ("4000", "400"),
+    ] {
+        assert!(!valid(&text.replace(old, new), false), "{old}");
+    }
+}
+
+#[test]
+fn optimized_helper_arms_remain_attached_to_their_condition() {
+    let p = checked(
+        "module Price\nversion 1\nfn fee(flag: Bool) -> Int { if flag { 100 } else { 200 } }",
+    );
+    let f = &p.functions[0];
+    let Expr::If {
+        then_expr,
+        else_expr,
+        ..
+    } = &f.body
+    else {
+        panic!()
+    };
+    let mut out = String::new();
+    let sealed = BTreeSet::new();
+    crate::codegen_ts::emit_fn_body(&mut out, f, &f.body, 0, &sealed, None, BTreeSet::new());
+    let (left, right) = (out.find('\n').unwrap() + 1, out.find("} else {\n").unwrap());
+    let mut spans = [
+        Span {
+            source: then_expr.as_ref(),
+            start: left,
+            end: right,
+        },
+        Span {
+            source: else_expr.as_ref(),
+            start: right + "} else {\n".len(),
+            end: out.rfind("}\n").unwrap(),
+        },
+    ];
+    assert!(helper(&out, 0, &f.body, &spans, &sealed, None));
+    assert!(!helper(
+        &out.replace("g$flag", "g$skip"),
+        0,
+        &f.body,
+        &spans,
+        &sealed,
+        None
+    ));
+    spans[0].source = else_expr;
+    assert!(!helper(&out, 0, &f.body, &spans, &sealed, None));
+}
+
+#[test]
+fn if_let_checks_pattern_binding_and_both_action_lists() {
+    let p = checked(
+        r#"
+module Desk
+version 1
+external Host { emit notice(id: String) }
+event { Close }
+states v1 { Open(Option<String>) terminal Done }
+machine Desk uses Host {
+  init(who: Option<String>) => enter Open(who)
+  state Open(value) {
+    on Close => {
+      if let Some(recipient) = value {
+        emit Host.notice(recipient)
+      } else { emit Host.notice("missing") }
+      enter Done
+    }
+  }
+}"#,
+    );
+    let module = Module::lower(&p).unwrap();
+    let steps = &module.machine.as_ref().unwrap().states[0].reactions[0]
+        .body
+        .steps;
+    let Step::Borrow { yes, no, .. } = &steps[0] else {
+        panic!()
+    };
+    let mut out = String::new();
+    let sealed = BTreeSet::new();
+    let scope = Scope {
+        names: BTreeSet::new(),
+        local: false,
+        keys: &[],
+        reads: None,
+    };
+    crate::codegen_ts::emit_stmts(&mut out, steps, 0, "test.gamma", &sealed, scope, None);
+    let middle = out.find("} else {\n").unwrap();
+    let first = Span {
+        source: yes.as_slice(),
+        start: out.find("  emits.").unwrap(),
+        end: middle,
+    };
+    let last = Span {
+        source: no.as_slice(),
+        start: middle + "} else {\n".len(),
+        end: out.rfind("}\n").unwrap(),
+    };
+    let valid = |s: &str| borrow(s, 0, &steps[0], &first, Some(&last), &sealed);
+    assert!(valid(&out));
+    assert!(!valid(&out.replace("===", "!==")));
+    assert!(!valid(&out.replace("Some", "None")));
+    assert!(!valid(&out.replacen("recipient", "alternate", 1)));
+    assert!(!borrow(&out, 0, &steps[0], &first, None, &sealed));
+}
+
+#[test]
+fn an_empty_borrowed_arm_can_be_followed_by_another_test_on_the_same_line() {
+    let program = checked(
+        r#"
+module Desk
+version 1
+external Host { emit notice(id: String) }
+event { Close }
+states v1 { Open(Option<String>) terminal Done }
+machine Desk uses Host {
+  init(who: Option<String>) => enter Open(who)
+  state Open(value) {
+    on Close => {
+      if let None = value {} else { emit Host.notice("known") } if let Some(id) = value { emit Host.notice(id) }
+      enter Done
+    }
+  }
+}"#,
+    );
+    let module = Module::lower(&program).unwrap();
+    let ts = emit_typescript(&module, "test.gamma", "@gamma/runtime");
+    assert_eq!(ts.matches("emits.push(").count(), 2);
+}

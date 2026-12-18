@@ -859,3 +859,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 787. [Who got the notice?](2026-12-18-who-got-the-notice.md) Two valid IDs traded places in the printer. The saved record still matched the model.
 788. [One answer, two changes](2026-12-18-one-answer-two-changes.md) The publisher failed review without contracts. The comparison had quietly changed two inputs.
 789. [Quiet and Notify both finish](2026-12-18-quiet-and-notify.md) The statement and the notification are correct. The event that sends them can still be wrong.
+790. [What the runner actually gets](2026-12-18-what-the-runner-actually-gets.md) The last line of a handler could discard every earlier notification. The reader now checks the return.

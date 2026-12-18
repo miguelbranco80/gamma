@@ -900,28 +900,79 @@ fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: 
     emit_fn_body(out, f, &f.body, indent, sealed_records, scope, names);
 }
 
-fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>, scope: Option<&str>, mut names: BTreeSet<String>) {
+fn emit_fn_body<'a>(
+    out: &mut String,
+    f: &FnDecl,
+    expr: &'a Expr,
+    indent: usize,
+    sealed_records: &BTreeSet<String>,
+    scope: Option<&str>,
+    mut names: BTreeSet<String>,
+) -> control::Span<'a, Expr> {
+    let start = out.len();
     let pad = " ".repeat(indent);
     match expr {
         Expr::Block { lets, tail, .. } => {
             let mut depth = indent;
             for l in lets {
-                emit_let(out, &mut depth, &mut names, &l.name, &scoped_expr(&l.value, sealed_records, scope));
+                emit_let(
+                    out,
+                    &mut depth,
+                    &mut names,
+                    &l.name,
+                    &scoped_expr(&l.value, sealed_records, scope),
+                    l.line,
+                );
             }
             emit_fn_body(out, f, tail, depth, sealed_records, scope, names);
             close_scopes(out, indent, depth);
         }
-        Expr::If { cond, then_expr, else_expr, .. } => {
-            let _ = writeln!(out, "{}if ({}) {{", pad, scoped_expr(cond, sealed_records, scope));
-            emit_fn_body(out, f, then_expr, indent + 2, sealed_records, scope, names.clone());
+        Expr::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            let _ = writeln!(
+                out,
+                "{}if ({}) {{",
+                pad,
+                scoped_expr(cond, sealed_records, scope)
+            );
+            let yes = emit_fn_body(
+                out,
+                f,
+                then_expr,
+                indent + 2,
+                sealed_records,
+                scope,
+                names.clone(),
+            );
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_fn_body(out, f, else_expr, indent + 2, sealed_records, scope, names);
+            let no = emit_fn_body(out, f, else_expr, indent + 2, sealed_records, scope, names);
             let _ = writeln!(out, "{}}}", pad);
+            if !control::helper(out, start, expr, &[yes, no], sealed_records, scope) {
+                crate::compiler_error(
+                    expr.line(),
+                    "emitted TypeScript helper disagrees with its conditional",
+                );
+            }
         }
         other => {
-            let _ = writeln!(out, "{pad}return $values.value<{}>({}, {}, \"{}.result\");",
-                ts_type(&f.ret_ty), protocol::shape(&f.ret_ty), scoped_expr(other, sealed_records, scope), f.name);
+            let _ = writeln!(
+                out,
+                "{pad}return $values.value<{}>({}, {}, \"{}.result\");",
+                ts_type(&f.ret_ty),
+                protocol::shape(&f.ret_ty),
+                scoped_expr(other, sealed_records, scope),
+                f.name
+            );
         }
+    }
+    control::Span {
+        source: expr,
+        start,
+        end: out.len(),
     }
 }
 
@@ -1062,22 +1113,44 @@ fn close_scopes(out: &mut String, start: usize, end: usize) {
     }
 }
 
-fn emit_let(out: &mut String, indent: &mut usize, names: &mut BTreeSet<String>, name: &str, value: &str) {
+fn emit_let(
+    out: &mut String,
+    indent: &mut usize,
+    names: &mut BTreeSet<String>,
+    name: &str,
+    value: &str,
+    line: usize,
+) {
+    let (mark, depth, prior) = (out.len(), *indent, names.contains(name));
     let shadow = !names.insert(name.to_string());
-    let binding = if shadow { format!("$let{indent}") } else { local_ident(name) };
+    let binding = if shadow {
+        format!("$let{indent}")
+    } else {
+        local_ident(name)
+    };
     let _ = writeln!(out, "{}const {binding} = {value};", " ".repeat(*indent));
-    if shadow { open_scope(out, indent, name, &binding); }
+    if shadow {
+        open_scope(out, indent, name, &binding);
+    }
+    let expected_depth = if prior { depth + 2 } else { depth };
+    if *indent != expected_depth || !control::declaration(&out[mark..], name, value, depth, prior) {
+        crate::compiler_error(
+            line,
+            "emitted TypeScript binding disagrees with its declaration",
+        );
+    }
 }
 
-fn emit_stmts(
+fn emit_stmts<'b, 'p>(
     out: &mut String,
-    stmts: &[Step],
+    stmts: &'b [Step<'p>],
     start: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
     mut scope: Scope,
     tail: Option<&Exit>,
-) {
+) -> control::Span<'b, [Step<'p>]> {
+    let mark = out.len();
     let mut indent = start;
     for (idx, stmt) in stmts.iter().enumerate() {
         let pad = " ".repeat(indent);
@@ -1099,7 +1172,7 @@ fn emit_stmts(
                     Some(ty) => format!("assert{ty}({expr})"),
                     None => expr,
                 };
-                emit_let(out, &mut indent, &mut scope.names, name, &checked);
+                emit_let(out, &mut indent, &mut scope.names, name, &checked, value.line());
                 if scope.reads.is_some() {
                     if let Expr::RecordLit { type_name, line, .. } = value {
                         let binding = local_ident(name);
@@ -1200,12 +1273,36 @@ fn emit_stmts(
                 if let Some(b) = binding {
                     let _ = writeln!(out, "{}  const {} = {}.value;", pad, local_ident(b), ivar);
                 }
-                emit_stmts(out, then_stmts, indent + 2, src, sealed_records, scope.nested(*binding), None);
-                if !else_stmts.is_empty() {
+                let yes = emit_stmts(
+                    out,
+                    then_stmts,
+                    indent + 2,
+                    src,
+                    sealed_records,
+                    scope.nested(*binding),
+                    None,
+                );
+                let no = if else_stmts.is_empty() {
+                    None
+                } else {
                     let _ = writeln!(out, "{}}} else {{", pad);
-                    emit_stmts(out, else_stmts, indent + 2, src, sealed_records, scope.clone(), None);
-                }
+                    Some(emit_stmts(
+                        out,
+                        else_stmts,
+                        indent + 2,
+                        src,
+                        sealed_records,
+                        scope.clone(),
+                        None,
+                    ))
+                };
                 let _ = writeln!(out, "{}}}", pad);
+                if !control::borrow(out, step_start, stmt, &yes, no.as_ref(), sealed_records) {
+                    crate::compiler_error(
+                        *line,
+                        "emitted TypeScript if-let disagrees with its pattern",
+                    );
+                }
             }
         }
         if let Some(line) = readback::commands::mismatch(
@@ -1239,6 +1336,11 @@ fn emit_stmts(
         emit_transition(out, exit, indent, src, sealed_records, scope);
     }
     close_scopes(out, start, indent);
+    control::Span {
+        source: stmts,
+        start: mark,
+        end: out.len(),
+    }
 }
 
 fn emit_block<'b, 'p>(
@@ -1278,24 +1380,26 @@ fn emit_transition(
     match tr {
         Exit::Commit { target, payload, line, entered, timer, .. } => {
             let next_expr = emit_variant_value(&target.tag, payload, sealed_records, None);
-            if !readback::Reader::new(&next_expr, sealed_records, None).state(&target.tag, payload)
-            {
-                crate::compiler_error(
-                    *line,
-                    "emitted TypeScript state disagrees with its transition",
-                );
-            }
             let timers = match timer {
                 Some(t) => format!("[{{ name: \"{}\", delayMs: {} }}] as TimerSpec[]", t.event_name, t.duration_ms),
                 None if *entered => "[] as TimerSpec[]".into(),
                 None => "[]".into(),
             };
             let _ = writeln!(out, "{}// {}:{}", pad, src, line);
+            let start = out.len();
             let _ = writeln!(
                 out,
                 "{}return {{ nextState: {}, entered: {}, emits, outboxCmds, cancelledAttempts, {}timers: {} }};",
                 pad, next_expr, entered, if scope.local { "transfers, " } else { "" }, timers
             );
+            if !readback::Reader::new(out[start..].trim(), sealed_records, None)
+                .commit(tr, scope.local)
+            {
+                crate::compiler_error(
+                    *line,
+                    "emitted TypeScript state disagrees with its transition",
+                );
+            }
         }
         Exit::Branch { cond, yes: then_block, no: else_block } => {
             let start = out.len();

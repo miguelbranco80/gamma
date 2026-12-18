@@ -54,7 +54,7 @@ fn double(x: Int) -> Int { x * 2 }
 ```
 Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Every numeric literal and duration in milliseconds must fit the safe integer range from −9,007,199,254,740,991 to 9,007,199,254,740,991. Generated arithmetic checks operands and intermediate results. Integer division truncates toward zero. Gamma has one zero. Passing JavaScript `-0` gives `0`, including on an immediate reply. Overflow or division by zero raises `ArithmeticError` and rolls back the current decision. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
-If you write `gross - fee`, the TypeScript build [checks the emitted operation and operands](04-bench/automatic/README.md#what-if-the-compiler-prints-a-plus) before writing the file. It also checks the argument names and which handler and branch contains each action. Choosing the right fee is a separate requirement.
+If you write `gross - fee`, the TypeScript build [checks the emitted operation and operands](04-bench/automatic/README.md#what-if-the-compiler-prints-a-plus) before writing the file. It also checks the argument names, which handler and branch contains each action, and the queues and timers handed to the runner. Choosing the right fee is a separate requirement.
 
 Generated functions validate parameters and results, including nested records and refined values, even when called directly from JavaScript. A pure function does not require a running service.
 

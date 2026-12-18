@@ -2976,6 +2976,16 @@ recorded while emitting, and the compiler's event and type inventories.
 cargo test --locked --manifest-path compiler/Cargo.toml codegen_ts::readback::control
 ```
 
+The [remaining controls](../../compiler/src/codegen_ts/readback/control/tests.rs)
+check the scope of a repeated `let`, helper conditionals, borrowed
+`if let` actions and the complete return to the runner. An otherwise
+correct function can quietly discard every notification by returning
+`emits: []`. A shadowed name needs its previous meaning in the
+initializer and the new one in the continuation. These checks share
+the compiler's resolved scope and marked output positions. They do
+not examine a subsequently edited file or verify the JavaScript
+implementation of a runtime primitive.
+
 ### Can the right exit carry the wrong quote?
 
 [Dispatch](../auto-holdout/dispatch/dispatch.gamma) has two eligible offers.
