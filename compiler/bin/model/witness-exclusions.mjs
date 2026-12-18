@@ -18,7 +18,7 @@ try {
   // Those equations are outside the additional scalar comparison.
   // Never use them as premises for a claim of independent agreement.
   const words = /^\(declare-const w\d+_\d+ \(Seq Int\)\)$/m.test(plan.smt);
-  if (!words) checkSourceGuards(plan);
+  if (!words) plan.guards = checkSourceGuards(plan);
   delete plan.source;
   const dir = process.argv[2];
   // This is still one induction over every incoming transition. Only
@@ -27,12 +27,18 @@ try {
   let result, skipped;
   if (!words && plan.replyGuards?.length) {
     try {
-      checkSourceAssignments(plan);
-      const admitted = witnessReplies(plan);
-      if (admitted) {
-        result = induct(admitted.plan, dir, { statesOnly: true });
-        result.admissions = admitted.evidence;
+      plan.assignments = checkSourceAssignments(plan);
+      const prove = initial => {
+        const admitted = witnessReplies(plan, { initial });
+        if (!admitted) return;
+        return { ...induct(admitted.plan, dir, { statesOnly: true }), admissions: admitted.evidence };
+      };
+      try { result = prove(true); }
+      catch (e) {
+        if (e instanceof CoverageError) throw e;
+        skipped = "Omitted saved fields at launch. " + e.message.slice(0, 140);
       }
+      result ??= prove(false);
     } catch (e) {
       if (e instanceof CoverageError) throw e;
       skipped = "Omitted reply admission from witness induction. " + e.message.slice(0, 140);

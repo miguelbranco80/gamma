@@ -3,7 +3,7 @@
 // those checks. Never import them into the ordinary rule-free graph.
 import { guardCoverage } from "./guard-evidence.mjs";
 import { guardPlan } from "./guard-provenance.mjs";
-import { requestAlternatives } from "./request-alternatives.mjs";
+import { initialRequest,requestAlternatives } from "./request-alternatives.mjs";
 import { cells,guardTerms } from "./guard-terms.mjs";
 import { and } from "./induction-logic.mjs";
 import { hash,requireThat } from "./load.mjs";
@@ -39,7 +39,7 @@ export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
 // The witness projection comes from a single checked module. Cross-check
 // every guard against the separate wire inventory before using it. A local
 // queue or paired machine needs a different induction.
-export function witnessReplies(plan) {
+export function witnessReplies(plan,{initial=false}={}) {
   const {operations,task}=plan.replySchema;
   if (!plan.replyGuards?.length || task || operations.some(o=>o.mode==="local")) return;
   const checks=plan.replyGuards.map(c=>{
@@ -48,10 +48,14 @@ export function witnessReplies(plan) {
       "Missing guarded reply in the witness inventory");
     return {...c,readonly:targets[0].mode==="read"};
   });
-  return projectReplies(plan,checks,true);
+  const launch=initial && initialRequest(plan);
+  if (initial && !launch) return;
+  const result=projectReplies(plan,checks,true,launch);
+  if (initial && !result?.evidence.sites.some(s=>s.initial)) return;
+  return result;
 }
 
-function projectReplies(plan,checks,witness=false) {
+function projectReplies(plan,checks,witness=false,launch) {
   // State induction does not assume the full validator on saved fields.
   // Keep that discipline for each potential origin of a request as well.
   const origin=witness ? {...plan,handlers:plan.handlers.map(h=>({...h,valid:"true"}))} : plan;
@@ -69,10 +73,17 @@ function projectReplies(plan,checks,witness=false) {
     if (witness) header+="; Fresh "+h.from+" on "+h.event+" after "+JSON.stringify(target.rules)+"\n";
     header+=part.header;
     requireThat(header.length<=limits.bytes,"Reply guard budget exhausted");
-    const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length);
+    let saved;
+    if (launch && h.from===launch.state && target.operation===launch.operation) {
+      requireThat(launch.fields.every(k=>h.vars[k]),"Missing saved value in reply");
+      saved=Object.fromEntries(launch.fields.map(k=>[k,h.vars[k]]));
+      header+="; Sole launch and matching saved fields "+JSON.stringify(launch)+"\n";
+    }
+    const request=requestAlternatives(origin,target,part.bind,allocate(),limits,limits.bytes-header.length,saved);
+    requireThat(!saved || request,"Could not link the initial request");
     header+=request?.header??"";
     sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites,
-      ...witness ? {rules:target.rules} : {}});
+      ...witness ? {rules:target.rules} : {}, ...saved ? {initial:launch} : {}});
     const premise=witness ? "domain" : "valid";
     return {...h,[premise]:and([h[premise],part.condition,request?.condition??"true"])};
   });

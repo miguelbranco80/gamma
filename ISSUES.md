@@ -248,7 +248,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **TLC reached a door the reply guard keeps closed.** (`c08c45eb`) [Reachability tests](04-bench/automatic/witness-source.test.mjs) now reject the claim that the wrong door can open when guards enforce an exact match. The report names the runtime assumptions used for induction.
 
-- [ ] **A request chosen by an earlier decision.** [Reply checks](04-bench/automatic/witness-source.test.mjs) can rule out one impossible answer using every send site, but a request and a saved flag can still come from incompatible histories in the projection. Preserve the link to the actual live attempt across transitions. A hypothetical exchange needs SQLite replay.
+- [ ] **A request chosen by an earlier decision.** [Reply checks](04-bench/automatic/witness-replay/README.md) now keep a single initial request with the flag saved on its branch. A later update or competing request can still mix incompatible histories in the projection. Preserve the link to the actual live attempt across transitions. A hypothetical exchange needs SQLite replay.
 
 - [x] **A model tie that the source forbids.** (`dad71b6`) [An elapsed-time comparison](04-bench/automatic/timing/README.md) admitted a tie in TLC while source induction excluded Tie. `E0827` blocks a witness if every matching state is unreachable on fresh starts. One excluded path is insufficient.
 - [x] **Reachable terminal with an impossible result.** (`993fb42`) [All named alternatives](04-bench/automatic/witness-source.test.mjs) are considered before `E0827` can reject a witness. A shared public answer may have another route.

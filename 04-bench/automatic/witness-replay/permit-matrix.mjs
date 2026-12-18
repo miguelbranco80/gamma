@@ -98,7 +98,7 @@ try {
       if (result==="E0827") assert.equal(counts.open,0);
       else {
         assert.equal(result,"E0828");
-        if (!observe) assert.ok(!counts.open && saved && sends);
+        assert.ok(observe,"The matrix left a witness unconfirmed");
       }
     }
     rows.push({saved,sends,allows,...counts,result,proposed:w.execution?.admission?.explored.satisfiable});

@@ -7,6 +7,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { conflict } from "../../../compiler/bin/model/witness-store.mjs";
+import { compile } from "../../../compiler/bin/model/load.mjs";
+import { inductionPlan } from "../../../compiler/bin/model/induction.mjs";
+import { initialRequest } from "../../../compiler/bin/model/request-alternatives.mjs";
+import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 
 const gamma = resolve(import.meta.dirname,"../../../compiler/bin/gamma");
 const machine = `module Office
@@ -143,9 +147,14 @@ machine Clearance(requested: Door) uses Desk {
 view v1 -> String { Pending(_) => "pending" Open => "open" Locked => "locked" }
 contract { enforce same_door on Desk.check::Released(door, actual) => actual == door }`;
 
+const opening='contract { witness opens: view(v1) == "open" }';
+const limited=doors.replace("if actual != requested","if manual && actual != requested");
+const event=(source,name,action)=>source.replace("states v1","event { "+name+" }\nstates v1")
+  .replace("state Pending(manual) {","state Pending(manual) {\n    "+action);
+
 function clearance(t) {
   const {dir,save,run}=workspace(t);
-  save("owner.policy",'contract { witness opens: view(v1) == "open" }');
+  save("owner.policy",opening);
   return (source,status=0,noSolver=false)=>{
     save("office.gamma",source);
     if (noSolver) save("z3","#!/bin/sh\nexit 127\n",0o755);
@@ -173,7 +182,9 @@ test("the solver proposes inputs, only the corresponding live request can admit 
 
   // The independent choice of a possible send can fit the guard. The
   // actual command on the manual route always carries the requested door.
-  const wrong=run(doors.replace("if actual != requested","if manual && actual != requested"),1);
+  // A later caller can replace the saved field. The direct launch
+  // relation is no longer available.
+  const wrong=run(event(limited,"Clear","on Clear => stay Pending(false)"),1);
   assert.ok(wrong.admission.explored.satisfiable>0);
   assert.equal(wrong.status,"unreplayed");
   assert.ok(wrong.gaps.includes("ContractError"));
@@ -198,4 +209,103 @@ test("solve a joint start and reply after ordinary examples, retaining the origi
   const absent=run(text,1,true);
   assert.equal(absent.status,"unreplayed");
   assert.equal(absent.proof,undefined);
+});
+
+test("the same launch chose the request and the saved flag, including after a reclaim",async t=>{
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",opening);
+  save("office.gamma",event(limited,"Knock","ignore Knock"));
+  const r=run(["Reach_opens"],1,["--out","archive"]);
+  const [w]=r.witnesses;
+  assert.deepEqual(r.diagnostics.map(d=>d.code),["E0827"]);
+  assert.deepEqual([w.status,w.modelStatus],["refuted","reached"]);
+  assert.deepEqual(w.sourceCheck.assumedRules,["same_door"]);
+  const archive=f=>readFileSync(join(dir,"archive",f),"utf8");
+  const proof=JSON.parse(archive("witness-states.json"));
+  const {initial}=proof.admissions.sites[0];
+  assert.deepEqual(initial.fields,["saved"]);
+  assert.deepEqual(initial.exits.map(x=>x.exit),[1,2]);
+  const smt=archive(proof.proof.file);
+  const solve=input=>spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  // Break only the link from the saved flag back to the earlier decision.
+  const [,saved]=smt.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; [^\n]*?(x\d+)=saved\b/);
+  assert.equal(solve(smt.replaceAll(new RegExp("\\(= "+saved+" x\\d+\\)","g"),"true")),"sat\nsat");
+
+  const file=join(dir,"office.gamma");
+  const {bindings:{clearanceMachine:m}}=await compile(gamma,file);
+  for (const manual of [false,true]) {
+    const dbPath=join(dir,String(manual)+".db");
+    for (const generation of [1,2]) {
+      const db=new SqliteGammaStore({dbPath,bootId:"boot-"+generation,nowMs:()=>0});
+      try {
+        const runner=createRunner(m,db,{execEmit:assert.fail,execSend(cmd) {
+          assert.deepEqual([cmd.attemptId,cmd.claimGen,cmd.payload.door],[1,generation,manual?1:3]);
+          return {tag:"Released",value:generation===1 ? 2 : cmd.payload.door};
+        }});
+        if (generation===1) {
+          runner.create("id",{manual,requested:1});
+          db.dispatchEvent(m,"id",{kind:"Knock"});
+          await assert.rejects(runner.pump("id"),ContractError);
+          assert.deepEqual(db.getState("id").state,{tag:"Pending",value:manual});
+        } else {
+          assert.equal((await runner.pump("id")).abandonedRecovered,1);
+          assert.equal(db.getState("id").state.tag,"Locked");
+        }
+      } finally { db.close(); }
+    }
+  }
+
+  const p=inductionPlan(gamma,file);
+  assert.equal(initialRequest(p).state,"Pending");
+  const stale=structuredClone(p);
+  stale.handlers[0].routes[0].updates.saved="false";
+  assert.throws(()=>initialRequest(stale),/changed effects/);
+  p.assignments.checked--;
+  assert.equal(initialRequest(p),undefined);
+});
+
+test("the initial command cannot stand in for replacements, other paths or concurrent sends",t=>{
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",opening);
+  const simple=limited.replace("check(3,","check(2,");
+  const fresh="send Desk.check(2,timeout:1s) enter Pending(true)";
+  const second=event(simple,"Commit","ignore Commit")
+    .replace("states v1 {","states v1 { Before")
+    .replace("check(2, timeout: 1s) enter Pending(manual)","check(2, timeout: 1s) enter Before")
+    .replace("state Pending(manual)",`state Before {
+    on Commit => { ${fresh} }
+    on Desk.check::Released(_) => enter Locked
+    on Desk.check::TimedOut => enter Locked
+  }
+  state Pending(manual)`)
+    .replace("Pending(_) =>",'Before => "before" Pending(_) =>');
+  const cancel=simple.replace("states v1","type Choice { manual: Bool, slot: AttemptId }\nevent { Revise }\nstates v1")
+    .replace("Pending(Bool)","Pending(Choice)").replaceAll("send Desk.check(","let id = send Desk.check(")
+    .replaceAll("enter Pending(manual)","enter Pending(Choice { manual: manual, slot: id })")
+    .replace("state Pending(manual) {",`state Pending(c) {
+    on Revise => {
+      cancel c.slot
+      let next = send Desk.check(2, timeout: 1s)
+      enter Pending(Choice { manual: true, slot: next })
+    }`).replace("if manual &&","if c.manual &&");
+  const concurrent=simple.replace("send Desk.check(requested, timeout: 1s)",
+    "send Desk.check(requested, timeout: 1s) send Desk.check(2, timeout: 1s)");
+  const trials=[
+    [event(simple,"Reset","on Reset => { "+fresh+" }"),2],
+    [event(simple,"Swap","on Swap => stay Pending(true)"),1],
+    [second,2],[cancel,2],[concurrent,2],
+  ];
+  for (const [i,[code,attempt]] of trials.entries()) {
+    save("office.gamma",code);
+    const [w]=run(["Example_opens"],0,["--out","trial"+i]).witnesses;
+    assert.equal(w.execution.observed.state,"Open");
+    assert.equal(w.execution.inputs.at(-1).event.attemptId,attempt);
+    const table=JSON.parse(readFileSync(join(dir,"trial"+i,"witness-states.json"),"utf8"));
+    assert.ok(table.admissions.sites.every(s=>!s.initial));
+  }
+  save("office.gamma",cancel.replace("enter Pending(Choice { manual: true","stay Pending(Choice { manual: true"));
+  assert.ok(run(["Reach_opens"],1).diagnostics.some(d=>d.code==="E0813"));
+  save("office.gamma",limited.replace("on Desk.check::TimedOut => enter Locked","ignore Desk.check::TimedOut"));
+  assert.ok(run(["Reach_opens"],1).diagnostics.some(d=>d.code==="E0807"));
 });

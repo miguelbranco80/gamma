@@ -919,3 +919,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 847. [One more than we asked for](2026-12-18-one-more-than-we-asked-for.md) A weaker relation and a better example cover two gaps from the build farm.
 848. [Recorded without a request](2026-12-18-recorded-without-a-request.md) Check the actual settled read and empty queue when an equal count skips the write.
 849. [A reply the store accepts](2026-12-18-a-reply-the-store-accepts.md) Solve for initial and reply values together, then test the real claim.
+850. [One decision made both choices](2026-12-18-which-request-was-saved.md) Tie a saved value to the branch that sent a request and test where the argument stops.

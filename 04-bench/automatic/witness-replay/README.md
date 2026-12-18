@@ -54,10 +54,17 @@ allowed to open and whether the selection flag is saved. Independent
 SQLite checks on all 24 programs cover 576 histories. The earlier
 compiler at `1e5d41fe` left all 24 unresolved. With reply admission
 and joint search, the first run reproduced all 14 possible openings
-and excluded eight of ten impossible ones. The other two require
-linking the saved flag to the command actually in flight. Use
-`--observe` to record a compiler's results without requiring those
-improvements.
+and excluded eight of ten impossible ones. Linking the flag and
+request chosen by the same initial branch now excludes all ten.
+Use `--observe` to record results with a different compiler.
+
+The [link](../../../compiler/bin/model/request-alternatives.mjs)
+needs complete checks on the assignments and guards. Each initial
+exit enters the same state and issues exactly one request to the same
+operation. No later decision can stay there, return there or send a
+replacement. Reclaim keeps the same request. A caller that can change
+the flag disables this argument. See [the controls](required.test.mjs)
+for that case, another sender, a second claim and a changed proof.
 
 ## Does this state still own a handle?
 
