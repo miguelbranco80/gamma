@@ -1,0 +1,47 @@
+module Dub
+version 1
+
+type Note { segment: String, language: String, words: String }
+type Slate { status: String, source: String, audio: String }
+
+external Studio {
+  send readonly render(script: Note, timeout: Duration)
+    -> Ready(Note) | Missing | TimedOut
+  send publish(ref: String, dub: Note, timeout: Duration)
+    -> Staged(String) | Declined | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Recording
+  Uploading
+  terminal Published { ref: String, clip: String }
+  terminal Unavailable
+}
+
+machine Dub(ref: String, text: Note) uses Studio {
+  init() => {
+    send Studio.render(text, timeout: 4s)
+    enter Recording
+  }
+  state Recording {
+    on Studio.render::Ready(dub) => {
+      if dub.segment == text.segment {
+        send Studio.publish(ref, dub, timeout: 5s)
+        enter Uploading
+      } else {
+        enter Unavailable
+      }
+    }
+    on Studio.render::{Missing | TimedOut} => enter Unavailable
+  }
+  state Uploading {
+    on Studio.publish::Staged(clip) => enter Published { ref: ref, clip: clip }
+    on Studio.publish::{Declined | TimedOut | UncertainCrash} => enter Unavailable
+  }
+}
+
+view v1 -> Slate {
+  Recording | Uploading => Slate { status: "Preparing", source: "", audio: "" }
+  Published(item) => Slate { status: "Available", source: item.ref, audio: item.clip }
+  Unavailable => Slate { status: "Ask studio", source: "", audio: "" }
+}

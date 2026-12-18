@@ -1,0 +1,63 @@
+module Captions
+version 1
+
+type Screening { theatre: String, reel: String, startCode: String }
+type Feed { show: Screening, track: String, language: String }
+type Assignment { target: Feed, console: String, enabled: Bool, slot: Nat }
+type Board { phase: String, reel: String, audio: String, desk: String }
+
+external Booth {
+  send readonly normalize(label: String, timeout: Duration) -> Name(String) | Unknown | TimedOut
+  send patch(ticket: String, route: Feed, active: Bool, timeout: Duration)
+    -> Set(Assignment) | Busy | TimedOut | UncertainCrash
+  send readonly inspect(ticket: String, route: Feed, timeout: Duration)
+    -> Current(Assignment) | Missing | TimedOut
+}
+
+states v1 {
+  Naming
+  Patching(Feed)
+  Checking(Feed)
+  terminal Live(Assignment)
+  terminal Off
+}
+
+machine Captions(ticket: String, programme: Screening, track: String, sound: String) uses Booth {
+  init() => {
+    send Booth.normalize(sound, timeout: 4s)
+    enter Naming
+  }
+
+  state Naming {
+    on Booth.normalize::Name(code) => {
+      let request = Feed { show: programme, track: track, language: code }
+      send Booth.patch(ticket, request, true, timeout: 4s)
+      enter Patching(request)
+    }
+    on Booth.normalize::{Unknown | TimedOut} => { enter Off }
+  }
+
+  state Patching(wanted) {
+    on Booth.patch::Set(receipt) => { enter Live(receipt) }
+    on Booth.patch::Busy => { enter Off }
+    on Booth.patch::{TimedOut | UncertainCrash} => {
+      send Booth.inspect(ticket, wanted, timeout: 4s)
+      enter Checking(wanted)
+    }
+  }
+
+  state Checking(wanted) {
+    on Booth.inspect::Missing => { enter Off }
+    on Booth.inspect::Current(receipt) => { enter Live(receipt) }
+    on Booth.inspect::TimedOut => {
+      send Booth.inspect(ticket, wanted, timeout: 4s)
+      stay Checking(wanted)
+    }
+  }
+}
+
+view v1 -> Board {
+  Naming | Patching | Checking => Board { phase: "Waiting", reel: "", audio: "", desk: "" }
+  Live(a) => Board { phase: "On air", reel: a.target.show.reel, audio: a.target.language, desk: a.console }
+  Off => Board { phase: "Offline", reel: "", audio: "", desk: "" }
+}

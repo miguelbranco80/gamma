@@ -1,0 +1,60 @@
+module Cutting
+version 1
+
+type Pane { pattern: String, tint: String, thickness: Nat }
+type Mark { batch: String, design: Pane, sheet: String, width: Nat }
+type Display { status: String, slip: String }
+
+external Cutter {
+  send cut(tag: String, item: Pane, width: Nat, timeout: Duration)
+    -> Finished(Mark) | Queued | Refused | TimedOut | UncertainCrash
+  send readonly scan(batch: String, timeout: Duration) -> Ready(Mark) | Missing | TimedOut
+}
+
+states v1 {
+  Waiting
+  Collecting
+  terminal Packed(String)
+  terminal Review
+}
+
+machine Cutting(number: String, style: Pane, span: Nat) uses Cutter {
+  init() => {
+    send Cutter.cut(number, style, span, timeout: 8s)
+    enter Waiting
+  }
+  state Waiting {
+    on Cutter.cut::Finished(m) => {
+      if m.design == style && m.batch == number && m.width >= span {
+        enter Packed(m.sheet)
+      } else {
+        enter Review
+      }
+    }
+    on Cutter.cut::{Queued | TimedOut | UncertainCrash} => {
+      send Cutter.scan(number, timeout: 2s)
+      enter Collecting
+    }
+    on Cutter.cut::Refused => enter Review
+  }
+  state Collecting {
+    on Cutter.scan::Ready(m) => {
+      if m.width >= span && m.batch == number {
+        enter Packed(m.sheet)
+      } else {
+        enter Review
+      }
+    }
+    on Cutter.scan::TimedOut => {
+      send Cutter.scan(number, timeout: 2s)
+      stay Collecting
+    }
+    on Cutter.scan::Missing => enter Review
+  }
+}
+
+view v1 -> Display {
+  Waiting | Collecting => Display { status: "Waiting", slip: "" }
+  Packed(s) => Display { status: "Packed", slip: s }
+  Review => Display { status: "Hold", slip: "" }
+}

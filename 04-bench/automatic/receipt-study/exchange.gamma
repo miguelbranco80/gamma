@@ -1,0 +1,52 @@
+module Exchange
+version 1
+
+type Stop { line: String, bay: Nat }
+type Job { permit: String, origin: Stop, destination: Stop, unit: String }
+type Pass { permit: String, origin: Stop, destination: Stop, unit: String, barcode: String }
+type Status { phase: String, vehicle: String, dropAt: String, code: String }
+
+external Depot {
+  send issue(ride: Job, timeout: Duration)
+    -> Printed(Pass) | Refused | TimedOut | UncertainCrash
+  send readonly reprint(reference: String, timeout: Duration)
+    -> Printed(Pass) | Missing | TimedOut
+}
+
+states v1 {
+  Printing
+  Searching
+  terminal HandedOver(Pass)
+  terminal CheckAtDesk
+}
+
+machine Exchange(order: Job) uses Depot {
+  init() => {
+    send Depot.issue(order, timeout: 10s)
+    enter Printing
+  }
+  state Printing {
+    on Depot.issue::Printed(slip) => {
+      if slip.permit == order.permit {
+        enter HandedOver(slip)
+      } else {
+        enter CheckAtDesk
+      }
+    }
+    on Depot.issue::{TimedOut | UncertainCrash} => {
+      send Depot.reprint(order.permit, timeout: 5s)
+      enter Searching
+    }
+    on Depot.issue::Refused => { enter CheckAtDesk }
+  }
+  state Searching {
+    on Depot.reprint::Printed(slip) => { enter HandedOver(slip) }
+    on Depot.reprint::{TimedOut | Missing} => { enter CheckAtDesk }
+  }
+}
+
+view v1 -> Status {
+  Printing | Searching => Status { phase: "Waiting", vehicle: "", dropAt: "", code: "" }
+  HandedOver(slip) => Status { phase: "Issued", vehicle: slip.unit, dropAt: slip.destination.line, code: slip.barcode }
+  CheckAtDesk => Status { phase: "See staff", vehicle: "", dropAt: "", code: "" }
+}
