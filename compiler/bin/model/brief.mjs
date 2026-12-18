@@ -3,6 +3,7 @@
 import { pairedAnswerLines } from "./paired-answer.mjs";
 import { localHighlights,ticketExamples } from "./reply-local-reads.mjs";
 import { replyTotalLines } from "./reply-total-text.mjs";
+import { replyBalanceLines } from "./reply-balance-text.mjs";
 import {earlierRows,priorRequestLines} from "./prior-requests.mjs";
 import {priorReplyLines} from "./prior-replies.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
@@ -938,6 +939,8 @@ export function brief(r,out) {
       const block=calculated(r,out,digest);
       if (block) return block;
     }
+    const balance=canShow?replyBalanceLines(e,true,out):[];
+    if (lines.length+balance.length<=limit && balance.every(s=>short(s)===s)) balance.forEach(add);
     if (canShow) for (const line of replyTotalLines(e,true,out)) {
       if (lines.length>=limit || short(line)!==line) break;
       add(line);

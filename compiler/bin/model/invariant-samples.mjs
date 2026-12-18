@@ -3,6 +3,7 @@
 import { rankingAudit } from "./ranking-audit.mjs";
 import { requestLimitAudit } from "./request-limit-audit.mjs";
 import { replyTotalAudit } from "./reply-total-audit.mjs";
+import { replyBalanceAudit } from "./reply-balance-audit.mjs";
 import { wireKey } from "./load.mjs";
 
 export function observed(vars, field) {
@@ -70,6 +71,7 @@ export function invariantAudit(proof, stats) {
   const progress = rankingAudit(proof.ranking, observed, sampled);
   const limits = requestLimitAudit(proof.requestLimits, observed, sampled);
   const totals = replyTotalAudit(proof.replyTotals, observed, sampled);
+  const balances = replyBalanceAudit(proof.replyBalances, observed, sampled);
   return (step, previous) => {
     const checked = limits?.(step, previous);
     if (checked?.miss) return checked;
@@ -100,7 +102,8 @@ export function invariantAudit(proof, stats) {
           sampled.outgoing++;
         }
       }
-      const mismatch = progress?.(snapshot, prior, counts) ?? totals?.(snapshot, prior, counts);
+      const mismatch = progress?.(snapshot, prior, counts) ?? totals?.(snapshot, prior, counts) ??
+        balances?.(snapshot, prior, counts);
       if (mismatch) return { miss: mismatch };
       before = next;
       if (handled && event.kind.includes("::")) increment("handled(" + event.kind.split("::")[0] + ")");

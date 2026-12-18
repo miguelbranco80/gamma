@@ -17,7 +17,7 @@ d=$(mktemp -d)
 cp 04-bench/automatic/headsets/desk.gamma "$d/desk.gamma"
 compiler/bin/gamma review "$d/desk.gamma" --brief --out "$d/review"
 z3 "$d/review/current/reply-balances.smt2"
-node --test 04-bench/automatic/reply-balances.test.mjs
+node --test 04-bench/automatic/reply-balances.test.mjs 04-bench/automatic/reply-balance-review.test.mjs
 ```
 
 The [proof](../../../compiler/bin/model/reply-balances.mjs) finds the
@@ -33,6 +33,13 @@ a route reachable. The last excludes any violation of the balance,
 its ceiling or the supporting inequalities on the checked decisions.
 In particular, the proof has to establish `before + offered ≤ stock`
 on every entry to the return wait. The search allows 128 candidate ways of representing a balance, 4,096 combinations of candidates and routes and up to 96 extra inequalities. A missing proof leaves the calculation open.
+
+In ordinary review, a [second calculation](../../../compiler/bin/model/reply-balance-audit.mjs)
+counts debits and credits with integers on the generated execution
+prefixes, including deferred inputs. `--brief` names the changes if
+each was seen and they return to a common state. The full review
+explains the other states and where observation stops. A failed
+refinement takes priority.
 
 [The edits](cases.mjs) test what the arithmetic actually means.
 Charging a reservation or crediting an offer can still preserve the

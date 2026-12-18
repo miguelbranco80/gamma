@@ -891,3 +891,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 819. [Flipping the top sensor](2026-12-18-flipping-the-top-sensor.md) Across two releases, one change can swap the complete answers while either of two others makes the releases agree.
 820. [One file can launch several solvers](2026-12-18-one-file-can-launch-several-solvers.md) A simultaneous local run hit the write check’s deadline. Bound how many test files compete, with the same timeouts and failure behavior.
 821. [A return is a credit](2026-12-18-a-return-is-a-credit.md) The desk can respect its opening stock while charging the reservation or accepting the whole offer. The inferred arithmetic distinguishes the programs.
+822. [Checking the count while we wait](2026-12-18-checking-the-count-while-we-wait.md) The execution audit independently counts both signs, including deferred steps, and contradicts five damaged equations.
