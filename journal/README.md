@@ -861,3 +861,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 789. [Quiet and Notify both finish](2026-12-18-quiet-and-notify.md) The statement and the notification are correct. The event that sends them can still be wrong.
 790. [What the runner actually gets](2026-12-18-what-the-runner-actually-gets.md) The last line of a handler could discard every earlier notification. The reader now checks the return.
 791. [The cup and the vase](2026-12-18-the-cup-and-the-vase.md) The address was right. One simulated reply carried the other customer's record.
+792. [Which digest went out?](2026-12-18-which-digest-went-out.md) The file, the reply and the display can disagree even on the recovery path.

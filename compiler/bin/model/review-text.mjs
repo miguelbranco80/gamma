@@ -36,7 +36,7 @@ import { requiredAnswers } from "./batch-origins.mjs";
 import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
-import { displayLines } from "./display-fields.mjs";
+import { answeredDisplays, displayLines } from "./display-fields.mjs";
 import { displayProofLines } from "./display-proof.mjs";
 import { tableLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
@@ -917,6 +917,7 @@ export function printReview(r, out) {
     for (const line of scaleFull(e.scaling)) console.log("  "+line);
     for (const line of carryLines(e.displayCarry,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of displayLines(e.displayFields,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of answeredDisplays(e)) console.log("  "+line);
     for (const line of roundFull(e.rounding)) console.log("  "+line);
     if (r.status==="analyzed")
       for (const line of intervalMultipleLines(e.intervalMultiples,e.currentInduction?.digest)) console.log("  "+line);

@@ -442,6 +442,8 @@ A [queued scan](../04-bench/exp12-transfer/README.md#why-does-the-same-scan-fini
 
 [Two waiting callers](../04-bench/automatic/README.md#can-the-right-caller-get-another-tickets-receipt) let a one-file review test a simulated read containing the other caller's record. Look in `evidence.replyLocalReads` or `--brief` for the caller that actually advanced. The experiment assumes the host accepts that evidence. A guard on the service reply or on the local result can stop the transaction.
 
+[What went out and came back](../04-bench/automatic/README.md#what-if-the-receipt-names-a-different-file) can also appear next to the public result. In `evidence.displayFields` compare `samples[].call` with the reply on that attempt. Showing a launch argument can hide a different answer on a direct write or on a later lookup.
+
 [Comparing the order saved and sent](../04-bench/automatic/README.md#did-we-send-the-order-we-just-saved) needs only one source. `evidence.recordAgreement` checks a shared named record on each supported exit. The short review shows differing fields from a real SQLite transaction. Equality covers the two immediate outputs of one decision. The application may have good reasons to send a different value.
 
 [Receipt conditions](../04-bench/automatic/README.md#what-makes-a-receipt-count) summarize when a named reply leads to a specific terminal tag or constant. `review --decisions` can show direct and recovered replies together if the loss keeps the fields compared. The detailed rows in `evidence.remoteRules` still determine the other outputs.

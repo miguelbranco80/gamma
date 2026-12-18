@@ -91,7 +91,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Does the receipt belong to the caller?** The [two-ticket replay](04-bench/automatic/README.md#can-the-right-caller-get-another-tickets-receipt) can use the other waiting ticket's full record on a simulated read. It checks the first ticket under a permissive verifier when the same named record occurs once on each side. Repeated record types, different layouts, longer queues and what a real verifier would admit remain open.
+- [ ] **Does the receipt belong to the caller?** The [two-ticket replay](04-bench/automatic/README.md#can-the-right-caller-get-another-tickets-receipt) can use the other waiting ticket's full record on a simulated read. It checks the first ticket under a permissive verifier when the same named record occurs once on each side. Repeated record types, different layouts, longer queues and what a real verifier would admit remain open. [Direct and recovered Archive calls](04-bench/automatic/README.md#what-if-the-receipt-names-a-different-file) can expose a different scalar answer when a unique request field and public display have the same start argument. Ambiguous sources and deliberate translations still need judgment.
 
 - [x] **Keeping earlier service answers fixed.** (`925df0a8`) The [unrestricted publisher](04-bench/automatic/reply-local-control.test.mjs) exposed a false disagreement when one receipt change also adjusted an earlier read. The replay now keeps the prefix fixed. Broader questions remain about what an independent recipient would accept.
 

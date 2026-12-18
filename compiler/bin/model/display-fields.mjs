@@ -10,6 +10,7 @@ import { inductionPlan } from "./induction.mjs";
 import { and,numeric,or } from "./induction-logic.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { hash,requireThat,same } from "./load.mjs";
+import { checkedLaunchFields } from "./launch-fields.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { fault,inputsFor,substitute,valid } from "./source-inputs.mjs";
@@ -138,7 +139,11 @@ export async function replayDisplay(p,fresh,row,claim,path) {
       const shown=observed({[row.view]:answer},row.field);
       confirm(changed!==undefined && expected!==undefined && expected===saved && expected===shown,
         "Generated view or saved value contradicts "+row.field+" = "+display(claim.source));
-      return {trace,changed,expected,shown,answer};
+      // Keep the handoff from this exact history. A separate request
+      // example may use a different context or a different attempt.
+      const call=run.calls.find(c=>c.attemptId===delivered.event.attemptId);
+      return {trace,changed,expected,shown,answer,
+        ...claim.probe==="input" && claim.source.startsWith("start.") && {call}};
     }
   });
 }
@@ -206,7 +211,41 @@ export async function displayFields(compiler,file,digest,projection,out) {
     report.error=e.message.slice(0,160);
     for (const row of rows) row.status="open";
   }
+  if (rows.some(r=>r.samples?.[0]?.call)) report.handoffs=hash(JSON.stringify([report.digest,rows]));
   return {...report,gaps:[...gaps]};
+}
+
+// The same immutable input supplies a request field and a terminal
+// view field. That equation chooses the question, even when the names
+// differ and all the sample request arguments happen to coincide.
+export function answeredDisplays(e) {
+  const r=e.displayFields;
+  if (r?.status!=="analyzed" || !r.digest || r.digest!==e.currentInduction?.digest ||
+      !r.handoffs || r.handoffs!==hash(JSON.stringify([r.digest,r.rows]))) return [];
+  const commands=checkedLaunchFields(e), lines=[];
+  for (const row of r.rows) {
+    if (row.status!=="proved" || row.probe!=="input" || !row.source.startsWith("start.") ||
+        !row.proof?.digest || !same(row.proof.expected,["sat","unsat"]) || row.samples?.length!==2) continue;
+    const [operation,tag]=row.event.split("::");
+    const sent=commands.filter(c=>c.operation===operation && c.witness);
+    if (sent.length!==1) continue;
+    const fields=sent[0].stable.filter(f=>f.b===row.source && f.type===row.type);
+    const [a,b]=row.samples;
+    if (fields.length!==1 || !a.call || !same(a.call,b.call) || a.changed===b.changed ||
+        !same(a.trace.slice(0,-1),b.trace.slice(0,-1))) continue;
+    const key=fields[0].a;
+    if (!row.samples.every(({trace,call,changed,expected,shown,answer})=>{
+      const reply=trace.at(-1).event;
+      return reply?.kind===row.event && call.kind===operation && call.attemptId===reply.attemptId &&
+        call.claimGen===reply.claimGen && changed===reply.payload && shown===expected &&
+        observed({start:trace[0].init},row.source)===shown && observed({sent:call.payload},key)===shown &&
+        observed({[row.view]:answer},row.field)===shown;
+    })) continue;
+    const {changed,shown}=row.samples.find(s=>s.changed!==s.shown);
+    lines.push("SQLite · "+operation+" sent "+key.slice(5)+"="+JSON.stringify(shown)+". "+
+      tag+"("+JSON.stringify(changed)+") → "+row.to+", "+row.field+"="+JSON.stringify(shown)+".");
+  }
+  return lines;
 }
 
 export function displayLines(report,digest,brief=false) {

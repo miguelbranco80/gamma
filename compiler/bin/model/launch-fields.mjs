@@ -125,15 +125,19 @@ export async function launchFields(compiler,file,facts) {
   return result;
 }
 
-export function launchLines({launchFields:x,currentInduction:facts,currentExecutions:r},short=false,combine=false) {
+export function checkedLaunchFields({launchFields:x,currentInduction:facts,currentExecutions:r}) {
   if (x?.status!=="analyzed" || !linked(facts) || r?.status!=="sampled" ||
       facts.digest!==x.digest || r.program?.digest!==x.digest || x.program?.digest!==x.digest ||
       x.program?.ignoredEnforcements!==0 || r.program.ignoredEnforcements!==x.program.enforcements ||
       x.induction!==facts.proof.digest || x.outgoing!==facts.outgoing.proof.digest ||
       x.source!==digest([facts.proof,facts.outgoing]) ||
       x.observations!==digest([x.program,x.rows,x.traces])) return [];
+  return x.rows;
+}
+
+export function launchLines(e,short=false,combine=false) {
   const changes = [], maps = [], groups = [];
-  for (const row of x.rows) {
+  for (const row of checkedLaunchFields(e)) {
     const {operation,stable,witness,change} = row;
     if (change) {
       const {event,before,after,fields} = change;

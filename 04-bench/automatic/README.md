@@ -2762,6 +2762,38 @@ Two guarded SQLite histories must also reach that terminal with only one reply f
 
 [The tests](display-fields.test.mjs) include different wire names, a rare disagreeing branch, a changed adapter and an incorrect display. The result describes equality on successful reads of the indicated transition. It cannot establish that every reply reaches that terminal or the meaning of a ticket.
 
+### What if the receipt names a different file?
+
+Give the reviewer a copy of [Archive](../exp6-first-use/files/main.gamma)
+with **all** contract blocks removed. Nothing in this experiment asks
+for a particular digest.
+
+```sh
+d=$(mktemp -d)
+sed '/^contract {/,/^}/d' 04-bench/exp6-first-use/files/main.gamma > "$d/main.gamma"
+compiler/bin/gamma review "$d/main.gamma" --brief --out "$d/audit"
+node --test 04-bench/automatic/display-replies.test.mjs
+```
+
+In one SQLite run `Vault.publish` gets digest `"input-0"`. A simulated
+`Stored("input-1")` still gives `Archived` with `v1.digest="input-0"`.
+In another, publish times out. A lookup with `"input-0"` gets
+`Found("input-1")` and reaches the same answer.
+
+The [handoff check](../../compiler/bin/model/display-fields.mjs) needs
+two actual replies to identical commands on matching attempts in separate
+runs. It uses an operation-wide equation from [the launch
+analysis](../../compiler/bin/model/launch-fields.mjs) to select a unique
+request field with the same immutable source as the displayed value.
+The example can have identical strings in the ticket, body and digest.
+Their equality in this sample cannot choose the field.
+
+[The controls](display-replies.test.mjs) rename the wire field, remove
+uniqueness, alter the captured call and supply an independent SQLite host.
+Restoring `stored_digest` blocks the first example. The lookup is a
+separate decision and needs its own evidence. Neither history shows
+what the service actually stored.
+
 ### Can this terminal actually give that answer?
 
 Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/witness-results.test.mjs` with the release compiler, Node 24, TLC and Z3. The [desk](witness-source.test.mjs) always reaches `Done`. It rejects a request only when `x < 5 && x > 7`. The model can choose that result. The source rules it out. Replace `&&` with `||` and SQLite demonstrates both outcomes. A different result that prints the same public answer can also keep the witness open.
@@ -5210,7 +5242,10 @@ For example, the program can still archive the wrong digest even when
 every request is correct. In a [nine-program comparison](upgrade-guards/README.md#what-if-the-next-release-keeps-only-five-checks),
 five retained reply rules and the candidate code together met 35
 earlier payload requirements. Removing any one of those five produced
-a concrete failure.
+a concrete failure. With no earlier release, [two callers](#can-the-right-caller-get-another-tickets-receipt)
+and [a file archive](#what-if-the-receipt-names-a-different-file) show
+possible mismatches on those same five routes. Choosing which to forbid
+still takes knowledge of the service.
 
 ### Can an upgrade calculate the same saved value?
 

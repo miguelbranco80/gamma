@@ -36,7 +36,7 @@ import { requiredAnswers } from "./batch-origins.mjs";
 import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
-import { displayLines } from "./display-fields.mjs";
+import { answeredDisplays, displayLines } from "./display-fields.mjs";
 import { displayProofLines } from "./display-proof.mjs";
 import { readBlock } from "./reply-blocks.mjs";
 import { checkedInitial } from "./start-read.mjs";
@@ -592,6 +592,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   const early=earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest);
   for (const line of callerLines.length && early.length ? callerLines : early) add(line);
   for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
+  for (const line of answeredDisplays(e).slice(0,2)) if (remaining()>0 && short(line)===line) add(line);
   // Keep concrete loss and recurrence evidence. A multi-line decision
   // table can use the space left over only when the whole table fits.
   for (const line of replyRegionLines(e.replyRegions,e.currentExecutions.program?.digest,remaining())) add(line);
