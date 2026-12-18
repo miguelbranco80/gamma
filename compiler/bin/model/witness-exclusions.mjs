@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { induct } from "./induction.mjs";
+import { checkSourceGuards } from "./guard-source.mjs";
 import { checkDecisions } from "./decision-coverage.mjs";
 import { hash, requireThat } from "./load.mjs";
 
@@ -11,6 +12,7 @@ try {
   const plan = JSON.parse(readFileSync(0, "utf8"));
   plan.digest = hash(plan.source);
   checkDecisions(plan);
+  checkSourceGuards(plan);
   delete plan.source;
   const dir = process.argv[2];
   const result = induct(plan, dir, { statesOnly: true });

@@ -5,6 +5,7 @@
 //! expressions borrow the checked syntax. Effect parameters, destinations
 //! and entry timers are resolved here, before either backend runs.
 
+pub(crate) mod guards;
 mod validate;
 
 use crate::ast::*;

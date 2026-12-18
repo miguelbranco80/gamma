@@ -169,6 +169,9 @@ function printSafety(e, log, title = "Selected calculations and value checks", s
 export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
+  const guards=r.guards;
+  if (guards?.branches) log("  Compared solver branches with source conditions in "+guards.checked+
+    " of "+guards.branches+" branching handlers. This checks the choice of exit only.");
   printSafety(r.evaluation, log);
   printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs", " for arbitrary stored values");
   if (r.stats?.unresolved) log("  Some state conjectures were unresolved and discarded. See --json.");

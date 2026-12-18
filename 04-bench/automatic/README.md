@@ -2744,6 +2744,46 @@ builds temporary compilers, checks that all six entry points used here
 reject the fault, then demonstrates what can happen when the compiler
 ignores the check. It changes no source in the checkout.
 
+### Could a test be wrong by one?
+
+Try this condition with the exact value `7123123123123`.
+
+```gamma
+if value > 7123123123123 { enter Done(1) } else { enter Done(0) }
+```
+
+In a temporary compiler we changed only the solver's `>` to `>=`.
+The startup proof passed and the chosen SQLite examples agreed with
+it. The real program stored zero at equality. The solver predicted one.
+The same happened at zero. Five other edits to the comparison, operand
+or arithmetic were already visible in ordinary checks.
+
+[Read the declarations and operators](../../compiler/src/decision/guards.rs)
+directly from the typed syntax. For the supported inputs, independently
+[compute which exit each test selects](../../compiler/bin/model/guard-query.mjs).
+Allow only declarations and definitions from the solver export.
+Check that the source inputs are consistent. Next ask whether any
+source case could violate a projected premise, lose its exit or gain
+another one. This catches a wrongly narrowed domain even if both exits
+look right on what remains. It accepts `value >= 8` for `value > 7`.
+
+Run `node --test 04-bench/automatic/guard-source.test.mjs` with a built
+CLI, Node and Z3. The [controls](guard-source.test.mjs) include all
+36 pairs of integer comparisons, a missing field in the print shop's
+order comparison, an empty arithmetic domain and a changed guard
+through the CLI. With `review --out`, rerun `z3 current/source-guards.smt2`
+inside the output folder if present. Each checked handler should have
+`sat` then `unsat`. Find the handler and answers in
+`evidence.currentInduction.guards.rows`.
+
+This is a comparison of scalar conditions where their arithmetic
+succeeds. It uses the parsed and typed program, safe integer semantics,
+the solver's literal numbering for strings and Z3. A numeric identifier
+for a string in a diagnostic denotes an equality class. The input may
+be unreachable. Unrepresented calls, sums, tasks, receipt partitions,
+missing terms and unresolved solver checks leave coverage open.
+The check says nothing about the values assigned on each exit.
+
 ### Did every branch reach the proof?
 
 A solver can return a valid answer about an incomplete set of paths. In a test, keeping just the branch taken on one input hid an alternative retry count. The TypeScript executable was unchanged.
@@ -2758,8 +2798,8 @@ disappear from a branch after the coverage check while the state
 transition survives. Changing a field expression is even easier to
 miss. A digest includes handlers, fields, timers, sort information,
 solver definitions and the string table. This detects changes since
-the first walk. Both checks still trust the initial translation
-of each expression.
+the first walk. See [the separate comparison](#could-a-test-be-wrong-by-one)
+for the meaning of selected branch expressions.
 
 ### Can the running program violate the invariant?
 

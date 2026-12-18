@@ -467,7 +467,7 @@ const checks = {
     }
     controlMutations();
     gate("Decision lowering checked against the original source", process.execPath, "--test",
-      "04-bench/automatic/decision-translation.test.mjs");
+      "04-bench/automatic/decision-translation.test.mjs", "04-bench/automatic/guard-source.test.mjs");
     const ordered = "verify::coverage::tests::ordered_mutants::equal_routes_still_need_every_position_and_ordered_fairness";
     const checks = spawnSync("cargo", ["test", "--locked", "--manifest-path", "compiler/Cargo.toml", ordered,
       "--", "--ignored", "--exact", "--nocapture"], { encoding:"utf8" });

@@ -5,7 +5,8 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkDecisions } from "./decision-coverage.mjs";
+import { checkDecisions, CoverageError } from "./decision-coverage.mjs";
+import { checkSourceGuards } from "./guard-source.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
@@ -28,7 +29,7 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false } = {}) {
+export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false, events = false, guardOut } = {}) {
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
   const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
@@ -37,6 +38,8 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   plan.digest = hash(plan.source);
   checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
+  plan.guards = checkSourceGuards(plan,guardOut);
+  delete plan.guardSource;
   delete plan.source;
   return plan;
 }
@@ -398,9 +401,10 @@ export function induct(plan, out, { statesOnly = false } = {}) {
 export function sourceFacts(compiler, file, out) {
   let plan;
   try {
-    plan = inductionPlan(compiler, file);
-    return induct(plan, out);
+    plan = inductionPlan(compiler, file, undefined, {guardOut:out});
+    return {...induct(plan, out),guards:plan.guards};
   } catch (error) {
+    if (error instanceof CoverageError) throw error;
     // Keep the build identity for independent analyses. Only a certified
     // result supplies invariants, request bounds or other induction facts.
     return { status: "unverified", digest: plan?.digest, error: error.message.slice(0, 300) };

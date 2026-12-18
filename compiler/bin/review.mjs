@@ -79,6 +79,8 @@ import { declared, declarationChanges } from "./model/declared.mjs";
 import { checkViolation } from "./model/invariant-replay.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { workerCalls } from "./model/worker-calls.mjs";
+import { watchingGuards } from "./model/guard-source.mjs";
+import { CoverageError } from "./model/decision-coverage.mjs";
 import { sourceFacts, recheckRequestLimits } from "./model/induction.mjs";
 import { ticketRecovery } from "./model/ticket-answers.mjs";
 import { recoveryEquations } from "./model/outgoing-recovery.mjs";
@@ -769,7 +771,7 @@ try {
   requireThat(values.peer === undefined || values.recover, "Use --recover with --peer to select a local recovery partner.");
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
-  report.status = await review(positionals, values.recover, values.peer);
+  report.status = await watchingGuards(()=>review(positionals, values.recover, values.peer));
   // A fact about displayed answers can never change the release verdict.
   if (["unverified", "incompatible", "review"].includes(report.status)) {
     const displays = displayProof(compiler, positionals, report.evidence);
@@ -777,7 +779,10 @@ try {
   }
   const starts = workerCalls(report);
   if (starts) report.evidence.workerCalls = starts;
-} catch (error) { report.error = error.message; }
+} catch (error) {
+  if (error instanceof CoverageError) report.status="failed";
+  report.error = error.message;
+}
 finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 if (out) {
   try { writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" }); }

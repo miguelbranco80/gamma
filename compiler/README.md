@@ -85,6 +85,16 @@ experiment](../04-bench/automatic/README.md#can-a-proof-and-a-test-agree-about-t
 Run `cargo test --locked --manifest-path compiler/Cargo.toml decision::validate`
 for the [direct controls](src/decision/validate/tests.rs).
 
+For the scalar proof in `gamma review`, a [separate reading of the
+source](src/decision/guards.rs) also recovers selected `if` conditions.
+The [comparison](bin/model/guard-query.mjs) asks Z3 whether the solver
+could select different exits or exclude an input where the original
+condition evaluates. A disagreement stops review. An empty domain earns
+no credit. See `evidence.currentInduction.guards` for the number of
+branching handlers checked and [the experiment](../04-bench/automatic/README.md#could-a-test-be-wrong-by-one).
+This comparison covers control flow. The expressions for what a
+branch writes or sends still need their own checks.
+
 ## Exporting a pure function
 
 From the repository root after building, with Lean 4.22.0 on PATH or an absolute `LEAN` path, reproduce the payment proof in a fresh directory. If you used `npm run tools:lean`, set `export LEAN="$PWD/tools/lean-4.22.0/bin/lean"` first. The [complete verification suite](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) finds this local installation automatically.
