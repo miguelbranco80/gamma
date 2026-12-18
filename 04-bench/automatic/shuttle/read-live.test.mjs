@@ -22,7 +22,7 @@ async function setup(t,source,filter=false) {
 
 for (const [name,source] of Object.entries(versions)) test("two corrections under a live claim · "+name,async t=>{
   const {claim,trials,stats}=await setup(t,source);
-  assert.equal(stats.stores,5);
+  assert.equal(stats.stores,name==="capacity"?6:5);
   const [prefix,...receipts]=trials;
   const expected=name==="capacity"?4:name==="original"?1:3;
   for (const trial of trials) {
@@ -46,7 +46,7 @@ for (const [name,source] of Object.entries(versions)) test("two corrections unde
     assert.equal(view.message,(name==="partial"?n<=3:n===3)?"Ready":"Call depot");
     return n;
   });
-  assert.deepEqual(observed.sort(),[1,2,3,4]);
+  assert.deepEqual(observed.sort(),name==="capacity"?[1,2,3,4,5]:[1,2,3,4]);
   if (name!=="base") return;
   for (const mutate of [
     t=>t.commits[2].attempts[0].status="Pending",

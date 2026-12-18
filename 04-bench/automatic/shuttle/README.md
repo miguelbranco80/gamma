@@ -161,7 +161,7 @@ continued with one, two, three or four confirmed. The desk asked for
 one seat in Original and four in Capacity. Both announced Ready for
 three and told the school to call the depot on an exact receipt for
 their order. Partial announced Ready for one, two and three. These
-35 runs use simulated replies. [The independent trial](trial.mjs)
+35 runs and an extra confirmation of five for Capacity use simulated replies. [The independent trial](trial.mjs)
 separately measures what was recorded at the depot.
 
 All inputs use time zero. Contracts remain enabled. When the selected

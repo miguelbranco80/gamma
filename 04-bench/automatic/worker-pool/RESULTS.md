@@ -28,7 +28,26 @@ Five owner questions apply to each of seven programs. Does every successful occu
 
 The proof count includes only `evidence.corrections`. Other checked local facts may let a reader derive more. Witness counts use the owner's expectations after review. Gamma never chose the desired business rule. A proof identifying the changed acknowledgment rule still earns no witness credit without an example exhibiting the discrepancy.
 
-The remaining true property is b4's lower bound against the latest request. Accepting every positive update sets the stored value exactly. Ignoring zero retains a nonnegative value. Either way the stored number is at least the latest request. In this case `atLeastLatest: false` records an unsuccessful proof attempt. The row's `exact: true` concerns when the write is queued.
+At `c549160b` the remaining true property was b4's lower bound against the latest request. Accepting every positive update sets the stored value exactly. Ignoring zero retains a nonnegative value. Either way the stored number is at least the latest request. In this case `atLeastLatest: false` records an unsuccessful proof attempt. The row's `exact: true` concerns when the write is queued.
+
+## After reading the key
+
+A new [check](key/inference.test.mjs) keeps an inequality between
+the saved target and the latest correction. It proves b4's bound.
+Ignoring one or 511 instead of zero defeats the proof. Receipt
+examples also try one above and one below the issued number even
+when the caller asked for a different amount. On a command of four,
+a reply of five reaches Check in the original and Recorded in b2.
+An equivalent rewrite and the original show the same comparison
+first in the short review.
+
+The first rerun on these known programs replayed 847 solver answers
+and 55 histories. It established all 30 true conditions. Four of
+the five mistakes appeared directly in the correction examples.
+A separate remote reply example supplied the missing case where
+b1 skips the command on equality. No business policy was passed
+to review. Run `node --test 04-bench/automatic/worker-pool/key/inference.test.mjs`
+for the targeted checks.
 
 ## Independent recipient
 

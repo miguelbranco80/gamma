@@ -102,6 +102,10 @@ function lines(q,brief) {
   const seen=q.trials.slice(1).map(t=>t.observed.answer);
   const eligible=receipts.filter(r=>r.unique && r.possible && (r.exact || r.conditions.length) &&
     seen.some(a=>a.event===r.event && a.to===r.terminal));
+  // Prefer the equality over its complementary inequality. Reordering
+  // two arms should not change which receipt the reader sees.
+  const priority=r=>r.exact?(r.sufficient??r.conditions).some(t=>t.op==="=")?0:1:2;
+  if (brief) eligible.sort((a,b)=>priority(a)-priority(b));
   for (const r of brief?eligible.slice(0,1):eligible)
     rows.push(condition(c,r,"enter "+r.terminal));
   rows.push(example(c,queue,operation,obs));

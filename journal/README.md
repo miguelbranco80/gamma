@@ -916,3 +916,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 844. [What the witness used](2026-12-18-what-the-witness-used.md) Label the enforced assumptions of source induction separately from an optional send check.
 845. [Two meanings of latest](2026-12-18-two-meanings-of-latest.md) An actual reply tag and the last caller revision can have the same name but different values.
 846. [Zero workers](2026-12-18-zero-workers.md) The blind build farm catches a lost order for zero and a response just beyond the examples.
+847. [One more than we asked for](2026-12-18-one-more-than-we-asked-for.md) A weaker relation and a better example cover two gaps from the build farm.

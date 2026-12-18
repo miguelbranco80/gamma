@@ -45,7 +45,10 @@ function* confirmations(p,path,claim,gaps) {
   const start=read(path[0].input.init,choice.start);
   const latest=read(path.at(-2).input.event.payload,choice.input);
   const frame=path.at(-1).frame,ordered=read(frame.pending[0].payload,claim.sent);
-  const values=new Set([latest,ordered,start,latest-1,latest+1]);
+  // The commanded amount can differ from the latest correction.
+  // Probe both sides of that amount too. Equality and an inclusive
+  // lower bound look identical if every receipt stops at the command.
+  const values=new Set([latest,ordered,start,ordered-1,ordered+1,latest-1,latest+1]);
   const seen=new Set();
   for (const {event,fields,from} of rows.slice(1)) {
     if (seen.has(event) || !from.includes(frame.state.tag)) continue;

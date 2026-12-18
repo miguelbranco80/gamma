@@ -81,8 +81,12 @@ export function track(plan,{operation,sent},{start,event,input,key}) {
     const facts=[0,1].map(b=>({a:count,op:"==",b}));
     const slots=[latest,value,start,...scalar(shape,"saved")];
     requireThat(slots.length<=16,"Large correction state");
-    for (const [i,a] of slots.entries())
-      for (const b of slots.slice(i+1)) facts.push({a,op:"==",b});
+    for (const [i,a] of slots.entries()) for (const b of slots.slice(i+1)) {
+      facts.push({a,op:"==",b});
+      // A revision need not be copied. An ignored decrease, for
+      // instance, can leave a saved quantity above the last input.
+      if (a===latest && b.startsWith("saved")) facts.push({a,op:"<=",b},{a,op:">=",b});
+    }
     states.set(tag,{tag,excluded:true,facts});
   }
   for (const h of plan.handlers) for (const r of h.routes) {

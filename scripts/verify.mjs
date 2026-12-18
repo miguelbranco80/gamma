@@ -650,7 +650,8 @@ const checks = {
       "04-bench/automatic/cold-store/key/cold-store.test.mjs", "04-bench/automatic/cold-store/key/relations.test.mjs",
       "04-bench/automatic/cold-store/key/comparisons.test.mjs");
     gate("Build farm requests and controller records", process.execPath, "--test",
-      "04-bench/automatic/worker-pool/key/worker-pool.test.mjs");
+      "04-bench/automatic/worker-pool/key/worker-pool.test.mjs",
+      "04-bench/automatic/worker-pool/key/inference.test.mjs");
     gate("Single-file reports for changed crate orders", process.execPath, "04-bench/automatic/cold-store/key/corrections.mjs");
     gate("Corrections during a live receipt lookup", process.execPath, "--test",
       "04-bench/automatic/receipt-study/intervening/kiln.test.mjs",
