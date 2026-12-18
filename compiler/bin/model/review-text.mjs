@@ -816,6 +816,14 @@ export function printReview(r, out) {
   printSourceReplay(e.sourceReplay?.change);
   if (e.sourceReplay?.change) for (const line of pairedAnswerLines(r,e.sourceReplay.change)) console.log("  "+line);
   printExpressions(e, both);
+  for (const side of ["current","previous"]) {
+    const hazard=e[side+"Evaluations"]?.rules?.rows?.find(r=>r.protocol);
+    if (hazard && !e[side+"Expressions"]?.firstFailure) {
+      const prefix=both?side+" · ":"";
+      console.log("  "+prefix+"Rule "+hazard.name+" at line "+hazard.line+" · "+hazard.protocol.message);
+      console.log("    Typed exchange only. Reachability unconfirmed.",value(hazard.protocol.tuple));
+    }
+  }
   const blocked=blockedExitLines(e);
   for (const line of blocked) console.log("  "+line);
   if (blocked.length)

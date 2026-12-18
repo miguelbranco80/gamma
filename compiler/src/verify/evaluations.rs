@@ -85,12 +85,13 @@ impl Checks {
         })
     }
 
-    fn run(file: &str, plan: &str, out: Option<&Path>) -> Result<Self, String> {
+    fn run(file: &str, plan: &str, rules: usize, out: Option<&Path>) -> Result<Self, String> {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/model/verify-evaluations.mjs");
         let mut child = Command::new("node")
             .arg(script)
             .arg(std::env::current_exe().map_err(|e| e.to_string())?)
             .arg(file)
+            .arg(rules.to_string())
             .args(out)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -118,7 +119,7 @@ impl Report<'_> {
             return;
         }
         let result = crate::refine::induction_plan(module, label)
-            .and_then(|p| Checks::run(self.file, &p, opts.out.as_deref()));
+            .and_then(|p| Checks::run(self.file, &p, self.enforced.len(), opts.out.as_deref()));
         let checks = match result {
             Ok(c) => c,
             Err(e) => {

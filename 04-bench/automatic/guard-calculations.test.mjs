@@ -8,6 +8,7 @@ import {compile} from "../../compiler/bin/model/load.mjs";
 import {guardCalculations,checkedRules,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
 import {guardPlan} from "../../compiler/bin/model/guard-provenance.mjs";
 import {program} from "../../compiler/bin/model/upgrade-store.mjs";
+import {invoke} from "./bare.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
 
 const source=`module Freight
@@ -135,4 +136,25 @@ test("the Writer checks assigned inputs, payout still needs room for the key",as
     }
     assert.equal(checks.filter(x=>x.status==="string-margin").length,count-2);
   }
+});
+
+test("strict verification checks the guard even when all listed handler calculations pass",t=>{
+  const check=(rules,exit,base=source)=>{
+    const {file,dir}=fixture(t,base+"\ncontract {\n"+rules.join("\n")+"\n}");
+    const p=invoke(dir,gamma,["verify",file,"--json","--out","proof","--require","Evaluations"]);
+    assert.equal(p.status,exit,p.stdout);
+    const r=JSON.parse(p.stdout);
+    assert.equal(r.evaluations.counts.total,r.evaluations.counts.proved);
+    const {rules:analysis}=r.evaluations;
+    rerunProof(analysis,dir+"/proof/evaluations",analysis.proof.expected);
+    return r;
+  };
+  assert.equal(check([positive,minimum],0).evaluations.status,"proved");
+  const refused=check([minimum,positive],1);
+  assert.equal(refused.evaluations.rules.rows[0].protocol.tuple.request.cases,0);
+  const literal=check([minimum],1,source.replace("Carrier.quote(count,","Carrier.quote(5,"));
+  assert.equal(literal.evaluations.status,"incomplete");
+  assert.deepEqual(literal.diagnostics.map(d=>d.code),["E0831"]);
+  assert.match(literal.evaluations.summary,/Reachability unconfirmed/);
+  assert.equal(literal.evaluations.failure,undefined);
 });

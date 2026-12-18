@@ -77,6 +77,7 @@ import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { evaluationSummary } from "./model/evaluation-summary.mjs";
 import { checkOpening,checkedClosure } from "./model/blocked-exits.mjs";
+import { guardCalculations,includeRuleChecks } from "./model/guard-calculations.mjs";
 import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
 import { callerStrategies,callerConflict } from "./model/caller-strategy.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
@@ -858,7 +859,13 @@ try {
   }
   for (const side of ["current","previous"]) {
     const e=report.evidence,facts=e[side+"Induction"];
-    if (facts) e[side+"Evaluations"]=evaluationSummary(facts,e[side+"Expressions"]);
+    if (facts) {
+      const decisions=evaluationSummary(facts,e[side+"Expressions"]);
+      const count=e[side+"Contract"]?.runtimeChecks?.length??0;
+      const rules=count && decisions.digest ? await guardCalculations(compiler,
+        side==="current"?positionals.at(-1):positionals[0],decisions.digest,out && join(out,side),count):undefined;
+      e[side+"Evaluations"]=includeRuleChecks(decisions,rules,count);
+    }
   }
   const starts = workerCalls(report);
   if (starts) report.evidence.workerCalls = starts;

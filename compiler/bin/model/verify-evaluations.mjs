@@ -6,8 +6,11 @@ import {join} from "node:path";
 import {checkedInductionPlan,induct} from "./induction.mjs";
 import {expressionReplay} from "./expression-replay.mjs";
 import {evaluationSummary} from "./evaluation-summary.mjs";
+import {guardCalculations,includeRuleChecks} from "./guard-calculations.mjs";
 
-const [compiler,file,root]=process.argv.slice(2);
+const [compiler,file,n,root]=process.argv.slice(2);
+const count=Number(n);
+if (!Number.isSafeInteger(count) || count<0) throw Error("Missing rule inventory");
 const dir=root && join(root,"evaluations");
 let facts,run;
 try {
@@ -19,7 +22,9 @@ try {
 } catch (e) {
   facts={status:"unverified",error:e.message};
 }
-const report=evaluationSummary(facts,run);
+const decisions=evaluationSummary(facts,run);
+const rules=decisions.digest && await guardCalculations(compiler,file,decisions.digest,dir,count);
+const report=includeRuleChecks(decisions,rules,count);
 if (dir) {
   const proof={summary:report,facts,run};
   report.archive="evaluations/checks.json";

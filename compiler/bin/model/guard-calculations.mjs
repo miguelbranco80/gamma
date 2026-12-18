@@ -141,3 +141,24 @@ export function checkedRules(report,digest,count) {
   if (report.rows.some((r,i)=>r.status!==answer(report.proof.expected.slice(3*i,3*i+3)))) return;
   return report.rows;
 }
+
+export function includeRuleChecks(decisions,report,count) {
+  if (!count || decisions.status==="unavailable") return decisions;
+  const {status,summary,digest,scope,...details}=decisions;
+  const rows=checkedRules(report,digest,count);
+  const suspect=rows?.find(r=>r.protocol)??rows?.find(r=>r.status==="open");
+  const conditional=rows?.filter(r=>r.status==="string-margin").length;
+  const excluded=rows?.filter(r=>r.status==="excluded").length;
+  const complete=rows && !suspect && !conditional;
+  const note=!rows?"Incomplete rule analysis.":suspect?
+    "Rule "+suspect.name+" at line "+suspect.line+(suspect.protocol?
+      " threw on a typed exchange. Reachability unconfirmed.":" may fail during evaluation."):
+    conditional?conditional+" rule "+(conditional===1?"calculation requires":"calculations require")+" string limits.":
+    count+" rule "+(count===1?"calculation":"calculations")+" checked"+(excluded?" ("+excluded+" inactive)":"")+".";
+  const first=suspect??rows?.find(r=>r.status==="string-margin");
+  if (first && status!=="failed") details.first={line:first.line,label:first.name,status:first.status};
+  // Keep the fixed envelope and trailing count table expected by the CLI.
+  // In particular an incomplete rule inventory cannot turn into a pass.
+  return {status:status==="proved" && !complete?"incomplete":status,
+    summary:summary+" "+note,digest,scope,rules:report,...details};
+}
