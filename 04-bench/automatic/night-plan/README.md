@@ -109,7 +109,9 @@ have the same duration as the independent worker's ticket.
 >
 > Same receipt · v1 was "Contact the desk" directly and "Scheduled" after lookup.
 >
-> Proved · Same start and receipt, both show a result · v1 = "Scheduled" directly implies the same after lookup.
+> Booking · Scheduler.allot::Granted vs Scheduler.retrieve::Located in Checking after timeout. Same state, inputs and receipt.
+>
+> Proved · If both return views without intervening decisions, v1 = "Scheduled" directly implies the same after lookup.
 
 The first line describes successful entries through that handler.
 The next three describe four executions. The last line covers every

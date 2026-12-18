@@ -25,7 +25,8 @@ for (const [name,claim,changed] of [
   assert.ok(first[2].includes("Both reached Scheduled with "+changed+" = "),text);
   assert.ok(first[3].includes("Changing only "+changed+" changed only the direct answer"),text);
   assert.match(first[4],/Same receipt · v1 was "Contact the desk" directly and "Scheduled" after lookup/);
-  assert.match(first[5],/Proved .*v1 = "Scheduled" directly implies the same after lookup/);
+  assert.match(first[5],/Booking · Scheduler\.allot::Granted vs Scheduler\.retrieve::Located in Checking after timeout/);
+  assert.match(first[6],/Proved .*v1 = "Scheduled" directly implies the same after lookup/);
   const views=e.receiptViews;
   assert.equal(views?.status,"analyzed",views?.error);
   assert.equal(views.rows.length,2);

@@ -121,6 +121,9 @@ In a single-file `gamma review`, inspect `evidence.receiptViews` and
 select the questions. Each answer is checked against those histories.
 The [review tests](review-views.test.mjs) cover damaged evidence, a
 contradictory replay and two ways of displaying opposite decisions.
+The same lock can open on lookup after timeout and stay closed on
+lookup after owner loss. `--brief` prints the path and its guarantee
+together, including the loss kind and the lookup state.
 See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
 for an example where the reverse direction fails.
 

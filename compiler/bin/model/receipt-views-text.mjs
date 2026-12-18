@@ -32,6 +32,13 @@ export function receiptViewLines(e,out) {
   return lines;
 }
 
+// The same receipt may take another path, with a different public
+// answer, after another kind of loss. Show scope and result together.
+function hint(row,claim) {
+  return [compare(row)+". Same state, inputs and receipt.",
+    "Proved · If both return views without intervening decisions, "+claim];
+}
+
 // Keep the implication next to the two histories that refute its
 // converse. Neither reachability nor a failure follows from SAT alone.
 export function receiptViewHint(e,out) {
@@ -42,7 +49,7 @@ export function receiptViewHint(e,out) {
     const r=rows.find(x=>x.all==="different");
     if (r && rows.every(x=>x.q.from===r.q.from && x.q.direct===r.q.direct &&
         x.q.recovered===r.q.recovered && x.q.checking===r.q.checking))
-      return "Proved · Same start and receipt, both show a result · "+r.q.direct+" and "+r.q.recovered+" always differ after "+via(r.q)+".";
+      return hint(r,"the public views cannot all agree.");
     return;
   }
   const r=rows.find(x=>same(x.q,question(s)));
@@ -52,6 +59,6 @@ export function receiptViewHint(e,out) {
     if (a.directToLookup===a.lookupToDirect || read(s.control.direct)!==a.value ||
         read(s.control.recovered)!==a.value || (read(s.direct)===a.value)!==a.lookupToDirect ||
         (read(s.recovered)===a.value)!==a.directToLookup) continue;
-    return "Proved · Same start and receipt, both show a result · "+direction(a);
+    return hint(r,direction(a));
   }
 }

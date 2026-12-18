@@ -711,7 +711,8 @@ export function issues(r,e,add,remaining,receipt=[],viewHint) {
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) add(line.trim());
   const specific=receipt.length && remaining()>=receipt.length && receipt.every(s=>short(s)===s);
   if (specific) receipt.forEach(add);
-  if (viewHint && (!receipt.length || specific) && remaining()>0 && short(viewHint)===viewHint) add(viewHint);
+  if (viewHint && (!receipt.length || specific) && remaining()>=viewHint.length &&
+      viewHint.every(s=>short(s)===s)) viewHint.forEach(add);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2)
     for (const line of recordLines(e.recordMatches,e.currentInduction?.digest,true)) add(line);
   if (r.files.length===1 && r.status==="analyzed" && remaining()>=2) {
