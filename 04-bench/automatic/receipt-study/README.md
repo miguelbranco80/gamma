@@ -143,6 +143,22 @@ against the observed values. These were 816 symmetric pairs. We
 exercise one-way implications separately. No observed pair contradicted
 a conclusion. A missed proof included regrouping a concatenation.
 
+The [text comparison](../../../compiler/bin/model/text-equations.mjs)
+now keeps the order of the pieces and can ignore grouping and empty
+literals. A second run proved equality for 22 of 48 programs. Six
+always differed and 20 remained open. It repeated 2,350 solver
+answers and checked 1,640 directions. All four gains came from
+regrouping or dropping an empty literal. Swapping the words still
+has both agreeing and disagreeing examples.
+
+[Lean](../TextAssembly.lean) checks the underlying equalities for
+arbitrary lists of code units. The [regression](text.test.mjs) removes
+the regrouping equations and loses the proof. It also tests a common
+prefix followed by two different suffixes. Removing the prefix lets us
+prove the titles differ. An arbitrary split of the same title would
+still be ambiguous. Expansion stops at 64 pieces per expression and
+64 KiB of extra equations before copying the model.
+
 [Three incorrect translations](view-witness.test.mjs) force the same
 clock, forget a saved flag or transpose the pieces of a label. Each
 produces a false equality and each conflicts with an actual display.
@@ -169,7 +185,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness,text}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

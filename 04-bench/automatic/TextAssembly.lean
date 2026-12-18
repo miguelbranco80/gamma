@@ -88,6 +88,46 @@ private theorem minusWidth (a b : Nat) : (a + b) - b = a := by
 theorem removeSuffix (a b : Text) : beforeSuffix (a ++ b) b = a := by
   rw [beforeSuffix, len, minusWidth, List.take_left]
 
+-- Normalize only parenthesization and occurrences of the empty literal.
+-- A leaf remains one piece even if its runtime value happens to be empty.
+inductive Expression where
+  | empty
+  | leaf (word : Text)
+  | join (left right : Expression)
+
+def readText : Expression → Text
+  | .empty => []
+  | .leaf word => word
+  | .join left right => readText left ++ readText right
+
+def pieces : Expression → List Text
+  | .empty => []
+  | .leaf word => [word]
+  | .join left right => pieces left ++ pieces right
+
+private theorem putTogether (xs ys : List Text) :
+    (xs ++ ys).flatten = xs.flatten ++ ys.flatten := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.cons_append, List.flatten_cons, ih, List.flatten_cons, assoc]
+
+theorem normalize (e : Expression) : (pieces e).flatten = readText e := by
+  induction e with
+  | empty => rfl
+  | leaf word =>
+    change word ++ [] = word
+    induction word with
+    | nil => rfl
+    | cons x xs ih => exact congrArg (List.cons x) ih
+  | join left right ih₁ ih₂ => rw [pieces, putTogether, ih₁, ih₂, readText]
+
+theorem regroup (a b : Expression) (h : pieces a = pieces b) :
+    readText a = readText b := by
+  rw [←normalize a, ←normalize b, h]
+
+#print axioms normalize
+#print axioms regroup
 #print axioms removePrefix
 #print axioms removeSuffix
 #print axioms oneInput

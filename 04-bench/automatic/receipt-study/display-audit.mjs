@@ -168,6 +168,8 @@ for (const separate of [false,true]) for (const [name,edit] of Object.entries(ca
     const r=proveReceiptViews(p,plan,q,fields,pairs,dir);
     rerunProof(r,dir,r.proof.expected);
     check(r,pairs);
+    if (["nested","folded"].includes(name)) assert.equal(r.all,"equal");
+    if (["swapped","prefixed"].includes(name)) assert.equal(r.all,"open");
     totals.programs++;
     totals[r.all]++;
     totals.histories+=2*pairs.length;
@@ -181,5 +183,5 @@ for (const separate of [false,true]) for (const [name,edit] of Object.entries(ca
 }
 assert.equal(totals.programs,48);
 assert.equal(totals.histories,1536);
-assert.ok(totals.equal>=18 && totals.different>=6 && totals.directions>=1632);
+assert.ok(totals.equal>=22 && totals.different>=6 && totals.directions>=1640);
 console.log(JSON.stringify(totals));

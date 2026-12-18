@@ -885,3 +885,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 813. [Can one report expose two errors?](2026-12-18-a-second-reading-and-a-second-error.md) One program loses a correction and then understates the queued count. The short report keeps both comparisons.
 814. [Twenty minutes in one test group](2026-12-18-a-twenty-minute-test-group.md) Split the hosted work while preserving the coverage of both existing local commands and the final required job.
 815. [What if we move the clock?](2026-12-18-four-fields-and-an-independent-clock.md) Three damaged translations produce false proofs. Four real executions refute them. The larger audit found two missed text equalities.
+816. [Keeping the pieces in order](2026-12-18-keeping-the-pieces-in-order.md) Regrouping text and dropping empty fragments proved four more agreements in the same 48 programs. Swapping the words still matters.

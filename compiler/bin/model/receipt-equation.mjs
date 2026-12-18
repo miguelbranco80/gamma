@@ -9,6 +9,7 @@ import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, same } from "./load.mjs";
 import { complete, copy, input, link, saved, start } from "./order-formula.mjs";
 import { rename, solve } from "./source-prefix.mjs";
+import { textEquations } from "./text-equations.mjs";
 
 export const receiptBounds = { routes:256,bytes:8<<20 };
 const distinct = (x,y)=>"(distinct "+x+" "+y+")";
@@ -28,20 +29,6 @@ function branch(p,states,r) {
   const fields = Object.keys(r.variant ? r.variant.shape : state.shape);
   requireThat(fields.every(k=>r.updates[k]!==undefined),"Incomplete terminal value");
   return fields;
-}
-
-// Same operands in the same order imply the same concatenation.
-// Different inputs may still produce identical text. This does not
-// assume injectivity, absence of collisions, or even associativity.
-function textEquations(joins) {
-  if (!joins?.length) return "";
-  let script = "\n(declare-fun joinText (Int Int) Int)\n";
-  for (const [out,left,right] of joins) {
-    const fact = "(assert (= "+out+" (joinText "+left+" "+right+")))\n";
-    for (let side=0;side<3;side++) script+=rename(fact,side);
-    requireThat(script.length<=receiptBounds.bytes,"Too many terminal text expressions");
-  }
-  return script;
 }
 
 export function receiptEquation(p,plan,q) {
@@ -79,7 +66,7 @@ export function receiptEquation(p,plan,q) {
       distinct(left.updates[k],right.updates[k])));
     comparisons.push(and([left.when,right.when,changed]));
   }
-  const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan.joins);
+  const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan,3,receiptBounds.bytes);
   const issued = or(edges.map(e=>and([e.transfer,or(e.reads)])));
   const possible = and([common,issued,...[a,c].map(d=>or(d.routes.map(r=>r.when)))]);
   return { header,a,b,c,common,possible,different:and([common,or(comparisons)]) };

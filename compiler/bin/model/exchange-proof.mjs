@@ -6,6 +6,7 @@ import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat, wireKey } from "./load.mjs";
 import { coordinates } from "./record-flow.mjs";
 import { rename, solve } from "./source-prefix.mjs";
+import { textEquations } from "./text-equations.mjs";
 
 const input = k => !k.includes("#") && (k === "input" || k.startsWith("input."));
 const isEnd = tag => ["Expired", "TimedOut", "UncertainCrash"].includes(tag);
@@ -156,31 +157,13 @@ function formula(plan, g, context) {
   return body + "(pop 1)\n";
 }
 
-// Text values are integer names. Give the solver only equations true
-// of concatenation, without constraining the rest of its string model.
-// If either component is known it can be removed. If neither is known,
-// two different pairs can still denote the same text. TextAssembly.lean
-// checks both removals and exhibits just such a collision.
-function joins(terms) {
-  if (!terms.length) return "";
-  let body = "(declare-fun joinText (Int Int) Int)\n" +
-    "(declare-fun beforeSuffix (Int Int) Int)\n(declare-fun afterPrefix (Int Int) Int)\n";
-  for (const [result,a,b] of terms)
-    for (let i = 0; i < 4; i++) {
-      body += rename("(assert (= " + result + " (joinText " + a + " " + b + ")))\n" +
-        "(assert (= " + a + " (beforeSuffix " + result + " " + b + ")))\n" +
-        "(assert (= " + b + " (afterPrefix " + result + " " + a + ")))\n", i);
-    }
-  return body;
-}
-
 export function proveExchanges(plan, groups, bounds) {
   const jobs = groups.filter(g => !g.row.reason);
   if (!jobs.length) return;
   requireThat(plan.smt.length * 4 <= bounds.bytes, "Exchange header too large");
   let script = [0,1,2,3].map(i => rename(plan.smt,i)).join("");
   const words = plan.joins ?? [];
-  script += joins(words);
+  script += textEquations(plan,4,bounds.bytes);
   const context = words.length ? entries(plan.context).filter(([k,t]) =>
     t === "String" && !k.includes("#")).map(([k]) => k).slice(0,bounds.fields) : [];
   let count = 0;
