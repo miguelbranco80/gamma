@@ -73,7 +73,8 @@ test("a running total includes the waiting snapshot and every return to the same
     opening:"start.size",carrier:{Ready:"saved",Busy:"saved.remaining",Empty:"saved"},stop:["Unknown"],
     amount:"input.used",mode:"sum"}]);
   assert.equal(totals.proof.requires,f.proof.digest);
-  for (const proof of [f.proof,totals.proof]) {
+  const proofs=[f.proof,totals.proof,f.guards.proof,f.assignments.proof];
+  for (const proof of proofs) {
     const script=readFileSync(join(dir,proof.file),"utf8");
     assert.equal(hash(script),proof.digest);
     assert.deepEqual(solve(script),proof.expected);
@@ -103,15 +104,19 @@ test("a running total includes the waiting snapshot and every return to the same
     {opened:37,before:30,amount:3,stored:27});
   assert.deepEqual(lines(f,tampered),[lines()[0]]);
   assert.deepEqual(checkedTotals(f,dir),totals.rows);
-  for (const proof of [f.proof,totals.proof]) {
+  for (const proof of proofs) {
     const path=join(dir,proof.file), original=readFileSync(path);
     writeFileSync(path,"(check-sat)");
     assert.deepEqual(checkedTotals(f,dir),[]);
     writeFileSync(path,original);
   }
-  const incomplete=structuredClone(f);
-  incomplete.proof.expected.pop();
-  assert.deepEqual(lines(incomplete),[]);
+  for (const edit of [p=>p.proof.expected.pop(),p=>p.guards.proof.expected.pop(),
+    p=>p.assignments.proof.expected.pop(),p=>p.guards.rows.pop(),p=>p.assignments.rows.pop()]) {
+    const incomplete=structuredClone(f);
+    edit(incomplete);
+    assert.deepEqual(lines(incomplete),[]);
+    assert.deepEqual(checkedTotals(incomplete,dir),[]);
+  }
   assert.deepEqual(lines({...f,status:"contradicted"}),[]);
   assert.deepEqual(lines({...f,proof:{digest:"other"}}),[]);
   assert.deepEqual(lines(f,{...x,program:{digest:"other"}}),[]);
@@ -120,11 +125,53 @@ test("a running total includes the waiting snapshot and every return to the same
     const p=structuredClone(f);
     edit(p.replyTotals.rows[0]);
     assert.deepEqual(lines(p),[]);
+    p.replyTotals.evidence=refresh(p.replyTotals);
+    assert.deepEqual(lines(p),[]);
+    assert.deepEqual(checkedTotals(p,dir),[]);
     const bad=await run(p);
     assert.equal(bad.status,"disagreement",bad.error);
     assert.equal(bad.disagreement.reason,"Execution refutes a reply total");
     assert.equal(bad.disagreement.replayed,true);
   }
+});
+
+function refresh({evidence,...body}) {
+  return hash(JSON.stringify(body));
+}
+
+test("a serialized review keeps its example but rejects a proof of a different calculation",t=>{
+  const {dir,file}=setup(t),out=join(dir,"review");
+  writeFileSync(file,stock);
+  const run=invoke(dir,gamma,["review",file,"--brief","--out",out]);
+  assert.equal(run.status,0,run.stderr+run.stdout);
+  const {evidence:e}=JSON.parse(readFileSync(join(out,"report.json")));
+  const lines=replyTotalLines(e,true,out);
+  assert.equal(lines.length,2);
+  assert.deepEqual(replyTotalLines(e,true),lines);
+  for (const line of lines) assert.ok(run.stdout.includes(line),line);
+
+  const other=setup(t);
+  const replacement=other.prove(stock.replace("b.remaining - m.used","size - m.used"),true).replyTotals;
+  assert.equal(replacement.rows[0].mode,"last");
+  const r=e.currentInduction.replyTotals;
+  const script=readFileSync(join(other.dir,replacement.proof.file));
+  writeFileSync(join(out,"current",r.proof.file),script);
+  r.proof.digest=hash(script);
+  r.evidence=refresh(r);
+  assert.deepEqual(replyTotalLines(e,true,out),[]);
+});
+
+test("a straight-line program has no guard certificate to archive",t=>{
+  const {dir,prove}=setup(t);
+  const f=prove(stock.replace("if c.length <= n {","").replace("} else { stay Ready(n) }","")
+    .replace("requested: c.length","requested: n")
+    .replace("if m.used <= b.requested { enter Ready(b.remaining - m.used) }\n      else { enter Unknown }","enter Ready(0)"),true);
+  assert.equal(f.guards.checked,0);
+  assert.equal(f.guards.proof,undefined);
+  const saved=JSON.parse(JSON.stringify(f));
+  assert.equal(f.replyTotals.rows.length,2);
+  assert.deepEqual(checkedTotals(saved,dir),f.replyTotals.rows);
+  assert.deepEqual(checkedTotals(saved),f.replyTotals.rows);
 });
 
 test("distinguish the previous amount, the last reading and the sum of estimates",t=>{

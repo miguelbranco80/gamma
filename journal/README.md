@@ -901,3 +901,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 829. [The order can disagree with Ready](2026-12-18-the-order-can-disagree-with-ready.md) Hold the read claim through two revisions, then vary the confirmation in fresh stores.
 830. [The brief is one history](2026-12-18-the-brief-is-one-history.md) Print the checked queue, confirmation rule and alternate replies together.
 831. [The only valid credit was zero](2026-12-18-the-only-valid-credit-was-zero.md) Rule out impossible reservations in the positive balance examples and bind the law to the script.
+832. [Did the script prove that sum?](2026-12-18-the-sum-is-not-the-last-reading.md) Keep the printed total, source checks and archived solver input together.

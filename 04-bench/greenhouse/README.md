@@ -40,3 +40,18 @@ At `925df0a8` all four short reports were identical. Original and reset also sha
 With [reply totals](../automatic/README.md#does-the-balance-subtract-every-reading) at `d85dc041`, the first two lines distinguish a running sum of readings, the latest reading and a running sum of requested amounts. With 2 at opening, 1 before the reply and 1 reported, the generated examples leave 0 and 1 respectively for the original and reset. The third example reports 0 but subtracts 1. The two equivalent programs retain identical short reports. `explain` still shows the same control flow for both faults. The independent host saw the same decisions across builds. There were 817 counted replies in the original generated samples, including 172 after an earlier positive reading. The old review already reached the second cycle.
 
 All four reviews exit successfully. They describe the calculation. The owner decides which reading belongs in it. Only committed `Pump.pour::Metered` transitions from `Pouring` to `Open` count. `Inspect` has no known balance. The tests use synthetic replies and clean store reopens. They establish neither physical delivery nor fault tolerance under arbitrary crashes.
+
+## Does the archived proof describe the printed total?
+
+A regenerated JSON checksum alone could previously make the report
+describe the latest reading while leaving the solver script for the
+sum in place. The [certificate](../../compiler/bin/model/reply-certificate.mjs)
+now records which program, state proof, input checks and ordered
+calculations the script covers. The arithmetic queries are unchanged.
+Old evidence directories must be regenerated with the commands above.
+
+Run `node --test 04-bench/automatic/reply-totals.test.mjs` to check
+a real round trip through the files, altered inputs, a transplanted
+proof and a program with no source guard to archive. A report without
+its directory permits only internal consistency checks. The output
+cannot authenticate a replacement of every artifact.

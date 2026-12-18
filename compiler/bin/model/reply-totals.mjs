@@ -1,16 +1,14 @@
 // Infer a scalar shared by states, including the state while waiting.
 // The history variable exists only in the proof. Decide whether each
 // matching reply adds to the history or replaces it with its latest value.
-import {readFileSync,writeFileSync} from "node:fs";
-import {join} from "node:path";
+import {certifyReply,checkedReplyRows,complete,stamp} from "./reply-certificate.mjs";
 import {and,or,invariant} from "./induction-logic.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
-import {hash,requireThat,same} from "./load.mjs";
+import {requireThat} from "./load.mjs";
 
 const limits={candidates:128,paths:4096,bytes:8<<20};
 const fields=(shape,role)=>Object.keys(shape).filter(k=>
   shape[k]==="Nat" && !k.includes("#") && (k===role || k.startsWith(role+".")));
-const stamp=({evidence,...body})=>hash(JSON.stringify(body));
 const matches=(law,{h,r})=>law.from===h.from && law.event===h.event && law.to===r.to;
 
 // Search only replies in a cycle. A control path says nothing about the
@@ -88,22 +86,13 @@ function obligations(model,law) {
   return [or(starts),or(counted),or(violations)];
 }
 
-function certify(header,selected,base,solve,out) {
+function certify(plan,header,selected,base,solve,out) {
   let script="; State induction SHA256 "+base.digest+"\n"+header;
-  const expected=[];
   for (const {law,tests} of selected) {
     script+="; "+JSON.stringify(law)+"\n; Abstract start, positive counted reply, violation on any step\n";
     for (const q of tests) script+="(push 1)\n(assert "+q+")\n(check-sat)\n(pop 1)\n";
-    expected.push("sat","sat","unsat");
   }
-  requireThat(script.length<=limits.bytes && solve(script).replaceAll("\r","")===expected.join("\n"),
-    "Could not recertify reply totals");
-  const proof={digest:hash(script),requires:base.digest,solver:base.solver,expected};
-  if (out) {
-    proof.file="reply-totals.smt2";
-    writeFileSync(join(out,proof.file),script,{flag:"wx"});
-  }
-  return proof;
+  return certifyReply("replyTotals",plan,base,selected.map(x=>x.law),script,limits.bytes,solve,out);
 }
 
 export function replyTotals(plan,model,check,solve,out,base) {
@@ -113,8 +102,7 @@ export function replyTotals(plan,model,check,solve,out,base) {
     const groups=cycles(model);
     const guessesFound=guesses(plan,model,groups);
     if (!guessesFound.length) return;
-    requireThat(!plan.gaps.length && plan.guards && plan.guards.checked===plan.guards.branches &&
-      plan.assignments?.open===0 && plan.assignments.unlisted===0,"Incomplete source comparison");
+    requireThat(!plan.gaps.length && complete(plan),"Incomplete source comparison");
     let header=model.header+"(declare-const history Int)\n(declare-const opening Int)\n";
     for (const s of model.steps) {
       const enabled=and([s.guard,invariant(model.states.get(s.h.from),s.pre)]);
@@ -131,7 +119,7 @@ export function replyTotals(plan,model,check,solve,out,base) {
       rows:selected.map(x=>x.law),candidates:candidates.length,paths:model.steps.length,
       scope:"Committed decisions from one fresh start, including replay. Count only the named reply transitions, using the input or field saved before that step.",
       limits:"Reaching a counted step, the accuracy of reports and physical effects remain unproved. The scalar stops at the listed terminal states."};
-    if (selected.length) result.proof=certify(header,selected,base,solve,out);
+    if (selected.length) result.proof=certify(plan,header,selected,base,solve,out);
     result.evidence=stamp(result);
     return result;
   } catch (e) {
@@ -140,17 +128,5 @@ export function replyTotals(plan,model,check,solve,out,base) {
 }
 
 export function checkedTotals(facts,dir) {
-  const r=facts?.replyTotals;
-  if (facts?.status!=="proved" || r?.status!=="proved" || !r.digest || r.digest!==facts.digest ||
-      !r.proof?.digest || !facts.proof?.digest || r.proof.requires!==facts.proof.digest ||
-      !same(facts.proof.expected,["sat","unsat"]) || !Array.isArray(r.rows) || !r.rows.length ||
-      !same(r.proof.expected,r.rows.flatMap(()=>["sat","sat","unsat"])) || r.evidence!==stamp(r)) return [];
-  if (dir) {
-    try {
-      for (const [name,proof] of [["induction.smt2",facts.proof],["reply-totals.smt2",r.proof]]) {
-        if (proof.file!==name || hash(readFileSync(join(dir,name)))!==proof.digest) return [];
-      }
-    } catch {return [];}
-  }
-  return r.rows;
+  return checkedReplyRows("replyTotals",facts,dir);
 }
