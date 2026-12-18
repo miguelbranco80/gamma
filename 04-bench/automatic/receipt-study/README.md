@@ -194,6 +194,15 @@ together, including the loss kind and the lookup state.
 See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
 for an example where the reverse direction fails.
 
+## What changes while the reply is on the way?
+
+A [ceramic studio](intervening/README.md) stores three pieces. With
+the request, receipt and clocks fixed, a recount to four changes Filed
+to Check. A dishonest slip reporting four changes the other way. The
+[32 independent runs](intervening/kiln.test.mjs) include a timeout, a
+restart and a worker interruption after the receiver commits. Run
+`node --test 04-bench/automatic/receipt-study/intervening/kiln.test.mjs`.
+
 ## Is a missing count the same as zero?
 
 In [Census](../../field-trial/packet/baseline.gamma), `v1.birds` is an

@@ -1,0 +1,20 @@
+{
+  "baseline": "bd0cb5d2f52d35217df01333590cef2c47f1329d",
+  "forecast": [
+    "An ordinary source-only review proves equality on matching Filed and Listed receipts with no intervening decisions after timeout and owner loss.",
+    "The review does not isolate the effect of one recount between the loss and Listed with the exact receipt held fixed.",
+    "Every run queues the same initial request and receives the same preselected slip on both routes.",
+    "One same-batch Recount from 3 to 4 can make an honest receipt fail confirmation, even if the desk reopens before the lookup reply.",
+    "The same event can also make a receipt for 4 pass when it would otherwise fail.",
+    "Changing to another batch or repeating the packed count preserves both outcomes. No other field or time changes.",
+    "Validating the slip against the immutable packed count should preserve the public answer even when the stored pending total changes.",
+    "The program alone does not tell whether the board should certify the original load or the newest count."
+  ],
+  "request": {"batch":"Clay-7","packed":3},
+  "recount": {"batch":"Clay-7","pieces":4},
+  "rack":"C3",
+  "trials": [
+    {"slip":3,"direct":"Filed","lookup":"Filed","edited":"Check","same":"Filed","other":"Filed","original":"Filed"},
+    {"slip":4,"direct":"Check","lookup":"Check","edited":"Filed","same":"Check","other":"Check","original":"Check"}
+  ]
+}

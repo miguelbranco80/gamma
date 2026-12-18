@@ -1,0 +1,62 @@
+module KilnDesk
+version 1
+
+type Pieces = Nat where self > 0 && self <= 50
+type Slip { batch: String, pieces: Pieces, rack: String }
+type Board { status: String, pieces: Nat, rack: String }
+
+fn confirms(s: Slip, id: String, total: Pieces) -> Bool {
+  s.batch == id && s.pieces == total && s.rack != ""
+}
+
+event { Recount { batch: String, pieces: Pieces } }
+
+external Studio {
+  send register(batch: String, pieces: Pieces, timeout: Duration)
+    -> Filed(Slip) | TimedOut | UncertainCrash
+  send readonly find(batch: String, timeout: Duration)
+    -> Listed(Slip) | Missing | TimedOut
+}
+
+states v1 {
+  Filing
+  Checking(Pieces)
+  terminal Stored(Slip)
+  terminal Inspect
+}
+
+machine KilnDesk(batch: String, packed: Pieces) uses Studio {
+  init() => {
+    send Studio.register(batch, packed, timeout: 1s)
+    enter Filing
+  }
+  state Filing {
+    ignore Recount
+    on Studio.register::Filed(s) => {
+      if confirms(s, batch, packed) { enter Stored(s) }
+      else { enter Inspect }
+    }
+    on Studio.register::{TimedOut | UncertainCrash} => {
+      send Studio.find(batch, timeout: 1s)
+      enter Checking(packed)
+    }
+  }
+  state Checking(total) {
+    on Recount(c) => {
+      if c.batch == batch { stay Checking(c.pieces) }
+      else { stay Checking(total) }
+    }
+    on Studio.find::Listed(s) => {
+      if confirms(s, batch, total) { enter Stored(s) }
+      else { enter Inspect }
+    }
+    on Studio.find::{Missing | TimedOut} => enter Inspect
+  }
+}
+
+view v1 -> Board {
+  Filing => Board { status: "Packing", pieces: 0, rack: "" }
+  Checking(n) => Board { status: "Looking", pieces: n, rack: "" }
+  Stored(s) => Board { status: "Filed", pieces: s.pieces, rack: s.rack }
+  Inspect => Board { status: "Check", pieces: 0, rack: "" }
+}

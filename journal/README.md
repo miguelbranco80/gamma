@@ -896,3 +896,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 824. [When does the old reading disappear?](2026-12-18-when-does-the-old-reading-disappear.md) The one-file review can now find two distinct readings that leave identical rows and pinpoint which decision lost the distinction.
 825. [A bus for eighteen](2026-12-18-a-bus-for-eighteen.md) A quote describes fourteen passengers and twenty seats. The corrected party has eighteen. Two incorrect bookings had identical short reviews.
 826. [What was pending when the depot replied?](2026-12-18-what-was-pending-when-the-depot-replied.md) Keep both orders in the same replay and print the numbers on short paths.
+827. [Three pieces or four?](2026-12-18-three-pieces-or-four.md) Keep the studio record and receipt fixed and let one caller speak during lookup.
