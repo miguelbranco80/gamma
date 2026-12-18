@@ -164,6 +164,40 @@ accepting an echo lets the caller return `Paid`. A host looking up the
 entry rejects that same reply and both machines roll back. An admitted
 answer can still be false.
 
+## What if the next release keeps only five checks?
+
+The [nine-program experiment](../prior-replies.test.mjs) starts from
+earlier code that declares 27 request predicates and eight reply
+predicates. Strip all candidate contracts. Restore just these five
+reply checks and compare with the original release.
+
+```sh
+node --test --test-name-pattern='five|hidden stale' 04-bench/automatic/prior-replies.test.mjs
+```
+
+| Check retained in the candidate | Committed failures when just this check is removed |
+| --- | --- |
+| `inspect_result` | The inspected blob changes. The later publish request can also name the wrong blob. |
+| `located_edit` | The repository returns a different change. The Writer and its caller can both accept it. |
+| `decision_matches` | A publication decision can contradict the revisions even with the right change. |
+| `stored_digest` | The direct answer can archive a different digest. |
+| `recovered_digest` | The fallback lookup can do the same. |
+
+With the five present, all 27 earlier request predicates follow under
+the stated assumptions. Three earlier reply requirements follow from
+the paired programs and SQLite, using incoming checks where indicated.
+Five are enforced at admission. Every earlier predicate remains part of
+the comparison. This is a result about these nine programs and these
+edits. It establishes neither minimality across all rewrites nor that a
+first release could have invented these requirements.
+
+One [additional calculation](../../../compiler/bin/model/prior-reply-assignment.mjs)
+made the difference in publishing. `located_edit` requires an answer
+about the edit that was requested. Was that the waiting caller's edit?
+Gamma proposes matching fields from the initial assignment and checks
+every send, retry and queue advance. Corrupting a saved blob or just one
+retry invalidates the proof even with a successful example.
+
 ## Can any ordinary reply pass for this request?
 
 A depot searches bin 1. The program requires a held bin numbered at least 1 and strictly below the requested bin. It accepts `Missing` only for requests above 1. Either rule admits answers somewhere, yet neither can accept a reply to this command.

@@ -248,3 +248,94 @@ test("Payout can bind receipt fields without knowing an external entry exists",a
     } finally {store.close();}
   }
 });
+
+const keep=["inspect_result","decision_matches","located_edit","stored_digest","recovered_digest"];
+function subset(t,remove) {
+  const bare=join(dir(t),"candidate");corpus(bare);
+  const chosen=keep.filter(k=>k!==remove);
+  const retained=[];
+  for (const file of [publish,indexer,vault]) {
+    const rules=read(file).match(/^  enforce .*$(?:\n    .*$)*/mg).filter(l=>chosen.includes(l.split(" ")[3]));
+    retained.push(...rules.map(l=>l.split(" ")[3]));
+    writeFileSync(join(bare,file),stripped(file)+"\ncontract {\n"+rules.join("\n")+"\n}\n");
+  }
+  assert.deepEqual(retained,chosen);
+  return bare;
+}
+
+test("five retained checks suffice for these 35 earlier payload obligations on the nine controls",async t=>{
+  const {priorRequests,checkedPriorRequests}=await import("../../compiler/bin/model/prior-requests.mjs");
+  const bare=subset(t);
+  const controls=[payout,writer,publish,indexer,vault,"04-bench/exp2-payout/payout.gamma",
+    "compiler/starter/main.gamma","04-bench/exp6-first-use/print/main.gamma","04-bench/exp6-first-use/rooms/main.gamma"];
+  let requests=0,replies=0;
+  for (const file of controls) {
+    const after=join(bare,file), out=dir(t);
+    const report=await priorRequests(gamma,[join(root,file),after]);
+    const rows=checkedPriorRequests(report,report.digests);
+    assert.ok(rows.length,file+" "+report.error);
+    for (const row of rows) {
+      assert.equal(row.status,"proved",file+" "+row.operation);
+      requests+=row.rules.length;
+    }
+    if (![payout,publish,indexer,vault].includes(file)) continue;
+    for (const row of (await compare(file,after,{out})).rows) {
+      replies++;
+      assert.equal(row.status,keep.includes(row.name)?"implied":"committed",row.name);
+      if (!["own_revision","answered_edit"].includes(row.name)) continue;
+      const proof=row.local.sites[0].assignment;
+      assert.deepEqual(proof.proved,["edit"]);
+      assert.deepEqual(proof.answers,["sat","unsat","sat","unsat"]);
+      verify(proof,out);
+    }
+  }
+  assert.deepEqual([requests,replies],[27,8]);
+});
+
+test("a hidden stale queue update or altered retry invalidates the inferred request identity",async t=>{
+  const source=omit(read(indexer),"find_queued","answered_edit");
+  const task=omit(read(publish),"own_revision");
+  for (const [worker,expected] of [
+    [source.replace("stay Reading(s)",'stay Reading { head: s.head with { blob: "lost" }, tail: s.tail }'),
+      ["sat","sat","sat","unsat"]],
+    [source.replace("find(s.head, timeout: 5s)\n      stay", 'find(s.head with { blob: "lost" }, timeout: 5s)\n      stay'),
+      ["sat","unsat","sat","sat"]],
+  ]) {
+    assert.notEqual(worker,source);
+    const row=byName(await compare(publish,candidate(t,publish,task,worker)),"own_revision");
+    assert.equal(row.status,"open");
+    assert.equal(row.example.prior.accepted,true);
+    assert.deepEqual(row.local.sites[0].assignment.answers,expected);
+    assert.deepEqual(row.local.sites[0].assignment.proved,[]);
+  }
+});
+
+test("each of the five checks prevents a distinct committed refusal when removed alone",async t=>{
+  const {priorRequests,checkedPriorRequests}=await import("../../compiler/bin/model/prior-requests.mjs");
+  for (const [remove,files,failures] of [
+    ["inspect_result",[publish],["inspect_result"]],
+    ["decision_matches",[publish],["decision_matches"]],
+    ["located_edit",[publish,indexer],["own_revision","located_edit","answered_edit"]],
+    ["stored_digest",[vault],["stored_digest"]],
+    ["recovered_digest",[vault],["recovered_digest"]],
+  ]) {
+    const bare=subset(t,remove), fired=[];
+    for (const file of files) {
+      const r=await compare(file,join(bare,file));
+      for (const row of r.rows) {
+        assert.notEqual(row.status,"open",row.name);
+        if (row.status==="refused") {
+          assert.equal(row.example.prior.accepted,false);
+          fired.push(row.name);
+        }
+      }
+    }
+    assert.deepEqual(fired,failures);
+    if (remove==="inspect_result") {
+      const r=await priorRequests(gamma,[join(root,publish),join(bare,publish)]);
+      const bad=checkedPriorRequests(r,r.digests).filter(row=>row.status==="refused");
+      assert.deepEqual(bad.map(row=>row.operation),["Catalog.publish"]);
+      assert.equal(bad[0].example.prior.rule.name,"original_edit");
+    }
+  }
+});

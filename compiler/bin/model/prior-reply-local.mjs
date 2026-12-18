@@ -17,6 +17,7 @@ import {requestAlternatives} from "./request-alternatives.mjs";
 import {rename,solve} from "./source-prefix.mjs";
 import {atoms,priorTerm} from "./source-product.mjs";
 import {exerciseLocalReplies} from "./prior-reply-run.mjs";
+import {deriveAssignment} from "./prior-reply-assignment.mjs";
 
 const query=t=>"(push 1)\n(assert "+t+")\n(check-sat)\n(pop 1)\n";
 const kind=t=>t==="string"?"String":t==="boolean"?"Bool":"Int";
@@ -77,7 +78,7 @@ function prove(job,{task,writer,checks,own},out,bounds) {
     script+=paths.header+"(assert "+paths.condition+")\n";
     row.callers=paths.sites;
   }
-  const groups={source:[],incoming:[]},sites=[];
+  const groups={source:[],incoming:[]},sites=[],assignments=new Map();
   if (caller && own) groups.writer=[];
   for (const h of writer.handlers) for (const [exit,r] of h.routes.entries()) {
     const replies=r.localAnswers??[];
@@ -96,7 +97,14 @@ function prove(job,{task,writer,checks,own},out,bounds) {
     const rule=checks.find(t=>t.reply && h.event===t.operation+"::"+t.reply);
     const remote=rule?.query;
     if (remote && !remote.joins.length) {
-      const gate=guardTerms(remote,incoming(remote,h,writer,a,translate),strings,128,names("r"+id));
+      if (!remote.queue && !assignments.has(rule)) {
+        assignments.set(rule,deriveAssignment(writer,rule,a.operation,out,index+"-"+id,bounds));
+      }
+      const relation=assignments.get(rule), linked=relation?.query??remote;
+      const local=names("r"+id);
+      const gate=guardTerms(linked,incoming(linked,h,writer,a,translate),strings,128,local);
+      if (relation) site.assignment=relation.evidence;
+      if (relation?.term) tests.push(local(relation.term));
       script+=gate.header;
       tests.push(gate.condition);
       site.admission=gate.linked;

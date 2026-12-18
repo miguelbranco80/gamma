@@ -5101,7 +5101,10 @@ For a [two-caller Writer](upgrade-guards/README.md#whose-record-comes-next),
 this includes comparing the outgoing item to the second caller's record
 after the first one resumes. [Answers have a separate check](upgrade-guards/README.md#would-the-older-release-accept-that-answer).
 For example, the program can still archive the wrong digest even when
-every request is correct.
+every request is correct. In a [nine-program comparison](upgrade-guards/README.md#what-if-the-next-release-keeps-only-five-checks),
+five retained reply rules and the candidate code together met 35
+earlier payload requirements. Removing any one of those five produced
+a concrete failure.
 
 ### Can an upgrade calculate the same saved value?
 
