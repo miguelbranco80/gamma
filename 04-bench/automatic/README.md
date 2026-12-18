@@ -5188,7 +5188,7 @@ See `evidence.currentEvaluations` in `gamma review --json` for a [summary](../..
 
 The original search and the extra pass each allow 256 decisions and eight replays. Inspect `withText` for split counts, cutoff and actual executions. A split can be invalid, rejected by guards or fail to reach the target. Only the reproduced failure counts.
 
-The [deadline search](../../compiler/bin/model/forced-timer.mjs) can then spend unused decisions and replays on one quiet schedule. It jumps to the exact due time of the only timer or lets a single read time out after immediate handoff. It stops at competing work, waits, deferred inputs and writes. This pass skips machines with callers and local peers. One month can take a single step.
+The [deadline search](../../compiler/bin/model/forced-timer.mjs) can then spend unused decisions and replays on one quiet schedule. It jumps to the exact due time of the only timer or lets a single read time out after immediate handoff. It stops at competing work, waits, deferred inputs and writes. If callers exist, this run keeps them silent. The [day-31 controls](verify-evaluations.test.mjs) include a caller that could finish earlier. Its presence leaves the quiet failure possible. Local peers are outside this pass. One month can take a single step.
 
 Run `node --test 04-bench/automatic/forced-timer.test.mjs`. On day 31 a release of zero units fails before the write. Closing and reopening the database leaves the timer due. A second example divides by zero at tick 41. A third reaches the same arithmetic problem with 41 real read timeouts. Check `currentExpressions.deadlines` for work spent. The 500-tick control exhausts the budget and leaves the question open.
 

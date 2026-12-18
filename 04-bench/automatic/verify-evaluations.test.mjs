@@ -110,3 +110,21 @@ test("an empty list and a missing solver cannot certify calculations",t=>{
     assert.deepEqual(r.diagnostics.map(d=>d.code),["E0831"]);
   }
 });
+
+test("an optional caller can stay silent while a later timer throws",t=>{
+  const program=handler=>late.replace("states v1","event { Ping }\nstates v1")
+    .replace("on Seal =>",handler+"\n    on Seal =>")+"\n"+claim;
+  for (const handler of ["ignore Ping","on Ping => stay Taking(n)","on Ping => enter Closed(3)"]) {
+    const {run}=verify(t,program(handler));
+    const r=run(1,["--require","Live_finishes"]);
+    assert.deepEqual(r.diagnostics.map(d=>d.code),["E0830"]);
+    assert.equal(r.controlStatus,"bounded");
+    assert.equal(r.evaluations.failure.search,"deadlines");
+    const [start,end]=r.evaluations.failure.trace;
+    assert.deepEqual(start.init,{});
+    assert.equal(end.event.kind,"Seal");
+    assert.equal(end.atMs-start.atMs,31*86400000);
+  }
+  const repair=verify(t,program("ignore Ping").replace("enter Taking(0)","enter Taking(10)"));
+  assert.equal(repair.run(0,["--require","Live_finishes"]).evaluations.failure,undefined);
+});

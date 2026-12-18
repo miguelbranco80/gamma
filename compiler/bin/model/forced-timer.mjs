@@ -22,14 +22,17 @@ function next(frame) {
 }
 
 export async function followDeadlines(plan,open,load,confirm,report,gaps) {
-  if (plan.callers.length) return;
-  const goals=open.filter(site=>site.event?.endsWith("::TimedOut") ||
-    plan.timers.some(t=>t.state===site.from && t.event===site.event));
+  // A declared caller need never send its event on this particular run.
+  // A successful alternative via that caller can coexist with this failure.
+  // Some open arithmetic sites require a larger attempt number than
+  // a fresh store can allocate. Replaying idle clocks cannot supply it.
+  const goals=open.filter(site=>site.outsideStore!=="attempt-id" &&
+    (site.event?.endsWith("::TimedOut") || plan.timers.some(t=>t.state===site.from && t.event===site.event)));
   if (!goals.length) return;
   const p=await load();
   const {bounds,explored}=report;
   const stats=report.deadlines={starts:0,decisions:0,replays:0,guarded:0,
-    scope:"A single timer at its due time or a single unanswered read at timeout. Uses remaining decision and replay slots, without a calendar horizon."};
+    scope:"No caller events after launch. A single timer at its due time or a single unanswered read at timeout. Uses remaining decision and replay slots, without a calendar horizon."};
   for (const start of starts([p],{arguments:bounds.values})) {
     const path=[];
     let frame,input=start;
