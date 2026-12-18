@@ -4,13 +4,18 @@
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkEffects} from "./decision-coverage.mjs";
-import {and,or} from "./induction-logic.mjs";
+import {and,or,invariant} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {query} from "./reply-result.mjs";
 import {replyCycles,replyFields as fields} from "./reply-totals.mjs";
 
 const limits={layouts:128,paths:4096,facts:96,checks:4096,rounds:24,bytes:8<<20};
 const stamp=({evidence,...body})=>hash(JSON.stringify(body));
+// Bind the actual field choices and source answers to the certificate,
+// separately from the checksum of the exported report.
+const basis=(f,requires,rows)=>hash(JSON.stringify([f.digest,requires,rows,
+  ...[f.guards,f.assignments].map(x=>[x.rows,x.proof?.digest,x.proof?.expected])]));
+const label=id=>"; Reply balance basis SHA256 "+id+"\n";
 const key=({from,event,to})=>JSON.stringify([from,event,to]);
 const le=(x,y)=>"(<= "+x+" "+y+")";
 const no=x=>"(not "+x+")";
@@ -39,13 +44,17 @@ function layouts(plan,opening,paths) {
   return {choices,bounds};
 }
 
-function edgesFor(steps,opening) {
-  return steps.map(({h,r},i)=>{
+function edgesFor(model,opening) {
+  return model.steps.map(({h,r,pre},i)=>{
     const start=h.from===null;
     const max=!start && opening.startsWith("init.") ? "opening" : scalar(h.vars,opening);
     const guard=and([h.domain,r.when,le("0",max)]);
     const route={from:h.from,event:h.event,to:r.to};
-    return {route,start,max,guard,valid:h.valid,id:"bal"+i,line:r.line,
+    // A positive amount cannot rely on a waiting state that the
+    // independently certified induction has already ruled out. Keep
+    // the universal arithmetic checks on their original wider domain.
+    const valid=and([h.valid,invariant(model.states.get(h.from),pre)]);
+    return {route,start,max,guard,valid,id:"bal"+i,line:r.line,
       before:{...h.vars,[opening]:max},after:{...r.updates,[opening]:max}};
   });
 }
@@ -88,10 +97,11 @@ function test(e,carrier,change) {
 
 // Group by source, event and destination. A second exit to the same
 // destination may invalidate an otherwise convincing update.
-function discover(plan,steps,cycles,opening,check) {
+function discover(plan,model,cycles,opening,check) {
+  const {steps}=model;
   const {bounds,choices}=layouts(plan,opening,steps.length);
-  const edges=edgesFor(steps,opening);
-  const header=plan.smt+"(declare-const opening Int)\n";
+  const edges=edgesFor(model,opening);
+  const header=model.header+"(declare-const opening Int)\n";
   const extra=strengthen(edges,bounds,header,check);
   const pool=new Set();
   const ask=q=>{
@@ -134,8 +144,9 @@ function discover(plan,steps,cycles,opening,check) {
 
 // Forget the search answers. Rebuild the conjunction from just the
 // retained field choices, the auxiliary facts and the complete inventory.
-function certify(plan,results,base,solve,out) {
-  let script=plan.smt+"(declare-const opening Int)\n";
+function certify(plan,header,results,base,solve,out) {
+  const id=basis(plan,base.digest,results.flatMap(r=>r.laws));
+  let script=label(id)+header+"(declare-const opening Int)\n";
   const expected=[];
   for (const {laws,edges,extra} of results) if (laws.length) {
     script+="(push 1)\n; Auxiliary bounds "+JSON.stringify(extra.bounds)+"\n"+extra.definitions;
@@ -153,7 +164,7 @@ function certify(plan,results,base,solve,out) {
     script+="(pop 1)\n";
   }
   requireThat(solve(script).replaceAll("\r","")===expected.join("\n"),"Could not certify reply balances");
-  const proof={digest:hash(script),solver:base.solver,expected,requires:base.digest,
+  const proof={digest:hash(script),solver:base.solver,expected,requires:base.digest,basis:id,
     guards:plan.guards.proof?.digest,assignments:plan.assignments.proof?.digest};
   if (out) {
     proof.file="reply-balances.smt2";
@@ -175,13 +186,13 @@ export function replyBalances(plan,model,check,solve,out,base) {
   try {
     requireThat(!plan.gaps.length && complete(plan) && model.steps.every(s=>s.h.valid) && origins.length<=8,
       "Need complete checked balance terms");
-    const results=origins.map(k=>discover(plan,model.steps,cycles,k,check));
+    const results=origins.map(k=>discover(plan,model,cycles,k,check));
     const rows=results.flatMap(r=>r.laws);
     const report={status:rows.length?"proved":"open",digest:plan.digest,rows,paths:model.steps.length,
       candidates:results.reduce((n,r)=>n+r.candidates,0),
       scope:"Fresh committed decisions, including replay. Sum the listed reply changes while the balance is observed.",
       limits:"No proof of reply reachability, service accuracy, physical stock or a limit on cumulative debits."};
-    if (rows.length) report.proof=certify(plan,results,base,solve,out);
+    if (rows.length) report.proof=certify(plan,model.header,results,base,solve,out);
     return {...report,evidence:stamp(report)};
   } catch (err) {
     return {status:"unverified",rows:[],error:err.message.slice(0,200)};
@@ -194,12 +205,16 @@ export function checkedBalances(facts,dir) {
       !r.digest || r.digest!==facts.digest || !p?.digest || !p.requires || p.requires!==facts.proof?.digest ||
       p.guards!==facts.guards?.proof?.digest || p.assignments!==facts.assignments?.proof?.digest ||
       !same(facts.proof.expected,["sat","unsat"]) || !Array.isArray(r.rows) || !r.rows.length ||
-      r.evidence!==stamp(r) || !same(p.expected,r.rows.flatMap(x=>["sat",...x.changes.map(()=>"sat"),"unsat"]))) return [];
+      r.evidence!==stamp(r) || p.basis!==basis(facts,p.requires,r.rows) ||
+      !same(p.expected,r.rows.flatMap(x=>["sat",...x.changes.map(()=>"sat"),"unsat"]))) return [];
   if (dir) {
     try {
       for (const [name,proof] of [["induction",facts.proof],["reply-balances",p],
         ["source-guards",facts.guards.proof],["source-assignments",facts.assignments.proof]]) {
-        if (proof && (proof.file!==name+".smt2" || hash(readFileSync(join(dir,proof.file)))!==proof.digest)) return [];
+        if (!proof) continue;
+        if (proof.file!==name+".smt2") return [];
+        const bytes=readFileSync(join(dir,proof.file));
+        if (hash(bytes)!==proof.digest || (proof===p && !bytes.toString("utf8").startsWith(label(p.basis)))) return [];
       }
     } catch {return [];}
   }

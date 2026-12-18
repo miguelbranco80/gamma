@@ -3,7 +3,8 @@ import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import test from "node:test";
-import {hash} from "../../compiler/bin/model/load.mjs";
+import {SqliteGammaStore} from "@gamma/runtime";
+import {compile,hash} from "../../compiler/bin/model/load.mjs";
 import {inductionPlan,induct,sourceFacts} from "../../compiler/bin/model/induction.mjs";
 import {checkedBalances} from "../../compiler/bin/model/reply-balances.mjs";
 import {fixture,gamma} from "./choice-cases.mjs";
@@ -39,6 +40,7 @@ test("prove every change and the joint capacity bound, then attack the certifica
   }
   assert.deepEqual(checkedBalances(f,dir),[law]);
   for (const edit of [x=>x.digest="other",x=>x.guards.checked--,x=>x.assignments.open++,
+    x=>x.guards.proof.expected.pop(),x=>x.assignments.proof.expected.pop(),
     x=>x.replyBalances.proof.expected.pop(),x=>x.proof.expected.pop(),x=>x.replyBalances.rows[0].changes.pop()]) {
     const stale=structuredClone(f);
     edit(stale);
@@ -104,4 +106,61 @@ test("an unproved zero, a zero-only update or an unchecked branch cannot supply 
   const stale=inductionPlan(gamma,file);
   stale.handlers.find(h=>h.event==="Take").routes.pop();
   assert.throws(()=>induct(stale),/Decision coverage mismatch/);
+});
+
+test("a positive example cannot use a reservation that state induction excludes",async t=>{
+  const unit=desk.replace("t.units <= n","t.units == 1 && t.units <= n")
+    .replace("r.units <= stock - n","r.units == 1 && r.units <= stock - n");
+  assert.deepEqual(analyze(t,unit).rows,[law]);
+  for (const source of [
+    unit.replace("k <= d.reserved","k < d.reserved"),
+    unit.replace("m.count <= r.offered","m.count < r.offered")
+  ]) assert.equal(analyze(t,source).f.replyBalances.status,"open");
+
+  // Both reply handlers still commit to Ready, but only on zero.
+  const zero=unit.replace("k <= d.reserved","k < d.reserved")
+    .replace(" && r.units <= stock - n","")
+    .replace("m.count <= r.offered","m.count < r.offered && m.count <= stock - r.before");
+  const {file,f}=analyze(t,zero);
+  assert.equal(f.replyBalances.status,"open");
+  for (const [tag,field] of [["Dispensing","reserved"],["Returning","offered"]])
+    assert.ok(f.states.find(s=>s.tag===tag).facts.some(x=>x.a==="saved."+field && x.op==="<=" && x.b===1));
+
+  const {bindings:{deskMachine:m}}=await compile(gamma,file);
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>0});
+  try {
+    for (const take of [true,false]) for (let k=0;k<=32;k++) {
+      const id=(take?"take":"return")+k;
+      db.createInstance(m,id,{stock:5});
+      assert.equal(db.dispatchEvent(m,id,{kind:take?"Take":"Return",payload:{units:1}}).accepted,true);
+      const [cmd]=db.claimPendingOutbox(id,0,m.protocol.command);
+      assert.deepEqual(cmd.payload,{units:1});
+      const reply={kind:take?"Locker.loan::Dispensed":"Locker.deposit::Received",
+        attemptId:cmd.attemptId,claimGen:cmd.claimGen,payload:take?k:{count:k,available:1}};
+      assert.equal(db.dispatchEvent(m,id,reply).accepted,true);
+      assert.deepEqual(db.getState(id).state,k?{tag:"Audit"}:{tag:"Ready",value:5});
+    }
+  } finally {db.close();}
+});
+
+test("a refreshed export cannot transplant a different accounting rule or certificate",t=>{
+  const {f,dir}=analyze(t,desk);
+  const other=analyze(t,variants.asked);
+  function refresh(r) {
+    const {evidence,...body}=r;
+    r.evidence=hash(JSON.stringify(body));
+  }
+  const copy=structuredClone(f);
+  copy.replyBalances.rows=other.rows;
+  refresh(copy.replyBalances);
+  assert.deepEqual(checkedBalances(copy),[]);
+  assert.deepEqual(checkedBalances(copy,dir),[]);
+
+  // Now keep the law, but supply a real proof of a different law.
+  const p=f.replyBalances.proof;
+  const script=readFileSync(join(other.dir,other.f.replyBalances.proof.file));
+  writeFileSync(join(dir,p.file),script);
+  p.digest=hash(script);
+  refresh(f.replyBalances);
+  assert.deepEqual(checkedBalances(f,dir),[]);
 });

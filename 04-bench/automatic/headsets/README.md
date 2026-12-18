@@ -149,3 +149,25 @@ reading has the same pattern. Changing the second request or hiding
 the earlier number defeats the example. A miss leaves the question
 open. The search tries at most twelve paths of two request cycles with
 small positive natural inputs, one worker and simulated time zero.
+
+## Can either change be nonzero?
+
+Suppose the desk only reserves one and accepts a count strictly below
+that reservation. Then the only accepted debit is zero. The same
+change can be made for a return. The signed balance equation holds,
+but it no longer demonstrates that stock can go up or down.
+
+[The regression](../reply-balances.test.mjs) runs both directions
+with every reply count from 0 through 32. The two zero replies keep
+the balance unchanged. The others stop at Audit. A candidate for a
+nonzero debit or credit must now respect the [state facts](../../../compiler/bin/model/reply-balances.mjs)
+already proved by induction. The universal checks of the arithmetic
+keep the original, wider domain. A satisfying assignment in this
+projection still cannot establish real-world reachability.
+
+Run `node --test 04-bench/automatic/reply-balances.test.mjs`. The test
+also refreshes the JSON checksum after changing a field, a sign or a
+source answer. The original archived solver script must no longer
+support that report. Rerun review to regenerate older archives. A
+digest detects a mismatch between files, with no protection against
+someone replacing the entire archive.

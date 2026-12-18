@@ -900,3 +900,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 828. [Which count must agree?](2026-12-18-which-count-must-agree.md) Use induction to keep a caller's revisions separate from the amount actually ordered.
 829. [The order can disagree with Ready](2026-12-18-the-order-can-disagree-with-ready.md) Hold the read claim through two revisions, then vary the confirmation in fresh stores.
 830. [The brief is one history](2026-12-18-the-brief-is-one-history.md) Print the checked queue, confirmation rule and alternate replies together.
+831. [The only valid credit was zero](2026-12-18-the-only-valid-credit-was-zero.md) Rule out impossible reservations in the positive balance examples and bind the law to the script.
