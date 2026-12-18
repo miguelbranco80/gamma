@@ -905,3 +905,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 833. [One input between loss and receipt](2026-12-18-one-input-between-loss-and-receipt.md) Follow the revised state to the reply and keep independent clocks.
 834. [Keep the receipt constant](2026-12-18-keep-the-receipt-constant.md) Review can now isolate the effect of a recount while a read is dispatched.
 835. [A receipt that can show the change](2026-12-18-a-receipt-that-can-show-the-change.md) Solve for another starting input, then hold the receipt fixed across all three runs.
+836. [Leave room for the order](2026-12-18-leave-room-for-the-order.md) A held-out test distinguishes the order, the space available and where the queued quantity came from.

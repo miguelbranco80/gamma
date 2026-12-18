@@ -1046,6 +1046,11 @@ produce different rules. Reversing the operands and comparator keeps
 the same rules. Try
 `compiler/bin/gamma review 04-bench/automatic/shuttle/trip.gamma --brief`.
 
+A [second blind trial](cold-store/README.md) started with a grower's
+revision while a warehouse was checking space. Nine programs, five
+schedules and an independently scored recipient make 405 histories.
+Run `node --test 04-bench/automatic/cold-store/key/cold-store.test.mjs`.
+
 ### What if both routes show the wrong number?
 
 [Compare the two paths](receipt-study/README.md#is-a-missing-count-the-same-as-zero)

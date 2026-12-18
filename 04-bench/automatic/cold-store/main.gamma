@@ -1,0 +1,49 @@
+module Harvest
+version 1
+
+type Crates = Int where self > 0 && self <= 96
+event { Revise { crates: Crates } }
+
+external Depot {
+  send readonly space(ticket: String, timeout: Duration) -> Room(Crates) | Full | TimedOut
+}
+external Haulier {
+  send collect(ticket: String, crates: Crates, timeout: Duration) -> Booked | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Checking(Crates)
+  Booking
+  terminal Scheduled
+  terminal Stopped
+  terminal Investigate
+}
+
+machine Harvest(ticket: String, requested: Crates) uses Depot, Haulier {
+  init() => {
+    send Depot.space(ticket, timeout: 30s)
+    enter Checking(requested)
+  }
+  state Checking(wanted) {
+    on Revise(e) => stay Checking(e.crates)
+    on Depot.space::Room(free) => {
+      let load = if wanted <= free { wanted } else { free }
+      send Haulier.collect(ticket, load, timeout: 30s)
+      enter Booking
+    }
+    on Depot.space::{Full | TimedOut} => enter Stopped
+  }
+  state Booking {
+    ignore Revise
+    on Haulier.collect::Booked => enter Scheduled
+    on Haulier.collect::Refused => enter Stopped
+    on Haulier.collect::{TimedOut | UncertainCrash} => enter Investigate
+  }
+}
+
+view v1 -> String {
+  Checking | Booking => "Pending"
+  Scheduled => "Pickup booked"
+  Stopped => "No pickup"
+  Investigate => "Check with haulier"
+}

@@ -1,0 +1,74 @@
+# Scoring the cold store programs
+
+Start with the [blind pass](../README.md). Only the test harness reads [the owner's examples](casebook.mjs). Run from the repository root after building the compiler. Keep `out` from that pass for the second command.
+
+```sh
+here=04-bench/automatic/cold-store
+node --test --test-concurrency=1 "$here/key/cold-store.test.mjs"
+node "$here/key/samples.mjs" "$out"
+```
+
+## The owner's rule
+
+Load every crate that fits from the most recent order when the depot reports space. Each correction replaces the entire order. Use the opening order until the first correction. Once the command is queued, ignore further revisions. A full depot or read timeout stops the pickup.
+
+The quantity must satisfy three conditions for every queued booking.
+
+- It must fit the latest **order**.
+- It must fit the **space** in the depot reply.
+- Its **source** must be one of those two quantities.
+
+| File | Change | Conditions broken in the examples |
+| --- | --- | --- |
+| main | Starting program | None |
+| a | Compare the opening order to the space before choosing | Order, space |
+| b | Use a helper and reverse the comparison | None |
+| c | Hold back one crate on a tie above one | Source |
+| d | Discard corrections | Order, source |
+| e | Always send the latest order | Space |
+| f | Choose the branch before queueing | None |
+| g | Keep increases only | Order, source |
+| h | Choose the greater quantity | Order, space |
+
+## Scope
+
+The [worker](exercise.mjs) runs all nine programs on nine hand-written examples per schedule. It checks a separate SQLite ledger. Each of four child processes exits with unresolved calls. The first three interrupt real outstanding reads before, partway through and after the planned corrections. For zero or one correction some cuts coincide. A new owner retries the read. The fourth exits after the haulier records a booking and before the owner receives the answer. Recovery should report uncertainty and issue no second call. The fifth schedule has no interruption.
+
+The recipient records every request, even one for more crates than fit. A stale adapter and a duplicate insert demonstrate why a booking status alone is insufficient. The runs use local SQLite files, a simulated clock, one live recovery owner and simulated providers. They establish the observed examples only.
+
+The [sample audit](samples.mjs) checks the saved remote decision and exchange examples against the three conditions. It counts each broken condition once per file, independent of the number of examples. A missing witness leaves the question open.
+
+## Which quantity does review prove?
+
+Run the separate [correction audit](corrections.mjs) from the repository root with the automatic review prerequisites. It runs nine serial single-file reviews and cleans up its temporary files.
+
+```sh
+node 04-bench/automatic/cold-store/key/corrections.mjs
+```
+
+The audit checks the four displayed lines against the raw input history and pending command. It replays each correction proof in Z3 and shifts the latest order by one as a negative control. It also checks that changing a recorded command invalidates the finding. Open cases receive no credit for an equation.
+
+On the frozen set the three minimum rules, the latest-only rule and the maximum rule entail 12 true conditions from the table above. Including the existing space bounds gives 15 of 17. Two true conditions still require additional reasoning. In a the command equals either the latest order or the space. In c the command always fits the latest order. Those facts alone would still permit the incorrect results in each program.
+
+## Results at 1e5d41fe
+
+All 405 recipient histories matched the independent expectations.
+Each of five schedules ran all 81 program and example pairs. For 25
+of the 81 the queued quantity violated the owner's policy. The worker
+and recipient assertions also check the expected effect of a process
+exit between committing a command and returning its receipt.
+
+Each of nine programs has three owner questions. Seventeen of the 27
+conditions hold. The one-file checker directly described five rules,
+establishing twelve true conditions. Including existing bounds on
+the amount of space gives 15 of 17. Four reports lacked a checked
+selection rule. The [earlier examples](samples.mjs) exposed seven
+of ten distinct violations. No policy was passed to review.
+
+All five new examples raised one crate to two, then three, with
+room for four. That example cannot separate taking the smaller count
+from ignoring the reply. Changing only the available space can help.
+A follow-up trial with revisions 4, 3 used opening quantity and space
+pairs (1, 2), (1, 3), (1, 5) and (5, 4). The expected loads are
+2, 3, 3 and 3. Those four schedules exposed every violation. They
+were chosen after looking at the results.
