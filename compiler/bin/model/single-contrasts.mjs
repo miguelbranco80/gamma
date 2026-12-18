@@ -1,6 +1,8 @@
 // All comparisons below start from one program's examples. Keep the
 // command, the failure checks, both long views and the corpus audit on
 // the same list. A missing example cannot supply a positive answer.
+import {balanceContrast} from "./balance-contrast.mjs";
+import {balanceContrastLines} from "./balance-contrast-text.mjs";
 import {endpointContrast,endpointContrastLines} from "./endpoint-contrast.mjs";
 import {claimContrast,claimContrastLines} from "./claim-contrast.mjs";
 import {matchContrast,matchContrastLines} from "./match-contrast.mjs";
@@ -20,6 +22,7 @@ import {retryContrastLines} from "./retry-contrast-text.mjs";
 
 export const singleContrasts=[
   {key:"endpoint",check:endpointContrast,lines:endpointContrastLines},
+  {key:"balance",check:balanceContrast,lines:balanceContrastLines},
   {key:"claim",check:claimContrast,lines:claimContrastLines},
   {key:"match",check:matchContrast,lines:matchContrastLines},
   {key:"sibling",check:siblingContrast,lines:siblingContrastLines},

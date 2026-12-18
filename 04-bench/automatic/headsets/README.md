@@ -111,3 +111,41 @@ No calculation on these desk rows alone can always tell which locker
 count is correct. Here an independent read of the locker distinguishes
 them. The simulated action has finished by then. This does not cover
 a command that may still arrive later.
+
+## When can the desk no longer recover the previous number?
+
+```sh
+d=$(mktemp -d)
+node --input-type=module -e '
+  import {variants} from "./04-bench/automatic/headsets/cases.mjs"
+  process.stdout.write(variants.lost)
+' > "$d/desk.gamma"
+compiler/bin/gamma review "$d/desk.gamma" --brief --out "$d/review"
+node --test 04-bench/automatic/balance-contrast.test.mjs
+```
+
+[The search](../../../compiler/bin/model/balance-contrast.mjs) starts
+from one file and generates two fresh runs. Both open with two, request
+two, then return one. Change only the first reply from one dispensed
+to two. The screen now says one in the first run and zero in the
+second. In `lost`, the seven checked SQLite tables match as soon as the
+desk queues the deposit. Their contents alone cannot distinguish those
+previous counts. In `stale` the rows still differ at that point. The
+same deposit reply then leaves identical rows and views.
+
+See `evidence.balanceContrast`. Each side has committed inputs, both
+handoffs, the stored requests, views and three images. The tables in
+each image are the envelopes, outbox, timers, deferred inbox, consumed
+events, machine owners and runtime requirements. An external record
+may still distinguish the earlier values. The report checks the
+stored state, the pending second call, both settled calls and each
+reply’s attempt against the recorded histories. The tests drop the
+same table on both sides and recalculate the checksum. The comparison
+then disappears.
+
+The [controls](../balance-contrast.test.mjs) find this pattern on four
+of ten versions. A calibrated meter that deliberately replaces each
+reading has the same pattern. Changing the second request or hiding
+the earlier number defeats the example. A miss leaves the question
+open. The search tries at most twelve paths of two request cycles with
+small positive natural inputs, one worker and simulated time zero.

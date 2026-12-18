@@ -655,7 +655,8 @@ const checks = {
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Credits, debits and reservations", process.execPath, "--test",
       "04-bench/automatic/reply-balances.test.mjs", "04-bench/automatic/reply-balance-review.test.mjs",
-      "04-bench/automatic/headsets/ledger.test.mjs", "04-bench/automatic/headsets/handoff.test.mjs");
+      "04-bench/automatic/headsets/ledger.test.mjs", "04-bench/automatic/headsets/handoff.test.mjs",
+      "04-bench/automatic/balance-contrast.test.mjs");
     gate("Queued amounts and terminal displays", process.execPath, "--test",
       "04-bench/automatic/terminal-amounts.test.mjs", "04-bench/automatic/terminal-amount-atlas.test.mjs",
       "04-bench/automatic/terminal-amount-review.test.mjs");

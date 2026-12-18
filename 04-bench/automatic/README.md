@@ -5277,6 +5277,12 @@ Exiting before and after the locker moves two headsets leaves identical
 rows in every desk table, including after a new owner recovers the write.
 The separate locker database still distinguishes the two histories.
 
+[Ordinary review](headsets/README.md#when-can-the-desk-no-longer-recover-the-previous-number)
+can also find an earlier visible difference that disappears from
+every checked desk table. One version discards the earlier balance
+as soon as someone offers a return. It must then rely on other
+information if the calculation needs the previous balance.
+
 ### How much can we send?
 
 Run this with Node 24, the compiler, Z3 and TLC.
