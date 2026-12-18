@@ -279,10 +279,23 @@ test("Payout retains the approval, amount and joined key across the lookup and r
   const {proof,recovery} = repo.sample();
   const r = select(proof,"Bank.bank_payout");
   assert.deepEqual(r.fields.map(f=>[f.name,f.equal[0]?.from,f.equal[0]?.via]),[
-    ["amount","amount","induction"], ["key","key","stable-expression"],
+    ["amount","amount","induction"], ["key","key","induction"],
     ["token.approver","token.approver","induction"], ["token.epoch","token.epoch","induction"],
     ["token.req","token.req","induction"],
   ]);
+  // Remove the separate same-expression shortcut. The key must now
+  // survive the loss, both lookups and the retry as a saved value.
+  const plan=inductionPlan(gamma,repo.file,undefined,{exchange:true});
+  plan.exchangeTerms.all=[];
+  const carried=proveLoss(plan,repo.dir);
+  const bank=carried.rows.filter(item=>item.write==="Bank.bank_payout");
+  assert.deepEqual(bank.map(item=>[item.operation,item.direct]),[
+    ["Bank.bank_lookup",true],["Bank.bank_payout",false],["Bank.bank_lookup",false],
+  ]);
+  for (const item of bank) assert.deepEqual(field(item,"key").equal,[{from:"key",via:"induction"}]);
+  const replay=invoke(repo.dir,"z3",[carried.proof.file]);
+  assert.equal(replay.status,0);
+  assert.deepEqual(replay.stdout.trim().split(/\s+/),["sat","unsat"]);
   const {caseIndex,outcomeIndex,stepIndex} = r.sample;
   const c = recovery.cases[caseIndex], o = c.recovery.outcomes[outcomeIndex];
   assert.equal(c.interrupted.attemptId,3);
