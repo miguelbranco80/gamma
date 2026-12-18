@@ -24,7 +24,7 @@ export function atEverySend(plan,check,test,out,index,inputs) {
   let header;
   for (const h of plan.handlers) for (const r of h.routes) for (const send of r.sends) {
     if (send.operation!==operation) continue;
-    if (sites.length>=limits.sites || h.openGuard || send.kind!==(readonly?"read":"write") ||
+    if (sites.length>=limits.sites || h.openGuard || send.kind!==(check.local?"local":readonly?"read":"write") ||
         !h.domain || !h.valid || !r.when || !send.when || Object.keys(send.slots).length) return;
     const fields=new Map([...cells("request",send.shape,send.fields),...cells("context",plan.context,h.vars)]);
     const part=guardTerms(q,fields,plan.strings,1024,local,false,test.active);

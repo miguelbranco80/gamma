@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {fileURLToPath} from "node:url";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
-import {readFileSync} from "node:fs";
+import {copyFileSync,readFileSync} from "node:fs";
 import {certifiedInputs,inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {guardCalculations,checkedRules,includeRuleChecks,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
-import {guardPlan} from "../../compiler/bin/model/guard-provenance.mjs";
+import {calculationPlan,guardPlan,requestPlan} from "../../compiler/bin/model/guard-provenance.mjs";
 import {program} from "../../compiler/bin/model/upgrade-store.mjs";
 import {invoke} from "./bare.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
@@ -279,5 +279,66 @@ test("every stored value can protect a later request, including arbitrarily many
     const actions=a.failure.trace.slice(1).map(x=>x.event);
     assert.deepEqual(actions.map(e=>e.kind),update==="start"?["Plan"]:["Edit","Plan"]);
     if (update==="edit") assert.equal(actions[0].payload,0);
+  }
+});
+
+const payout=new URL("../exp4-payments/payout-v2.gamma",import.meta.url);
+
+test("the two local obligations belong to the task without changing the remote or request plans",async()=>{
+  const file=fileURLToPath(payout),p=await program(gamma,file);
+  const {checks,localChecks}=calculationPlan(gamma,file);
+  assert.deepEqual(checks,guardPlan(gamma,[file,file]).checks);
+  assert.deepEqual(localChecks.map(q=>q.reply),[null,"Recorded"]);
+  assert.deepEqual(requestPlan(gamma,file).localRequests.map(q=>q.reply),[null]);
+  const intact=ruleQueries(p,checks,localChecks);
+  assert.equal(intact.flatMap(g=>g.tests).length,5);
+  for (const stale of [[],localChecks.slice(0,1),localChecks.slice(1),localChecks.concat(localChecks),
+      localChecks.map(c=>({...c,readonly:true}))])
+    assert.throws(()=>ruleQueries(p,checks,stale),/local/);
+  const changed=structuredClone(localChecks);
+  changed[1].query.oldRules[0].name="ledger_order";
+  assert.throws(()=>ruleQueries(p,checks,changed),/reordered/);
+  for (const path of [file,fileURLToPath(new URL("../exp5-publish/publish.gamma",import.meta.url))]) {
+    const r=invoke(import.meta.dirname,gamma,["verify",path,"--json","--require","Evaluations"]);
+    assert.equal(r.status,0,r.stdout);
+    const {evaluations:a}=JSON.parse(r.stdout);
+    assert.equal(a.status,"proved");
+    assert.equal(checkedRules(a.rules,a.digest,5).filter(x=>x.local).length,path===file?2:3);
+  }
+});
+
+function ledger(t,source) {
+  const {file,dir}=fixture(t,source);
+  copyFileSync(new URL("protocol.gamma",payout),dir+"/protocol.gamma");
+  const r=invoke(dir,gamma,["verify",file,"--json","--out","proof","--require","Evaluations"]);
+  const {evaluations:a,diagnostics}=JSON.parse(r.stdout);
+  const at=dir+"/proof/evaluations";
+  rerunProof(a.rules,at,a.rules.proof.expected);
+  assert.equal(a.counts.total,43);
+  assert.equal(a.counts.proved,43);
+  return {a,diagnostics,exit:r.status,at};
+}
+
+test("typed local task requests and answers can fail before any workflow example is confirmed",t=>{
+  const body=readFileSync(payout,"utf8");
+  const danger="120 / (item.payment.gross - gross) > 0";
+  for (const [name,match] of [["ledger_order","item.payment == payment(operation, payee, currency, gross)"],
+        ["own_receipt","proof.operation == operation && proof.posting == item.posting"]]) {
+    for (const safe of [false,true]) {
+      const rule=safe?"(item.payment.gross == gross || "+danger+")":danger;
+      const {a,diagnostics,exit}=ledger(t,body.replace(match,match+" && "+rule));
+      const row=a.rules.rows.find(x=>x.name===name);
+      assert.equal(row.local,true);
+      assert.equal(exit,safe?0:1,a.summary);
+      assert.equal(a.status,safe?"proved":"incomplete");
+      assert.equal(a.failure,undefined);
+      assert.deepEqual(diagnostics.map(d=>d.code),safe?[]:["E0831"]);
+      if (safe) continue;
+      assert.equal(row.protocol.name,"ArithmeticError");
+      const {request,result,context}=row.protocol.tuple;
+      assert.equal(request.payment.gross,context.gross);
+      assert.equal(!!result,name==="own_receipt");
+      if (!result) assert.equal(a.rules.rows.at(-1).status,"excluded");
+    }
   }
 });

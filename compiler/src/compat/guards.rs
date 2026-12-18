@@ -1,22 +1,37 @@
 //! Independent of the release gate. Match runtime enforcement on retained
 //! remote operations, including predicates introduced or removed on one side.
+//! A single task can also check the calculations on its local exchange.
 use super::{checked, compare, validators::plan::generated};
 use crate::ast::*;
 use crate::json::string;
 use crate::refine::guard_query;
 use std::collections::BTreeSet;
 
+#[derive(PartialEq)]
+enum Scope {
+    Retained,
+    Requests,
+    Calculations,
+}
+
 pub(crate) fn build(previous: &str, candidate: &str) -> Result<String, String> {
-    inventory(previous, candidate, false)
+    inventory(previous, candidate, Scope::Retained)
+}
+
+// A task checks its local request and the return from its Writer.
+// These rules do not describe remote transport or release compatibility.
+pub(crate) fn calculations(path: &str) -> Result<String, String> {
+    inventory(path, path, Scope::Calculations)
 }
 
 // A payload refinement runs even when an operation has no enforce rule.
 // Keep the two-release guard comparison on its original guarded subset.
 pub(crate) fn requests(path: &str) -> Result<String, String> {
-    inventory(path, path, true)
+    inventory(path, path, Scope::Requests)
 }
 
-fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<String, String> {
+fn inventory(previous: &str, candidate: &str, scope: Scope) -> Result<String, String> {
+    let all_requests = scope == Scope::Requests;
     let a = checked(previous).map_err(|_| "Invalid previous release")?;
     let b = checked(candidate).map_err(|_| "Invalid candidate release")?;
     if !compare(&a, &b).is_empty() {
@@ -42,7 +57,7 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
                 continue;
             };
             let operation = format!("{}.{name}", ext.name);
-            if *local && !(all_requests && machine.is_task) {
+            if *local && (!machine.is_task || scope == Scope::Retained) {
                 continue;
             }
             let expiry = replies.iter().any(|r| r.tag == "Expired");
@@ -53,7 +68,9 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
             for p in [&a, &b] {
                 for item in p.contract.iter().flat_map(|c| &c.items) {
                     if let ContractItem::Enforce(rule) = item {
-                        if !*local && rule.ext == ext.name && rule.operation == *name {
+                        if (!*local || scope == Scope::Calculations)
+                            && rule.ext == ext.name && rule.operation == *name
+                        {
                             targets.insert(None);
                             targets.insert(rule.reply.as_deref());
                         }
@@ -62,7 +79,7 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
             }
             for tag in targets {
                 // A local subject has no outbox row, timeout or transport.
-                // Keep these request-only checks separate from remote APIs.
+                // Keep local checks separate from remote APIs.
                 let target = if *local { &mut calls } else { &mut checks };
                 if target.len() >= 64 {
                     return Err("Too many guarded exchanges".into());
@@ -81,6 +98,8 @@ fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<Stri
     }
     let local = if calls.is_empty() {
         String::new()
+    } else if scope == Scope::Calculations {
+        format!(r#","localChecks":[{}]"#, calls.join(","))
     } else {
         format!(r#","localRequests":[{}]"#, calls.join(","))
     };

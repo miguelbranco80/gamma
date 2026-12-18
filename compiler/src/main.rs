@@ -120,9 +120,11 @@ fn main() {
         return;
     }
     if (matches!(cmd, "__guard-plan" | "__prior-reply-plan") && args.len() == 4)
-        || (cmd == "__request-plan" && args.len() == 3)
+        || (matches!(cmd, "__request-plan" | "__calculation-plan") && args.len() == 3)
     {
-        let result = if cmd == "__request-plan" {
+        let result = if cmd == "__calculation-plan" {
+            compat::calculation_plan(input_path)
+        } else if cmd == "__request-plan" {
             compat::request_plan(input_path)
         } else if cmd == "__prior-reply-plan" {
             compat::prior_reply_plan(input_path, &args[3])

@@ -9,7 +9,7 @@ import {exchange,guardCoverage} from "./guard-evidence.mjs";
 import {replayRules} from "./guard-calculation-replay.mjs";
 import {atEverySend} from "./guard-calculation-source.mjs";
 import {certifiedInputs,inductionPlan} from "./induction.mjs";
-import {guardPlan} from "./guard-provenance.mjs";
+import {calculationPlan} from "./guard-provenance.mjs";
 import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {model} from "./solver-values.mjs";
@@ -51,13 +51,21 @@ function proposal(p,check,term) {
   if (!text.startsWith("sat")) return;
   const values=request?model(q,text.slice(3).trim()):{};
   const tuple=exchange(p,reply,values,q.queue);
+  if (check.local) {
+    const [subject,...rest]=Object.values(tuple.request);
+    requireThat(subject!==undefined && !rest.length,"Expected one local task argument");
+    tuple.request=subject;
+  }
   const {context,request:payload,result,queue}=tuple;
   const {protocol}=p.machine;
   const cmd={kind:operation,payload,readonly,timeoutMs:1,...expiry?{safeUntilMs:1}:{}};
   protocol.context(context);
-  if (result) protocol.command(cmd,context,queue);
+  if (result) {
+    if (check.local) protocol.exchange(operation,payload,context);
+    else protocol.command(cmd,context,queue);
+  }
   try {
-    if (result) protocol.exchange(operation,payload,context,result,queue);
+    if (result || check.local) protocol.exchange(operation,payload,context,result,queue);
     else protocol.command(cmd,context,queue);
   } catch (e) {
     if (e instanceof ArithmeticError || e instanceof RefinementError)
@@ -67,11 +75,30 @@ function proposal(p,check,term) {
 
 // The layout and the solver query are separate inventories. In particular
 // a guard on a local operation must never disappear into an empty result.
-export function ruleQueries(p,checks) {
+function localExchanges({machine,layout},locals) {
+  const expected=new Set(),actual=[];
+  const port=machine.local;
+  for (const {operation,reply} of layout.rules??[]) {
+    if (layout.operations[operation]?.mode!=="local") continue;
+    requireThat(port?.role==="task" && port.operation===operation,"Missing local task interface");
+    expected.add(operation);
+    if (reply!==undefined) expected.add(operation+"::"+reply);
+  }
+  for (const {operation,reply,query,expiry,readonly} of locals) {
+    const key=reply===null?operation:operation+"::"+reply;
+    requireThat(port?.role==="task" && operation===port.operation && (reply===null || key===port.reply) &&
+      !expiry && !readonly && !query?.queue,"Changed local task exchange");
+    actual.push(key);
+  }
+  requireThat(same([...expected].sort(),actual.sort()),"Incomplete local rule inventory");
+  return locals.map(check=>({...check,local:true}));
+}
+
+export function ruleQueries(p,checks,locals=[]) {
   guardCoverage([p,p],checks);
   const rules=p.layout.rules??[],groups=[];
   requireThat(rules.length>0 && rules.length<=limits.rules,"Expected one to 128 rules");
-  for (const check of checks) {
+  for (const check of [...checks,...localExchanges(p,locals)]) {
     const {operation,reply,query}=check;
     const targets=rules.filter(r=>r.operation===operation && (r.reply??null)===reply);
     if (!targets.length) continue;
@@ -81,7 +108,7 @@ export function ruleQueries(p,checks) {
     for (const {name,line,safe,accepts} of query.oldRules) {
       requireThat(safe && accepts,"Missing calculation terms");
       const active=and(prior),bad=and([active,"(not "+safe+")"]);
-      tests.push({row:{name,line,operation,reply},active,bad});
+      tests.push({row:{name,line,operation,reply,...check.local?{local:true}:{}},active,bad});
       prior.push(safe,accepts);
     }
     groups.push({check,tests,text:textLimit(query)});
@@ -100,9 +127,9 @@ export async function guardCalculations(compiler,file,digest,out,count,facts) {
     requireThat(p.info.digest===digest && (count===undefined || p.info.enforcements===count),
       "Build or rule count changed before checking rule calculations");
     if (!p.info.enforcements) return;
-    const raw=guardPlan(compiler,[file,file]);
+    const raw=calculationPlan(compiler,file);
     requireThat(hash(raw.before)===digest && raw.before===raw.after,"Different rule calculation build");
-    const groups=ruleQueries(p,raw.checks);
+    const groups=ruleQueries(p,raw.checks,raw.localChecks);
     let script="; Rule calculations on build SHA256 "+digest+"\n";
     for (const {check,tests,text} of groups) {
       script+="(reset)\n"+check.query.smt;
@@ -136,7 +163,7 @@ export async function guardCalculations(compiler,file,digest,out,count,facts) {
           plan??=inductionPlan(compiler,file,digest);
           const source=atEverySend(plan,check,test,out,rows.length,inputs);
           if (source) row.atSource=source;
-          if (!source || source.induction) pending.push({check,test});
+          if (!check.local && (!source || source.induction)) pending.push({check,test});
         } catch(e) {row.sourceGap=e.message.slice(0,160);}
       }
       rows.push(row);

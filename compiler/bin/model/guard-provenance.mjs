@@ -143,6 +143,10 @@ export function priorReplyPlan(compiler,files) {
   return JSON.parse(invoke(compiler,["__prior-reply-plan",...files]));
 }
 
+export function calculationPlan(compiler,file) {
+  return JSON.parse(invoke(compiler,["__calculation-plan",file]));
+}
+
 export function requestPlan(compiler,file) {
   return JSON.parse(invoke(compiler,["__request-plan",file]));
 }
