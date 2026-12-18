@@ -796,6 +796,39 @@ The same path and scalar type on both sides suggest a question per source exit. 
 
 The [tests](request-echoes.test.mjs) run Z3 again, reverse service order, try two calls to the same operation and check the actual SQLite outcomes. See `proof.expected` for the solver answers, starting with `sat` and `unsat` for the induction. A satisfiable symbolic case alone cannot show that the exit runs. Local peers, keyed replies, upgrades, incomplete records and exhausted budgets require separate checks.
 
+### Can a quote change the booking without changing the screen?
+
+Run `node --test 04-bench/automatic/reply-influence.test.mjs`. Give
+two copies of the program identical saved data, inputs and clocks,
+except for one scalar in one read reply. Both take the same first exit.
+Follow corresponding successful decisions with common inputs from there.
+[Comparing executions](../../02-studies/automatic-verification.md#two-executions-of-the-same-program)
+is useful even when there is only one version of the source.
+
+The [paired proof](../../compiler/bin/model/reply-influence.mjs) tries
+equalities and some inequalities between saved values, then checks
+each surviving fact on every entry and pair of continuations. It
+distinguishes whether a write occurs, its individual arguments, timing
+and the public result. If two paths diverge to different states, it
+checks that step and conservatively leaves later effects open whenever
+they can still happen. `excluded` rules out that difference on the
+specified paired steps. `open` makes no prediction of reachability.
+
+The [search](../../compiler/bin/model/reply-influence-run.mjs) tries
+an initial read and one subsequent event or timer. It can precede the
+read with one competing answer or hold an additional mismatch fixed
+on both sides. It tests at most 80 goals and 20 models. [SQLite controls](reply-influence.test.mjs)
+exercise all 16 Boolean functions of a reply bit and a common input bit.
+Four ignore the reply. For each of the other twelve, at least one input
+exposes the difference in the issued argument. Another test needs an
+extra intervening update. The proof leaves a difference possible and
+the short search finds none. Independent longer runs deliver it.
+
+This check compares queued writes and public reads on supported standalone
+decisions. Tasks, deferred events, keyed replies and several writes from
+one exit need other checks. Unrelated timers, emissions, failed decisions,
+service truth, actual remote effects and progress are outside the claim.
+
 ### Which part of the reply changed the decision?
 
 ```sh

@@ -334,6 +334,45 @@ A matching requirement can be intentional. These related examples tell us
 what reached a local adapter and what the user saw. They cannot measure
 the rate of defects, prove a provider applied an operation or settle intent.
 
+### Which stored differences reach an adapter?
+
+After `--continuations`, run the [paired check](reply-influence.mjs).
+
+```sh
+node 04-bench/auto-holdout/reply-influence.mjs "$out" "$out/continued.jsonl" > "$out/influence.jsonl"
+tail -1 "$out/influence.jsonl"
+```
+
+The earlier 140 differences choose the questions. The [solver and
+runner](../automatic/README.md#can-a-quote-change-the-booking-without-changing-the-screen)
+choose new starting data and replies. Each comparison keeps the user's
+order fixed and varies one field in the service's answer. The two
+executions always take the same first exit and initially look the same.
+
+| What reached the adapter later | Pairs |
+| --- | ---: |
+| Only the matching answer led to a write | 135 |
+| Only the altered answer led to a write | 1 |
+| Both wrote with different arguments | 3 |
+| Later write and public read differences excluded on matched steps | 1 |
+
+Six comparisons needed a previous quote from the competing press.
+In two others, a second field differed from the request on both sides.
+For PrintDesk, in 90 of 92 artwork and quantity comparisons, when both
+sides book on a common step the chosen field must agree. In `19f44bcc`
+either lane can change the quantity sent to the adapter while every
+public read on matched successful steps remains equal. In Pickup a
+changed station also reaches the adapter. Giving both runs the same
+later receipt can change the display. In Crates a different depot
+drops out of the calculation. A different stock count from that depot
+would be a different question.
+
+The runs from `9d13d2de` and `24869476` produced identical output.
+Each covered 25 related programs, 293 reply fields counting each exit,
+4,553 independently repeated Z3 answers and 280 SQLite runs. Two of
+the runs test the common receipt. A changed adapter call alone says
+nothing about successful delivery or the meaning of the new value.
+
 ### Can a receipt confirm another request?
 
 After `plan` and `single` run the following at the repository root.

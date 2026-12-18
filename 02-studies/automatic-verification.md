@@ -33,6 +33,30 @@ Consider a record with a saved count and two states, Ready and Waiting. One conj
 
 [Kicillof, Grieskamp, Tillmann and Braberman](https://www.microsoft.com/en-us/research/wp-content/uploads/2007/01/p1-kicillof.pdf) combine model-guided sequences with symbolic reasoning about concrete inputs. [Tillmann and de Halleux's Pex](https://www.microsoft.com/en-us/research/publication/pex-white-box-test-generation-for-net/) uses a program's observed path to guide the search for another test. A concrete failing run can settle a question that an approximation left open. A collection of passing tests generally leaves untried inputs.
 
+## Two executions of the same program
+
+One customer asks a printer for two copies. The quote comes back with
+three. A single trace can refute “every quote agrees with the order”.
+It takes a comparison to show that changing the quoted quantity *alone*
+can change a later booking while leaving the public display unchanged.
+
+[Clarkson and Schneider, *Hyperproperties*, theorem 2](https://www.cs.cornell.edu/fbs/publications/1813-9480.pdf)
+describe a reduction for safety conditions whose violations have finite
+evidence across at most a fixed number of traces. With two copies, a
+state can record both executions. An invariant can exclude pairs of
+states with different visible results under the chosen input relation.
+An observation that a booking has not appeared yet cannot establish it
+will never appear. The position or endpoint of the comparison matters.
+
+[Barthe, Crespo and Kunz, *Relational verification using product programs*](https://software.imdea.org/~jmcrespo/docs/FM2011.pdf)
+study how to combine the two control flows. Some steps proceed together
+and others can proceed on just one side. The choice of alignment matters
+even for identical source. A shared timer event can be a useful
+comparison point. If only one run has actually armed the timer, requiring
+the same next event on both runs can omit precisely the schedule of
+interest. A claim about matched successful decisions has a narrower
+scope than a claim about what users can observe on arbitrary executions.
+
 ## A previous program supplies a reference
 
 [SymDiff](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/paper-44.pdf) compares programs through Boogie. Its procedure matching controls which parameters and globals correspond. Its partial equivalence question asks whether terminating runs from equal inputs agree on their outputs. A hanging candidate needs a separate progress argument. A pair that agrees on the wrong result satisfies equality.
