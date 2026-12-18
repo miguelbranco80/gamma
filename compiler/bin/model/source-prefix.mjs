@@ -129,7 +129,11 @@ export function solve(script, bounds, timeout = 7000) {
 }
 
 export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, restrict) {
-  const paths = prefixes(plan, targets, bounds, gaps);
+  yield* pathProposals(plan, prefixes(plan,targets,bounds,gaps), report, gaps, bounds, restrict);
+}
+
+// Shared by callers which already selected concrete source paths.
+export function* pathProposals(plan, paths, report, gaps, bounds, restrict) {
   const { explored } = report;
   explored.paths = paths.length;
   if (!paths.length) { gaps.add("no prefix"); return; }

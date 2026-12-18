@@ -137,7 +137,7 @@ export async function search(compiler, file, p, term, witness) {
   // Every proposal goes through the same evaluator and SQLite transaction.
   async function byAdmission() {
     if (stats.sqlite>=bounds.sqlite) return;
-    for (const suggestion of admittedPaths(compiler,file,p,model,row,gaps)) {
+    for (const suggestion of admittedPaths(compiler,file,p,model,row,gaps,bounds)) {
       if (stats.admission>=admissionLimits.attempts || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
       proposal=suggestion;
       visited.clear();

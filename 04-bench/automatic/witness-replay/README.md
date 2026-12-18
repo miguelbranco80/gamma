@@ -45,10 +45,13 @@ event. Only the actual claim in a fresh store can supply the attempt
 and accept the response. A different history has to satisfy the entire
 witness. It appears as `other-execution`.
 
-Inspect `execution.admission`. The optional search considers at most
-six steps, twelve paths, eight assignments and 256 additional
-decisions. Its replays share the existing allowance of sixteen SQLite
-runs. See `execution.admission.other` for attempts using other paths.
+Inspect `execution.admission`. The general search covers up to six
+steps. A [repeated event](../../../compiler/bin/model/witness-repeat.mjs)
+can extend a selected path to the 32-step replay bound. Both searches
+share twelve paths, eight assignments and 256 additional decisions.
+Their replays share the existing allowance of sixteen SQLite runs.
+See `execution.admission.other` for different paths and `repeated` for
+the attempt to vary one loop count.
 Unsupported control paths, local peers, omitted predicates or inconsistent
 assignments can leave the example unresolved.
 
@@ -103,8 +106,14 @@ Only an edit at 0 ms can change the bit. The answer must arrive at 1 ms.
 The shorter model trace omits the edit. The joint search found all 24
 possible openings on different histories and retained all eight exclusions.
 Adding `!seen(Edit)` to the witness disqualifies the edited history.
-A [longer example](required.test.mjs) needs five edits between launch
-and reply. SQLite opens it, but this six-step search returns `E0828`.
+A [longer example](required.test.mjs) needs exactly five edits between
+launch and reply. The verifier can vary the number of edits, keeping
+the same branch and solving for new inputs and clocks on each pass.
+SQLite confirms all seven steps. The otherwise identical example with
+31 edits takes 33 steps. It works in SQLite but remains `E0828`.
+This extra search considers up to four patterns in two seconds of
+solver time. It requires a caller update that stays in the same state
+and sends nothing.
 
 ### Could an older request open the door?
 

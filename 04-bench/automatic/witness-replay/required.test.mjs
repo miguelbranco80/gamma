@@ -444,7 +444,7 @@ test("a different schedule can establish the example, only when the complete wit
   assert.deepEqual(replacement.rows.map(r=>r.status),["Cancelled","Settled"]);
 });
 
-test("an alternative beyond the common six-step proposal bound stays unconfirmed",async t=>{
+test("a repeated edit can establish an example beyond six steps, up to the replay bound",async t=>{
   const {dir,save,run}=workspace(t);
   const threshold=n=>change("stay Pending(count + 1)")
     .replace("Pending(Bool)","Pending(Nat)").replace("state Pending(manual)","state Pending(count)")
@@ -456,21 +456,51 @@ test("an alternative beyond the common six-step proposal bound stays unconfirmed
   const reached=run(["Example_opens"],0).witnesses[0].execution;
   assert.equal(reached.status,"other-execution");
   assert.equal(reached.inputs.length,6);
+  assert.equal(reached.admission.repeated,undefined);
+  for (const n of [5,31]) {
+    save("office.gamma",threshold(n));
+    const r=run(["Example_opens"],n===5?0:1);
+    const [w]=r.witnesses,e=w.execution;
+    assert.deepEqual(w.trace.map(s=>s.event),["init","Desk.check::Released"]);
+    const {explored,limits,other,repeated}=e.admission;
+    assert.equal(limits.steps,6);
+    assert.equal(repeated.limits.steps,e.bounds.steps);
+    assert.ok(explored.paths+other.explored.paths+repeated.explored.paths<=limits.paths);
+    assert.ok(explored.assignments+other.explored.assignments+repeated.explored.assignments<=limits.assignments);
+    assert.ok(e.explored.admission<=limits.attempts && e.explored.sqlite<=e.bounds.sqlite);
+    if (n===5) {
+      assert.equal(e.status,"other-execution");
+      assert.deepEqual(e.inputs.map(i=>i.event?.kind),[undefined,...Array(n).fill("Edit"),"Desk.check::Released"]);
+      assert.equal(e.inputs.at(-1).atMs,1);
+      assert.equal(e.inputs.at(-1).event.payload,2);
+      assert.equal(e.rows[0].status,"Settled");
+      assert.equal(e.proof.holds,true);
+    } else {
+      assert.deepEqual(r.diagnostics.map(d=>d.code),["E0828"]);
+      assert.ok(e.gaps.includes("steps") && e.gaps.includes("no repeated prefix"));
+      assert.equal(e.explored.sqlite,0);
+    }
+    // The same independent SQLite execution works at BOTH lengths.
+    const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
+    let now=0;
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"longer",nowMs:()=>now});
+    try {
+      db.createInstance(m,"id",{requested:1});
+      const [{attemptId,claimGen}]=db.claimPendingOutbox("id",now,m.protocol.command);
+      for (let i=0;i<n;i++) db.dispatchEvent(m,"id",{kind:"Edit"});
+      now=1;
+      const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId,claimGen,payload:2});
+      assert.equal(step.state.tag,"Open");
+    } finally { db.close(); }
+  }
+
   save("office.gamma",threshold(5));
-  const longer=run(["Example_opens"],1);
-  assert.deepEqual(longer.diagnostics.map(d=>d.code),["E0828"]);
-  assert.ok(longer.witnesses[0].execution.gaps.includes("steps"));
-  const {bindings:{clearanceMachine:m}}=await compile(gamma,join(dir,"office.gamma"));
-  let now=0;
-  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"longer",nowMs:()=>now});
-  try {
-    db.createInstance(m,"id",{requested:1});
-    const [{attemptId,claimGen}]=db.claimPendingOutbox("id",now,m.protocol.command);
-    for (let i=0;i<5;i++) db.dispatchEvent(m,"id",{kind:"Edit"});
-    now=1;
-    const step=db.dispatchEvent(m,"id",{kind:"Desk.check::Released",attemptId,claimGen,payload:2});
-    assert.equal(step.state.tag,"Open");
-  } finally { db.close(); }
+  save("owner.policy",opening.replace('"open"', '"open" && !seen(Edit)'));
+  const denied=run(["Example_opens"],1);
+  assert.deepEqual(denied.diagnostics.map(d=>d.code),["E0828"]);
+  const attempt=denied.witnesses[0].execution;
+  assert.ok(attempt.admission.repeated.explored.assignments>0);
+  assert.equal(attempt.explored.sqlite,0);
 });
 
 test("a live reply can use a second field only after establishing and preserving the relation",t=>{
