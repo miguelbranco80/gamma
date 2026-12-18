@@ -897,3 +897,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 825. [A bus for eighteen](2026-12-18-a-bus-for-eighteen.md) A quote describes fourteen passengers and twenty seats. The corrected party has eighteen. Two incorrect bookings had identical short reviews.
 826. [What was pending when the depot replied?](2026-12-18-what-was-pending-when-the-depot-replied.md) Keep both orders in the same replay and print the numbers on short paths.
 827. [Three pieces or four?](2026-12-18-three-pieces-or-four.md) Keep the studio record and receipt fixed and let one caller speak during lookup.
+828. [Which count must agree?](2026-12-18-which-count-must-agree.md) Use induction to keep a caller's revisions separate from the amount actually ordered.

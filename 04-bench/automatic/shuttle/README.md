@@ -103,3 +103,44 @@ of two calls to the same service. An incomplete build reference,
 omitted enforcement or a stale replay digest suppresses the detail.
 Long values or paths may still get the compact summary. These counts
 measure what a reader can reconstruct. Reading time remains unmeasured.
+
+## Which count is required?
+
+Run `node --test 04-bench/automatic/shuttle/correction.test.mjs`.
+This [induction](../../../compiler/bin/model/correction-history.mjs)
+keeps two extra numbers in the proof. One begins at the launch value
+and changes after every handled correction. The other remembers the
+argument of an actual queue. A separate counter records how often that
+operation has been queued. Nothing is stored in the running machine.
+
+The [queries](../../../compiler/bin/model/correction-proof.mjs) ask
+whether a committed decision could queue any other value. They then
+look for a decision that takes the selected exit without its conditions
+and a decision that meets all the conditions yet takes a different
+exit. Exact means both searches for a difference were unsatisfiable.
+
+For the seven programs, let L be the latest handled count or the
+initial count before any correction. All rows concern committed
+Offered in Finding and Confirmed in Booking. The queue must have no
+earlier booking and the confirmation must have exactly one.
+
+| Program | Asked must equal | Capacity must cover | Order equals | Ready exactly when the confirmed count is |
+| --- | --- | --- | --- | --- |
+| Base and reversed | Initial | L | L | Equal to the order |
+| Original | Initial | L | Initial | Equal to L |
+| Capacity | Initial | L | Offered seats | Equal to L |
+| Old fit | Initial | Initial | L | Equal to the order |
+| New echo | L | L | L | Equal to the order |
+| Partial | Initial | L | L | At most the order |
+
+Every row is checked without the other programs. One guard may make
+two equations true. In Original the order equals both the initial count
+and the depot's echo. An equation alone says nothing about which
+operand was copied.
+
+[Controls](correction.test.mjs) include corrections for another trip, a
+special case at 47 and an additional condition on the bus name. A
+necessary condition can still be insufficient. The checks consider
+valid committed decisions after a fresh start. They cannot establish
+that a given path can actually run, that another system honors a
+request, or that the school wants that particular rule.
