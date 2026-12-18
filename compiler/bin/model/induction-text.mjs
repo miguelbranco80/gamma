@@ -4,6 +4,7 @@ import { rankingChanges } from "./ranking-text.mjs";
 import { outgoingMessages, outgoingChanges } from "./outgoing-text.mjs";
 import { requestLimitMessages, requestLimitChanges } from "./request-limit-text.mjs";
 import { tagSlot } from "./induction-logic.mjs";
+import { redundantBoolean } from "./prerequisites.mjs";
 
 const stateField = k => k === "saved" || k.startsWith("saved.");
 const label = k => typeof k === "string" ? k.replace(/^saved\.(?!#)/, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
@@ -32,6 +33,7 @@ export function predicate(f, event) {
   let a = input(f.a, event);
   const b = input(f.b, event);
   if (tagSlot(a)) return tagTest(a,b);
+  if (f.op === "implies") return "(if " + a + " then " + b + ")";
   if (f.op === "or") return "(" + a + " or " + b + ")";
   if (f.op === "orNot") return "(" + a + " = false or " + b + " = false)";
   if (f.plus) a += " + " + input(f.plus, event);
@@ -230,8 +232,7 @@ function compareRules(old, next, added) {
     const now = [...(after?.facts ?? []), ...(state?.facts ?? [])];
     for (const f of before.facts) {
       if (now.some(g => implies(g, f))) continue;
-      if ((f.op === "or" || f.op === "orNot") && now.some(g => [f.a, f.b].includes(g.a) &&
-        g.op === "==" && g.b === (f.op === "or"))) continue;
+      if (redundantBoolean(f,now)) continue;
       changes.push({ kind: added ? "additional-prerequisite" : "prerequisite", basis: "source",
         subject: subject(before), fact: f, lines: added ? before.lines : after?.lines,
         text: (added ? "New proof of " : "Lost proof of ") + predicate(f, before.event) });

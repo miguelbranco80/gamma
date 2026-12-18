@@ -17,6 +17,7 @@ export function holds(vars, { a, op, b, shift = 0, plus }) {
   const x = plus ? "(+ " + left + " " + vars[plus] + ")" : left;
   if (op === "or") return "(or " + x + " " + y + ")";
   if (op === "orNot") return "(or (not " + x + ") (not " + y + "))";
+  if (op === "implies") return "(=> " + x + " " + y + ")";
   const rhs = shift ? "(+ " + y + " " + number(shift) + ")" : y;
   return "(" + (op === "==" ? "=" : op === "!=" ? "distinct" : op) + " " + x + " " + rhs + ")";
 }

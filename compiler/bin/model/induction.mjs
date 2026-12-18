@@ -368,6 +368,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
   if (!statesOnly && stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
+  if (stats.prerequisites?.skippedImplications) gaps.push("Skipped " + stats.prerequisites.skippedImplications + " Boolean implications at the search limit");
   const proof = certify(model, version, out, statesOnly ? "witness-states.smt2" : "induction.smt2");
   const all = [...states.values()];
   if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };

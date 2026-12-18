@@ -30,13 +30,23 @@ function* guesses(fields, numbers) {
   }
 }
 
+// A literal or equality can already rule out the missing assignment.
+// Use the same test when comparing two independently proved fact lists.
+export function redundantBoolean(f, facts) {
+  if (f.op === "implies") return facts.some(g => g.op === "==" && (
+    g.a === f.a && (g.b === false || g.b === f.b) ||
+    g.a === f.b && (g.b === true || g.b === f.a)));
+  if (f.op === "or" || f.op === "orNot")
+    return facts.some(g => [f.a,f.b].includes(g.a) && g.op === "==" && g.b === (f.op === "or"));
+  return false;
+}
+
 function compress(facts, known) {
   const fs = compact(facts);
   // Remove weaker presentations of the same comparison.
   return fs.filter(f => {
     if (typeof f.b === "string") {
-      if (f.op === "or" || f.op === "orNot") return !fs.some(g =>
-        (g.a === f.a || g.a === f.b) && g.op === "==" && g.b === (f.op === "or"));
+      if (redundantBoolean(f,fs)) return false;
     }
     if (f.plus) {
       const bound = k => [...fs, ...known].find(g => g.a === k && !g.plus && g.op === f.op && typeof g.b === "number")?.b;
@@ -104,12 +114,24 @@ export function prerequisites(model, check, stats) {
   }
   // Reserve space for all original groups before spending any remaining
   // budget on new probes. A skipped number never drops a route.
-  for (const { h,pre,parts,fields,key,options } of selected) {
+  for (const { parts,fields,options } of selected) {
     const extra = model.hints.extra(parts.map(p => p.s.r));
     for (const f of guesses(fields,extra)) if (Number.isSafeInteger(f.b)) {
       if (totals.guesses >= limit.guesses) { model.hints.stats.truncated++; break; }
       options.push(f);
       totals.guesses++;
+    }
+  }
+  // Reuse the Boolean pairs already selected for disjunction. Spend
+  // only spare slots, and always test both directions as a pair.
+  for (const { h,pre,parts,key,options } of selected) {
+    for (const { a,b } of options.filter(f => f.op === "or")) {
+      if (totals.guesses + 2 > limit.guesses) {
+        totals.skippedImplications = (totals.skippedImplications ?? 0) + 2;
+        continue;
+      }
+      options.push({a,op:"implies",b},{a:b,op:"implies",b:a});
+      totals.guesses+=2;
     }
     const id = "group" + pending.length;
     const any = or(parts.map(({ s, when }) => and([s.id, when])));

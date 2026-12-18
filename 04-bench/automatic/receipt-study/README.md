@@ -55,6 +55,38 @@ assignments, 24 scalar fields, 192 questions or 16 examples. Silence
 leaves the question open. A check missing from *both* paths cannot
 be found this way.
 
+## Two flags and every pair of rules
+
+The [generator](all-pairs.mjs) makes all 16 possible binary decisions
+on two flags. Choose one decision for the direct reply and independently
+choose another for the lookup. That gives 256 programs with one write,
+one lookup and two terminal strings. The expected answer for each of
+the four inputs is a bit in an integer. An independent adapter checks
+the compiled machine on all eight direct and timeout inputs per program.
+
+For each pair, start at any receipt where both routes produce the
+same outcome. Flip either flag. Count a distinction once per original
+outcome, changed route and changed field. There are 480 such distinctions
+in 224 programs. The other 32 programs split evenly between identical
+answers everywhere and opposite answers everywhere.
+
+| One-file entry rules | Programs with a confirmed distinction | Distinctions confirmed on both loss paths |
+| --- | ---: | ---: |
+| Before mixed Boolean clauses (`ee54665d`) | 212 / 224 | 416 / 480 |
+| Also try `if left then right` and its converse | 224 / 224 | 480 / 480 |
+
+For example, one exit accepts three of the four combinations. It
+excludes just `left = true, right = false`. The [source proof](../../../compiler/bin/model/prerequisites.mjs)
+now tries both directions of implication using the remaining question
+budget. The [CI check](implication.test.mjs) compares both exit conditions
+for all 16 tables with the integer oracle. It swaps the implication in
+each of two solver scripts and requires a counterexample. The full
+run adds 2,048 adapter runs and 3,840 SQLite histories for the matched
+comparisons. These counts are exhaustive only for this two-flag family.
+
+Run the full comparison from the repository root with
+`node 04-bench/automatic/receipt-study/all-pairs.mjs`.
+
 ## Reproduce
 
 Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
@@ -62,7 +94,7 @@ Use Node 24, Rust and Z3 on PATH. Run these commands from the repository root.
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

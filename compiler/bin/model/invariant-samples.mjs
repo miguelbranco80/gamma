@@ -44,7 +44,8 @@ export function inspectFact(vars, fact) {
     return { fact, left, right };
   }
   const holds = { "==": left === right, "!=": left !== right, "<=": left <= right, ">=": left >= right,
-    "<": left < right, ">": left > right, "or": left || right, "orNot": !left || !right };
+    "<": left < right, ">": left > right, "or": left || right, "orNot": !left || !right,
+    "implies": !left || right };
   if (!Object.hasOwn(holds, op) || !holds[op]) return { fact, left, right };
 }
 
