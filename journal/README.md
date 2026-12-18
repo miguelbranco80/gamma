@@ -829,3 +829,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 757. [Both backends swapped the floors](2026-12-18-both-backends-swapped-the-floors.md) A deliberately broken compiler produced a valid proof of the wrong call. Check the shared tree against the source.
 758. [One integer disagrees](2026-12-18-one-integer-disagrees.md) An independently translated guard catches the exact value missed by the startup examples.
 759. [Which helper did we call?](2026-12-18-which-helper.md) Independent evaluation through nested calls and record fields raised branch coverage to 472 of 646.
+760. [The same handler can read two different words](2026-12-18-two-different-words.md) A new cross-check made a valid exclusion disappear. Keep the separate sequence proof intact.

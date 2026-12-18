@@ -12,7 +12,10 @@ try {
   const plan = JSON.parse(readFileSync(0, "utf8"));
   plan.digest = hash(plan.source);
   checkDecisions(plan);
-  checkSourceGuards(plan);
+  // The word witness has its own sequence variables and equations.
+  // Those equations are outside the additional scalar comparison.
+  // Never use them as premises for a claim of independent agreement.
+  if (!/^\(declare-const w\d+_\d+ \(Seq Int\)\)$/m.test(plan.smt)) checkSourceGuards(plan);
   delete plan.source;
   const dir = process.argv[2];
   const result = induct(plan, dir, { statesOnly: true });

@@ -2711,6 +2711,12 @@ Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/w
 
 A [word guard](../../compiler/src/refine/scalar/induction/words.rs) can make one result impossible. No `x` spells `"ab"` when repeated twice. Two independent fields can. The same check applies if a helper takes the two arguments or a Boolean local names the decision. The [tests](witness-results.test.mjs) split literals at every UTF-16 boundary including the middle of an emoji, add a value outside the literal, and check the resulting set of committed answers. The [controls](witness-source.test.mjs) also exercise the same event twice with different inputs and a solver interrupted during the final proof. No exclusion follows from a failed search for example inputs.
 
+Witness checks that add variables for whole words keep their own sequence
+equations. The extra [scalar comparison](#could-a-test-be-wrong-by-one)
+does not certify these equations. Requiring the sequence declarations
+to look like scalar definitions used to discard a valid exclusion when
+one handler ran twice.
+
 Try `enter Done(decide(x))` where `decide` returns the enum. The [exporter](../../compiler/src/codegen_tla/views/returns.rs) follows local helpers, including aliases inside their bodies. The [source check](witness-source.test.mjs) independently asks which constructors can be returned. For `x + x == "ab"` it refutes the requested result even when TLC chose it. For `"aa"` an execution confirms it. The [reply tests](public-answers.test.mjs) compare each immediate and saved decision against the generated code. If one branch merely passes through an arbitrary enum parameter, the terminal loses its automatic constructor projection. A policy requiring the missing projection fails with `E0823`.
 
 The same check works for `let answer = decide(x)` followed by `enter Done(answer)`. The model uses the original value of `x`. Try `node --test 04-bench/automatic/public-answers.test.mjs`. A [test](public-answers.test.mjs) keeps a copy of an earlier answer, flips a reply field, reuses both names and commits the copy. A binding inside a branch can hide a previous result only within that branch.
