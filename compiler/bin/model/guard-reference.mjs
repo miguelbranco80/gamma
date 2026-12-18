@@ -58,7 +58,7 @@ export function conditions(plan,define,{freshText=false}={}) {
   let work=0;
   function validate(inputs,env) {
     const tests=[],enums=new Map();
-    for (const [k,type,rules] of inputs) {
+    for (const [k,type,rules,records=[]] of inputs) {
       const v=env.get(k);
       if (v?.type!==typeOf(type)) return;
       const selected=active(env,k);
@@ -71,6 +71,15 @@ export function conditions(plan,define,{freshText=false}={}) {
       // Raw storage for unused numeric slots stays within the
       // primitive range. Alias restrictions only apply if present.
       if (v.type==="Int") tests.push(bound(v.id,!["Int","Instant"].includes(type)));
+      for (const [root,rule] of records) {
+        const present=active(env,root);
+        if (!present) return;
+        const local=new Map();
+        bind(local,"self",fields(env,root));
+        const test=expression(rule,local,null);
+        if (test?.type!=="Bool") return;
+        tests.push("(=> "+present+" "+and(test.safe,test.id)+")");
+      }
       for (const rule of rules) {
         // A refined alias can belong to a different module. Leave
         // calls in its predicate open until its owner is represented.

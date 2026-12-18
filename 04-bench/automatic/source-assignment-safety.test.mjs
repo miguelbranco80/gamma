@@ -223,3 +223,81 @@ test("a possible append still exposes an incorrect projected value",async t=>{
   updates.saved="0";
   assert.throws(()=>compare(p),CoverageError);
 });
+
+const windows=`type Span { low: Int, high: Int }
+type Ordered = Span where self.low <= self.high
+type Window = Ordered where self.high - self.low <= 5`;
+
+test("both record restrictions count even when a narrow test is the only way to finish",async t=>{
+  for (const [condition,v] of [
+    ["v.low > v.high",{low:6,high:5}],
+    ["v.high - v.low > 5",{low:0,high:6}],
+  ]) {
+    const {p,launch}=await fixture(t,"let n = if "+condition+" { 0 } else { 1/0 } enter Done(n)",
+      {decl:windows,out:"(Int)",type:"Window"});
+    assert.throws(()=>launch(v),RefinementError);
+    assert.throws(()=>launch({low:0,high:5}),ArithmeticError);
+    counts(p,0,1);
+  }
+});
+
+test("the record belongs to the chosen option payload only",async t=>{
+  const decl=windows+"\nfn size(v: Option<Window>) -> Int { match v { Some(b) => b.high-b.low None => -1 } }";
+  const {p,launch,updates}=await fixture(t,"enter Done(size(v))",{decl,out:"(Int)",type:"Option<Window>"});
+  assert.equal(launch({tag:"None"}),-1);
+  assert.equal(launch({tag:"Some",value:{low:1,high:6}}),5);
+  assert.throws(()=>launch({tag:"Some",value:{low:1,high:7}}),RefinementError);
+  counts(p,1,0);
+  updates.saved="0";
+  assert.throws(()=>compare(p),CoverageError);
+});
+
+test("a missing option never has to inhabit its empty record type",async t=>{
+  const decl=windows+"\ntype Impossible = Window where self.low > self.high";
+  const {p,launch}=await fixture(t,"enter Done(v)",{decl,out:"(Option<Impossible>)",type:"Option<Impossible>"});
+  assert.deepEqual(launch({tag:"None"}),{tag:"None"});
+  assert.throws(()=>launch({tag:"Some",value:{low:1,high:1}}),RefinementError);
+  counts(p,1,2);
+});
+
+test("the mix desk must keep the incoming revision when it wins",()=>{
+  const file=join(import.meta.dirname,"../exp13-radio/original.gamma");
+  const p=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:8<<20}));
+  counts(p,67,0);
+  for (const seat of ["Opener","Feature","Closer"]) {
+    const q=structuredClone(p);
+    const h=q.handlers.find(h=>h.event==="Set"+seat);
+    const field="saved."+seat.toLowerCase()+".revision";
+    assert.ok(h.vars[field]);
+    h.routes[0].updates[field]=h.vars[field];
+    assert.throws(()=>compare(q),new RegExp("Set"+seat+".*"+field));
+  }
+});
+
+test("division inside a whole-record rule uses checked truncation and short circuiting",async t=>{
+  for (const allowZero of [false,true]) {
+    const decl="type Ratio { num: Int, den: Int }\ntype Rule = Ratio where "+
+      (allowZero?"self.den == 0 || ":"")+"self.num / self.den == -2";
+    const {p,launch}=await fixture(t,"enter Done(v)",{type:"Ratio",out:"(Rule)",decl});
+    assert.deepEqual(launch({num:-5,den:2}),{num:-5,den:2});
+    assert.throws(()=>launch({num:-5,den:1}),RefinementError);
+    if (allowZero) assert.deepEqual(launch({num:3,den:0}),{num:3,den:0});
+    else assert.throws(()=>launch({num:3,den:0}),ArithmeticError);
+    counts(p,2,0);
+    const h=p.handlers[0],r=h.routes[0];
+    r.updates["saved.num"]="(ite (= "+h.vars["start.v.den"]+" 0) (+ "+
+      h.vars["start.v.num"]+" 1) "+h.vars["start.v.num"]+")";
+    if (allowZero) assert.throws(()=>compare(p),/saved\.num/);
+    else counts(p,2,0);
+  }
+});
+
+test("an overflowing record predicate cannot witness a successful assignment",async t=>{
+  const {p,launch}=await fixture(t,"enter Done(v)",{
+    type:"Span",out:"(Window)",decl:windows,
+  });
+  const limit=Number.MAX_SAFE_INTEGER;
+  assert.throws(()=>launch({low:-limit,high:limit}),ArithmeticError);
+  assert.deepEqual(launch({low:limit-5,high:limit}),{low:limit-5,high:limit});
+  counts(p,2,0);
+});

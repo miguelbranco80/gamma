@@ -177,13 +177,60 @@ fn decision(p: &Program, block: &Block) -> Option<String> {
     ))
 }
 
+struct Slot {
+    key: String,
+    ty: String,
+    predicates: Vec<String>,
+    // A rule on an enclosing record is attached once, on its first
+    // scalar. Its own root determines whether the record is present.
+    records: Vec<(String, String)>,
+}
+
+impl Slot {
+    fn new(key: &str, ty: &str, predicates: &[String]) -> Self {
+        Self {
+            key: key.into(),
+            ty: ty.into(),
+            predicates: predicates.to_vec(),
+            records: Vec::new(),
+        }
+    }
+
+    fn json(&self) -> String {
+        let extra = if self.records.is_empty() {
+            String::new()
+        } else {
+            let rules: Vec<_> = self
+                .records
+                .iter()
+                .map(|(root, rule)| format!("[{},{rule}]", string(root)))
+                .collect();
+            format!(",[{}]", rules.join(","))
+        };
+        format!(
+            "[{},{},[{}]{extra}]",
+            string(&self.key),
+            string(&self.ty),
+            self.predicates.join(",")
+        )
+    }
+}
+
 #[derive(Default)]
 struct Inputs {
-    declarations: Vec<String>,
+    declarations: Vec<Slot>,
     names: Vec<String>,
 }
 
 impl Inputs {
+    fn json(&self) -> String {
+        self.declarations
+            .iter()
+            .map(Slot::json)
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
     fn bind(&mut self, name: &str, slot: &str) {
         self.names
             .push(format!("[{},{}]", string(name), string(slot)));
@@ -209,10 +256,8 @@ impl Inputs {
         if self.declarations.len() >= 64 {
             return None;
         }
-        self.declarations.push(format!(
-            r#"[{},"Bool",[]]"#,
-            string(&format!("{key}.#is{tag}"))
-        ));
+        self.declarations
+            .push(Slot::new(&format!("{key}.#is{tag}"), "Bool", &[]));
         Some(())
     }
 
@@ -259,12 +304,7 @@ impl Inputs {
             ty.name.as_str(),
             "Int" | "Nat" | "Duration" | "Instant" | "Bool" | "String" | "AttemptId"
         ) {
-            self.declarations.push(format!(
-                "[{},{},[{}]]",
-                string(key),
-                string(&ty.name),
-                predicates.join(",")
-            ));
+            self.declarations.push(Slot::new(key, &ty.name, predicates));
             return Some(());
         }
         // An ambiguous import, an unsupported payload or an unknown
@@ -282,8 +322,16 @@ impl Inputs {
             return None;
         }
         match def {
-            TypeDecl::Record { fields, .. } if predicates.is_empty() => {
-                self.fields(p, key, fields, depth + 1)
+            TypeDecl::Record { fields, .. } => {
+                let start = self.declarations.len();
+                self.fields(p, key, fields, depth + 1)?;
+                if !predicates.is_empty() {
+                    let slot = self.declarations.get_mut(start)?;
+                    for rule in predicates.iter() {
+                        slot.records.push((key.into(), rule.clone()));
+                    }
+                }
+                Some(())
             }
             TypeDecl::Enum { variants, .. } if predicates.is_empty() => {
                 for arm in variants {
@@ -382,10 +430,10 @@ fn row(
         ("null".into(), "null".into())
     };
     inputs.bind("now", "now");
-    inputs.declarations.push(r#"["now","Instant",[]]"#.into());
+    inputs.declarations.push(Slot::new("now", "Instant", &[]));
     Some(format!(
         r#"{{"state":{state},"event":{event},"line":{line},"inputs":[{}],"bindings":[{}],"tree":{tree}}}"#,
-        inputs.declarations.join(","),
+        inputs.json(),
         inputs.names.join(",")
     ))
 }
@@ -430,8 +478,8 @@ fn function(owner: &Program, f: &FnDecl) -> Option<String> {
         string(&owner.module_name),
         string(&f.name),
         names.join(","),
-        params.declarations.join(","),
-        result.declarations.join(","),
+        params.json(),
+        result.json(),
         expression(&f.body)?
     ))
 }

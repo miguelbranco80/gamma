@@ -14,8 +14,8 @@ pub(crate) fn source(p: &Program, v: &ViewDecl, a: &ViewArm) -> Option<String> {
     result.scalar(p, &v.name, &v.result, 0, &mut vec![])?;
     Some(format!(
         r#"{{"inputs":[{}],"result":[{}],"value":{}}}"#,
-        inputs.declarations.join(","),
-        result.declarations.join(","),
+        inputs.json(),
+        result.json(),
         expression(&a.value)?
     ))
 }

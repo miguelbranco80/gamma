@@ -47,7 +47,7 @@ pub(super) fn steps(p: &Program, block: &[Stmt]) -> String {
                 if let Some(ty) = annotation {
                     let mut fields = Inputs::default();
                     decl = if fields.scalar(p, "local", ty, 0, &mut vec![]).is_some() {
-                        format!(r#","type":[{}]"#, fields.declarations.join(","))
+                        format!(r#","type":[{}]"#, fields.json())
                     } else {
                         r#","type":null"#.into()
                     };
@@ -132,11 +132,7 @@ pub(super) fn schemas(p: &Program) -> String {
         for s in &v.states {
             let mut fields = Inputs::default();
             if fields.payload(p, "saved", &s.payload).is_some() {
-                states.push(format!(
-                    "[{},[{}]]",
-                    string(&s.tag),
-                    fields.declarations.join(",")
-                ));
+                states.push(format!("[{},[{}]]", string(&s.tag), fields.json()));
             }
         }
     }
@@ -201,14 +197,14 @@ pub(super) fn schemas(p: &Program) -> String {
                 let mut answer = Inputs::default();
                 if let [r] = replies.as_slice() {
                     if answer.payload(p, "reply", &r.payload).is_some() {
-                        reply = format!(r#","reply":[{}]"#, answer.declarations.join(","));
+                        reply = format!(r#","reply":[{}]"#, answer.json());
                     }
                 }
             }
             sends.push(format!(
                 r#"[{key},{{"names":[{}],"kind":"{kind}","fields":[{}],"immediate":[{}]{reply}}}]"#,
                 names.join(","),
-                fields.declarations.join(","),
+                fields.json(),
                 immediate.join(",")
             ));
         }

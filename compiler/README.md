@@ -96,7 +96,7 @@ parameters, locals and defining module, even when the result selects
 another branch. For assembled strings we compare the same computation
 on both sides under consistent concatenations and constrain evaluated appends by their UTF-16 contents and lengths. The comparison assumes
 neither that a provider sent the right text nor that it will accept it.
-Plain aliases of `Option` and `Result` preserve the active tag and its payload. A predicate on a whole sum can still leave the comparison open.
+Plain aliases of `Option` and `Result` preserve the active tag and its payload. A [predicate on a record](../04-bench/automatic/README.md#where-does-the-record-rule-apply) uses its own members, including checked arithmetic, only when the enclosing value is present. A predicate on a whole sum or an unresolved call in a predicate can still leave the comparison open.
 A disagreement stops review. An empty domain earns
 no credit. See `evidence.currentInduction.guards` for the number of
 branching handlers checked and [the experiment](../04-bench/automatic/README.md#could-a-test-be-wrong-by-one).

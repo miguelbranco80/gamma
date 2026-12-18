@@ -2915,6 +2915,33 @@ The source comparison trusts parsing, type checking, the primitive
 domains and Z3. It does not simulate resource exhaustion, runtime
 authorization, delivery, host code or a database transaction.
 
+### Where does the record rule apply?
+
+In [MixDesk](../exp13-radio/original.gamma), `Sheet` permits revision
+zero. `Submission` requires a positive revision. The desk starts with
+empty sheets. It accepts a new sheet only when its revision is later
+than the saved one. Applying the rule to the saved sheets would
+silently discard the first edit.
+
+The independent comparison keeps the original record path for each
+predicate, including predicates inherited through aliases. It binds
+`self` to all the members at that path. A rule on the record inside an
+option runs only when the option is present. A missing option can still
+be stored when no record could satisfy the rule.
+
+The [record tests](source-assignment-safety.test.mjs) exercise ordered
+intervals of width at most five. They include overflow, signed division,
+a zero denominator and a short circuit that avoids it. The
+[branch control](guard-source.test.mjs) changes only the solver to
+require width at most four. Width five exposes the conflict.
+The MixDesk controls change each of the three edits into a silent
+no-op. All fail. The unedited program compares all 67 positions.
+
+```sh
+node --test 04-bench/automatic/{guard-source,source-assignment-safety}.test.mjs
+node 04-bench/automatic/guard-source-audit.mjs --assignments --mutate 04-bench/exp13-radio/original.gamma
+```
+
 ### Which calculations can actually run?
 
 A program reads a number `v` and issues a request with `timeout: v - v`.

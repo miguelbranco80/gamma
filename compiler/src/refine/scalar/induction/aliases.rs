@@ -102,16 +102,18 @@ pub(super) fn record<'a>(p: &'a Program, name: &'a str) -> Option<Record<'a>> {
 }
 
 // A predicate sees the final members under self, never caller bindings.
-// Keep the scalar predicate fragment, adding direct field projections.
+// Direct projections and arithmetic use the scalar evaluator below.
+// Require its safety condition as well as the predicate. A throwing
+// subtraction or division cannot admit a record.
 fn simple(e: &Expr) -> bool {
     match e {
         Expr::Field { base, .. } => matches!(&**base, Expr::Ident { name, .. } if name == "self"),
         Expr::Ident { .. } => false,
-        Expr::UnaryOp { op, expr, .. } if op == "!" => simple(expr),
+        Expr::UnaryOp { op, expr, .. } if op == "!" || op == "-" => simple(expr),
         Expr::BinOp { op, lhs, rhs, .. } => {
             matches!(
                 op.as_str(),
-                "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">="
+                "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">=" | "+" | "-" | "*" | "/"
             ) && simple(lhs)
                 && simple(rhs)
         }

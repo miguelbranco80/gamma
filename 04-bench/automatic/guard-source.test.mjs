@@ -386,3 +386,25 @@ machine Generic(x: Int, extra: Marker) {
   assert.equal(result.guards.branches,1);
   assert.equal(result.guards.checked,1);
 });
+
+test("a guard can rely on both record predicates but no stronger one",t=>{
+  const file=join(temp(t),"window.gamma");
+  writeFileSync(file,`module WindowTest
+version 1
+type Span { low: Int, high: Int }
+type Ordered = Span where self.low <= self.high
+type Window = Ordered where self.high - self.low <= 5
+states v1 { terminal Equal terminal Wider }
+machine WindowTest(x: Window) {
+  init() => if x.low == x.high { enter Equal } else { enter Wider }
+}
+`);
+  const p=raw(file),h=p.handlers[0];
+  const low=h.vars["start.x.low"],high=h.vars["start.x.high"];
+  const narrow=limit=>"(and (<= "+low+" "+high+") (<= (- "+high+" "+low+") "+limit+"))";
+  assert.equal(compare(p).checked,1);
+  h.valid=narrow(5);
+  assert.equal(compare(p).checked,1);
+  h.valid=narrow(4);
+  assert.throws(()=>compare(p),/Solver branches disagree.*init/);
+});
