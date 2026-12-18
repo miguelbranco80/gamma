@@ -64,8 +64,9 @@ function comparisons(output,queue) {
 function example(c,queue,operation,obs) {
   const offer=Object.entries(obs.offered).map(([k,v])=>field(k)+" "+v).join(", ");
   const launch=reserved(tail(c.start))?wire(c.start):tail(c.start);
+  const result=obs.quiet?obs.to+" without a new request":operation+" "+obs.sent;
   return "SQLite · "+launch+" "+obs.start+" → "+caller(c.event)+" "+obs.revisions.join(", then ")+
-    " → "+tag(queue.event)+"("+offer+") → "+operation+" "+obs.sent+".";
+    " → "+tag(queue.event)+"("+offer+") → "+result+".";
 }
 
 function alternatives(q) {
@@ -80,6 +81,10 @@ function alternatives(q) {
     if (n!==first.observed.offered[k] && same(t.calls,first.calls) &&
         same(t.commits.slice(0,-1),first.commits.slice(0,-1)) &&
         same(t.commits.at(-1).input,{...prior,event})) {
+      if (t.observed.quiet) {
+        changes.push(n+" → "+t.observed.to+" without a new request");
+        continue;
+      }
       const note=sent!==latest && sent!==n?" (neither amount)":sent>latest?" (above latest)":sent>n?" (above "+other+")":"";
       changes.push(n+" → queued "+sent+note);
     } else histories.push(example(choice,queue,operation,t.observed));

@@ -36,12 +36,13 @@ function facts(row,data,yes,inputs) {
 
 export function auditCorrection({operation,sent,choice,rows},{commits,requests,calls}) {
   const ack=calls.length===2,at=commits.length-(ack?2:1);
-  checkEarly((at===2 || at===3) && calls.length===(ack?2:1) && requests.length===2,
+  const quiet=!ack && requests.length===1;
+  checkEarly((at===2 || at===3) && calls.length===(ack?2:1) && (quiet || requests.length===2),
     "Expected corrections between one read and one write");
   const [quote,write]=requests,[queue,...ends]=rows;
   const init=commits[0].input.init;
-  checkEarly(init && queue.event.split("::")[0]===quote.kind && operation===write.kind &&
-    quote.readonly===true && write.readonly===false,"Changed correction operations");
+  checkEarly(init && queue.event.split("::")[0]===quote.kind && quote.readonly===true &&
+    (quiet || operation===write.kind && write.readonly===false),"Changed correction operations");
   for (const [i,q] of requests.entries()) {
     const id=i+1,claimed=!i || ack;
     equal([q.attemptId,q.claimGen,q.status],[id,Number(claimed),claimed?"Settled":"Pending"]);
@@ -58,9 +59,9 @@ export function auditCorrection({operation,sent,choice,rows},{commits,requests,c
     checkEarly(c.decisions.length===1 && !d.ignored && !d.deferred && d.phase===(i?"Step":"Init") &&
       !c.timers.length && !c.inbox.length && !c.emits.length,"Expected one handled input at a time");
     equal([d.atMs,c.input.atMs,d.state,d.event],[0,0,c.state,i?x.kind:"init"]);
-    equal(d.queued,!i?[1]:i===at?[2]:[]);
+    equal(d.queued,!i?[1]:i===at && !quiet?[2]:[]);
     equal(c.attempts,i===0?[first("Pending")]:i<at?[first("Dispatched")]:
-      [first("Settled"),second(i===at?"Pending":"Settled")]);
+      quiet?[first("Settled")]:[first("Settled"),second(i===at?"Pending":"Settled")]);
     if (i && i<at) {
       checkEarly(x.kind===choice.event && x.attemptId==null && x.timerId==null,"Changed correction event");
       const k=choice.key;
@@ -71,10 +72,10 @@ export function auditCorrection({operation,sent,choice,rows},{commits,requests,c
     if (i>=at) equal([x.attemptId,x.claimGen],[i===at?1:2,1]);
   }
   const offer=commits[at].input.event,start=number(init,choice.start);
-  const data={start,latest:revisions.at(-1),sent:number(write.payload,sent)};
+  const data={start,latest:revisions.at(-1),...quiet?{quiet:true,to:commits[at].state.tag}:{sent:number(write.payload,sent)}};
   checkEarly(offer.kind===queue.event && queue.from.includes(commits[at-1].state.tag) &&
     new Set([start,...revisions]).size===at,"Expected a distinct correction and a handled read reply");
-  const offered=facts(queue,data,true,offer.payload);
+  const offered=facts(queue,data,!quiet,offer.payload);
   const result={...data,revisions,offered};
   if (ack) {
     const {state,input:{event:x}}=commits.at(-1);

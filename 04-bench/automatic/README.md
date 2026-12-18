@@ -1055,7 +1055,8 @@ The [separate comparisons](cold-store/key/README.md#compare-the-amounts-separate
 The [worker pool](worker-pool/README.md) needs at least as many
 workers as active leases. The [blind comparison](worker-pool/RESULTS.md)
 checks a missed request for zero, a skipped resize and a response
-larger than the queued amount. Run
+larger than the queued amount. [Additional examples](worker-pool/RESULTS.md#what-if-the-reply-queues-nothing)
+can show a successful reply that queues nothing. Run
 `node --test 04-bench/automatic/worker-pool/key/worker-pool.test.mjs`.
 
 ### What if both routes show the wrong number?

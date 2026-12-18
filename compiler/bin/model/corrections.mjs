@@ -44,8 +44,8 @@ function supported(row,choices) {
 function validate(q) {
   const {rows}=q.claim,[first,...answers]=q.trials;
   requireThat(supported(rows[0],1) && checkCorrection(q) &&
-    q.contrasts.length<=7 && q.contrasts.every(t=>rows[0].relations.length===1 && t.calls.length===1) &&
-    first.calls.length===1 && answers.length<=6 && answers.every(t=>t.calls.length===2 &&
+    q.contrasts.length<=8 && q.contrasts.every(t=>rows[0].relations.length===1 && t.calls.length===1) &&
+    first.requests.length===2 && first.calls.length===1 && answers.length<=6 && answers.every(t=>t.calls.length===2 &&
       same(t.commits.slice(0,-1),first.commits)),"Inconsistent correction results");
   for (const t of [...q.trials,...q.contrasts])
     requireThat(same(t.observed,auditCorrection(q.claim,t)),"Changed correction example");

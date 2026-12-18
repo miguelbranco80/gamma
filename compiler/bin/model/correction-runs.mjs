@@ -19,11 +19,12 @@ function step(p,previous,proposal,gaps) {
 
 // The quote must survive each correction with its attempt and contents
 // unchanged. Actual handoff before the first edit is checked in SQLite.
-function build(p,suggestion,gaps) {
+function build(p,suggestion,gaps,allowQuiet=false) {
   const steps=[];
   for (const [i,proposal] of suggestion.entries()) {
     const previous=steps.at(-1)?.frame;
     const s=step(p,previous,proposal,gaps),last=i===suggestion.length-1;
+    if (allowQuiet && last && s && !s.frame.pending.length && !s.queued[0].length) return [...steps,s];
     if (!s || s.frame.pending.length!==1 || s.queued[0].length!==Number(!i || last)) return;
     const [q]=s.frame.pending;
     if (q.safeUntilMs!=null || !!q.readonly===last || i && !last && !same(q,previous.pending[0])) return;
@@ -93,7 +94,8 @@ function* neighbors(first,field) {
   }
 }
 
-function covered({latest,sent,offered},field) {
+function covered({latest,sent,offered,quiet},field) {
+  if (quiet) return ["quiet"];
   const b=offered[field];
   return [latest<b?"smaller":latest>b?"larger":"equal",
     ...sent!==latest?[sent>latest?"atMostLatest":"atLeastLatest"]:[],
@@ -106,6 +108,7 @@ export async function comparisonRuns(plan,p,claim,first,stats) {
   if (row.relations.length!==1) return [];
   const [{field,...answers}]=row.relations,trials=[],gaps=new Set();
   const missing=new Set([...Object.keys(answers).filter(k=>!answers[k]),"smaller","equal","larger"]);
+  if (row.alternative) missing.add("quiet");
   function mark(t) {
     const before=missing.size;
     for (const goal of covered(t.observed,field)) missing.delete(goal);
@@ -115,8 +118,8 @@ export async function comparisonRuns(plan,p,claim,first,stats) {
   for (const search of [neighbors(first,field),comparisonSearch(plan,claim,stats,missing)]) {
     for (const suggestion of search) {
       if (!missing.size || stats.stores>=bounds.stores) return trials;
-      const path=build(p,suggestion,gaps);
-      if (!path || path.at(-1).frame.pending[0].kind!==claim.operation) continue;
+      const path=build(p,suggestion,gaps,true);
+      if (!path || path.at(-1).frame.pending.some(x=>x.kind!==claim.operation)) continue;
       const t=await run(p,path,claim,stats);
       if (mark(t)) trials.push(t);
     }

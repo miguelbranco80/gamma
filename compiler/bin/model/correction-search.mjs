@@ -8,12 +8,12 @@ import {query as ask} from "./reply-result.mjs";
 import {model} from "./solver-values.mjs";
 import {query,rename,solve} from "./source-prefix.mjs";
 
-function* prefixes(plan,{choice,rows,operation}) {
+function* prefixes(plan,{choice,rows,operation},quiet=false) {
   const read=rows[0].event.split("::")[0];
   const paths=plan.handlers.flatMap(h=>h.routes.map(r=>({h,r})));
   const middle=paths.filter(({h,r})=>h.event===choice.event && !r.sends.length);
-  const last=paths.filter(({h,r})=>h.event===rows[0].event && r.sends.length===1 &&
-    r.sends[0].operation===operation);
+  const last=paths.filter(({h,r})=>h.event===rows[0].event && (quiet?
+    r.sends.every(s=>s.when && s.when!=="true"):r.sends.length===1 && r.sends[0].operation===operation));
   for (const n of [2,1]) for (const head of paths) {
     if (head.h.from!==null || head.r.sends.length!==1 || head.r.sends[0].operation!==read) continue;
     function* append(path,left) {
@@ -27,16 +27,18 @@ function* prefixes(plan,{choice,rows,operation}) {
   }
 }
 
-function problem(plan,path,{choice:{start,input,key},rows,sent}) {
+function problem(plan,path,{choice:{start,input,key},rows,sent},quiet=false) {
   const q=query(path,plan,{elapsedMs:0,exampleMagnitude:128});
   const header=path.map((_,i)=>rename(plan.smt,i)).join("\n")+"\n";
   const last=path.length-1;
   const term=(i,k)=>rename(path[i].h.vars[k],i);
   const values=path.slice(0,last).map((_,i)=>term(i,i?input:start));
   const fields=rows[0].fields.map(k=>term(last,k));
-  const required=[q.test,rename(path[last].r.sends[0].when,last),"(distinct "+values.join(" ")+")"];
+  const sends=path[last].r.sends;
+  const effect=quiet?and(sends.map(s=>"(not "+rename(s.when,last)+")")):rename(sends[0].when,last);
+  const required=[q.test,effect,"(distinct "+values.join(" ")+")"];
   if (key) for (let i=1;i<last;i++) required.push("(= "+term(i,key.id)+" "+term(0,key.start)+")");
-  return {q,values,fields,queued:rename(path[last].r.sends[0].fields[sent],last),
+  return {q,values,fields,queued:quiet?undefined:rename(sends[0].fields[sent],last),
     prefix:header+"(assert "+and(required)+")\n"};
 }
 
@@ -79,8 +81,19 @@ export function* correctionSearch(plan,claim,stats) {
 // and a third quantity because an increasing example can hide both.
 // The caller removes goals only after observing the write in SQLite.
 export function* comparisonSearch(plan,claim,stats,missing) {
+  if (missing.has("quiet")) for (const path of prefixes(plan,claim,true)) {
+    if (!missing.has("quiet")) break;
+    stats.contrastQueries??=0;
+    if (stats.paths>=bounds.paths || stats.assignments>=bounds.assignments ||
+        stats.contrastQueries>=bounds.questions) return;
+    stats.paths++;
+    stats.contrastQueries++;
+    const task=problem(plan,path,claim,true);
+    const suggestion=suggest(path,task,[task.q.small,"true"],stats);
+    if (suggestion) yield suggestion;
+  }
   for (const path of prefixes(plan,claim)) {
-    if (!missing.size || stats.paths>=bounds.paths || stats.assignments>=bounds.assignments) return;
+    if (missing.size===Number(missing.has("quiet")) || stats.paths>=bounds.paths || stats.assignments>=bounds.assignments) return;
     stats.paths++;
     const task=problem(plan,path,claim);
     const {q,values,fields:[b],queued:n}=task,a=values.at(-1);
@@ -91,6 +104,7 @@ export function* comparisonSearch(plan,claim,stats,missing) {
     const compact=and([...values,b].map(v=>"(<= 1 "+v+" 9)"));
     const decrease="(> "+values.at(-2)+" "+a+")";
     for (const goal of missing) {
+      if (goal==="quiet") continue;
       stats.contrastQueries??=0;
       if (stats.assignments>=bounds.assignments || stats.contrastQueries>=bounds.questions) return;
       stats.contrastQueries++;

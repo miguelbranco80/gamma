@@ -3,7 +3,8 @@ import test from "node:test";
 import {enforcedProgram} from "../../../../compiler/bin/model/compare-rules.mjs";
 import {corrections,track} from "../../../../compiler/bin/model/correction-history.mjs";
 import {proveCorrection} from "../../../../compiler/bin/model/correction-proof.mjs";
-import {correctionRuns} from "../../../../compiler/bin/model/correction-runs.mjs";
+import {auditCorrection} from "../../../../compiler/bin/model/correction-observations.mjs";
+import {comparisonRuns,correctionRuns} from "../../../../compiler/bin/model/correction-runs.mjs";
 import {inductionPlan,inductRelations} from "../../../../compiler/bin/model/induction.mjs";
 import {solve} from "../../../../compiler/bin/model/source-prefix.mjs";
 import {fixture,gamma} from "../../choice-cases.mjs";
@@ -51,5 +52,34 @@ test("probe one above the command even when the correction was smaller",async t=
       values.push(n);
     }
     assert.deepEqual(values.sort(),[1,2,3,4,5]);
+  }
+});
+
+test("a quiet reply outside the neighboring values still needs an actual commit",async t=>{
+  for (const blocked of [false,true]) {
+    const code=programs.b1.replace("wanted == occupied","occupied == 511")+
+      (blocked?"\ncontract { enforce allow on Controller.occupancy::Busy(p,n) => n != 511 }":"");
+    const {plan,file,p,claim}=await evidence(t,code);
+    const fresh=await enforcedProgram(gamma,file,p),stats={paths:0,assignments:0,stores:0};
+    const [sent]=await correctionRuns(plan,fresh,claim,stats);
+    const extras=await comparisonRuns(plan,fresh,claim,sent,stats);
+    const quiet=extras.filter(t=>!t.requests.some(x=>x.kind==="Controller.resize"));
+    assert.equal(quiet.length,blocked?0:1);
+    if (blocked) continue;
+    const [tied]=quiet;
+    const last=tied.commits.at(-1);
+    assert.equal(last.input.event.payload,511);
+    assert.equal(last.views.v1,"Recorded");
+    assert.deepEqual(last.decisions[0].queued,[]);
+    assert.deepEqual(last.attempts,[{attemptId:1,status:"Settled"}]);
+    assert.deepEqual(auditCorrection(claim,tied),tied.observed);
+    for (const change of [
+      c=>c.decisions[0].queued.push(2), c=>c.decisions[0].ignored=true,
+      c=>c.attempts[0].status="Dispatched"
+    ]) {
+      const copy=structuredClone(tied);
+      change(copy.commits.at(-1));
+      assert.throws(()=>auditCorrection(claim,copy));
+    }
   }
 });

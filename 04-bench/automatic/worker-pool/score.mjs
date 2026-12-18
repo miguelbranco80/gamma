@@ -102,5 +102,6 @@ for (const [name,program] of Object.entries(programs)) {
     for (const t of [pair.before,pair.after]) sample(name,other,t.inputs,t.write);
 }
 
-console.log({...counts,conditionsInCorrectionProofs:proved.size,correctionExamples:[...examples],
-  otherExamples:[...other],distinctFailures:new Set([...examples,...other]).size});
+const summary={...counts,conditionsInCorrectionProofs:proved.size,correctionExamples:[...examples],
+  otherExamples:[...other],distinctFailures:new Set([...examples,...other]).size};
+console.log(process.argv.includes("--json")?JSON.stringify(summary):summary);

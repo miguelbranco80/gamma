@@ -6,7 +6,7 @@ Read [the seven programs](README.md) before opening [the owner's tests](key/READ
 
 When the caller changes the target from 2 to 1 to 0 and the pool is idle, b4 still queues 1. It treats zero as missing. At `1e5d41fe`, `--decisions` showed the local exception, and a saved exchange example exposed it. At `c549160b` the short correction example itself shows the final 1 next to two zeros. It also proves the queued target covers occupied workers. The exact quantity remains open.
 
-The original and the helper rewrite b3 both queue the larger of the latest target and occupancy. The brief for b3 states precisely when to investigate a mismatch, while the original states when to record success. Both terminal conditions are available in full review.
+At `c549160b` the original and the helper rewrite b3 both queue the larger of the latest target and occupancy. The brief for b3 states precisely when to investigate a mismatch, while the original states when to record success. Both terminal conditions are available in full review.
 
 Two useful examples were absent from the short results at both revisions.
 
@@ -48,6 +48,22 @@ A separate remote reply example supplied the missing case where
 b1 skips the command on equality. No business policy was passed
 to review. Run `node --test 04-bench/automatic/worker-pool/key/inference.test.mjs`
 for the targeted checks.
+
+## What if the reply queues nothing?
+
+Run `node --test 04-bench/automatic/worker-pool/key/brief.test.mjs`.
+The [report test](key/brief.test.mjs) checks the complete short
+comparison for the original and b3. It replays the proof files and
+checks that all five distinct failures are represented directly in
+the correction evidence. The [independent scoring key](key/expected.mjs)
+remains the one used in the blind experiment.
+
+In b1, changing only the busy count from four to three leaves a
+settled read, no resize request and a Recorded result. The test
+changes the recorded queue to invalidate the example. A second control
+moves the skipped request to a count of 511. The search can still
+find it. A guard that rejects 511 prevents that example.
+An empty search establishes nothing about the existence of such a run.
 
 ## Independent recipient
 
