@@ -156,3 +156,55 @@ test("short circuits and nested choices only require arithmetic on the taken pat
   q.handlers[0].routes[0].when="false";
   assert.throws(()=>compare(q),/start.value=-2/);
 });
+
+test("a nested call uses its defining module and evaluates its arguments in the caller",async t=>{
+  const dir=temp(t),file=join(dir,"gates.gamma");
+  writeFileSync(join(dir,"edges.gamma"),`module Edges
+version 1
+
+fn before(a: Int, b: Int) -> Bool {
+  a < b
+}
+fn later(a: Int, b: Int) -> Bool {
+  let x = a + 1
+  before(b, x)
+}
+`);
+  writeFileSync(file,`module Gates
+version 1
+use "./edges.gamma"
+fn before(a: Int, b: Int) -> Bool { a >= b }
+states v1 { terminal Done(Int) }
+machine Gates(a: Int, b: Int) {
+  init() => if Edges.later(b, a) { enter Done(1) } else { enter Done(0) }
+}
+`);
+  const p=raw(file);
+  assert.equal(compare(p).checked,1);
+  assert.throws(()=>compare(edit(p,"(< x1 t","(>= x1 t")),CoverageError);
+  // Swap both operands while leaving the declarations and body in place.
+  const swapped=structuredClone(p);
+  swapped.guardSource[0].tree.guard[3].reverse();
+  assert.throws(()=>compare(swapped),CoverageError);
+  const {machine}=await enforcedProgram(gamma,file);
+  const store=new SqliteGammaStore({dbPath:":memory:",bootId:"call",nowMs:()=>0});
+  try {
+    for (const [a,b] of [[5,3],[3,3],[3,5]]) {
+      const id=a+"/"+b;
+      store.createInstance(machine,id,{a,b});
+      assert.equal(store.getState(id).state.value,Number(a<=b));
+    }
+  } finally {store.close();}
+});
+
+test("a number computed inside a record changes a nested choice",()=>{
+  const file=resolve(import.meta.dirname,"../tint/tint.gamma");
+  const p=raw(file),h=p.handlers.find(h=>h.event==="Meter.read::Measured");
+  const pair=h.vars["input.daylight"]+" "+h.vars["input.shop"]+")";
+  const checked=compare(p);
+  assert.ok(checked.rows.some(r=>r.at.includes(h.event) && r.difference==="unsat" && r.domain==="sat"));
+  // Either equal reading gives the same maximum. Reversing the
+  // preference elsewhere can turn an accepted batch into a rejection.
+  assert.equal(compare(edit(p,"(>= "+pair,"(> "+pair)).checked,checked.checked);
+  assert.throws(()=>compare(edit(p,"(>= "+pair,"(<= "+pair)),/Meter.read::Measured/);
+});

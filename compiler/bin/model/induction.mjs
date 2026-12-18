@@ -40,6 +40,7 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   plan.guards = checkSourceGuards(plan,guardOut);
   delete plan.guardSource;
+  delete plan.guardFunctions;
   delete plan.source;
   return plan;
 }

@@ -89,7 +89,9 @@ For the scalar proof in `gamma review`, a [separate reading of the
 source](src/decision/guards.rs) also recovers selected `if` conditions.
 The [comparison](bin/model/guard-query.mjs) asks Z3 whether the solver
 could select different exits or exclude an input where the original
-condition evaluates. A disagreement stops review. An empty domain earns
+condition evaluates. Calls to supported scalar helpers use each
+function's own parameters, local bindings and defining module.
+A disagreement stops review. An empty domain earns
 no credit. See `evidence.currentInduction.guards` for the number of
 branching handlers checked and [the experiment](../04-bench/automatic/README.md#could-a-test-be-wrong-by-one).
 This comparison covers control flow. The expressions for what a

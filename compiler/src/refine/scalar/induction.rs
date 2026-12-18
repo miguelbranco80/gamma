@@ -831,7 +831,7 @@ fn build(
         .join(",");
     Ok(format!(
         concat!(
-            r#"{{{}"guardSource":{},"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
+            r#"{{{}"guardSource":{},"guardFunctions":{},"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
             r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         if matches!(projection, Projection::Views) {
@@ -840,6 +840,7 @@ fn build(
             String::new()
         },
         crate::decision::guards::references(p),
+        crate::decision::guards::functions(p),
         comparisons,
         string(&source),
         string(&plan.q.lines),

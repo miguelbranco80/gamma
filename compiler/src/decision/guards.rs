@@ -28,6 +28,39 @@ fn expression(e: &Expr) -> Option<String> {
         {
             format!("[{},{},{}]", string(op), expression(lhs)?, expression(rhs)?)
         }
+        Expr::RecordLit { fields, .. } => {
+            let values = fields
+                .iter()
+                .map(|(name, expr)| Some(format!("[{},{}]", string(name), expression(expr)?)))
+                .collect::<Option<Vec<_>>>()?;
+            format!(r#"["record",[{}]]"#, values.join(","))
+        }
+
+        Expr::Call {
+            module,
+            callee,
+            args,
+            ..
+        } => {
+            let owner = module
+                .as_deref()
+                .map(string)
+                .unwrap_or_else(|| "null".into());
+            let args = args.iter().map(expression).collect::<Option<Vec<_>>>()?;
+            format!(
+                r#"["call",{owner},{},[{}]]"#,
+                string(callee),
+                args.join(",")
+            )
+        }
+        Expr::Block { lets, tail, .. } => {
+            let names = lets
+                .iter()
+                .map(|l| Some(format!("[{},{}]", string(&l.name), expression(&l.value)?)))
+                .collect::<Option<Vec<_>>>()?;
+            format!(r#"["block",[{}],{}]"#, names.join(","), expression(tail)?)
+        }
+
         Expr::If {
             cond,
             then_expr,
@@ -263,4 +296,43 @@ pub(crate) fn references(p: &Program) -> String {
         }
     }
     format!("[{}]", rows.join(","))
+}
+
+// Describe the definition once, even when a helper calls another one
+// repeatedly. A missing function leaves just the dependent tests open.
+fn function(owner: &Program, f: &FnDecl) -> Option<String> {
+    let mut params = Inputs::default();
+    params.fields(owner, "arg", &f.params, 0)?;
+    let mut result = Inputs::default();
+    result.scalar(owner, "return", &f.ret_ty, 0, &mut vec![])?;
+    if result.declarations.len() != 1 {
+        return None;
+    }
+    let names = f.params.iter().map(|p| string(&p.name)).collect::<Vec<_>>();
+    Some(format!(
+        r#"{{"module":{},"name":{},"params":[{}],"inputs":[{}],"result":[{}],"body":{}}}"#,
+        string(&owner.module_name),
+        string(&f.name),
+        names.join(","),
+        params.declarations.join(","),
+        result.declarations.join(","),
+        expression(&f.body)?
+    ))
+}
+
+pub(crate) fn functions(p: &Program) -> String {
+    let defs = std::iter::once(p)
+        .chain(&p.imported_modules)
+        .flat_map(|module| {
+            module
+                .functions
+                .iter()
+                .filter_map(move |f| function(module, f))
+        })
+        .collect::<Vec<_>>();
+    format!(
+        r#"{{"module":{},"definitions":[{}]}}"#,
+        string(&p.module_name),
+        defs.join(",")
+    )
 }

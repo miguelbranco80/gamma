@@ -263,7 +263,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Two named arguments swapped in both backends (`ab7c930a`).** A [separate walk](compiler/README.md#checking-the-translation) checks the shared decision tree against the typed source before either backend uses it. The fault was injected in a disposable compiler.
 
-- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Calls, variant choices and assignments at exits can still be shared assumptions. A clean inventory of exits alone cannot check these.
+- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Calls with scalar results now have a separate evaluation. Variant choices and assignments at exits can still be shared assumptions. A clean inventory of exits alone cannot check these.
 
 - [ ] **What can we tell callers after losing a write reply?** [Excluding a terminal answer](04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss) now covers all later successful decisions for selected public values. Resetting the retry count, changing a threshold and changing only the display each lose the payout exclusion. A lost proof can also come from weaker reasoning. Which open answers can a caller actually observe?
 

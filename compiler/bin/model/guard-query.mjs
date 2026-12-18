@@ -4,14 +4,12 @@
 // committing the selected branch or evaluating a different expression.
 import { same } from "./load.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
+import {conditions, and, bind, fields, sort, typeOf} from "./guard-reference.mjs";
 
 function check(ok,reason) {
   if (!ok) throw new CoverageError("Guard translation mismatch · "+reason);
 }
 
-const and = (...xs) => xs.length ? "(and "+xs.join(" ")+")" : "true";
-const bound = (id,natural=false) =>
-  "(<= "+(natural?"0":"(- 9007199254740991)")+" "+id+" 9007199254740991)";
 const ops = new Set(["+","-","*","div","abs","<","<=",">",">=","=","distinct","and","or","not","=>","ite"]);
 
 // An assertion in the projected preamble would let the projection
@@ -47,12 +45,6 @@ export function declarations(plan) {
   return sorts;
 }
 
-const integer=n=>n<0?"(- "+(-n)+")":String(n);
-const symbol = new Map([["==","="],["!=","distinct"],["&&","and"],["||","or"]]);
-const typeOf=t=>t==="Bool"?"Bool":t==="String"?"String":"Int";
-const sort=t=>t==="Bool"?"Bool":"Int";
-const value=(type,id,safe="true")=>({type,id,safe});
-
 export function guardQuery(plan,sorts,h,source) {
   const {inputs,bindings,tree}=source;
   const at=(h.from?h.from+" on "+h.event:"init")+" L"+h.line;
@@ -68,7 +60,7 @@ export function guardQuery(plan,sorts,h,source) {
   for (const [i,k] of keys.entries()) {
     const id="x"+(first+i);
     check(h.vars[k]===id && sorts.get(id)===sort(shape[k]),"input "+k+" at "+at);
-    vars.set(k,value(typeOf(shape[k]),id));
+    vars.set(k,{type:typeOf(shape[k]),id,safe:"true"});
   }
 
   const definitions=[],domain=[],errors=[];
@@ -77,75 +69,11 @@ export function guardQuery(plan,sorts,h,source) {
     definitions.push("(define-fun "+name+" () "+sort(type)+" "+body+")");
     return name;
   };
-  function expression(e,names) {
-    if (Number.isSafeInteger(e)) return value("Int",integer(e));
-    if (typeof e==="boolean") return value("Bool",String(e));
-    if (typeof e==="string") return names.get(e);
-    if (!Array.isArray(e)) return;
-    const [op,x,y,z]=e;
-    if (op==="literal") {
-      const i=plan.strings.indexOf(x);
-      if (i>=0) return value("String",String(i));
-      return;
-    }
-    if ((op==="==" || op==="!=") && typeof x==="string" && typeof y==="string") {
-      const left=fields(names,x),right=new Map(fields(names,y));
-      if (!left.length || left.length!==right.size) return;
-      const tests=[];
-      for (const [name,a] of left) {
-        const b=right.get(name);
-        if (!b || b.type!==a.type) return;
-        tests.push("(= "+a.id+" "+b.id+")");
-      }
-      const all=and(...tests);
-      return value("Bool",define("Bool",op==="=="?all:"(not "+all+")"));
-    }
-    const a=expression(x,names);
-    if (!a) return;
-    if (e.length===2 && (op==="!" || op==="-"))
-      return value(a.type,define(a.type,"("+(op==="!"?"not":"-")+" "+a.id+")"),a.safe);
-    const b=expression(y,names);
-    if (!b) return;
-    if (op==="if") {
-      const c=expression(z,names);
-      if (c) return value(b.type,define(b.type,"(ite "+a.id+" "+b.id+" "+c.id+")"),
-        define("Bool",and(a.safe,"(ite "+a.id+" "+b.safe+" "+c.safe+")")));
-      return;
-    }
-    const relation=symbol.get(op)??op;
-    if (!ops.has(relation) && op!=="/") return;
-    let rhs="("+relation+" "+a.id+" "+b.id+")";
-    const needs=[a.safe,b.safe];
-    if (op==="&&" || op==="||") needs[1]="(=> "+(op==="&&"?a.id:"(not "+a.id+")")+" "+b.safe+")";
-    const math=["+","-","*","/"].includes(op);
-    if (math && a.type!=="Int") return;
-    if (op==="/") {
-      // Gamma integer division truncates toward zero.
-      needs.push("(distinct "+b.id+" 0)");
-      const q=define("Int","(div (abs "+a.id+") (abs "+b.id+"))");
-      rhs="(ite (xor (< "+a.id+" 0) (< "+b.id+" 0)) (- "+q+") "+q+")";
-    }
-    const type=math?"Int":"Bool";
-    const id=define(type,rhs);
-    if (math) needs.push(bound(id));
-    return value(type,id,define("Bool",and(...needs)));
-  }
-  const fields=(scope,root)=>[...scope].filter(([k])=>k===root || k.startsWith(root+"."))
-    .map(([k,v])=>[k.slice(root.length),v]);
-  for (const [k,type,rules] of inputs) {
-    const v=vars.get(k);
-    if (v.type==="Int") domain.push(bound(v.id,!["Int","Instant"].includes(type)));
-    for (const rule of rules) {
-      const test=expression(rule,new Map([["self",v]]));
-      if (!test) return;
-      domain.push(test.safe,test.id);
-    }
-  }
+  const {validate,expression,actual}=conditions(plan,define);
+  const admitted=validate(inputs,vars);
+  if (!admitted) return;
+  domain.push(...admitted);
   const names=new Map();
-  function bind(env,name,items) {
-    for (const k of env.keys()) if (k===name || k.startsWith(name+".")) env.delete(k);
-    for (const [path,v] of items) env.set(name+path,v);
-  }
   for (const [name,root] of bindings) bind(names,name,fields(vars,root));
   let index=0;
   function walk(node,outer,path) {
@@ -157,10 +85,10 @@ export function guardQuery(plan,sorts,h,source) {
     }
     const env=new Map(outer);
     for (const [name,expr] of node.lets) {
-      const v=expression(expr,env);
-      if (v) domain.push("(=> "+path+" "+v.safe+")");
+      const values=actual(expr,env);
+      for (const [,v] of values) domain.push("(=> "+path+" "+v.safe+")");
       // Unrepresented bindings still shadow earlier names.
-      bind(env,name,v?[["",v]]:typeof expr==="string"?fields(env,expr):[]);
+      bind(env,name,values);
     }
     const test=expression(node.guard,env);
     if (!test) return false;

@@ -2776,6 +2776,15 @@ inside the output folder if present. Each checked handler should have
 `sat` then `unsat`. Find the handler and answers in
 `evidence.currentInduction.guards.rows`.
 
+The [source evaluator](../../compiler/bin/model/guard-reference.mjs)
+follows pure calls with scalar results, including arguments with record
+fields, function-local bindings and nested calls inside an imported
+module. The caller can define another helper with the same name.
+In [Tint](../tint/tint.gamma), the first test checks the batch. A
+second test compares the larger of two readings in a newly built
+record with a tolerance. Choosing the other reading at equality makes
+no difference. Choosing the smaller reading can change the exit.
+
 This is a comparison of scalar conditions where their arithmetic
 succeeds. It uses the parsed and typed program, safe integer semantics,
 the solver's literal numbering for strings and Z3. A numeric identifier
