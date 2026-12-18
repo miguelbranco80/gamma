@@ -27,7 +27,7 @@ export async function blockedExits(compiler,file,digest,out) {
     const init=plan.handlers.filter(h=>h.from===null);
     requireThat(init.length===1 && init[0].routes.length===1,"Expected one opening route");
     const state=init[0].routes[0].to;
-    const {script,preamble,exits}=exitQuery(plan,state,bounds.bytes);
+    const {script,preamble,exits,residues}=exitQuery(plan,state,bounds.bytes);
     const expected=solve(script,bounds).split("\n");
     requireThat(expected.length===5*exits.length && expected.every(x=>x==="sat" || x==="unsat"),
       "Incomplete exit answers");
@@ -45,6 +45,7 @@ export async function blockedExits(compiler,file,digest,out) {
         observations.push({index:i,...example(m,exits[i],preamble,bounds)});
       report.observations=observations;
       report.closed={state,claim:"After a fresh launch in "+state+", no successful decision can leave "+state+"."};
+      if (residues.length) report.closed.residues=residues;
       report.evidence=stamp(report);
     }
     report.status="analyzed";
@@ -69,6 +70,11 @@ export function checkedClosure(report,digest) {
   if (!Array.isArray(rows) || !rows.length || rows.length>16 || state!==report.closed.state ||
       !Array.isArray(observations) || !observations.length ||
       proof?.expected?.length!==rows.length*5 || !/^[a-f0-9]{64}$/.test(proof.digest)) return;
+  const {residues}=report.closed;
+  if (residues && (!Array.isArray(residues) || !residues.length || residues.length>4 ||
+      residues.some(r=>!Number.isSafeInteger(r.modulus) || r.modulus<=1 ||
+        !Number.isSafeInteger(r.remainder) || r.remainder<0 || r.remainder>=r.modulus ||
+        !/^saved(\.|$)/.test(r.field) || r.start && !r.start.startsWith("start.")))) return;
   const active=[];
   for (const [i,row] of rows.entries()) {
     if (row.from!==state || row.to===state ||
@@ -97,6 +103,14 @@ export function blockedExitLines(e) {
   const {state,active}=closed;
   const routes=active.length===1?"the "+active[0].event+" exit at line "+active[0].line:
     "any of the "+active.length+" exit branches";
-  return ["After a fresh launch in "+state+", no successful decision can leave "+state+".",
-    "The required checks cannot all pass on "+routes+"."];
+  const title="After a fresh launch in "+state+", no successful decision can leave "+state+".";
+  const reason="The required checks cannot all pass on "+routes+".";
+  if (report.closed.residues?.length===1) {
+    const [{field,start,modulus,remainder}]=report.closed.residues;
+    const subject=field==="saved"?"The saved value":state+field.slice("saved".length);
+    const phase=subject+(start?" − "+start:"")+" stays "+
+      (remainder?remainder+" plus ":"")+"a multiple of "+modulus+".";
+    if (phase.length+reason.length+1<=126) return [title,phase+" "+reason];
+  }
+  return [title,reason];
 }

@@ -4,6 +4,7 @@
 // an input from the other. In particular, a site's safe test alone cannot
 // justify the absence of a successful exit.
 import {assignmentQuery,assignments} from "./assignment-query.mjs";
+import {openingResidues,residueProof} from "./blocked-exit-residues.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {declarations} from "./guard-query.mjs";
 import {and,or} from "./induction-logic.mjs";
@@ -14,11 +15,14 @@ const primitive=t=>["Int","Nat","Bool","Duration","Instant","String"].includes(t
 const test=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const prior=s=>rename(s.replace(/\bg(\d+)_/g,"p$1_"),0);
 
-// A fresh instance got here via init or some previous successful decision.
-// Keep every possible predecessor. Even an uncommittable predecessor is
-// allowed here. Omitting its checks widens the set of possible current states.
+// In a finite prefix, pick the last entry from elsewhere or the last
+// change to these saved fields. Init is an entry. Later self steps with
+// identical values cannot change those fields or the launch context.
+// Clocks, pending requests and delivery are unconstrained here. Unknown
+// coordinates and possibly uncommittable predecessors stay in the union.
 function after(h,all,kind) {
   const cases=[];
+  const saved=Object.keys(h.vars).filter(k=>k==="saved" || k.startsWith("saved."));
   for (const prev of all) {
     if (prev.r.to!==h.from) continue;
     const before=prev[kind],terms=[prior(before.selected)];
@@ -27,6 +31,9 @@ function after(h,all,kind) {
         key==="saved" || key.startsWith("saved.")?before.saved[key]:undefined;
       if (value!==undefined) terms.push("(= "+id+" "+prior(value)+")");
     }
+    if (prev.h.from===h.from && saved.length &&
+        saved.every(k=>prev.h.vars[k] && before.saved[k]!==undefined))
+      terms.push(or(saved.map(k=>"(distinct "+h.vars[k]+" "+prior(prev.h.vars[k])+")")));
     cases.push(and(terms));
   }
   requireThat(cases.length,"Missing incoming routes");
@@ -72,22 +79,30 @@ export function exitQuery(plan,state,bytes) {
     }
   }
   const header=plan.smt+"\n"+defs.join("\n")+"\n";
-  const preamble="; Successful exit? "+plan.digest+"\n"+header+prior(header);
+  const residues=openingResidues(entries,state,header,bytes);
+  const proof=residues.length && residueProof(entries,state,residues);
+  const preamble="; Successful exit? "+plan.digest+"\n"+header+prior(header)+(proof?proof.definitions:"");
   const exits=[];
   let script=preamble;
   for (const {h,r,source,projection} of entries) {
     if (h.from!==state || r.to===state) continue;
-    const typed=and([source.selected,after(h,entries,"source")]);
-    const projected=and([projection.selected,after(h,entries,"projection")]);
+    const constraints=proof?[proof.at(h)]:[];
+    const typed=and([source.selected,after(h,entries,"source"),...constraints]);
+    const projected=and([projection.selected,after(h,entries,"projection"),...constraints]);
+    // An unsat success check proves BOTH the induction and absence of a
+    // successful exit. The loss disjunct must remain outside the exit path.
+    const success=(path,side)=>proof?or([proof.lost[side],path]):path;
     const both=and([typed,projected]);
     const row={from:state,event:h.event,to:r.to,line:r.line};
     script+="; "+state+" + "+h.event+" -> "+r.to+" L"+r.line+"\n"+
       "; Source path, source success, scalar path, scalar success, common path\n"+
-      [typed,and([typed,source.safe]),projected,and([projected,projection.safe]),both].map(test).join("");
+      (proof?"; Each success question also asks for any counterexample to that projection's congruences.\n":"")+
+      [typed,success(and([typed,source.safe]),"source"),projected,
+        success(and([projected,projection.safe]),"projection"),both].map(test).join("");
     requireThat(script.length<=bytes,"Exit query limit");
     const timer=plan.timers.find(t=>t.state===state && t.event===h.event);
     exits.push({row,h,both,minimum:timer?.delayMs??0,strings:reference.sourceWords});
   }
   requireThat(exits.length>0 && exits.length<=16,"Expected one to sixteen exit routes");
-  return {preamble,exits,script};
+  return {preamble,exits,script,residues};
 }

@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {invoke} from "./bare.mjs";
 import test from "node:test";
 import {ArithmeticError,SqliteGammaStore} from "../../runtime/src/index.ts";
-import {blockedExits,checkedClosure} from "../../compiler/bin/model/blocked-exits.mjs";
+import {blockedExitLines,blockedExits,checkedClosure} from "../../compiler/bin/model/blocked-exits.mjs";
 import {example} from "../../compiler/bin/model/blocked-exit-evidence.mjs";
 import {exitQuery} from "../../compiler/bin/model/blocked-exit-query.mjs";
 import {checkDecisions,CoverageError} from "../../compiler/bin/model/decision-coverage.mjs";
@@ -169,19 +169,113 @@ test("integer increments can overshoot. Distinguish an open question from a succ
   const totals={failed:0,finished:0,blocked:0};
   for (const n of [3,4,5,6]) for (const increment of [1,2,3]) {
     const source=ticks.replaceAll("40",String(n)).replace("elapsed + 1","elapsed + "+increment);
-    const {r,file}=await check(t,source,increment===1?impossible:possible);
-    const final=await run(file,Math.ceil(n/increment)+1);
     const stuck=n%increment===0;
+    const {r,file}=await check(t,source,stuck?impossible:possible);
+    const final=await run(file,Math.ceil(n/increment)+1);
     assert.equal(final.tag,stuck?"Waiting":"Closed");
     totals[stuck?"failed":"finished"]++;
     if (r.closed) {
       totals.blocked++;
       assert.ok(stuck);
+      if (increment>1) {
+        assert.deepEqual(r.closed.residues,[{field:"saved.elapsed",modulus:increment,remainder:0}]);
+        assert.ok(checkedClosure(r,r.digest));
+        r.closed.residues[0].modulus++;
+        assert.equal(checkedClosure(r,r.digest),undefined);
+      }
     }
   }
-  // Extra predecessors can be impossible by parity. This proof deliberately
-  // leaves those open rather than deriving a false successful run.
-  assert.deepEqual(totals,{failed:8,finished:4,blocked:4});
+  assert.deepEqual(totals,{failed:8,finished:4,blocked:8});
+});
+
+const thirds=ticks.replaceAll("40","6").replace("elapsed + 1","elapsed + 3");
+
+test("discover a computed stride, either direction, and an offset from launch",async t=>{
+  const lines=r=>blockedExitLines({currentInduction:{status:"proved",digest:r.digest},openingExits:r}).join("\n");
+  const shifted=thirds.replace("elapsed: 0","elapsed: budget")
+    .replace(">= 6",">= budget + 6").replace("6 - s.elapsed","budget + 6 - s.elapsed");
+  const offset=await check(t,shifted,impossible);
+  assert.deepEqual(offset.r.closed.residues,[{field:"saved.elapsed",start:"start.budget",modulus:3,remainder:0}]);
+  assert.deepEqual(await run(offset.file,3),{tag:"Waiting",value:{elapsed:17}});
+  assert.match(lines(offset.r),/Waiting.elapsed − start.budget stays a multiple of 3/);
+  const miss=await check(t,shifted.replaceAll("budget + 6","budget + 5"),possible);
+  assert.equal(miss.r.closed,undefined);
+  assert.equal(lines(miss.r),"");
+  assert.deepEqual(await run(miss.file,3),{tag:"Closed",value:-11});
+  const negative=thirds.replace("elapsed: 0","elapsed: 0 - 5").replace(">= 6",">= 4").replace("6 - s","4 - s");
+  const down=thirds.replace("elapsed: 0","elapsed: 5").replace(">= 6","<= 0 - 4")
+    .replace("6 - s","0 - 4 - s").replace("elapsed + 3","elapsed - 3");
+  for (const [source,end,remainder] of [[negative,4,1],[down,-4,2]]) {
+    const {file,r}=await check(t,source,impossible);
+    assert.deepEqual(r.closed.residues,[{field:"saved.elapsed",modulus:3,remainder}]);
+    assert.deepEqual(await run(file,4),{tag:"Waiting",value:{elapsed:end}});
+    assert.ok(lines(r).includes(remainder+" plus a multiple of 3"));
+  }
+  const computed=thirds.replace(">= 6",">= 100000300").replace("6 - s","100000300 - s")
+    .replace("elapsed + 3","elapsed + (1000000 + 3)");
+  const big=await check(t,computed,impossible);
+  assert.equal(big.r.closed.residues[0].modulus,1000003);
+  assert.deepEqual(await run(big.file,101),{tag:"Waiting",value:{elapsed:100000300}});
+});
+
+test("every reset and every other incoming route must preserve the class",async t=>{
+  const reset=n=>thirds.replace("version 1","version 1\nevent { Jump }")
+    .replace("on Tick","on Jump => enter Waiting { elapsed: "+n+" }\n    on Tick");
+  const aligned=await check(t,reset(3),impossible);
+  assert.ok(aligned.r.closed);
+  assert.deepEqual(await run(aligned.file,2,true),{tag:"Waiting",value:{elapsed:6}});
+  const other=await check(t,reset(1),possible);
+  assert.equal(other.r.closed,undefined);
+  assert.deepEqual(await run(other.file,3,true),{tag:"Closed",value:-11});
+  const extra=thirds.replace("version 1","version 1\nevent { Jump }").replace("terminal Closed(Int)",
+    "Other { elapsed: Int }\n  terminal Closed(Int)").replace("on Tick","ignore Jump\n    on Tick")
+    .replace(/\n}$/, "\n  state Other(z) { on Jump => enter Waiting { elapsed: z.elapsed } }\n}");
+  assert.equal((await check(t,extra,possible)).r.closed,undefined);
+  assert.ok((await check(t,extra.replace("elapsed: z.elapsed","elapsed: 3"),impossible)).r.closed);
+});
+
+test("look through idle steps but keep a changing branch of the same self handler",async t=>{
+  const extra=step=>thirds.replace("version 1","version 1\nevent { Jump }")
+    .replace("on Tick","on Jump => "+step+"\n    on Tick");
+  const idle=await check(t,extra("stay Waiting { elapsed: s.elapsed + 0 }"),impossible);
+  assert.equal(idle.r.closed.state,"Waiting");
+  assert.deepEqual(await run(idle.file,3,true),{tag:"Waiting",value:{elapsed:6}});
+  const two=extra("{ if s.elapsed < 3 { enter Waiting { elapsed: s.elapsed + 4 } } "+
+    "else { enter Waiting { elapsed: s.elapsed } } }").replace("elapsed + 3","elapsed + 2");
+  const mixed=await check(t,two,impossible);
+  assert.equal(mixed.r.closed.residues[0].modulus,2);
+  assert.deepEqual(await run(mixed.file,2,true),{tag:"Waiting",value:{elapsed:6}});
+  const escape=await check(t,two.replace("elapsed + 4","elapsed + 5"),possible);
+  assert.equal(escape.r.closed,undefined);
+  assert.deepEqual(await run(escape.file,2,true),{tag:"Closed",value:-11});
+});
+
+test("both outcomes of an actual read preserve the same counter or allow a real exit",async t=>{
+  for (const stride of [3,4]) {
+    const source=meter.replace("count >= 40","count >= 6").replace("40 - s.count","6 - s.count")
+      .replace("count + 1","count + "+stride);
+    const expected=stride===3?impossible:possible;
+    const {file,r}=await check(t,source,[...expected,...expected]);
+    assert.equal(!!r.closed,stride===3);
+    const {bindings:{surveyMachine:m}}=await compile(gamma,file);
+    let now=0;
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"read",nowMs:()=>now});
+    try {
+      for (const last of ["Reading","TimedOut"]) {
+        db.createInstance(m,last,{});
+        for (const [i,tag] of ["Reading","TimedOut",last].entries()) {
+          const [c]=db.claimPendingOutbox(last,now,m.protocol.command);
+          if (tag==="TimedOut") now+=c.timeoutMs;
+          const reply=()=>db.dispatchEvent(m,last,{kind:c.kind+"::"+tag,attemptId:c.attemptId,claimGen:c.claimGen});
+          if (i===2 && stride===3) {
+            assert.throws(reply,ArithmeticError);
+            assert.ok(db.ownsClaim(c));
+          } else assert.ok(reply().accepted);
+        }
+        assert.deepEqual(db.getState(last).state,stride===3?{tag:"Running",value:{count:6}}:{tag:"Closed",value:-120});
+      }
+    } finally { db.close(); }
+  }
 });
 
 test("the same ticket survives launch, and two distinct literal tickets stay distinct",async t=>{
@@ -223,6 +317,34 @@ function query(file,change=()=>{}) {
   checkDecisions(plan);
   return {plan,q:exitQuery(plan,"Waiting",limits.bytes)};
 }
+
+test("recheck induction independently of the exit path in each representation",t=>{
+  const {file}=fixture(t,thirds);
+  const {q}=query(file);
+  for (const side of ["source","projection"]) {
+    const label=side+"ResidueLoss";
+    assert.equal(solve(q.preamble+"(assert "+label+")\n(check-sat)\n",limits),"unsat");
+    const obligation=q.script.split("\n").find(s=>s.startsWith("(define-fun "+label));
+    for (const altered of [obligation.replace("(mod 0 3)","(mod 1 3)"),
+      obligation.replace(/\(not \(= \(mod ([gt]\w+) 3\)/,"(not (= (mod (+ $1 1) 3)")]) {
+      assert.notEqual(altered,obligation);
+      const want=impossible.with(side==="source"?1:3,"sat");
+      assert.deepEqual(solve(q.script.replace(obligation,altered),limits).split("\n"),want);
+    }
+  }
+  for (const edit of [
+    p=>p.guardSource[0].tree.no.saved[1][0][1][2]=1,
+    p=>p.handlers[1].routes[1].updates["saved.elapsed"]="(+ "+p.handlers[1].vars["saved.elapsed"]+" 1)",
+    p=>p.assignmentSource.straight[0].tree.saved[1][0][1]=1,
+    p=>p.handlers[0].routes[0].updates["saved.elapsed"]="1",
+    p=>delete p.handlers[1].routes[1].updates["saved.elapsed"],
+    p=>delete p.handlers[0].routes[0].updates["saved.elapsed"]
+  ]) {
+    const {q:bad}=query(file,edit);
+    assert.deepEqual(bad.residues,[]);
+    assert.notDeepEqual(solve(bad.script,limits).split("\n"),impossible);
+  }
+});
 
 test("a vacuous check, a missing route or a different build cannot certify a blocked exit",async t=>{
   const fixed=fixture(t,ticks.replace("budget / left","budget / 40"));
