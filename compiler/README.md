@@ -86,7 +86,9 @@ Run `cargo test --locked --manifest-path compiler/Cargo.toml decision::validate`
 for the [direct controls](src/decision/validate/tests.rs).
 
 For the scalar proof in `gamma review`, a [separate reading of the
-source](src/decision/guards.rs) also recovers selected `if` conditions.
+source](src/decision/guards.rs) also recovers selected `if` conditions
+and `match` alternatives. A payload must meet its refinements whenever
+its alternative is present.
 The [comparison](bin/model/guard-query.mjs) asks Z3 whether the solver
 could select different exits or exclude an input where the original
 condition evaluates. Calls to supported scalar helpers use each

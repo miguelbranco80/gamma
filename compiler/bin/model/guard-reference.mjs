@@ -17,22 +17,59 @@ export function bind(env,name,items) {
   for (const [path,v] of items) env.set(name+path,v);
 }
 
+// An absent value still has solver coordinates. Only read its
+// payload, including any nested refinements, under all enclosing tags.
+export function select(items,tag) {
+  const scope=new Map(items);
+  const option=tag==="Some" || tag==="None",result=tag==="Ok" || tag==="Err";
+  const name=option?"Some":result?"Ok":"_"+tag;
+  const bit=scope.get(".#is"+name);
+  if (bit?.type!=="Bool") return;
+  const test=tag==="None" || tag==="Err"?"(not "+bit.id+")":bit.id;
+  return {test,body:fields(scope,".#"+(option||result?"":"as_")+tag)};
+}
+
+function active(scope,key) {
+  const tests=[];
+  for (const match of key.matchAll(/\.#(Some|Ok|Err|as_[^.]+)(?=\.|$)/g)) {
+    const parent=key.slice(0,match.index),arm=match[1];
+    const bit=scope.get(parent+".#is"+(arm==="Err"?"Ok":arm.replace(/^as_/,"_")));
+    if (!bit) return;
+    tests.push(arm==="Err"?"(not "+bit.id+")":bit.id);
+  }
+  return and(...tests);
+}
+
 export function conditions(plan,define) {
   const helpers=plan.guardFunctions;
   let work=0;
   function validate(inputs,env) {
-    const tests=[];
+    const tests=[],enums=new Map();
     for (const [k,type,rules] of inputs) {
       const v=env.get(k);
       if (v?.type!==typeOf(type)) return;
+      const selected=active(env,k);
+      if (!selected) return;
+      if (k.includes(".#is_")) {
+        const root=k.slice(0,k.lastIndexOf(".#is_"));
+        if (!enums.has(root)) enums.set(root,[]);
+        enums.get(root).push("(ite "+v.id+" 1 0)");
+      }
+      // Raw storage for unused numeric slots stays within the
+      // primitive range. Alias restrictions only apply if present.
       if (v.type==="Int") tests.push(bound(v.id,!["Int","Instant"].includes(type)));
       for (const rule of rules) {
         // A refined alias can belong to a different module. Leave
         // calls in its predicate open until its owner is represented.
         const test=expression(rule,new Map([["self",v]]),null);
         if (!test) return;
-        tests.push(test.safe,test.id);
+        tests.push("(=> "+selected+" "+and(test.safe,test.id)+")");
       }
+    }
+    for (const [root,bits] of enums) {
+      const selected=active(env,root);
+      if (!selected) return;
+      tests.push("(=> "+selected+" (= (+ "+bits.join(" ")+") 1))");
     }
     return tests;
   }
@@ -102,13 +139,15 @@ export function conditions(plan,define) {
       return;
     }
     if ((op==="==" || op==="!=") && typeof x==="string" && typeof y==="string") {
-      const left=fields(names,x),right=new Map(fields(names,y));
-      if (!left.length || left.length!==right.size) return;
+      const left=new Map(fields(names,x)),right=new Map(fields(names,y));
+      if (!left.size || left.size!==right.size) return;
       const tests=[];
       for (const [name,a] of left) {
         const b=right.get(name);
         if (!b || b.type!==a.type) return;
-        tests.push("(= "+a.id+" "+b.id+")");
+        const selected=active(left,name);
+        if (!selected) return;
+        tests.push("(=> "+selected+" (= "+a.id+" "+b.id+"))");
       }
       const all=and(...tests);
       return value("Bool",define("Bool",op==="=="?all:"(not "+all+")"));

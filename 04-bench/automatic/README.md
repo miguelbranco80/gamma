@@ -2791,11 +2791,21 @@ second test compares the larger of two readings in a newly built
 record with a tolerance. Choosing the other reading at equality makes
 no difference. Choosing the smaller reading can change the exit.
 
+A match on `Option<Slot>` illustrates why the domain matters. Let
+`Slot` be `Full(Positive) | Standby`. A full order must have positive
+quantity. A standby order has no quantity. An absent order has neither
+a quantity nor a slot tag. Only check that one tag is set under `Some`,
+and only require a positive quantity under `Some(Full(...))`. The same
+[controls](guard-source.test.mjs) run all four paths in SQLite, including
+both sides of a quantity threshold. In Payout a match on one outstanding
+check is followed by a match on another. Reading the first tag twice
+changes the set of possible decisions.
+
 This is a comparison of scalar conditions where their arithmetic
 succeeds. It uses the parsed and typed program, safe integer semantics,
 the solver's literal numbering for strings and Z3. A numeric identifier
 for a string in a diagnostic denotes an equality class. The input may
-be unreachable. Unrepresented calls, sums, tasks, receipt partitions,
+be unreachable. Unrepresented calls, computed alternatives, tasks, receipt partitions,
 missing terms and unresolved solver checks leave coverage open.
 The check says nothing about the values assigned on each exit.
 

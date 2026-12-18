@@ -117,7 +117,32 @@ fn decision(block: &Block) -> Option<String> {
             string(state_tag),
             matches!(t, Transition::Enter { .. })
         ),
-        Transition::Match { .. } => return None,
+        Transition::Match {
+            scrutinee,
+            arms,
+            line,
+        } => {
+            let choices = arms
+                .iter()
+                .map(|arm| {
+                    let name = arm
+                        .binding
+                        .as_deref()
+                        .map(string)
+                        .unwrap_or_else(|| "null".into());
+                    Some(format!(
+                        "[{},{name},{}]",
+                        string(&arm.tag),
+                        decision(&arm.block)?
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            format!(
+                r#""line":{line},"subject":{},"arms":[{}]"#,
+                expression(scrutinee)?,
+                choices.join(",")
+            )
+        }
     };
     Some(format!(r#"{{"lets":[{}],{tail}}}"#, bindings.join(",")))
 }
@@ -150,6 +175,17 @@ impl Inputs {
         }
     }
 
+    fn flag(&mut self, key: &str, tag: &str) -> Option<()> {
+        if self.declarations.len() >= 64 {
+            return None;
+        }
+        self.declarations.push(format!(
+            r#"[{},"Bool",[]]"#,
+            string(&format!("{key}.#is{tag}"))
+        ));
+        Some(())
+    }
+
     fn scalar(
         &mut self,
         p: &Program,
@@ -158,8 +194,35 @@ impl Inputs {
         depth: u8,
         predicates: &mut Vec<String>,
     ) -> Option<()> {
-        if depth > 4 || !ty.args.is_empty() || self.declarations.len() >= 64 {
+        self.resolve(p, key, ty, depth, predicates, 0)
+    }
+
+    // An alias consumes no field depth. For instance, the Writer's
+    // second payment has a refined amount four fields below its root.
+    fn resolve(
+        &mut self,
+        p: &Program,
+        key: &str,
+        ty: &TypeRef,
+        depth: u8,
+        predicates: &mut Vec<String>,
+        aliases: u8,
+    ) -> Option<()> {
+        if depth > 4 || aliases > 12 || self.declarations.len() >= 64 {
             return None;
+        }
+        match (ty.name.as_str(), ty.args.as_slice()) {
+            ("Option", [some]) if predicates.is_empty() => {
+                self.flag(key, "Some")?;
+                return self.scalar(p, &format!("{key}.#Some"), some, depth + 1, &mut vec![]);
+            }
+            ("Result", [ok, err]) if predicates.is_empty() => {
+                self.flag(key, "Ok")?;
+                self.scalar(p, &format!("{key}.#Ok"), ok, depth + 1, &mut vec![])?;
+                return self.scalar(p, &format!("{key}.#Err"), err, depth + 1, &mut vec![]);
+            }
+            (_, []) => {}
+            _ => return None,
         }
         if matches!(
             ty.name.as_str(),
@@ -173,7 +236,7 @@ impl Inputs {
             ));
             return Some(());
         }
-        // An ambiguous import, a variant, an option or an unknown
+        // An ambiguous import, an unsupported payload or an unknown
         // refinement leaves this handler outside the independent check.
         let mut defs = std::iter::once(p)
             .chain(&p.imported_modules)
@@ -191,13 +254,27 @@ impl Inputs {
             TypeDecl::Record { fields, .. } if predicates.is_empty() => {
                 self.fields(p, key, fields, depth + 1)
             }
+            TypeDecl::Enum { variants, .. } if predicates.is_empty() => {
+                for arm in variants {
+                    self.flag(key, &format!("_{}", arm.tag))?;
+                    let path = format!("{key}.#as_{}", arm.tag);
+                    match &arm.payload {
+                        VariantPayload::Unit => {}
+                        VariantPayload::Fields(fs) => self.fields(p, &path, fs, depth + 2)?,
+                        VariantPayload::Single(ty) => {
+                            self.scalar(p, &path, ty, depth + 1, &mut vec![])?
+                        }
+                    }
+                }
+                Some(())
+            }
             TypeDecl::Alias {
                 base, refinement, ..
             } => {
                 if let Some(e) = refinement {
                     predicates.push(expression(e)?);
                 }
-                self.scalar(p, key, base, depth + 1, predicates)
+                self.resolve(p, key, base, depth, predicates, aliases + 1)
             }
             _ => None,
         }
@@ -226,7 +303,9 @@ fn row(
     b: &Block,
     line: usize,
 ) -> Option<String> {
-    if !matches!(b.tail, Transition::If { .. }) {
+    if !matches!(b.tail, Transition::If { .. })
+        && !matches!(&b.tail,Transition::Match{arms,..} if arms.len()>1)
+    {
         return None;
     }
     let tree = decision(b)?;
@@ -305,7 +384,7 @@ fn function(owner: &Program, f: &FnDecl) -> Option<String> {
     params.fields(owner, "arg", &f.params, 0)?;
     let mut result = Inputs::default();
     result.scalar(owner, "return", &f.ret_ty, 0, &mut vec![])?;
-    if result.declarations.len() != 1 {
+    if result.declarations.len() != 1 || !result.declarations[0].starts_with(r#"["return","#) {
         return None;
     }
     let names = f.params.iter().map(|p| string(&p.name)).collect::<Vec<_>>();

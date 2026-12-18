@@ -208,3 +208,58 @@ test("a number computed inside a record changes a nested choice",()=>{
   assert.equal(compare(edit(p,"(>= "+pair,"(> "+pair)).checked,checked.checked);
   assert.throws(()=>compare(edit(p,"(>= "+pair,"(<= "+pair)),/Meter.read::Measured/);
 });
+
+test("an absent order imposes neither a tag nor a positive amount on its missing payload",async t=>{
+  const file=join(temp(t),"sort.gamma");
+  writeFileSync(file,`module Sort
+version 1
+
+type Positive = Nat where self > 0
+type Slot = Full(Positive) | Standby
+states v1 { terminal Done(Int) }
+machine Sort() {
+  init(order: Option<Slot>) => match order {
+    Some(job) => match job {
+      Full(n) => if n > 3 { enter Done(3) } else { enter Done(2) }
+      Standby => enter Done(1)
+    }
+    None => enter Done(0)
+  }
+}
+`);
+  const p=raw(file),h=p.handlers[0];
+  const current=compare(p);
+  assert.equal(current.checked,1);
+  assert.deepEqual(current.proof.expected,["sat","unsat"]);
+  // x3 marks Some. x1 and x2 are the two possible inner tags.
+  assert.equal(h.vars["init.order.#isSome"],"x3");
+  assert.equal(h.vars["init.order.#Some.#as_Full"],"x0");
+  assert.throws(()=>compare(edit(p,"(> x0 3)","(>= x0 3)")),/#as_Full=3/);
+  for (const extra of ["(> x0 0)","(or x1 x2)","(not (and x1 x2))"]) {
+    const q=structuredClone(p);
+    q.handlers[0].valid=extra;
+    assert.throws(()=>compare(q),CoverageError);
+  }
+  const q=structuredClone(p);
+  q.handlers[0].routes[3].when="(and (not x3) x1)";
+  assert.throws(()=>compare(q),/#isSome=false/);
+  const {machine}=await enforcedProgram(gamma,file);
+  const store=new SqliteGammaStore({dbPath:":memory:",bootId:"missing",nowMs:()=>0});
+  const some=value=>({tag:"Some",value}),full=value=>some({tag:"Full",value});
+  try {
+    for (const [i,order] of [{tag:"None"},some({tag:"Standby"}),full(3),full(4)].entries()) {
+      store.createInstance(machine,String(i),{order});
+      assert.equal(store.getState(String(i)).state.value,i);
+    }
+  } finally {store.close();}
+});
+
+test("a reply while both checks are live can neither skip nor repeat the other tag",()=>{
+  const file=resolve(import.meta.dirname,"../exp2-payout/payout.gamma");
+  const p=raw(file),h=p.handlers.find(x=>x.event==="Checks.run_budget::Pass");
+  assert.ok(compare(p).rows.some(r=>r.at.includes(h.event) && r.difference==="unsat"));
+  const bit=h.vars["saved.compliance.#isSome"];
+  assert.ok(bit && h.routes[1].when.includes(bit));
+  h.routes[1].when=h.routes[1].when.replace(bit,h.vars["saved.budget.#isSome"]);
+  assert.throws(()=>compare(p),/Checks.run_budget::Pass/);
+});

@@ -4,7 +4,7 @@
 // committing the selected branch or evaluating a different expression.
 import { same } from "./load.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
-import {conditions, and, bind, fields, sort, typeOf} from "./guard-reference.mjs";
+import {conditions, and, bind, fields, select, sort, typeOf} from "./guard-reference.mjs";
 
 function check(ok,reason) {
   if (!ok) throw new CoverageError("Guard translation mismatch · "+reason);
@@ -49,8 +49,8 @@ export function guardQuery(plan,sorts,h,source) {
   const {inputs,bindings,tree}=source;
   const at=(h.from?h.from+" on "+h.event:"init")+" L"+h.line;
   const shape=Object.fromEntries(inputs.map(([key,type])=>[key,type]));
-  check(inputs.length===Object.keys(shape).length && same(h.shape,shape) &&
-    !Object.keys(h.slots).length && Object.keys(h.vars).length===inputs.length,"input schema at "+at);
+  check(inputs.length===Object.keys(shape).length && same({...h.shape,...h.slots},shape) &&
+    Object.keys(h.vars).length===inputs.length,"input schema at "+at);
   // Auxiliary variables can occur between handlers. Within one
   // handler all inputs form one consecutive, sorted block.
   const keys=Object.keys(shape).sort();
@@ -77,7 +77,7 @@ export function guardQuery(plan,sorts,h,source) {
   for (const [name,root] of bindings) bind(names,name,fields(vars,root));
   let index=0;
   function walk(node,outer,path) {
-    if (!Object.hasOwn(node,"guard")) {
+    if (Object.hasOwn(node,"to")) {
       const route=h.routes[index++];
       check(route && same([node.line,node.to,node.entered],[route.line,route.to,route.entered]),"exit at "+at);
       errors.push("(xor "+path+" "+term(route.when)+")");
@@ -89,6 +89,19 @@ export function guardQuery(plan,sorts,h,source) {
       for (const [,v] of values) domain.push("(=> "+path+" "+v.safe+")");
       // Unrepresented bindings still shadow earlier names.
       bind(env,name,values);
+    }
+    if (node.arms) {
+      const subject=actual(node.subject,env);
+      if (!subject.length) return false;
+      for (const [,v] of subject) domain.push("(=> "+path+" "+v.safe+")");
+      for (const [tag,name,arm] of node.arms) {
+        const choice=select(subject,tag);
+        if (!choice) return false;
+        const local=new Map(env);
+        if (name) bind(local,name,choice.body);
+        if (!walk(arm,local,define("Bool",and(path,choice.test)))) return false;
+      }
+      return true;
     }
     const test=expression(node.guard,env);
     if (!test) return false;
