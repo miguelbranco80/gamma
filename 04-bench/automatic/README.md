@@ -5272,6 +5272,11 @@ each version. Run `node --test 04-bench/automatic/reply-balances.test.mjs`.
 The tests break five parts of the archived proof, including the
 inequality needed to add a return without exceeding the opening stock.
 
+[Check the actual rows](headsets/README.md#what-can-a-restarted-desk-know).
+Exiting before and after the locker moves two headsets leaves identical
+rows in every desk table, including after a new owner recovers the write.
+The separate locker database still distinguishes the two histories.
+
 ### How much can we send?
 
 Run this with Node 24, the compiler, Z3 and TLC.

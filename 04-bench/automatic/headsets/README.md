@@ -47,3 +47,67 @@ ceiling. Dropping a field while waiting is safe for this calculation
 when every entry proves zero. Even one branch entering with one
 headset left defeats that argument. Physical stock, the accuracy of a
 reply and which calculation the desk wants require separate evidence.
+
+## Checking the real stores
+
+```sh
+node --test 04-bench/automatic/reply-balance-review.test.mjs \
+  04-bench/automatic/headsets/ledger.test.mjs
+```
+
+The [review test](../reply-balance-review.test.mjs) changes the debit,
+credit, sign and two waiting amounts. Generated executions contradict
+all five claims and reproduce the disagreements. The
+[separate ledger](ledger.test.mjs) uses its own inputs, reads the
+generated public view after reopening SQLite, and inspects settled
+commands and final envelopes directly. It collects histories before
+reading the inferred law.
+
+These are controlled store inputs. They include injected timeout and loss events. The ten programs each run eleven schedules. In 110 stores and 505
+reopens, four programs had proved equations. All 93 observed waits and
+78 counted replies in those four agreed with the corresponding
+equations. Two of the four use different amounts from what the desk
+expects. Six other programs left the equation open.
+
+In `lost`, lending three instead of four makes the desk show seven
+instead of six. Now return one in each run. Both reach the same
+`Returning` state without a number, queue the same deposit, and receive
+`{count: 1, available: 8}`. Both finish with eight. Adding one to the
+last displayed amount called for eight and seven respectively.
+
+A separate edit admits returns up to the room left under 32. Starting
+with ten and returning one now leaves eleven. The equation still
+holds. The proof of a ceiling at ten disappears. Another edit that
+simply admits up to the opening stock can reach 33 from 32. Ordinary
+review catches the failing `Units` check.
+
+Two final adapter controls separate program accounting from physical
+delivery. A locker issuing two and reporting six leaves four on the
+screen and eight on the shelf. A return of one reported as three
+leaves seven on the screen and five on the shelf. Both satisfy the
+proved equations. The devices are simulated and the reopens are clean.
+
+## What can a restarted desk know?
+
+Run `node --test 04-bench/automatic/headsets/handoff.test.mjs`. The
+[test](handoff.test.mjs) starts six [workers](handoff.mjs) in separate
+processes. Each customer requests six and then closes the account.
+The simulated locker has its own SQLite database. Compare each result
+with the locker storing ten and with the locker handing out two.
+
+| Observation at the desk | After reopening | Independent locker count |
+| --- | --- | --- |
+| Process exits while the call is outstanding | `Audit` | 10 or 8 |
+| Adapter returns `TimedOut` at the deadline | `Audit` | 10 or 8 |
+| Adapter says it handed out two | `Closed(8)` | 10 or 8 |
+
+For each row, every logical row in all seven desk tables matches across
+the two trials, both before and after reopening. In the exit pair the
+write is still dispatched, the six reserved and the close deferred.
+The new owner recovers one abandoned write and issues no new command.
+The third pair includes an inaccurate adapter claim.
+
+No calculation on these desk rows alone can always tell which locker
+count is correct. Here an independent read of the locker distinguishes
+them. The simulated action has finished by then. This does not cover
+a command that may still arrive later.
