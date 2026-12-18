@@ -9,6 +9,22 @@ import {hash} from "./load.mjs";
 import {declarations,guardQuery,comparisonHeader} from "./guard-query.mjs";
 
 const cache=new Map();
+
+// The view plan can number a literal differently because it knows
+// additional strings. Reuse a certificate only for the identical query.
+export function archiveSourceCheck(out,kind,proof,script) {
+  let dir=out,name="source-"+kind+".smt2";
+  if (out?.base) {
+    if (out.base[kind].proof?.digest===proof.digest) return;
+    out.alternate[kind]=proof;
+    name="view-"+name;
+    dir=out.dir;
+  }
+  if (dir) {
+    proof.file=name;
+    writeFileSync(join(dir,name),script,{flag:"wx"});
+  }
+}
 export function scalarAnswers(script) {
   const r=spawnSync("z3",["-in","-smt2","-T:3"],{input:script,encoding:"utf8",timeout:5000,maxBuffer:1<<20});
   if (!r.error && !r.status && !r.stderr.trim()) return r.stdout.trim();
@@ -91,9 +107,6 @@ function compare(plan,out) {
   if (cache.size>=32) cache.clear();
   cache.set(digest,answers);
   summary.proof={digest,expected:[...answers]};
-  if (out) {
-    summary.proof.file="source-guards.smt2";
-    writeFileSync(join(out,summary.proof.file),script,{flag:"wx"});
-  }
+  archiveSourceCheck(out,"guards",summary.proof,script);
   return summary;
 }

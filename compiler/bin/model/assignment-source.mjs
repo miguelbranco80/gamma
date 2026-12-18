@@ -1,11 +1,9 @@
 // Each group shares a path and an activation condition. Require an
 // example for that condition as well as agreement on every such input.
-import {writeFileSync} from "node:fs";
-import {join} from "node:path";
 import {CoverageError} from "./decision-coverage.mjs";
 import {assignmentQuery,assignments} from "./assignment-query.mjs";
 import {declarations,comparisonHeader} from "./guard-query.mjs";
-import {scalarAnswers,withCoverage} from "./guard-source.mjs";
+import {archiveSourceCheck,scalarAnswers,withCoverage} from "./guard-source.mjs";
 import {hash} from "./load.mjs";
 
 const cache=new Map();
@@ -74,9 +72,6 @@ function compare(plan,out,local=false) {
   if (cache.size>=32) cache.clear();
   cache.set(digest,answers);
   summary.proof={digest,expected:[...answers]};
-  if (out) {
-    summary.proof.file=local?"source-local-replies.smt2":"source-assignments.smt2";
-    writeFileSync(join(out,summary.proof.file),script,{flag:"wx"});
-  }
+  archiveSourceCheck(out,local?"local-replies":"assignments",summary.proof,script);
   return summary;
 }

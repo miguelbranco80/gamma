@@ -283,7 +283,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **An alias hid an optional input.** `92a8486e` preserves the tag and payload of `type Marker = Option<Int>`. The [control](04-bench/automatic/guard-source.test.mjs) now requires the unrelated integer comparison to be checked. A predicate on an entire sum still leaves its own comparison open.
 
-- [ ] **Which path does the short guarantee cover?** At `9cef39ce` the [lock](04-bench/automatic/receipt-study/review-views.test.mjs) could show a valid timeout implication without naming timeout. The same receipt after restart contradicted the unqualified wording.
+- [x] **Which path does the short guarantee cover?** (`ab884727`) At `9cef39ce` the [lock](04-bench/automatic/receipt-study/review-views.test.mjs) could show a valid timeout implication without naming timeout. The same receipt after restart contradicted the unqualified wording. The short report now includes the loss kind and both handlers.
+
+- [ ] **String numbering in public comparisons.** [A staff override](04-bench/automatic/receipt-study/README.md#which-proof-used-this-string) made the ordinary guard certificate unusable for the display plan. Keep a separate certificate when they differ.
 
 - [ ] **What can we tell callers after losing a write reply?** [Excluding a terminal answer](04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss) now covers all later successful decisions for selected public values. Resetting the retry count, changing a threshold and changing only the display each lose the payout exclusion. A lost proof can also come from weaker reasoning. Across the [191 historical programs](04-bench/auto-holdout/README.md#can-a-caller-actually-see-the-other-563-values) all 563 open scalar questions have a concrete example. Some schedules require coincident identifiers or a service answering for another file. Derive and distinguish those conditions from the code where possible.
 

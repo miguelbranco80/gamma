@@ -433,8 +433,12 @@ export function sourceFacts(compiler, file, out) {
     }
     if (plan.replySchema.views.length) {
       try {
-        const reads=inductionPlan(compiler,file,plan.digest,{views:true,viewOut:out});
+        const alternate={};
+        const reads=inductionPlan(compiler,file,plan.digest,{
+          views:true,viewOut:out ?? false,guardOut:{dir:out,base:plan,alternate}
+        });
         result.viewProjection=reads.viewProjection;
+        if (Object.keys(alternate).length) result.viewProjection.alternate=alternate;
       } catch (error) {
         if (error instanceof CoverageError) throw error;
         result.viewProjection={status:"unverified",error:error.message.slice(0,300)};

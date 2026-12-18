@@ -878,3 +878,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 806. [When there is no common answer](2026-12-18-when-there-is-no-common-answer.md) Opposite decisions can show the same sign. Check the display itself, even for two rules that never agree.
 807. [When does a direct reservation survive lookup?](2026-12-18-the-scheduled-direction.md) The example refutes one direction. A proof covers the other, even with separate clocks.
 808. [A proof about the wrong lookup](2026-12-18-timeout-is-not-every-lookup.md) One lock and one receipt give opposite answers after timeout and owner loss. The short claim now travels with its path.
+809. [Two numbers for the same word](2026-12-18-the-number-for-reserved.md) The display added three string constants. We needed the certificate generated with the second numbering.

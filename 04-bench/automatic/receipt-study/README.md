@@ -127,6 +127,18 @@ together, including the loss kind and the lookup state.
 See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
 for an example where the reverse direction fails.
 
+## Which proof used this string?
+
+Adding the words shown on the display can change the internal numbers
+for constants. The [two-numbering test](view-certificates.test.mjs)
+gives a lock a staff override and a fixed lane. The ordinary decision
+and display calculations use different numbers for “staff”. Both
+must pass a source comparison. If the scripts differ, `--out` saves
+the display checks as `current/view-source-guards.smt2` and
+`current/view-source-assignments.smt2`. Substituting the ordinary
+script for either one invalidates the displayed claim. The same
+script can be shared when its contents are identical.
+
 ## Reproduce
 
 Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these commands from the repository root.
@@ -134,7 +146,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.
