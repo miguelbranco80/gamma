@@ -906,3 +906,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 834. [Keep the receipt constant](2026-12-18-keep-the-receipt-constant.md) Review can now isolate the effect of a recount while a read is dispatched.
 835. [A receipt that can show the change](2026-12-18-a-receipt-that-can-show-the-change.md) Solve for another starting input, then hold the receipt fixed across all three runs.
 836. [Leave room for the order](2026-12-18-leave-room-for-the-order.md) A held-out test distinguishes the order, the space available and where the queued quantity came from.
+837. [Two positive changes in one history](2026-12-18-two-positive-changes-in-one-history.md) Check amounts as well as event counts and leave sparse reports readable.

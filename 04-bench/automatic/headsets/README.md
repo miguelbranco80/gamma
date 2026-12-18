@@ -171,3 +171,19 @@ source answer. The original archived solver script must no longer
 support that report. Rerun review to regenerate older archives. A
 digest detects a mismatch between files, with no protection against
 someone replacing the entire archive.
+
+## Which changes did the generated runs exercise?
+
+Run `node --test 04-bench/automatic/reply-balance-review.test.mjs`.
+In the [execution audit](../../../compiler/bin/model/reply-balance-audit.mjs),
+`updates` counts matching transitions, `positive` counts positive
+amounts per transition and `both` counts prefixes with a positive
+increase and decrease in the same history. Two independent runs do
+not establish the last condition.
+
+For the short review, every named change needs a positive observation.
+A displayed calculation requires one shared history. The full report
+can give a proved equation and explain which changes received only
+zeros or no examples. A control permits zero and 19 while the generated
+samples miss 19. Dispatching that case explicitly in SQLite takes the
+balance from 24 to 5 and back to 24.

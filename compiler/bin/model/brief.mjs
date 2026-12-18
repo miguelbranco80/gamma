@@ -970,7 +970,7 @@ export function brief(r,out) {
     }
     const loss=canShow?shortBalanceContrast(e.balanceContrast,digest):[];
     if (lines.length+loss.length<=limit && loss.every(s=>short(s)===s)) loss.forEach(add);
-    const balance=canShow?replyBalanceLines(e,true,out):[];
+    const balance=canShow?replyBalanceLines(e,true,out,limit-lines.length):[];
     if (lines.length+balance.length<=limit && balance.every(s=>short(s)===s)) balance.forEach(add);
     if (canShow) for (const line of replyTotalLines(e,true,out)) {
       if (lines.length>=limit || short(line)!==line) break;
