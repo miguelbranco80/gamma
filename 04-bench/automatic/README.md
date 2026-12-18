@@ -2747,8 +2747,7 @@ gave the correct answer in both cases before and after this change.
 Run `node --test 04-bench/automatic/decision-translation.test.mjs`
 with Rust, Node, Z3 and a built CLI. The [test](decision-translation.test.mjs)
 builds temporary compilers, checks that all six entry points used here
-reject the fault, then demonstrates what can happen when the compiler
-ignores the check. It changes no source in the checkout.
+reject the fault, then tests the independent [argument comparison](#can-the-right-exit-carry-the-wrong-quote) with the first check disabled. Only when both checks are missing can the old proof and wrong executable agree. All changes are in a disposable copy.
 
 ### Could a test be wrong by one?
 
@@ -2818,7 +2817,7 @@ be unreachable. Unrepresented calls, tasks, receipt partitions,
 missing terms and unresolved solver checks leave coverage open.
 One unrepresented condition leaves its own handler open. The [same-line control](guard-source.test.mjs) still catches a changed threshold in the next handler, even if the two handlers have the same source line. When a user-defined choice also contains `Some` or `Err`, its own declaration gives the active flag and payload.
 
-The check says nothing about the values assigned on each exit.
+A [second comparison](#can-the-right-exit-carry-the-wrong-quote) looks at the values on each exit.
 
 ### How many choices did we compare?
 
@@ -2856,6 +2855,60 @@ always failed. This is a test of this collection and this projection.
 A receipt analysis may subdivide a single exit. A task may have
 no branching handlers visible here. A helper could still choose
 the wrong quote even if both versions enter `Booking`.
+
+### Can the right exit carry the wrong quote?
+
+[Dispatch](../auto-holdout/dispatch/dispatch.gamma) has two eligible offers.
+Pier charges 600, Hill charges 590. At ten seconds SQLite saves Hill's
+quote and sends it to the booking service. Change only the solver's
+price comparison from `<` to `>` and both values become 600.
+All four branch comparisons pass. Both versions enter `Booking`.
+
+The [second comparison](../../compiler/bin/model/assignment-query.mjs)
+reads the original [statements and declarations](../../compiler/src/decision/guards/outputs.rs).
+It follows the name bindings at each send, reads arguments by name or
+position and checks saved fields, outgoing fields, timeouts and cutoffs.
+An `if let` can change whether a request exists. The solver gets no
+projected invariant, route test or proposed value as an assumption.
+
+For each group of fields the solver first asks whether a source input
+can exercise them. An absent option has a tag but no active payload.
+A division by zero in a sibling expression can prevent the whole
+assignment. The solver then looks for **any** disagreement on these
+inputs. An individual field earns credit only for a nonempty case and
+a failed search for a difference (`sat` followed by the handler's
+`unsat`). The generated file retains the order of the groups and the
+answers in `evidence.currentInduction.assignments`.
+
+```sh
+d=$(mktemp -d)
+f=04-bench/auto-holdout/dispatch/dispatch.gamma
+compiler/bin/gamma review "$f" --out "$d/desk"
+z3 "$d/desk/current/source-assignments.smt2"
+node --test 04-bench/automatic/{assignment-source,source-assignment-safety}.test.mjs
+node 04-bench/automatic/guard-source-audit.mjs --assignments --mutate "$f"
+```
+
+The [price test](assignment-source.test.mjs) feeds the actual state
+from SQLite to both solver formulas. The [safety tests](source-assignment-safety.test.mjs)
+include an unreachable payload, a discarded field that fails and a
+short circuit that avoids the failure. The [audit](assignment-audit.mjs)
+counts each field on each exit, including repeated sends. It inverts a
+Boolean or changes one encoded value by one and requires a disagreement.
+
+Across the 250 standard plans above, the first pass checked 15,940
+of 17,792 positions. Another 1,340 were inactive or locally impossible.
+512 stayed open. We repeated all 5,647 solver answers. The six programs
+selected by CI had 925 checked values. All 925 changes were caught.
+
+A local example for the computation can come from an unreachable state.
+The first pass interprets concatenation as one arbitrary consistent
+function. Its model of a text comparison can be possible even when no
+real string works. The equality argument then holds over a larger set.
+Use a separate execution to establish that this path is real.
+The source comparison trusts parsing, type checking, the primitive
+domains and Z3. It does not simulate resource exhaustion, runtime
+authorization, delivery, host code or a database transaction.
 
 ### Did every branch reach the proof?
 

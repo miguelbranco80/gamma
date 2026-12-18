@@ -172,6 +172,10 @@ export function printInduction(r, log = console.log) {
   const guards=r.guards;
   if (guards?.branches) log("  Compared solver branches with source conditions in "+guards.checked+
     " of "+guards.branches+" branching handlers. This checks the choice of exit only.");
+  const a=r.assignments;
+  if (a?.fields) log("  Compared "+a.checked+" of "+a.fields+
+    " saved or outgoing values with the source. "+a.inactive+
+    " inactive on these paths, "+a.open+" open."+(a.unlisted?" Some declarations could not be enumerated.":""));
   printSafety(r.evaluation, log);
   printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs", " for arbitrary stored values");
   if (r.stats?.unresolved) log("  Some state conjectures were unresolved and discarded. See --json.");

@@ -100,8 +100,14 @@ Plain aliases of `Option` and `Result` preserve the active tag and its payload. 
 A disagreement stops review. An empty domain earns
 no credit. See `evidence.currentInduction.guards` for the number of
 branching handlers checked and [the experiment](../04-bench/automatic/README.md#could-a-test-be-wrong-by-one).
-This comparison covers control flow. The expressions for what a
-branch writes or sends still need their own checks.
+For [saved and outgoing fields](../04-bench/automatic/README.md#can-the-right-exit-carry-the-wrong-quote),
+see `evidence.currentInduction.assignments`. Each `checked` position has an
+input for the relevant source calculation and no disagreement with its
+projected value. `inactive` includes paths that cannot complete that
+calculation. `open` counts enumerated fields left unchecked. `unlisted` counts
+destinations or operations for which the source shape was unavailable.
+These are checks of the translation on local inputs. Reaching the handler,
+admitting the decision and delivering a request still need separate evidence.
 
 ## Exporting a pure function
 

@@ -265,7 +265,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Sequence witnesses and scalar comparisons (`6629436f`).** The extra comparison introduced in `a9b98455` tried to read word witnesses as plain integer and Boolean definitions. The [sequence proof](04-bench/automatic/README.md#can-this-terminal-actually-give-that-answer) checks two successive inputs again.
 
-- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Computed choices now have a separate evaluation. Two offers can reach the same booking exit and still disagree about the winner. Check the fields sent and stored there.
+- [ ] **How much of a proof has an independent translation check?** The [boundary comparison](04-bench/automatic/README.md#could-a-test-be-wrong-by-one) catches a deliberately changed solver guard and counts covered handlers. Computed choices now have a separate evaluation. [The assignment check](04-bench/automatic/README.md#can-the-right-exit-carry-the-wrong-quote) catches the wrong winner even with the same exit. Sequential tasks, whole-record refinements and some assembled strings still leave comparisons open. An arbitrary append function can make `v + "x" == v + "y"` possible. A positive scalar domain check alone cannot certify a concrete string.
 
 - [x] **An alias hid an optional input.** `92a8486e` preserves the tag and payload of `type Marker = Option<Int>`. The [control](04-bench/automatic/guard-source.test.mjs) now requires the unrelated integer comparison to be checked. A predicate on an entire sum still leaves its own comparison open.
 

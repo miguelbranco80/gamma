@@ -3,6 +3,8 @@
 //! This module must not use the decision tree or the solver translator.
 use crate::{ast::*, json::string};
 
+mod outputs;
+
 fn path(e: &Expr) -> Option<String> {
     match e {
         Expr::Ident { name, .. } => Some(name.clone()),
@@ -32,7 +34,7 @@ fn expression(e: &Expr) -> Option<String> {
             let value = match payload {
                 TransitionPayload::Unit => "null".into(),
                 TransitionPayload::Expr(value) => expression(value)?,
-                TransitionPayload::Fields(_) => return None,
+                TransitionPayload::Fields(fs) => outputs::record(fs),
             };
             format!(r#"["variant",{},{value}]"#, string(tag))
         }
@@ -60,6 +62,11 @@ fn expression(e: &Expr) -> Option<String> {
                 choices.join(",")
             )
         }
+        Expr::RecordWith { base, updates, .. } => format!(
+            r#"["with",{},{}]"#,
+            expression(base)?,
+            outputs::record(updates)
+        ),
         Expr::RecordLit { fields, .. } => {
             let values = fields
                 .iter()
@@ -108,25 +115,7 @@ fn expression(e: &Expr) -> Option<String> {
     })
 }
 
-fn decision(block: &Block) -> Option<String> {
-    let mut bindings = Vec::new();
-    for stmt in &block.stmts {
-        match stmt {
-            Stmt::Let { name, value, .. } => {
-                // Even an untranslatable let must mask the previous name.
-                bindings.push(format!(
-                    "[{},{}]",
-                    string(name),
-                    expression(value).unwrap_or_else(|| "null".into())
-                ));
-            }
-            Stmt::Send {
-                bind: Some(name), ..
-            } => bindings.push(format!("[{},null]", string(name))),
-            Stmt::IfLet { .. } => return None,
-            _ => {}
-        }
-    }
+fn decision(p: &Program, block: &Block) -> Option<String> {
     let tail = match &block.tail {
         Transition::If {
             cond,
@@ -136,18 +125,23 @@ fn decision(block: &Block) -> Option<String> {
         } => format!(
             r#""line":{line},"guard":{},"yes":{},"no":{}"#,
             expression(cond)?,
-            decision(then_block)?,
-            decision(else_block)?
+            decision(p, then_block)?,
+            decision(p, else_block)?
         ),
         t @ (Transition::Enter {
-            state_tag, line, ..
+            state_tag,
+            payload,
+            line,
         }
         | Transition::Stay {
-            state_tag, line, ..
+            state_tag,
+            payload,
+            line,
         }) => format!(
-            r#""line":{line},"to":{},"entered":{}"#,
+            r#""line":{line},"to":{},"entered":{},"saved":{}"#,
             string(state_tag),
-            matches!(t, Transition::Enter { .. })
+            matches!(t, Transition::Enter { .. }),
+            outputs::saved(payload)
         ),
         Transition::Match {
             scrutinee,
@@ -165,7 +159,7 @@ fn decision(block: &Block) -> Option<String> {
                     Some(format!(
                         "[{},{name},{}]",
                         string(&arm.tag),
-                        decision(&arm.block)?
+                        decision(p, &arm.block)?
                     ))
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -176,7 +170,10 @@ fn decision(block: &Block) -> Option<String> {
             )
         }
     };
-    Some(format!(r#"{{"lets":[{}],{tail}}}"#, bindings.join(",")))
+    Some(format!(
+        r#"{{"steps":{},{tail}}}"#,
+        outputs::steps(p, &block.stmts)
+    ))
 }
 
 #[derive(Default)]
@@ -335,13 +332,14 @@ fn row(
     handler: Option<(&StateBlock, &EventPattern)>,
     b: &Block,
     line: usize,
+    branching: bool,
 ) -> Option<String> {
-    if !matches!(b.tail, Transition::If { .. })
-        && !matches!(&b.tail,Transition::Match{arms,..} if arms.len()>1)
-    {
+    let branches = matches!(b.tail, Transition::If { .. })
+        || matches!(&b.tail,Transition::Match{arms,..} if arms.len()>1);
+    if branching != branches {
         return None;
     }
-    let tree = decision(b)?;
+    let tree = decision(p, b)?;
     let mut inputs = Inputs::default();
     inputs.fields(p, "start", &m.params, 0)?;
     // The initial input budget covers parameters and init arguments
@@ -391,7 +389,15 @@ fn row(
     ))
 }
 
-pub(crate) fn references(p: &Program) -> String {
+pub(crate) fn assignments(p: &Program) -> String {
+    format!(
+        r#"{{"straight":{},"schemas":{}}}"#,
+        references(p, false),
+        outputs::schemas(p)
+    )
+}
+
+pub(crate) fn references(p: &Program, branching: bool) -> String {
     let Some(m) = &p.machine else {
         return "[]".into();
     };
@@ -399,11 +405,11 @@ pub(crate) fn references(p: &Program) -> String {
         return "[]".into();
     }
     let mut rows = Vec::new();
-    rows.extend(row(p, m, None, &m.init.body, m.init.line));
+    rows.extend(row(p, m, None, &m.init.body, m.init.line, branching));
     for s in &m.handlers {
         for on in &s.ons {
             for pat in &on.patterns {
-                rows.extend(row(p, m, Some((s, pat)), &on.body, on.line));
+                rows.extend(row(p, m, Some((s, pat)), &on.body, on.line, branching));
             }
         }
     }

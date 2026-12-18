@@ -3,7 +3,7 @@
 // translation check to demonstrate why replay and a proof can agree.
 import assert from "node:assert/strict";
 import {execFileSync,spawnSync} from "node:child_process";
-import {cpSync,existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {cpSync,existsSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {test} from "node:test";
@@ -46,11 +46,11 @@ function build(dir,source,label) {
   return bin;
 }
 
-async function compare(dir,bin,file,swapped) {
-  const plan=inductionPlan(bin,file,undefined,{events:true});
+async function compare(dir,bin,file,swapped,read=inductionPlan,prove=startRules) {
+  const plan=read(bin,file,undefined,{events:true});
   checkEffects(plan);
   const out=mkdtempSync(join(dir,"proof-"));
-  const proof=await startRules(bin,file,plan.digest,out,{direct:true});
+  const proof=await prove(bin,file,plan.digest,out,{direct:true});
   assert.equal(proof.status,"proved",proof.error);
   assert.ok(checkedStart(proof,plan.digest));
   const answers=execFileSync("z3",[join(out,proof.proof.file)],{encoding:"utf8"}).trim().split(/\s+/);
@@ -96,7 +96,23 @@ test("a proof and its executable can both swap two arguments until the source is
   assert.ok(!existsSync(ts) && !existsSync(join(tla,"Parcel.tla")));
   const unchecked=build(dir,replace(faulty,"validate::validate(program, machine.as_ref())?;",
     "let _ = validate::validate(program, machine.as_ref());"),"unchecked");
-  const wrong=await compare(dir,unchecked,file,true);
+  // Even if the first check disappears, the independent source
+  // comparison should reject the two swapped payload fields.
+  for (const events of [true,false]) {
+    assert.throws(()=>inductionPlan(unchecked,file,undefined,{events}),
+      /Solver values disagree.*Lift\.move(?=.*sent\.pickup)(?=.*sent\.dropoff)/);
+  }
+  // Keep the original negative control: remove the second check as
+  // well in a scratch copy. There is no production switch for this.
+  const copy=join(dir,"trial/compiler/bin/model");
+  cpSync(join(compiler,"bin/model"),copy,{recursive:true});
+  symlinkSync(resolve(compiler,"../runtime"),join(dir,"trial/runtime"),"dir");
+  const fileName=join(copy,"induction.mjs");
+  writeFileSync(fileName,replace(readFileSync(fileName,"utf8"),
+    "plan.assignments = checkSourceAssignments(plan,guardOut);",""));
+  const trial=await import(join(copy,"induction.mjs"));
+  const replay=await import(join(copy,"start-replay.mjs"));
+  const wrong=await compare(dir,unchecked,file,true,trial.inductionPlan,replay.startRules);
   assert.notEqual(good.digest,wrong.digest);
   assert.deepEqual(good.exitInventory,wrong.exitInventory);
 });

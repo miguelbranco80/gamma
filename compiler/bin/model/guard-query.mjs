@@ -14,7 +14,7 @@ const ops = new Set(["+","-","*","div","abs","<","<=",">",">=","=","distinct","a
 
 // An assertion in the projected preamble would let the projection
 // choose the inputs on which it gets checked. Permit definitions only.
-function term(text) {
+export function term(text) {
   const tokens=text.match(/\(|\)|[^()\s]+/g) ?? [];
   let i=0;
   function read() {
@@ -75,7 +75,9 @@ export function comparisonHeader(plan,rows) {
   return lines.join("\n")+"\n";
 }
 
-export function guardQuery(plan,sorts,h,source) {
+// For assignments, preserve the environment at each send before
+// subsequent declarations can reuse the same name.
+export function sourceCases(plan,sorts,h,source,visit) {
   const {inputs,bindings,tree}=source;
   const at=(h.from?h.from+" on "+h.event:"init")+" L"+h.line;
   const shape=Object.fromEntries(inputs.map(([key,type])=>[key,type]));
@@ -99,26 +101,38 @@ export function guardQuery(plan,sorts,h,source) {
     definitions.push("(define-fun "+name+" () "+sort(type)+" "+body+")");
     return name;
   };
-  const {validate,expression,actual}=conditions(plan,define);
+  const {validate,expression,actual}=conditions(plan,define,{freshText:!!visit});
   const admitted=validate(inputs,vars);
   if (!admitted) return;
   domain.push(...admitted);
   const names=new Map();
   for (const [name,root] of bindings) bind(names,name,fields(vars,root));
+  const cases=[];
   let index=0;
-  function walk(node,outer,path) {
-    if (Object.hasOwn(node,"to")) {
+  function walk(node,outer,path,prior=[]) {
+    const last=Object.hasOwn(node,"to");
+    const env=new Map(outer);
+    let calls=prior;
+    if (visit) {
+      calls=visit(node.steps,env,prior,{actual,define,validate});
+    } else if (!last) {
+      for (const step of node.steps) {
+        if (step.let) {
+          const values=actual(step.value,env);
+          for (const [,v] of values) domain.push("(=> "+path+" "+v.safe+")");
+          bind(env,step.let,values);
+        } else if (step.operation && step.bind) {
+          // The new attempt masks a possible previous declaration.
+          bind(env,step.bind,[]);
+        }
+      }
+    }
+    if (last) {
       const route=h.routes[index++];
       check(route && same([node.line,node.to,node.entered],[route.line,route.to,route.entered]),"exit at "+at);
       errors.push("(xor "+path+" "+term(route.when)+")");
+      if (visit) cases.push({node,route,env,path,calls});
       return true;
-    }
-    const env=new Map(outer);
-    for (const [name,expr] of node.lets) {
-      const values=actual(expr,env);
-      for (const [,v] of values) domain.push("(=> "+path+" "+v.safe+")");
-      // Unrepresented bindings still shadow earlier names.
-      bind(env,name,values);
     }
     if (node.arms) {
       const subject=actual(node.subject,env);
@@ -129,18 +143,25 @@ export function guardQuery(plan,sorts,h,source) {
         if (!choice) return false;
         const local=new Map(env);
         if (name) bind(local,name,choice.body);
-        if (!walk(arm,local,define("Bool",and(path,choice.test)))) return false;
+        if (!walk(arm,local,define("Bool",and(path,choice.test)),calls)) return false;
       }
       return true;
     }
     const test=expression(node.guard,env);
     if (!test) return false;
     domain.push("(=> "+path+" "+test.safe+")");
-    return walk(node.yes,env,define("Bool",and(path,test.id))) &&
-      walk(node.no,env,define("Bool",and(path,"(not "+test.id+")")));
+    return walk(node.yes,env,define("Bool",and(path,test.id)),calls) &&
+      walk(node.no,env,define("Bool",and(path,"(not "+test.id+")")),calls);
   }
   if (!walk(tree,names,"true")) return;
   check(index===h.routes.length,"extra exit at "+at);
+  return {at,definitions,domain,errors,cases,actual,define,validate};
+}
+
+export function guardQuery(plan,sorts,h,source) {
+  const result=sourceCases(plan,sorts,h,source);
+  if (!result) return;
+  const {at,definitions,domain,errors}=result;
   errors.push("(not "+term(h.domain)+")","(not "+term(h.valid)+")");
   const text=definitions.some(d=>d.includes("(appendText "));
   return {at,vars:h.vars,text,query:[...definitions,"(assert "+and(...domain)+")","(check-sat)",

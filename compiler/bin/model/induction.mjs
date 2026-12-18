@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkDecisions, CoverageError } from "./decision-coverage.mjs";
 import { checkSourceGuards } from "./guard-source.mjs";
+import { checkSourceAssignments } from "./assignment-source.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
@@ -39,6 +40,8 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
   checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   plan.guards = checkSourceGuards(plan,guardOut);
+  plan.assignments = checkSourceAssignments(plan,guardOut);
+  delete plan.assignmentSource;
   delete plan.guardSource;
   delete plan.guardFunctions;
   delete plan.source;
@@ -403,7 +406,7 @@ export function sourceFacts(compiler, file, out) {
   let plan;
   try {
     plan = inductionPlan(compiler, file, undefined, {guardOut:out});
-    return {...induct(plan, out),guards:plan.guards};
+    return {...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
   } catch (error) {
     if (error instanceof CoverageError) throw error;
     // Keep the build identity for independent analyses. Only a certified

@@ -39,7 +39,7 @@ export function select(items,tag) {
   return {test,body:fields(scope,keys.prefix)};
 }
 
-function active(scope,key) {
+export function active(scope,key) {
   const tests=[];
   for (const match of key.matchAll(/\.#(Some|Ok|Err|as_[^.]+)(?=\.|$)/g)) {
     const parent=key.slice(0,match.index),arm=match[1];
@@ -50,7 +50,10 @@ function active(scope,key) {
   return and(...tests);
 }
 
-export function conditions(plan,define) {
+export function conditions(plan,define,{freshText=false}={}) {
+  // A source-only argument (for example a log label) need not occur
+  // in a projected expression. Give it a distinct, unused equality class.
+  const literals=freshText?[...plan.strings]:plan.strings;
   const helpers=plan.guardFunctions;
   let work=0;
   function validate(inputs,env) {
@@ -92,8 +95,30 @@ export function conditions(plan,define) {
     const ok=define("Bool",and(safety(items),...extra));
     return items.map(([path,v])=>[path,{...v,safe:ok}]);
   }
+  // An unannotated let can construct one side of an Option or Result
+  // before a destination supplies the other side's shape. Only pad slots
+  // whose enclosing constructor is known syntactically to be inactive.
+  function inactive(items,schema) {
+    if (!items.length || !schema) return items;
+    const available=new Map(items), result=[...items];
+    for (const [key,type] of schema) if (!available.has(key)) {
+      for (const m of key.matchAll(/\.#(Some|Ok|Err)(?=\.|$)/g)) {
+        const flag=m[1]==="Some"?".#isSome":".#isOk";
+        const bit=available.get(key.slice(0,m.index)+flag);
+        if (bit?.type==="Bool" && bit.id===String(m[1]==="Err")) {
+          result.push([key,value(type,type==="Bool"?"false":"0")]);
+          break;
+        }
+      }
+    }
+    return result;
+  }
   function choose(test,yes,no) {
-    if (!test || !yes.length || yes.length!==no.length) return [];
+    if (!test || !yes.length || !no.length) return [];
+    const shape=new Map([...yes,...no].map(([key,v])=>[key,v.type]));
+    yes=inactive(yes,shape);
+    no=inactive(no,shape);
+    if (yes.length!==no.length) return [];
     const right=new Map(no),items=[];
     const ite=(l,r)=>"(ite "+test.id+" "+l+" "+r+")";
     const safe=define("Bool",and(test.safe,ite(safety(yes),safety(no))));
@@ -108,11 +133,12 @@ export function conditions(plan,define) {
   function variant(tag,payload,schema) {
     // Use the declared return type to fill inactive coordinates. A
     // complete active payload must be present before adding any filler.
-    if (!schema) return [];
+    const keys=armKeys(schema??new Map(),tag);
+    if (!keys) return [];
+    if (!schema) schema=new Map([[keys.flag,"Bool"],...payload.map(([k,v])=>[keys.prefix+k,v.type])]);
+    if (!schema.has(keys.flag)) return [];
     const items=[];
     const leaves=new Map(payload);
-    const keys=armKeys(schema,tag);
-    if (!keys || !schema.has(keys.flag)) return [];
     const {flag,prefix,positive}=keys;
     for (const [key,type] of schema) {
       if (key===flag) {
@@ -124,26 +150,36 @@ export function conditions(plan,define) {
         leaves.delete(path);
       } else items.push([key,value(type,type==="Bool"?"false":"0")]);
     }
-    return leaves.size?[]:items;
+    // Constructing a tag first evaluates all of its active payload.
+    // Fillers have no evaluation requirement. The selected arm of an
+    // enclosing conditional still chooses which constructor must run.
+    return leaves.size?[]:checked(items);
   }
 
   function actual(e,names,module=helpers.module,depth=0,schema) {
     if (++work>8192 || depth>48) return [];
-    if (typeof e==="string") return fields(names,e);
+    if (typeof e==="string") return inactive(fields(names,e),schema);
     if (Array.isArray(e)) {
       const [op,x,y,z]=e;
       const nested=(expr,env=names,shape)=>actual(expr,env,module,depth+1,shape);
-      if (op==="record") {
-        const members=[];
-        for (const [key,init] of x) {
-          const part=nested(init);
+      const member=key=>schema && new Map(fields(schema,key));
+      if (op==="record" || op==="with") {
+        const previous=op==="with"?nested(x,names,schema):[];
+        if (op==="with" && !previous.length) return [];
+        const members=new Map(previous);
+        for (const [key,init] of op==="with"?y[1]:x) {
+          const part=nested(init,names,member("."+key));
           if (!part.length) return [];
-          for (const [path,v] of part) members.push(["."+key+path,v]);
+          bind(members,"."+key,part);
         }
-        return members;
+        const result=[...members];
+        // Record literals evaluate every member, including members
+        // a later field selection or a record update discards.
+        return checked(result,safety(previous));
       }
       if (op==="variant") {
-        const payload=y===null?[]:nested(y);
+        const keys=schema && armKeys(schema,x);
+        const payload=y===null?[]:nested(y,names,keys && member(keys.prefix));
         if (y!==null && !payload.length) return [];
         return variant(x,payload,schema);
       }
@@ -185,8 +221,12 @@ export function conditions(plan,define) {
     const defs=helpers.definitions.filter(f=>f.module===owner && f.name===name && f.params.length===args.length);
     if (defs.length!==1) return [];
     const [f]=defs,local=new Map(),safe=[];
+    const shape=new Map(f.inputs.map(([k,t])=>[k,typeOf(t)]));
     for (const [i,arg] of args.entries()) {
-      const values=actual(arg,outer,module,depth);
+      // A constructor used directly as an argument has the parameter's
+      // declared shape. Its lexical bindings still come from the caller.
+      const schema=new Map(fields(shape,"arg."+f.params[i]));
+      const values=actual(arg,outer,module,depth,schema);
       if (!values.length) return [];
       safe.push(...values.map(([,v])=>v.safe));
       bind(local,f.params[i],values);
@@ -214,7 +254,8 @@ export function conditions(plan,define) {
     if (!Array.isArray(e)) return;
     const [op,x,y,z]=e;
     if (op==="literal") {
-      const i=plan.strings.indexOf(x);
+      let i=literals.indexOf(x);
+      if (freshText && i<0) i=literals.push(x)-1;
       if (i>=0) return value("String",String(i));
       return;
     }

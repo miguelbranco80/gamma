@@ -9,14 +9,14 @@ import {hash} from "./load.mjs";
 import {declarations,guardQuery,comparisonHeader} from "./guard-query.mjs";
 
 const cache=new Map();
-function solve(script) {
+export function scalarAnswers(script) {
   const r=spawnSync("z3",["-in","-smt2","-T:3"],{input:script,encoding:"utf8",timeout:5000,maxBuffer:1<<20});
   if (!r.error && !r.status && !r.stderr.trim()) return r.stdout.trim();
 }
 
 function mismatch(header,row) {
   const keys=Object.values(row.vars);
-  const response=solve(header+row.query+"(get-value ("+keys.join(" ")+"))\n")??"";
+  const response=scalarAnswers(header+row.query+"(get-value ("+keys.join(" ")+"))\n")??"";
   const model=new Map([...response.matchAll(/\((x\d+) (?:\(- (\d+)\)|(\d+|true|false))\)/g)]
     .map(([,k,n,v])=>[k,n?"-"+n:v]));
   const sample=Object.entries(row.vars).filter(([,id])=>model.has(id))
@@ -37,7 +37,11 @@ export async function watchingGuards(review) {
 }
 
 export function checkSourceGuards(plan,out) {
-  try { return compare(plan,out); }
+  return withCoverage(()=>compare(plan,out));
+}
+
+export function withCoverage(run) {
+  try { return run(); }
   catch (error) {
     const scope=active.getStore();
     if (scope && error instanceof CoverageError) scope.error??=error;
@@ -72,7 +76,7 @@ function compare(plan,out) {
   const script=header+rows.map(r=>"(push 1)\n"+r.query+"(pop 1)\n").join("");
   if (script.length>16<<20) return summary;
   const digest=hash(script);
-  const answers=cache.get(digest)??solve(script)?.split(/\s+/);
+  const answers=cache.get(digest)??scalarAnswers(script)?.split(/\s+/);
   if (!answers) return summary;
   // A timeout in the last query cannot erase an earlier counterexample.
   for (const [i,row] of rows.entries()) if (answers[2*i+1]==="sat") mismatch(header,row);

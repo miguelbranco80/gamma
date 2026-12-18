@@ -838,3 +838,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 766. [The last three examples needed unusual replies](2026-12-18-the-last-open-answers.md) A fresh database read accounted for each of 563 open values. Equal identifiers and a reply for the wrong file mattered.
 767. [An extra name hid an input](2026-12-18-naming-the-option.md) A plain alias of an optional ticket now preserves the choice, the quantity and the check that applies only when it exists.
 768. [One hard comparison hid another](2026-12-18-a-nearby-question.md) A question about text no longer hides the integer check in another handler on the same line.
+769. [The right exit with the wrong price](2026-12-18-the-right-exit-with-the-wrong-price.md) The original and altered formulas both chose Booking. Only one picked the 590 offer. Checking the values caught the difference in the state and the outgoing order.
