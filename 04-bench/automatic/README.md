@@ -1033,6 +1033,11 @@ one of them.
 
 ### What if both routes show the wrong number?
 
+[Compare the two paths](receipt-study/README.md#is-a-missing-count-the-same-as-zero)
+even when the count is optional. An absent count differs from zero.
+The public comparison and the comparison to the submission answer
+different questions. Run `node --test 04-bench/automatic/receipt-study/optional.test.mjs`.
+
 A birdwatcher corrects 17 terns to 2. After a second observer confirms
 the sighting, the desk submits 2. Atlas records 2 and returns 2. The
 display shows **1**, even when the desk has to recover the receipt.

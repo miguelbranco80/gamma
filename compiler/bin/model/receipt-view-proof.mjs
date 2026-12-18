@@ -6,11 +6,11 @@ import {join} from "node:path";
 import {checkEffects} from "./decision-coverage.mjs";
 import {typeOf} from "./guard-reference.mjs";
 import {and,or} from "./induction-logic.mjs";
-import {hash,requireThat} from "./load.mjs";
+import {hash,requireThat,same} from "./load.mjs";
 import {receiptBounds,receiptEquation} from "./receipt-equation.mjs";
 import {freshReplyStates} from "./reply-fifo.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
-import {query} from "./reply-result.mjs";
+import {query,typeAt} from "./reply-result.mjs";
 import {rename,solve} from "./source-prefix.mjs";
 
 export const viewLimits={...receiptBounds,questions:8,fields:16,values:32};
@@ -27,13 +27,32 @@ export function checkedViewFields(plan,p) {
     "Need checked decisions, scalar views and a single machine without deferred or keyed inputs");
   const {fields}=replyInventory(plan,p);
   requireThat(fields.length && fields.length<=viewLimits.fields &&
-    fields.every(f=>!f.unsupported && f.type!=="Option"),"Need fully represented public fields");
-  return fields.map(f=>({path:[f.view,...f.to].join("."),type:typeOf(f.type)}));
+    fields.every(f=>!f.unsupported),"Need fully represented public fields");
+  const results=new Map(plan.viewReads.views.map(v=>[v.view,v.result]));
+  return fields.map(f=>{
+    const path=[f.view,...f.to].join(".");
+    if (f.type!=="Option") return {path,type:typeOf(f.type)};
+    // Use the declared result and wire layout. Even a view that always
+    // returns None must keep the type of the absent payload.
+    const shape=typeAt(p.layout,results.get(f.view),f.to);
+    requireThat(shape?.[0]==="Option","Missing optional view type "+path);
+    const inner=typeAt(p.layout,shape[1],[]);
+    requireThat(["Bool","String","Nat","Int","Instant","Duration"].includes(inner),
+      "Need a scalar payload for "+path);
+    return {path,type:"Option",inner:typeOf(inner)};
+  });
 }
 
 // Ask about a public constant only after a real agreeing pair supplied
 // it. An unrecognized string cannot be identified by an invented index.
-function literal(plan,type,value) {
+function literal(plan,{type,inner},value) {
+  if (type==="Option") {
+    if (value?.tag==="None") return {has:"false"};
+    if (value?.tag!=="Some") return;
+    const item=literal(plan,{type:inner},value.value);
+    if (item!==undefined) return {has:"true",item};
+    return;
+  }
   if (type==="String" && typeof value==="string") {
     const i=plan.strings.indexOf(value);
     if (i>=0) return String(i);
@@ -42,13 +61,30 @@ function literal(plan,type,value) {
   if (type==="Int" && Number.isSafeInteger(value)) return value<0?"(- "+(-value)+")":String(value);
 }
 
+// Never compare a missing count to zero. The payload is observable
+// exactly when its tag says Some. A missing term is safe only if the
+// compiler explicitly projected None on this route.
+function project(r,side,{path,type,inner}) {
+  function term(key,sort) {
+    requireThat(r.views?.shape[key]===sort && r.views.fields[key],"Missing view assignment for "+key);
+    return rename(r.views.fields[key],side.index);
+  }
+  if (type!=="Option") return term(path,type);
+  const has=term(path+".#isSome","Bool");
+  return has==="false"?{has}:{has,item:term(path+".#Some",inner)};
+}
+
+function agrees({type},a,b) {
+  if (type!=="Option") return equal(a,b);
+  const tags=equal(a.has,b.has);
+  if (a.has==="false" || b.has==="false") return tags;
+  return and([tags,"(=> "+a.has+" "+equal(a.item,b.item)+")"]);
+}
+
 export function receiptViewFormula(p,plan,q,fields,observations) {
   const {header,a,c,common,possible}=receiptEquation(p,plan,q);
   const paths=[];
-  const projection=(side,r)=>fields.map(({path,type})=>{
-    requireThat(r.views?.shape[path]===type && r.views.fields[path],"Missing view assignment for "+path);
-    return rename(r.views.fields[path],side.index);
-  });
+  const projection=(side,r)=>fields.map(f=>project(r,side,f));
   // Keep even the loss routes where issuing this read was not proved.
   // Dropping them could make the negative query too easy to discharge.
   for (const left of a.routes) for (const right of c.routes) {
@@ -56,19 +92,23 @@ export function receiptViewFormula(p,plan,q,fields,observations) {
     paths.push({direct,lookup,when:and([left.when,right.when])});
   }
   const any=f=>or(paths.map(s=>and([s.when,f(s.direct,s.lookup)])));
-  const sameFields=fields.map((_,i)=>(x,y)=>equal(x[i],y[i]));
+  const sameFields=fields.map((f,i)=>(x,y)=>agrees(f,x[i],y[i]));
   const all=(x,y)=>and(sameFields.map(eq=>eq(x,y)));
   const counter=f=>any((x,y)=>"(not "+f(x,y)+")");
   const tests=[counter(all),any(all)];
   for (const eq of sameFields) tests.push(counter(eq),any(eq));
   const anchors=[];
-  for (const [i,{path,type}] of fields.entries()) {
-    const values=new Set(observations.flatMap(({direct,lookup})=>direct[i]===lookup[i]?[direct[i]]:[]));
-    for (const value of values) {
-      const token=literal(plan,type,value);
+  for (const [i,f] of fields.entries()) {
+    const values=new Map();
+    for (const {direct,lookup} of observations) if (same(direct[i],lookup[i]))
+      values.set(JSON.stringify(direct[i]),direct[i]);
+    for (const value of values.values()) {
+      const token=literal(plan,f,value);
       if (token===undefined || anchors.length>=viewLimits.values) continue;
-      anchors.push({path,value});
-      const misses=(x,y)=>and([equal(x[i],token),"(distinct "+y[i]+" "+token+")"]);
+      anchors.push({path:f.path,value});
+      const matches=x=>agrees(f,x[i],token);
+      const misses=(x,y)=>and([matches(x),f.type==="Option"?"(not "+matches(y)+")":
+        "(distinct "+y[i]+" "+token+")"]);
       tests.push(any(misses),any((x,y)=>misses(y,x)));
     }
   }

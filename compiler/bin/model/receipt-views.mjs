@@ -41,10 +41,12 @@ export function visible(ending,path) {
 }
 
 function observations({samples},fields) {
-  const read=x=>fields.map(({path,type})=>{
+  const scalar=(type,v)=>type==="Int"?Number.isSafeInteger(v):typeof v===(type==="Bool"?"boolean":"string");
+  const read=x=>fields.map(({path,type,inner})=>{
     const v=visible(x.ending,path);
-    requireThat(type==="Int"?Number.isSafeInteger(v):typeof v===(type==="Bool"?"boolean":"string"),
-      "Missing displayed value "+path);
+    const valid=type!=="Option"?scalar(type,v):same(v,{tag:"None"}) ||
+      (v?.tag==="Some" && scalar(inner,v.value) && same(v,{tag:"Some",value:v.value}));
+    requireThat(valid,"Missing displayed value "+path);
     return v;
   });
   return samples.flatMap(s=>[s,s.control].filter(Boolean).map(x=>({direct:read(x.direct),lookup:read(x.recovered)})));
@@ -54,11 +56,12 @@ export function confirmViews(row,pairs) {
   const {all,outcomes,implications}=row;
   const check=(result,equal)=>result==="open" || (result==="equal")===equal;
   for (const {direct:a,lookup:b} of pairs) {
-    if (!check(all,same(a,b)) || outcomes.some(({relation},i)=>!check(relation,a[i]===b[i])))
+    if (!check(all,same(a,b)) || outcomes.some(({relation},i)=>!check(relation,same(a[i],b[i]))))
       throw new RequestMismatch("The two committed displays contradict their proved relationship.");
     for (const {path,value,directToLookup,lookupToDirect} of implications) {
       const i=outcomes.findIndex(o=>o.path===path);
-      if ((directToLookup && a[i]===value && b[i]!==value) || (lookupToDirect && b[i]===value && a[i]!==value))
+      if ((directToLookup && same(a[i],value) && !same(b[i],value)) ||
+          (lookupToDirect && same(b[i],value) && !same(a[i],value)))
         throw new RequestMismatch("The two committed values of "+path+" contradict a proved implication.");
     }
   }

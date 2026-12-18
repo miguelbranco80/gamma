@@ -8,7 +8,9 @@ const compare=r=>r.q.from+" · "+r.q.direct+" vs "+r.q.recovered+" in "+r.q.chec
 
 function direction(a) {
   const [first,second]=a.directToLookup?["directly","after lookup"]:["after lookup","directly"];
-  return a.path+" = "+JSON.stringify(a.value)+" "+first+" implies the same "+second+".";
+  const value=a.value?.tag==="Some"?"Some("+JSON.stringify(a.value.value)+")":
+    a.value?.tag==="None"?"None":JSON.stringify(a.value);
+  return a.path+" = "+value+" "+first+" implies the same "+second+".";
 }
 
 export function receiptViewLines(e,out) {
@@ -55,10 +57,10 @@ export function receiptViewHint(e,out) {
   const r=rows.find(x=>same(x.q,question(s)));
   if (!r) return;
   for (const a of r.implications) {
-    const read=x=>visible(x.ending,a.path);
-    if (a.directToLookup===a.lookupToDirect || read(s.control.direct)!==a.value ||
-        read(s.control.recovered)!==a.value || (read(s.direct)===a.value)!==a.lookupToDirect ||
-        (read(s.recovered)===a.value)!==a.directToLookup) continue;
+    const matches=x=>same(visible(x.ending,a.path),a.value);
+    if (a.directToLookup===a.lookupToDirect || !matches(s.control.direct) ||
+        !matches(s.control.recovered) || matches(s.direct)!==a.lookupToDirect ||
+        matches(s.recovered)!==a.directToLookup) continue;
     return hint(r,direction(a));
   }
 }

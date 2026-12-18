@@ -127,6 +127,24 @@ together, including the loss kind and the lookup state.
 See the [observatory](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary)
 for an example where the reverse direction fails.
 
+## Is a missing count the same as zero?
+
+In [Census](../../field-trial/packet/baseline.gamma), `v1.birds` is an
+optional count. The comparison checks whether both paths give a count
+and, when present, whether its values agree. `Some(0)` differs from
+`None`. The [controls](optional.test.mjs) also cover conditional presence.
+Changing the hidden payload of an absent count preserves equality.
+Making that same change when present loses the proof. A missing
+payload term is accepted only for an explicitly absent value.
+
+The [one-file test](../terminal-amount-review.test.mjs) subtracts one
+from positive counts on both paths. The two displays still agree.
+A separate check compares the count with the original submission.
+Move the subtraction to lookup only and equality stays proved for
+the stage and accession, while the count remains open. These comparisons
+cover options containing a scalar, including a refined count. A nested
+option or a record inside an option needs a further check.
+
 ## How do we test the display proof?
 
 Run `node 04-bench/automatic/receipt-study/display-audit.mjs` from the
@@ -185,7 +203,7 @@ Use Node 24, Rust, Z3 and [TLC](../../../scripts/README.md#tools). Run these com
 ```sh
 npm ci
 npm run build:compiler
-node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness,text}.test.mjs
+node --test --test-concurrency=1 04-bench/automatic/receipt-study/{propose,asymmetry,implication,views,review-views,view-certificates,view-witness,text,optional}.test.mjs
 ```
 
 See the [protocol and frozen predictions](PROTOCOL.md). These are bounded experiments with simulated services. No result certifies a provider or establishes business intent.

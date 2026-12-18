@@ -4,6 +4,7 @@ import {readdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import test from "node:test";
 import {brief} from "../../compiler/bin/model/brief.mjs";
+import {checkedReceiptViews} from "../../compiler/bin/model/receipt-views.mjs";
 import {terminalAmountLines} from "../../compiler/bin/model/terminal-amount-text.mjs";
 import {checkedAmounts} from "../../compiler/bin/model/terminal-amounts.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
@@ -21,6 +22,15 @@ for (const [source,name] of [[display,"both routes"],[recovered,"lookup only"]])
     const e=report.evidence;
     assert.equal(report.status,"analyzed");
     assert.equal(e.terminalAmounts?.status,"analyzed",e.terminalAmounts?.error);
+    const rows=checkedReceiptViews(e,current);
+    assert.ok(rows.length,e.receiptViews?.error??JSON.stringify(e.receiptViews?.gaps));
+    for (const row of rows) {
+      rerunProof(row,current,row.proof.expected);
+      assert.equal(row.all,source===display?"equal":"open");
+      assert.deepEqual(row.outcomes.map(x=>[x.path,x.relation]),[
+        ["v1.stage","equal"],["v1.birds",row.all],["v1.accession","equal"]
+      ]);
+    }
     const [proof]=checkedAmounts(e,current);
     rerunProof(proof,current,proof.proof.expected);
     const [all,direct,read]=proof.rows[0].groups;
