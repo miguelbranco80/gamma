@@ -134,5 +134,5 @@ export function assignmentQuery(plan,sorts,item) {
   const difference=terms.length?"(or "+terms.map(t=>t.bad).join(" ")+")":"false";
   const query="(assert "+difference+")\n(check-sat)\n";
   const text=definitions.some(d=>d.includes("(appendText "));
-  return {at,vars:h.vars,text,header,groups:[...groups.values()],terms,tests:tests.join(""),query};
+  return {at,vars:h.vars,text,header,usedWords:result.usedWords,groups:[...groups.values()],terms,tests:tests.join(""),query};
 }

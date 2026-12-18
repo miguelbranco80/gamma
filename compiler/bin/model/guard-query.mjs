@@ -3,6 +3,7 @@
 // the source tests evaluate. No claim here about reaching the handler,
 // committing the selected branch or evaluating a different expression.
 import { same } from "./load.mjs";
+import {wordTable} from "./guard-words.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
 import {conditions, and, bind, fields, select, sort, typeOf} from "./guard-reference.mjs";
 
@@ -58,7 +59,13 @@ export function comparisonHeader(plan,rows) {
     check([left,right].every(x=>/^[xt]?\d+$/.test(x)),"expected plain concatenation operands");
     joins.set(out,"(appendText "+left+" "+right+")");
   }
-  const lines=["(declare-fun appendText (Int Int) Int)"];
+  // Keep the projection's complete dictionary. Source-only strings
+  // (e.g. an unrelated log label) need equations only in rows using
+  // concatenation. Unrelated rows use the same distinct integer IDs.
+  const words=new Map(plan.strings.entries());
+  if (plan.sourceWords) for (const row of rows) if (row.text)
+    for (const i of row.usedWords) words.set(i,plan.sourceWords[i]);
+  const lines=["(declare-fun appendText (Int Int) Int)",wordTable(words)];
   const known=new Set();
   for (const line of plan.smt.trim().split("\n")) {
     const name=/^\((?:declare-const|define-fun) ([xt]\d+) /.exec(line)?.[1];
@@ -101,7 +108,7 @@ export function sourceCases(plan,sorts,h,source,visit) {
     definitions.push("(define-fun "+name+" () "+sort(type)+" "+body+")");
     return name;
   };
-  const {validate,expression,actual}=conditions(plan,define,{freshText:!!visit});
+  const {validate,expression,actual,usedWords}=conditions(plan,define,{freshText:!!visit});
   const admitted=validate(inputs,vars);
   if (!admitted) return;
   domain.push(...admitted);
@@ -155,7 +162,7 @@ export function sourceCases(plan,sorts,h,source,visit) {
   }
   if (!walk(tree,names,"true")) return;
   check(index===h.routes.length,"extra exit at "+at);
-  return {at,definitions,domain,errors,cases,actual,define,validate};
+  return {at,definitions,domain,errors,cases,actual,define,validate,usedWords};
 }
 
 export function guardQuery(plan,sorts,h,source) {

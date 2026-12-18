@@ -2828,9 +2828,13 @@ a string and returns a result. Repeated joins have fresh variables in
 the scalar projection. For this comparison alone we replace each fresh
 declaration with an application of the same arbitrary two-argument
 function. Equal ingredients in the same order must yield equal text.
-There is no assumption about which text, whether the approval is
-genuine or what sizes the runtime can allocate. Results relying on
-this interpretation are marked under `guards.rows[].text`.
+For an append actually evaluated in the source, require its
+[UTF-16 sequence](../../compiler/bin/model/guard-words.mjs) to be
+the concatenation of the two words and its length to be their sum.
+This rules out `v + "x" == v + "y"`. Only the selected arms of choices
+and short circuits need to evaluate. There is no assumption that the
+approval is genuine or that the runtime can allocate that much text.
+Results relying on this interpretation are marked under `guards.rows[].text`.
 
 The [audit](guard-source-audit.mjs) checks that each credited handler
 has a distinct source row and reruns the proof from disk. From a built
@@ -2902,10 +2906,11 @@ of 17,792 positions. Another 1,340 were inactive or locally impossible.
 selected by CI had 925 checked values. All 925 changes were caught.
 
 A local example for the computation can come from an unreachable state.
-The first pass interprets concatenation as one arbitrary consistent
-function. Its model of a text comparison can be possible even when no
-real string works. The equality argument then holds over a larger set.
-Use a separate execution to establish that this path is real.
+Text checks now include the sequence constraints above. The shared
+table expands up to 512 code units of literals per query file. Longer
+constants still have a distinct identity and a length. A solver model
+can still admit an unrealizable string. Use a separate execution to
+establish that a path is real.
 The source comparison trusts parsing, type checking, the primitive
 domains and Z3. It does not simulate resource exhaustion, runtime
 authorization, delivery, host code or a database transaction.

@@ -33,9 +33,12 @@ function compare(plan,out) {
   const summary={fields,checked:0,inactive:0,open:fields,unlisted,rows:[]};
   if (!handlers.length) return summary;
   const sorts=declarations(plan);
-  const rows=handlers.map(item=>assignmentQuery(plan,sorts,item)).filter(Boolean);
+  // Declarations in one certificate share literal identity, including
+  // values used only by source code that the projection does not keep.
+  const reference={...plan,sourceWords:[...plan.strings]};
+  const rows=handlers.map(item=>assignmentQuery(reference,sorts,item)).filter(Boolean);
   if (!rows.length) return summary;
-  const header=comparisonHeader(plan,rows);
+  const header=comparisonHeader(reference,rows);
   const script=header+rows.map(r=>"(push 1)\n"+r.header+r.tests+r.query+"(pop 1)\n").join("");
   if (script.length>16<<20) return summary;
   const digest=hash(script);

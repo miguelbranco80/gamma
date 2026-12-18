@@ -196,3 +196,30 @@ test("a literal None alias acquires no active payload or refinement",async t=>{
   assert.deepEqual(launch(0),{tag:"None"});
   counts(p,1,1);
 });
+
+test("impossible text joins cannot provide an example for a later assignment",async t=>{
+  for (const expr of [
+    '(v + "a") == (v + "b")',
+    '("a" + v) == ("b" + v)',
+    '("" + v) != v',
+    '(v + "!") == v',
+    '("α" + "🌕") != "α🌕"',
+  ]) {
+    const {p,launch}=await fixture(t,"let must = if "+expr+" { 7 } else { 1/0 } enter Done(42)",
+      {type:"String",out:"(Int)",events:true});
+    assert.throws(()=>launch(""),ArithmeticError);
+    assert.throws(()=>launch("π"),ArithmeticError);
+    counts(p,0,1);
+  }
+});
+
+test("a possible append still exposes an incorrect projected value",async t=>{
+  const {p,launch,updates}=await fixture(t,
+    'let must = if (v + "🌕") == "α🌕" { 7 } else { 1/0 } enter Done(42)',
+    {type:"String",out:"(Int)",events:true});
+  assert.equal(launch("α"),42);
+  assert.throws(()=>launch("π"),ArithmeticError);
+  counts(p,1,0);
+  updates.saved="0";
+  assert.throws(()=>compare(p),CoverageError);
+});

@@ -94,7 +94,7 @@ could select different exits or exclude an input where the original
 condition evaluates. Calls to supported helpers use each function's
 parameters, locals and defining module, even when the result selects
 another branch. For assembled strings we compare the same computation
-on both sides under consistent concatenations. The comparison assumes
+on both sides under consistent concatenations and constrain evaluated appends by their UTF-16 contents and lengths. The comparison assumes
 neither that a provider sent the right text nor that it will accept it.
 Plain aliases of `Option` and `Result` preserve the active tag and its payload. A predicate on a whole sum can still leave the comparison open.
 A disagreement stops review. An empty domain earns

@@ -53,8 +53,8 @@ export function active(scope,key) {
 export function conditions(plan,define,{freshText=false}={}) {
   // A source-only argument (for example a log label) need not occur
   // in a projected expression. Give it a distinct, unused equality class.
-  const literals=freshText?[...plan.strings]:plan.strings;
-  const helpers=plan.guardFunctions;
+  const literals=freshText?(plan.sourceWords??[...plan.strings]):plan.strings;
+  const helpers=plan.guardFunctions,usedWords=new Set();
   let work=0;
   function validate(inputs,env) {
     const tests=[],enums=new Map();
@@ -256,7 +256,10 @@ export function conditions(plan,define,{freshText=false}={}) {
     if (op==="literal") {
       let i=literals.indexOf(x);
       if (freshText && i<0) i=literals.push(x)-1;
-      if (i>=0) return value("String",String(i));
+      if (i>=0) {
+        usedWords.add(i);
+        return value("String",String(i));
+      }
       return;
     }
     if ((op==="==" || op==="!=") && typeof x==="string" && typeof y==="string") {
@@ -280,7 +283,18 @@ export function conditions(plan,define,{freshText=false}={}) {
     const b=expression(y,names,module,depth+1);
     if (!b) return;
     if (op==="+" && a.type==="String" && b.type==="String") {
-      return value("String",define("String","(appendText "+a.id+" "+b.id+")"),and(a.safe,b.safe));
+      // Equal operands alone do not describe text. For example, an
+      // arbitrary function can collapse x+"a" and x+"b". Require each
+      // evaluated source append to preserve the corresponding words.
+      const id=define("String","(appendText "+a.id+" "+b.id+")");
+      const word=x=>"(jointWord "+x+")";
+      const inverse=x=>"(= (jointId "+word(x)+") "+x+")";
+      const joined="(= "+word(id)+" (seq.++ "+word(a.id)+" "+word(b.id)+"))";
+      const length=x=>"(jointLength "+x+")";
+      const size="(= "+length(id)+" (+ "+length(a.id)+" "+length(b.id)+"))";
+      const safe=and(a.safe,b.safe,inverse(a.id),inverse(b.id),inverse(id),joined,
+        "(<= 0 "+length(a.id)+")","(<= 0 "+length(b.id)+")",size);
+      return value("String",id,define("Bool",safe));
     }
     const relation=symbol.get(op)??op;
     if (!["+","-","*","/","<","<=",">",">=","=","distinct","and","or"].includes(relation)) return;
@@ -300,5 +314,5 @@ export function conditions(plan,define,{freshText=false}={}) {
     if (math) needs.push(bound(id));
     return value(type,id,define("Bool",and(...needs)));
   }
-  return {validate,expression,actual};
+  return {validate,expression,actual,usedWords};
 }
