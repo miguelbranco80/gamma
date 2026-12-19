@@ -4,7 +4,8 @@
 import { admittedReplies } from "./admitted-replies.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { inputsFor, valid } from "./source-inputs.mjs";
-import { pathProposals, prefixLimits, prefixes } from "./source-prefix.mjs";
+import { prefixLimits, prefixes } from "./source-prefix.mjs";
+import { issuedInputs } from "./witness-issued-inputs.mjs";
 import { repeatedStays } from "./witness-repeat.mjs";
 
 export const limits = { ...prefixLimits, steps:6, frontier:128, goals:8, perGoal:6,
@@ -33,12 +34,14 @@ export function* admittedPaths(compiler,file,p,trace,row,gaps,bounds) {
       trace.some((s,i)=>i ? !s.action.startsWith("Step_") : s.action!=="Init")) return;
   try {
     const plan = inductionPlan(compiler,file,p.info.digest);
-    const admitted = admittedReplies(compiler,file,plan,p);
+    const bindings=new Map();
+    const admitted = admittedReplies(compiler,file,plan,p,{bindings});
     if (!admitted?.evidence.sites.some(site=>trace.some(s=>s.event===site.event))) return;
     const report = row.admission = {limits,explored:{assignments:0}};
     row.explored.admission=0;
+    const {offer,retry}=issuedInputs(admitted.plan,bindings,gaps);
     const exact=prefixes(admitted.plan,goals(admitted.plan,trace),limits,gaps);
-    yield* pathProposals(admitted.plan,exact,report,gaps,limits);
+    yield* offer(exact,report);
     // Spend only the remaining allowance, and only when the same final
     // reply is guarded. Do not turn a changed path into a TLC replay.
     const paths=limits.paths-report.explored.paths, assignments=limits.assignments-report.explored.assignments;
@@ -47,10 +50,12 @@ export function* admittedPaths(compiler,file,p,trace,row,gaps,bounds) {
     const remaining={...limits,paths,assignments};
     const other=report.other={limits:remaining,explored:{assignments:0}};
     const alternatives=prefixes(admitted.plan,goals(admitted.plan,trace,true),remaining,gaps);
-    for (const input of pathProposals(admitted.plan,alternatives,other,gaps,remaining))
-      yield {...input,other:true};
-    if (row.explored.sqlite>=bounds.sqlite || row.explored.admission>=limits.attempts) return;
-    yield* repeatedStays(admitted.plan,p,[...exact,...alternatives],report,gaps,bounds.steps);
+    yield* offer(alternatives,other,true);
+    const exhausted=()=>row.explored.sqlite>=bounds.sqlite || row.explored.admission>=limits.attempts;
+    if (exhausted()) return;
+    const longer=repeatedStays(admitted.plan,p,[...exact,...alternatives],report,gaps,bounds.steps);
+    if (longer) yield* offer(longer,report.repeated,true);
+    if (!exhausted()) yield* retry(report,bounds.steps);
   } catch (e) {
     gaps.add("Reply input search unavailable. "+e.message.slice(0,140));
   }

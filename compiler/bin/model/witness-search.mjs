@@ -51,6 +51,8 @@ export async function search(compiler, file, p, term, witness) {
       try { step=execute(()=>decision(p,prior.frame,input)); }
       catch (error) {
         if (![ArithmeticError,ContractError,RefinementError,ProtocolError].some(e=>error instanceof e)) throw error;
+        if (error instanceof ContractError && proposal && prior.trace.length+1===proposal.steps.length)
+          proposal.refused?.();
         gaps.add(error.name);
         continue;
       }

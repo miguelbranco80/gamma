@@ -1,12 +1,14 @@
 // One repeated caller decision before a guarded answer. Keep the ordinary
 // prefix search short. Probe lengths of a fixed schedule, never all event
 // orders up to the larger depth. Only a committed example supplies evidence.
-import { pathProposals, query, rename, solve } from "./source-prefix.mjs";
+import { query, rename, solve } from "./source-prefix.mjs";
 import { requireThat } from "./load.mjs";
 
 function* schedules(plan,p,short) {
   const ids=new Map(plan.handlers.flatMap(h=>h.routes).map((r,i)=>[r,i]));
-  const seen=new Set();
+  const routeKey=path=>path.map(s=>ids.get(s.r)).join(",");
+  const seen=new Set(),prior=new Set(short.map(routeKey));
+  const tested=path=>prior.has(routeKey(path));
   for (const path of short.toSorted((a,b)=>a.length-b.length)) {
     const reply=path.at(-1),issue=path.at(-2);
     const [operation]=reply.h.event.split("::");
@@ -16,16 +18,16 @@ function* schedules(plan,p,short) {
       for (const r of h.routes) {
         if (r.entered || r.to!==h.from || r.sends.length ||
             !Object.entries(r.updates).some(([k,x])=>h.vars[k] && h.vars[k]!==x)) continue;
-        const key=path.map(step=>ids.get(step.r)).concat(ids.get(r)).join(",");
+        const key=routeKey([...path,{r}]);
         if (seen.has(key)) continue;
         seen.add(key);
-        yield {prefix:path.slice(0,-1),repeat:{h,r},reply};
+        yield {prefix:path.slice(0,-1),repeat:{h,r},reply,tested};
       }
     }
   }
 }
 
-function shortlist(plan,options,report,gaps,first) {
+function shortlist(plan,options,report,gaps) {
   const {limits,explored}=report;
   let script="";
   const trials=[];
@@ -35,10 +37,12 @@ function shortlist(plan,options,report,gaps,first) {
     const head=rename(n===1?plan.smt+(plan.startConditions??""):plan.smt,n-1);
     if (script.length+head.length>limits.bytes) { gaps.add("repeat bytes"); break; }
     script+=head;
-    if (n<first) continue;
     for (const option of options) {
-      const {prefix,repeat,reply}=option;
+      const {prefix,repeat,reply,tested}=option;
+      if (n<=prefix.length+1) continue;
       const path=[...prefix,...Array(n-prefix.length-1).fill(repeat),reply];
+      // Branching can exhaust the earlier queue even at short depths.
+      if (tested(path)) continue;
       const {test}=query(path,plan,limits);
       const check="(push 1)\n(assert "+test+")\n(check-sat)\n(pop 1)\n";
       if (script.length+check.length>limits.bytes) { gaps.add("repeat bytes"); break lengths; }
@@ -60,7 +64,7 @@ function shortlist(plan,options,report,gaps,first) {
   return [...selected.values()];
 }
 
-export function* repeatedStays(plan,p,short,admission,gaps,steps) {
+export function repeatedStays(plan,p,short,admission,gaps,steps) {
   const {limits:base,explored,other}=admission;
   const paths=base.paths-explored.paths-other.explored.paths;
   const assignments=base.assignments-explored.assignments-other.explored.assignments;
@@ -73,8 +77,7 @@ export function* repeatedStays(plan,p,short,admission,gaps,steps) {
   }
   if (!options.length) return;
   const report=admission.repeated={limits,explored:{schedules:options.length,lengths:0,paths:0,assignments:0}};
-  const choices=shortlist(plan,options,report,gaps,base.steps+1);
+  const choices=shortlist(plan,options,report,gaps);
   if (!choices.length) { gaps.add("no repeated prefix"); return; }
-  for (const proposal of pathProposals(plan,choices,report,gaps,limits))
-    yield {...proposal,other:true};
+  return choices;
 }

@@ -947,3 +947,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 875. [A promise can fail after the first order](2026-12-18-progress-after-a-real-order.md) The verifier can now check a later trap or one of several opening choices against real SQLite execution.
 876. [Which promise is still pending?](2026-12-18-which-promise-remains.md) The same final state can follow no promise, a fulfilled handoff or an outstanding completion.
 877. [How many edits before the reply?](2026-12-18-how-many-edits.md) A repeated update can now supply a seven-step example using the ordinary replay budget.
+878. [Which batch was actually sent?](2026-12-19-which-batch-was-actually-sent.md) Up to thirty numbered scans, a matching receipt and an alternative startup with a different batch.

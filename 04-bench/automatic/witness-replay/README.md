@@ -51,7 +51,20 @@ can extend a selected path to the 32-step replay bound. Both searches
 share twelve paths, eight assignments and 256 additional decisions.
 Their replays share the existing allowance of sixteen SQLite runs.
 See `execution.admission.other` for different paths and `repeated` for
-the attempt to vary one loop count.
+the attempt to vary one loop count. After a final answer is refused,
+[one further check](../../../compiler/bin/model/witness-issued-inputs.mjs)
+can bind the proposed receipt to calls on that particular history. Its
+counts appear under `issued` and use the remaining allowance. The
+runner still has to dispatch and settle the matching attempt.
+
+Run `node --test 04-bench/automatic/witness-replay/scan-claims.test.mjs`.
+In the [warehouse](scan-claims.test.mjs), a preloaded manifest starts
+one scan ahead and sends batch 6071. An empty one sends 2000071.
+Gamma reconstructed 0, 3, 12 and 30 consecutive scans on the empty
+branch, each with the required sequence number and timestamp. A
+receipt from the other branch fails. Even three scans can need this
+search if other branches filled the short path budget.
+
 Unsupported control paths, local peers, omitted predicates or inconsistent
 assignments can leave the example unresolved.
 

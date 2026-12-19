@@ -25,7 +25,7 @@ function names(plan) {
   };
 }
 
-export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
+export function admittedReplies(compiler,file,plan,p,{task=false,bindings}={}) {
   requireThat(p.info.digest===plan.digest,"Different reply and decision builds");
   const rules=p.layout.rules??[];
   // A paired task can still consume ordinary remote replies. The guard
@@ -34,7 +34,7 @@ export function admittedReplies(compiler,file,plan,p,{task=false}={}) {
   const raw=guardPlan(compiler,[file,file]);
   requireThat(hash(raw.before)===plan.digest && raw.before===raw.after,"Different reply rule build");
   guardCoverage([p,p],raw.checks);
-  return projectReplies(plan,raw.checks);
+  return projectReplies(plan,raw.checks,false,undefined,bindings);
 }
 
 // The witness projection comes from a single checked module. Cross-check
@@ -61,7 +61,7 @@ export function witnessReplies(plan,{initial=false,live=false}={}) {
   return result;
 }
 
-function projectReplies(plan,checks,witness=false,launch) {
+function projectReplies(plan,checks,witness=false,launch,bindings) {
   // State induction does not assume the full validator on saved fields.
   // Keep that discipline for each potential origin of a request as well.
   const origin=witness ? {...plan,handlers:plan.handlers.map(h=>({...h,valid:"true"}))} : plan;
@@ -92,7 +92,11 @@ function projectReplies(plan,checks,witness=false,launch) {
     sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites,
       ...witness ? {rules:target.rules} : {}, ...saved ? {initial:launch} : {}});
     const premise=witness ? "domain" : "valid";
-    return {...h,[premise]:and([h[premise],part.condition,request?.condition??"true"])};
+    const checked={...h,[premise]:and([h[premise],part.condition,request?.condition??"true"])};
+    // Optional input search only. Never constrain an induction by the
+    // branch or attempt that a particular example intends to exercise.
+    bindings?.set(checked,part.bind);
+    return checked;
   });
   if (!sites.length) return;
   return {plan:{...plan,handlers,strings,smt:plan.smt+header},evidence:{sites,limits}};
