@@ -16,9 +16,9 @@ function runtime() {
   return {modules,digest:hash(JSON.stringify(modules))};
 }
 
-export function profile({temporal,monotone,fifo,peer,lean,required=[]}) {
+export function profile({temporal,monotone,fifo,peer,joint,lean,required=[]}) {
   return {node:process.version,sqlite:process.versions.sqlite,runtime:runtime(),linked:!!peer,lean:!!lean,
-    requested:[...required],schedule:temporal ? {ordered:!!monotone,fifo:fifo ?? 0} : null};
+    requested:[...required],schedule:temporal ? {ordered:!!monotone,fifo:fifo ?? 0,...(joint && {joint:true})} : null};
 }
 
 export function archiveProgram(unit) {

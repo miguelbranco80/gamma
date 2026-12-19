@@ -176,3 +176,19 @@ test("recheck keeps requirements outside the saved report and requires a fresh s
   assert.equal(incomplete.failures[0].id,"certification");
   assert.match(incomplete.failures[0].reason,/z3/);
 });
+
+test("joint claims require a shared schedule and distinguish conditional service",()=>{
+  assert.match(run(worker,["--joint","--peer",peer],2).error,/needs --peer and --temporal/);
+  assert.match(run(peer,["--temporal","--joint"],2).error,/needs --peer and --temporal/);
+  const missing = run(worker,["--peer",peer,"--require","joint/flush"],1);
+  assert.match(missing.failures[0].reason,/Requires --joint/);
+  const r = run(peer,["--peer",worker,"--temporal","--joint","--require","joint/flush",
+    "--require","joint/drain","--require","joint/service/drain","--require","joint/Live_resolve_post"],1);
+  assert.ok(r.completed);
+  assert.equal(r.profile.schedule.joint,true);
+  assert.equal(r.joint.operation,"Ledger.record");
+  assert.deepEqual(r.failures,[{id:"joint/drain",reason:"counterexample"}]);
+  assert.equal(r.joint.inputs.task,r.subjects[0].temporal.projection.digest);
+  assert.equal(r.joint.inputs.worker,r.subjects[1].temporal.projection.digest);
+  assert.equal(r.joint.results.find(q=>q.key === "service/drain").service,true);
+});

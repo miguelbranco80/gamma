@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { review } from "./review.mjs";
+import { composition } from "./joint.mjs";
 import { schedule } from "./schedule.mjs";
 import { interpret } from "./temporal.mjs";
 import { properties } from "./tla.mjs";
@@ -40,12 +41,11 @@ function compareTree(fresh,archive,flexible,dir="") {
 // TLC writes timestamps, process IDs and paths. Reinterpret the supplied
 // log against the freshly constructed model and the checked graph. Keep
 // the raw digest too, so even incidental edits break the original link.
-function checkLogs(fresh,archive,dir,pass,options) {
+function checkLogs(fresh,archive,dir,pass,options,product) {
   const read = (root,file)=>readFileSync(join(root,dir,file),"utf8");
-  const table = JSON.parse(read(fresh,"table.json"));
-  const g = schedule(table,{...options,freshOnly:pass.replay?.excluded});
+  const g = product ?? schedule(JSON.parse(read(fresh,"table.json")),{...options,freshOnly:pass.replay?.excluded});
   const dot = read(fresh,pass.graph.file);
-  const questions = properties(table,options.fifo);
+  const questions = g.claims ?? properties(g.table,options.fifo);
   requireThat(questions.length === pass.results.length,"Incomplete model inventory");
   for (const [i,question] of questions.entries()) {
     const {output,input,...expected} = pass.results[i];
@@ -90,8 +90,20 @@ export function compareArchive(fresh,archive) {
       rounds.push({dir,pass});
     }
   }
+  const options = expected.profile.schedule;
+  if (expected.joint) {
+    const load = role=>{
+      const i = expected.subjects.findIndex(u=>u.role === role);
+      const pass = expected.subjects[i].temporal;
+      const file = join(fresh,i ? "peer" : "","temporal",pass.directory,"table.json");
+      return JSON.parse(readFileSync(file,"utf8"));
+    };
+    const product = composition(load("task"),load("worker"),options);
+    for (const r of expected.joint.results) flexible.set(join("joint",r.output.file),32<<20);
+    rounds.push({dir:"joint",pass:expected.joint,product});
+  }
   const files = compareTree(fresh,archive,flexible);
-  for (const {dir,pass} of rounds) checkLogs(fresh,archive,dir,pass,expected.profile.schedule);
+  for (const {dir,pass,product} of rounds) checkLogs(fresh,archive,dir,pass,options,product);
   const report = readFileSync(join(archive,"report.json"));
   if (!report.equals(Buffer.from(JSON.stringify(expected,null,2)+"\n"))) {
     let actual;

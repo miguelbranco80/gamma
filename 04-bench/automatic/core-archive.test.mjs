@@ -171,3 +171,26 @@ contract { liveness finish: always (in Waiting ~> in Done) }`);
   const blocked = await recheck(gamma,file,{...opts,recheck:out,monotone:true});
   assert.equal(blocked.recheck.status,"mismatch");
 });
+
+test("the shared schedule is tied to the final tables in either role order",async t=>{
+  const dir = join(import.meta.dirname,"..","exp5-publish");
+  const out = join(fixture(t,"").dir,"proof");
+  const report = await review(gamma,join(dir,"indexer.gamma"),{
+    peer:join(dir,"publish.gamma"),temporal:true,joint:true,out,
+    required:["joint/flush","peer/model/fair/drain","joint/service/drain"]
+  });
+  assert.deepEqual(report.failures,[{id:"joint/service/drain",reason:"counterexample"}]);
+  assert.equal(report.joint.inputs.task,report.subjects[1].temporal.projection.digest);
+  assert.equal(report.joint.inputs.worker,report.subjects[0].temporal.projection.digest);
+  const change = checked(t,out);
+  change((_,r)=>r.joint.inputs.task=r.joint.inputs.worker,/joint.inputs.task/);
+  change((_,r)=>r.joint.results.pop(),/joint.results.length/);
+  change((dir,r)=>{
+    const log = r.joint.results.find(q=>q.key === "service/drain").output;
+    const path = join(dir,"joint",log.file);
+    const edited = readFileSync(path,"utf8").replace("Temporal property Answers","Temporal property Other");
+    writeFileSync(path,edited);
+    log.digest = hash(edited);
+  },/Cannot reproduce TLC evidence/);
+  change(dir=>appendFileSync(join(dir,"joint","Graph.dot"),"\n"),/Graph.dot/);
+});

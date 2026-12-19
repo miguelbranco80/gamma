@@ -3,12 +3,15 @@ import { join } from "node:path";
 import { structural,prepare,certify,complete } from "./analysis.mjs";
 import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
 import { archiveProgram,checkInputs,profile } from "./identity.mjs";
+import { jointReview } from "./joint.mjs";
 import { temporal } from "./temporal.mjs";
 import { checkProtocol } from "./kernel.mjs";
 
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 
-function resolve(units,name) {
+function resolve(units,name,joint) {
+  if (name.startsWith("joint/"))
+    return {name,joint:true,model:true,rows:joint?.results.filter(q=>q.key === name.slice(6)) ?? []};
   const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
   const unit = units[Number(peer)];
   const peak = /^peak\/([^/]+)\/(0|[1-9]\d*)$/.exec(key);
@@ -28,12 +31,12 @@ function resolve(units,name) {
   return {name,unit,rows:matches,group:key === "calculations"};
 }
 
-function requirements(units,names) {
+function requirements(units,names,joint) {
   const explicit = new Set(names);
   for (const {operation} of units[0].report.windows) {
     for (const key of ["window","before","safeUntil"]) explicit.add("issue/"+operation+"/"+key);
   }
-  return [...explicit].map(name=>resolve(units,name));
+  return [...explicit].map(name=>resolve(units,name,joint));
 }
 
 export function correspondenceFailures(model,prefix="") {
@@ -52,11 +55,15 @@ export function correspondenceFailures(model,prefix="") {
   return failures;
 }
 
-function gate(units,names) {
+function gate(units,names,joint) {
   const failures = [];
-  const selected = requirements(units,names);
-  for (const {name,rows,group,model,peak,unit} of selected) {
-    if ((model || peak !== undefined) && !unit.report.temporal) {
+  const selected = requirements(units,names,joint);
+  for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
+    if (combined && !joint) {
+      failures.push({id:name,reason:"Requires --joint with --peer and --temporal"});
+      continue;
+    }
+    if (!combined && (model || peak !== undefined) && !unit.report.temporal) {
       failures.push({id:name,reason:"Requires --temporal"});
       continue;
     }
@@ -103,7 +110,7 @@ const scope = [
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
   "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
-  "Linked schedules are checked separately. Only model/fair/ adds the declared weak fairness of local answers.",
+  "Each endpoint has its own model/. Only model/fair/ adds the declared weak fairness of local answers.",
   "A model/ result applies to its finite schedule. No guarantee of deployed progress, migration, external effects or authority."
 ];
 
@@ -115,6 +122,7 @@ export async function review(compiler,file,options={}) {
   try {
     if (out) { mkdirSync(out,{mode:0o700}); created = true; }
     report.profile = profile(options);
+    if (options.joint && !(peer && options.temporal)) throw Error("--joint needs --peer and --temporal");
     const units = [structural(compiler,file,options)];
     if (peer) units.push(structural(compiler,peer));
     report.subjects.push(...units.map(u=>u.report));
@@ -132,8 +140,8 @@ export async function review(compiler,file,options={}) {
     for (const u of units) await bind(compiler,u);
     stage = "replay";
     if (options.temporal) for (const u of units) u.histories = [];
+    const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
     if (peer) {
-      const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
       if (options.lean) byRole.worker.queueRuns = [];
       await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
     } else if (units[0].report.role === "standalone") {
@@ -155,6 +163,10 @@ export async function review(compiler,file,options={}) {
       for (const [i,u] of units.entries())
         u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo});
     }
+    if (options.joint) {
+      stage = "joint";
+      report.joint = await jointReview(byRole.task,byRole.worker,out,report.profile.schedule);
+    }
     if (options.lean) {
       stage = "lean";
       report.kernel = checkProtocol(units,out);
@@ -162,7 +174,7 @@ export async function review(compiler,file,options={}) {
     stage = "inputs";
     checkInputs(compiler,units,options,report.profile);
     stage = "gate";
-    Object.assign(report,gate(units,required));
+    Object.assign(report,gate(units,required,report.joint));
     report.completed = true;
   } catch (e) {
     const reason = (e.stderr?.toString().trim() || e.message).slice(0,600);

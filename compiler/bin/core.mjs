@@ -10,12 +10,13 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--lean","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
+    requireThat(["--core","--json","--lean","--temporal","--joint","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
     if (arg === "--core" || arg === "--json") continue;
     if (arg === "--lean") { opts.lean = true; continue; }
+    if (arg === "--joint") { opts.joint = true; continue; }
     if (arg === "--temporal") { opts.temporal = true; continue; }
     if (arg === "--monotone-time") { opts.monotone = true; continue; }
     const value = args[++i];
@@ -28,6 +29,7 @@ function parse(args) {
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
+  requireThat(!opts.joint || opts.peer && opts.temporal,"--joint needs --peer and --temporal");
   requireThat(!opts.lean || opts.peer || opts.temporal,"--lean needs --peer or --temporal");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
@@ -74,6 +76,31 @@ function showGroups(lines,rows) {
     lines.push("      "+d.key+" · "+outcome+" · group "+g.index+" ended in "+g.end,
       "        Queued "+g.arrivals.join(" → ")+". "+g.release+" ran "+g.states.join(" → ")+
       " in one commit (revision "+g.before+" → "+g.after+").");
+  }
+}
+
+function showJoint(lines,joint) {
+  const {nodes,edges} = joint.results[0].graph;
+  lines.push("","  TLC · "+joint.operation+" · two callers and one worker · "+nodes+" states · "+edges+" transitions",
+    "    "+joint.scheduler,
+    "    Drain means every posted ticket eventually gets its own answer.");
+  let extra = false;
+  for (const q of joint.results) {
+    if (q.service && !extra) {
+      extra = true;
+      lines.push("    "+joint.service,"    This can exclude lost writes. Check whether a receipt can really become available.");
+    }
+    lines.push("    "+q.status.toUpperCase()+"  joint/"+q.key+" · "+q.active+" trigger states");
+    if (!q.trace) continue;
+    const loop = q.trace.slice(q.loop);
+    const steps = loop.map((s,i)=>{
+      const next = loop[(i+1)%loop.length];
+      if (s.declined !== next.declined) return "publication declined";
+      if (!s.actor) return s.next;
+      const actor = s.actor === "worker" ? next.worker : next.tasks[Number(s.actor.at(-1))-1];
+      return s.actor+" "+(actor?.event ?? s.action);
+    });
+    lines.push("      Queue ["+loop[0].queue.join(", ")+"] · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
   }
 }
 
@@ -197,6 +224,7 @@ function summary(report,out) {
     if (!complete(u)) lines.push("    Source correspondence is incomplete");
     if (u.replayGap) lines.push("    "+u.replayGap);
   }
+  if (report.joint) showJoint(lines,report.joint);
   lines.push("");
   if (report.required.length) lines.push("Requested · "+report.required.join(", "));
   lines.push("Fresh instances only. Model results apply to the stated schedule. External effects need separate evidence.");

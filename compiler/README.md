@@ -1192,7 +1192,7 @@ Both responses hold in their models. Add `--require peer/model/drain` to make th
 
 For the preceding PayoutFlow command, try removing `--monotone-time`. With regressing time the model can keep moving back across a timer deadline. With nondecreasing samples, weak fairness for clock advance and worker actions and an eventually stable host, the modeled settlement response holds. The earlier cancellation phase can still receive unsuccessful answers forever. Monotone time is an explicit environmental assumption for all samples.
 
-- `--temporal` checks one endpoint, or both with `--peer`. Each has its own finite schedule and history checks. For a local caller supply its worker. In a pair use `peer/model/` for the other schedule. These checks do not compose every interleaving of the two graphs. Try [Payout without a policy file](../journal/2026-12-19-payout-without-the-extra-policy.md) for an example of automatic refinement. `model/Live_NAME` requires an activated response that holds on the finite graph. A plain `Live_NAME` remains open in this core. `model/termination` concerns all modeled starts. Unrequested model counterexamples remain visible.
+- `--temporal` checks one endpoint, or both with `--peer`. Each has its own finite schedule and history checks. For a local caller supply its worker. In a pair use `peer/model/` for the other schedule. To check their interactions add [`--joint`](#one-queue-for-a-task-and-its-worker). Try [Payout without a policy file](../journal/2026-12-19-payout-without-the-extra-policy.md) for an example of automatic refinement. `model/Live_NAME` requires an activated response that holds on the finite graph. A plain `Live_NAME` remains open in this core. `model/termination` concerns all modeled starts. Unrequested model counterexamples remain visible.
 - The [projection](bin/core/finite.mjs) preserves joint combinations of facts on each decision. It checks each row and proves coverage back against the original obligations. It needs exact pending work and a checked capacity of up to four live requests per operation. [Request counts](bin/core/population.mjs) are tracked jointly so mutually exclusive operations can be recognized. Each active sibling retains its position through a stay. Fairness is per position, and reply replay must match the original issue. Relationships between the values of several pending requests can still be lost. The state predicates for policy counts saturate above their highest tracked threshold, capped at eight plus an overflow class. [Path costs](#counting-commands-on-a-decision-table) count every occurrence separately. A budget failure or missing tool leaves the check unverified.
 - Inspect `temporal/Core.tla`, `table.json`, `projection.smt2`, `Graph.dot` and the configuration and log for each property under `--out`. The [second scheduler](bin/core/schedule.mjs) checks all states, initial states and labelled transitions. A [graph algorithm](bin/core/fair.mjs) checks fair continuations, verdicts and counterexample loops. The [controls](../04-bench/automatic/core-temporal.test.mjs) mutate both an action and a fairness clause.
 - [Predicate refinement](bin/core/separate.mjs) can eliminate an impossible cycle. Try up to eight distinct decision sequences per pass, including cycles from the command count analysis. Give questions that have had fewer successful refinements priority. Ask a Horn solver for separating facts along up to 24 decisions. Independently check every implication, then observe both truth values in the model. Require original coverage, recover the old rows by forgetting the extra facts, exclude the impossible sequence, rerun TLC and check the new graph. Stop after at most three refinements. Look in `subjects[0].temporal.prior` for earlier answers. File names are relative to `temporal/` and the pass's `directory`, initially `.`. A timeout in the optional search adds no facts.
@@ -1205,6 +1205,32 @@ For the preceding PayoutFlow command, try removing `--monotone-time`. With regre
 - Without `--fifo` the model allows host inputs between decisions and abstracts deferred replay order. Both modes keep separate timer bands. It can forget correlations between the clock, data and dispatch cutoffs. It covers successful publications and permits stuttering. A cycle is evidence about this model. A real incident needs an executable prefix and a separate argument for indefinite repetition.
 
 The scope starts at fresh launch. Run the ordinary verifier separately for its existing TLC, outcomes and Lean requirements. Keep migration checks, host contracts, recipient audits and recovery tests. See [the design and its controls](../03-designs/verification-core/README.md).
+
+### One queue for a task and its worker
+
+Add `--joint` to `--peer --temporal` to check one shared local store as well as each endpoint. Either file can go first.
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma verify "$app/payout-v2.gamma" --core \
+  --peer "$app/writer.gamma" --temporal --joint \
+  --require joint/flush --require joint/Live_resolve_post
+```
+
+The two requested checks pass. Try adding `--require joint/drain`. A caller can remain queued while Writer times out reading storage. The result changes to `UNVERIFIED`.
+
+| Request | Question in the joint model |
+| --- | --- |
+| `joint/flush` | If an unassigned head is ready, does a batch start or answer it? |
+| `joint/drain` | Does each posted ticket eventually receive an answer? |
+| `joint/Live_NAME` | Does the caller's named response hold for each of the two caller addresses? |
+| `joint/service/drain` or `joint/service/Live_NAME` | What if repeated opportunities to publish an answer in this model imply repeated publication? |
+
+The [shared store](bin/core/linked.mjs) starts empty. Either caller can start, stop or post. Only a worker step that answers the oldest assigned ticket can resume its caller. A new post during that return goes at the back. A later caller cannot enlarge an active batch. Rejection leaves the published state unchanged. Crashes affect every live participant together. An assignment holds at most two tickets. There is one active worker at a time and one unanswered request per caller. Caller starts are optional.
+
+[TLC](bin/core/Linked.tla.in) and a separate graph search construct the product from the final endpoint schedules. They check the same labelled transitions, ownership, outstanding counts and responses. The checks assume an eventually stable host, weak fairness for eligible flushes and the same clock and scheduler fairness as the endpoint models. They exclude any `fair` declaration for the local answer. See `joint/Core.tla`, `joint/Graph.dot` and `report.json` under `--out`. Only `joint/service/` adds strong fairness of publication.
+
+The [payments example](../03-designs/verification-core/writer.md#implemented-progress-checks) passes `joint/service/drain`. A projected opportunity can exist even when storage never received a write. That assumption requires evidence outside this model. The [indexer](../04-bench/exp5-publish/indexer.gamma) can time out reading a revision forever before it has a reply to publish, so even the additional assumption leaves a counterexample there. The joint check abstracts payload values and timer correlations. Use the scalar and [queue checks](#transaction-laws) for subjects, receipt comparisons and real routes.
 
 ## Checking a contract
 
