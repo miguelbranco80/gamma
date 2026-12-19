@@ -143,6 +143,7 @@ export async function transactions(unit,g,out,{limit=24,directory="."}={}) {
       Object.assign(row,{status:"replayed",correspondence:matchHistory(unit,g,run),...visibility(unit,g,run),
         before:run.checkpoints[first-1].current.version,after:run.checkpoints[first+size].current.version,
         states:run.history.slice(first,first+size+1).map(h=>h.state),end:run.state.tag,restored:b.end.inbox.length});
+      unit.deferredHistories?.push({trace,run});
     } catch (e) {
       Object.assign(row,{status:"mismatch",reason:e.message.slice(0,240)});
     }

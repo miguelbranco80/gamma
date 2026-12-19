@@ -72,7 +72,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-replay-"));
   const dbPath = join(dir,"run.db");
   const injected = new Error("Stop before final deferred publication");
-  const checkpoints = [], groups = [], outside = [], steps = [];
+  const checkpoints = [], groups = [], outside = [], steps = [], actions = [];
   let reader,writer,active,end,wake,reopenedWake,serial = 0;
   let pending = [];
   const witness = {dbPath,states:[],reboots:[],afterCommit(){
@@ -96,18 +96,26 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     transport = script;
     reader = new DatabaseSync(dbPath,{readOnly:true});
     const messages = ()=>pending.map(p=>p.event);
+    // These are the real caller arrivals and worker inputs. A handler
+    // inside the transaction is never an extra input or a restart point.
+    async function apply(input,position) {
+      const result = await script.step(input);
+      const {inbox,consumed} = read(reader);
+      actions.push(structuredClone({input,position,steps:result.steps,inbox,consumed}));
+      return result;
+    }
     for (let i=0;i<inputs.length;i++) {
       for (const item of arrivals.get(i) ?? []) {
         pending.push(item);
         const early = {atMs:inputs[i-1].atMs,event:{...item.event,eventId:"queued-"+(++serial)}};
-        const {steps} = await script.step(early);
+        const {steps} = await apply(early,i-1);
         const image = read(reader);
         requireThat(steps.length === 1 && steps[0].deferred && same(snapshot(script.store),checkpoints.at(-1)) &&
           image.consumed.some(r=>r.event_id === early.event.eventId) &&
           same(inbox(image),messages()),"Wrong deferred prefix");
       }
       if (!batches.has(i)) {
-        const r = await script.step(inputs[i]);
+        const r = await apply(inputs[i],i);
         requireThat(r.steps.length === 1 && !r.steps[0].ignored && !r.steps[0].deferred,"Different outer input");
         const cut = snapshot(script.store);
         requireThat(same(cut,direct.checkpoints[i]) && same(inbox(read(reader)),messages()),
@@ -124,7 +132,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
       const group = active;
       groups.push(group);
       let result;
-      try { result = await script.step(trigger); }
+      try { result = await apply(trigger,last); }
       finally { active = undefined; }
       checkGroup(group,direct,result);
       pending = pending.filter(m=>m.handled === undefined || m.handled > last);
@@ -167,7 +175,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     const history = direct.history.map((h,i)=>arrivals.has(i) ? {...h,queued:arrivals.get(i).map(m=>m.event)} :
       ref.guide[i].queuedAt !== undefined ? {...h,replay:true} : h);
     const final = checkpoints.at(-1);
-    return {...evidence,steps,run:{history,checkpoints,transport,commands:final.commands,state:final.current.state,
+    return {...evidence,steps,run:{history,checkpoints,actions,transport,commands:final.commands,state:final.current.state,
       pending:final.pending,timers:final.timers,remainingInbox:inbox(end),wake,reopenedWake,reboots:witness.reboots,
       result:"committed",reopened:true}};
   } finally {

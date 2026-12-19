@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { readFileSync,writeFileSync } from "node:fs";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
+import { checkpoints,recordedActions } from "../../compiler/bin/core/checkpoints.mjs";
 import { response } from "../../compiler/bin/core/fair.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
@@ -93,6 +94,7 @@ test("invalid then valid approval publishes once and a late abort restores both 
   witness before_input: !pending(Checks.run_budget) && !pending(Checks.run_compliance) && !seen(Approve)
   witness paid: view(v1) == "Paid"`));
   const {u,g} = await load(payout,{policy});
+  u.deferredHistories = [];
   const rows = await transactions(u,g,dir);
   const row = rows.find(r=>r.size === 2 && r.end === "Paid");
   assert.ok(row,JSON.stringify(rows));
@@ -124,6 +126,23 @@ test("invalid then valid approval publishes once and a late abort restores both 
   const queued = a.groups[0].prior.inbox.map(r=>JSON.parse(r.event_json));
   assert.notDeepEqual(queued[0].payload,queued[1].payload);
   assert.deepEqual(a.groups[0].decisions.slice(1).map(d=>d.event),queued);
+  const {run} = u.deferredHistories.find(h=>h.trace === trace);
+  const cuts = await checkpoints(dir,u.p,run);
+  const partial = cuts.find(c=>c.image.commands.filter(k=>k.status === "Dispatched").length === 1 &&
+    c.image.owners[0].state.tag === "Checking");
+  assert.deepEqual(partial.image.inbox,a.groups[0].prior.inbox);
+  assert.equal(partial.image.timers[0].due_at_ms,30000);
+  assert.equal(partial.image.owners[0].version,2);
+  const released = cuts[cuts.indexOf(partial)+1];
+  assert.equal(released.image.owners[0].version,5);
+  assert.equal(released.image.inbox.length,0);
+  assert.deepEqual(released.action.steps.map(s=>s.phase),["Step","Replay","Replay"]);
+  assert.ok(!cuts.some(c=>[3,4].includes(c.image.owners[0].version)));
+  const bad = structuredClone(run);
+  bad.actions.find(a=>a.inbox.length === 2).inbox.reverse();
+  await assert.rejects(checkpoints(fixture(t,"").dir,u.p,bad),/Different old queue/);
+  delete bad.actions;
+  assert.throws(()=>recordedActions(bad),/Missing actual queue arrivals/);
   const start = a.run.history.find(h=>h.queued);
   start.queued.reverse();
   const changed = matchHistory(u,g,a.run);
@@ -241,7 +260,7 @@ test("an infeasible return at full stock reveals a longer transaction after a lo
   assert.equal(row.end,"Closed");
 });
 
-test("a third rollback preserves the first two releases in the same recall history",async()=>{
+test("a third rollback preserves the first two releases in the same recall history",async t=>{
   const {u,g} = await load(path("exp9-field-recalls/main"));
   const c = groups(g).find(c=>c.size === 1 && c.guide[c.first].event === "Crew.dispatch::Issued" &&
     c.guide.at(-1).event === "Move");
@@ -265,6 +284,9 @@ test("a third rollback preserves the first two releases in the same recall histo
   assert.deepEqual(b.end,b.groups[2].prior);
   assert.equal(b.end.inbox.length,1);
   assert.equal(a.end.consumed.filter(r=>r.event_id.startsWith("queued-")).length,3);
+  const cuts = await checkpoints(fixture(t,"").dir,u.p,a.run);
+  assert.deepEqual(cuts.filter(c=>c.action.steps?.some(s=>s.phase === "Replay"))
+    .map(c=>c.image.owners[0].version),[4,7,10]);
   const lost = structuredClone(a.run);
   delete lost.history[5].queued;
   assert.equal(matchHistory(u,g,lost).status,"mismatch");
@@ -301,6 +323,9 @@ machine Mill() {
   const a = await deliverEarly(u.p,ref);
   assert.deepEqual(a.groups[0].prior.inbox.map(row=>JSON.parse(row.event_json).kind),["Unload","Cut"]);
   assert.deepEqual(a.steps.map(s=>s.event),["Start","Cut","Unload"]);
+  const cuts = await checkpoints(fixture(t,"").dir,u.p,a.run);
+  assert.deepEqual(cuts.map(c=>c.action.input.event?.kind),[undefined,"Unload","Cut","Start"]);
+  assert.deepEqual(cuts.map(c=>c.image.inbox.length),[0,1,2,0]);
   assert.equal(matchHistory(u,g,a.run).status,"matched");
   const b = await deliverEarly(u.p,ref,{abort:true});
   assert.deepEqual(b.end,a.groups[0].prior);
