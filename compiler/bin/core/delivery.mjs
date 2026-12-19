@@ -16,12 +16,12 @@ export function delivery(graph) {
   for (const entry of plan.exchanges?.entries ?? []) {
     const {operation:op,reply,predicate:p} = entry;
     if (!reply || !entry.names.length || !p) continue;
-    if (!world.remote.has(op) && !plan.exchanges.task) continue;
+    if (!world.tracked.has(op)) continue;
     gates.set(op+"::"+reply,entry);
     // With several siblings the count does not identify the retired
     // request. Use a free subject there. A later unique send can recover
-    // exact identity. A local continuation obtains its subject externally.
-    if (!world.exact || !world.remote.has(op) || held.has(op)) continue;
+    // exact identity. A local wait keeps the subject in the ticket.
+    if (!world.exact || held.has(op)) continue;
     const shape = p.inputs.filter(x=>x.field.startsWith("request."));
     held.set(op,shape);
     for (const {field,type} of shape) registers[saved(op,field)] = {type:wire(type)};
@@ -63,6 +63,11 @@ export function delivery(graph) {
     for (const [op,request] of held) {
       const shape = Object.fromEntries(request.map(({field,type})=>[saved(op,field),wire(type)]));
       const guesses = relationCandidates(context,shape,[],numbers,k=>Object.hasOwn(shape,k));
+      // Try equalities to a caller field before bounds on individual
+      // numbers. A long record must not starve the final field merely
+      // because an earlier integer has many literal thresholds.
+      const links = g=>g.op === "==" && Object.hasOwn(context,g.b);
+      guesses.sort((a,b)=>Number(links(b))-Number(links(a)));
       for (const g of guesses.slice(0,128))
         result.push({name:`when unique ${g.a} ${g.op} ${g.b}`,
           test:v=>implies(eq(v[pending(op)],"1"),holds(v,g))});

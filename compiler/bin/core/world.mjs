@@ -17,6 +17,10 @@ export function world(plan) {
   const { operations,ignored,deferred } = plan.replySchema;
   requireThat(Array.isArray(deferred),"Missing deferral inventory");
   const remote = new Set(operations.filter(o=>["read","write"].includes(o.mode)).map(o=>o.operation));
+  // A suspended task has a local obligation until its nested resumption.
+  // The worker owns a queue prefix instead, tracked by the batch observer.
+  const local = new Set(operations.filter(o=>plan.exchanges?.task && o.mode === "local").map(o=>o.operation));
+  const tracked = new Set([...remote,...local]);
   const later = new Set(deferred.map(([,event])=>event));
   // Ignoring an answer or cancelling a call can lower the real count.
   // The upper bound remains sound for admission. Never advertise exact
@@ -25,13 +29,13 @@ export function world(plan) {
     !ignored.length && ![...later].some(event=>event.includes("::"));
   const replies = new Map();
   for (const {operation:op,tags} of operations) {
-    if (!remote.has(op) || [...later].some(e=>e.startsWith(op+"::"))) continue;
+    if (!tracked.has(op) || [...later].some(e=>e.startsWith(op+"::"))) continue;
     for (const tag of tags) replies.set(op+"::"+tag,op);
   }
   const timers = new Map(plan.timers.map(t=>[t.state,t.event]));
   const fired = h => timers.get(h.from) === h.event && !later.has(h.event) && !plan.callers.includes(h.event);
   const registers = {};
-  for (const op of remote) registers[pending(op)] = { type:"Int",initial:"0" };
+  for (const op of tracked) registers[pending(op)] = { type:"Int",initial:"0" };
   if (timers.size) registers["@armed"] = { type:"Bool",initial:"false" };
 
   function enabled(h,pre) {
@@ -42,7 +46,7 @@ export function world(plan) {
   }
   function move({h,r},pre) {
     const updates = {};
-    for (const op of remote) {
+    for (const op of tracked) {
       const old = pre[pending(op)];
       const retained = r.entered ? "0" : replies.get(h.event) === op ? "(- "+old+" 1)" : old;
       updates[pending(op)] = increment(r,op,retained);
@@ -51,15 +55,15 @@ export function world(plan) {
       fired(h) ? "false" : pre["@armed"];
     return updates;
   }
-  const closure = exact ? population(plan,remote,replies) : undefined;
+  const closure = exact ? population(plan,tracked,replies) : undefined;
   function facts(state) {
     const guesses = closure?.fact(state.tag,pending) ?? [];
-    for (const op of remote) {
+    for (const op of tracked) {
       const a = pending(op);
       guesses.push({a,op:">=",b:0},{a,op:"<=",b:1},{a,op:"==",b:0},{a,op:"==",b:1});
     }
     if (timers.size) for (const b of [true,false]) guesses.push({a:"@armed",op:"==",b});
     return guesses;
   }
-  return { registers,enabled,move,facts,exact,remote,capacities:closure?.capacities };
+  return { registers,enabled,move,facts,exact,remote,local,tracked,capacities:closure?.capacities };
 }

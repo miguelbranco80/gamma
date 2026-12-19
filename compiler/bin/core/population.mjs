@@ -4,8 +4,8 @@
 // optional. As with every other guessed fact, certify on the real graph.
 import { and,or } from "../model/induction-logic.mjs";
 
-export function population(plan,remote,replies,{limit=4,states=256}={}) {
-  const ops = [...remote], counts = new Map(), sizes = ops.map(()=>1);
+export function population(plan,tracked,replies,{limit=4,states=256}={}) {
+  const ops = [...tracked], counts = new Map(), sizes = ops.map(()=>1);
   if (!ops.length) return;
   const queue = [{tag:null,vector:ops.map(()=>0)}];
   const handlers = new Map();
