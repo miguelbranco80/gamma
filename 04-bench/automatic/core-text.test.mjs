@@ -62,9 +62,16 @@ test("a different operand on retry is refused and no second command survives",as
 });
 
 test("a predicate's private literal remains distinct from the first program literal",async t=>{
-  const {r,at} = await check(t,source.replace('sent == prefix + "/abc"','sent == prefix + "/other"'));
+  const {r,u,at} = await check(t,source.replace('sent == prefix + "/abc"','sent == prefix + "/other"'));
   assert.equal(r.status,"unverified");
   assert.equal(at(rule).status,"refuted");
   assert.equal(at(stable).status,"proved");
   assert.ok(!at("start").executions);
+  const [veto] = at(rule).executions;
+  assert.equal(veto.stage,"veto");
+  assert.equal(veto.decision,1);
+  assert.equal(u.traces[veto.trace].reopened,true);
+  assert.deepEqual(u.traces[veto.trace].counts,{});
+  assert.equal(u.wakes,undefined);
+  assert.equal(u.outbox,undefined);
 });

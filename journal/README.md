@@ -1034,3 +1034,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 962. [Can the caller still wake?](2026-12-19-can-the-caller-still-wake.md) Replay the same claimed reply through approval, refusal and a failed nested update.
 963. [Looking before the pump](2026-12-19-looking-before-the-pump.md) Separate a correct scheduling hint from the operation that actually wins.
 964. [Only the clock advances](2026-12-19-only-the-clock-advances.md) Prove the next eligible time for an arbitrary list of fixed work and check actual scheduler answers.
+965. [No scheduler before commit](2026-12-19-no-scheduler-before-commit.md) Preserve a rejected launch even when there is no durable instance to observe.

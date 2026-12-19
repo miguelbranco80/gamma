@@ -1240,7 +1240,7 @@ For the concrete side use `--out DIR` with the command above. In `report.json` f
 
 ### When should the host ask again?
 
-The [scheduler check](bin/core/eligibility.mjs) runs on the fresh SQLite histories used for worker counts, including linked callers. It reads the outbox and timers directly. The driver records the exact calls its adapter is holding. The comparison uses a fixed clock and a stable snapshot. It checks the full lists of abandoned claims and due timers as well as the answer to `wake()`.
+The [scheduler check](bin/core/eligibility.mjs) runs on the fresh SQLite histories used for worker counts, including linked callers. It reads the outbox and timers directly. The driver records the exact calls its adapter is holding. The comparison uses a fixed clock and a stable snapshot. A launch refused before its first commit retains the refusal evidence and contributes no scheduler observation. It checks the full lists of abandoned claims and due timers as well as the answer to `wake()`.
 
 - Recoverable claims come first, then due timers, then pending commands.
 - A call held by the current adapter is exempt from recovery even when its lease expires. A changed boot loses that exemption.

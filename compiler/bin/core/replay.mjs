@@ -207,7 +207,9 @@ async function confirm(p,path,{capture,cuts,until}) {
       if (cuts) {
         recorded.reopenedWake = store.deriveWake(id);
         recorded.transport = workerLog(store,transport,id);
-        recorded.wakes = witness.wake.reopen(store,id);
+        // A launch can be refused before there is an owner or a
+        // scheduler history. Keep that replay and its original veto.
+        if (end.current) recorded.wakes = witness.wake.reopen(store,id);
       }
     }
     finally { store.close(); }
