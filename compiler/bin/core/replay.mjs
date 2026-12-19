@@ -1,0 +1,142 @@
+// Search chooses data. The generated machine chooses its actual branch.
+// Only the real runner may claim a request, deliver a reply or fire a timer.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ContractError, SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { enforcedProgram } from "../model/compare-rules.mjs";
+import { advance } from "../model/decision-model.mjs";
+import { same, requireThat } from "../model/load.mjs";
+import { scriptedRun } from "../model/scripted-run.mjs";
+import { fault, valid, rebootInputs } from "../model/source-inputs.mjs";
+import { search } from "./search.mjs";
+
+export const budget = { steps:24, queries:6, decisions:160, replays:8 };
+const id = "sample";
+const failure = e => ({ name:e.name, message:e.message });
+const command = c => ({ attemptId:c.attemptId, kind:c.kind, payload:c.payload ?? null,
+  timeoutMs:c.timeoutMs, readonly:Boolean(c.readonly), safeUntilMs:c.safeUntilMs ?? null });
+
+export async function executable(compiler,file,plan) {
+  const p = await enforcedProgram(compiler,file,await enforcedProgram(compiler,file));
+  requireThat(p.info.digest === plan.digest,"Program changed before replay");
+  // Views are an independent observation, never a premise for commit.
+  return { ...p,views:{} };
+}
+
+function* realize(p,steps,stats,limits,gaps,history = []) {
+  const i = history.length, step = steps[i], previous = history.at(-1)?.frame;
+  if ((previous?.state.tag ?? null) !== step.from) return;
+  const suggestions = [step];
+  if (Object.keys(step.derived).length)
+    suggestions.unshift({ ...step,fields:{ ...step.fields,...step.derived } });
+  const seen = new Set();
+  for (const suggestion of suggestions) for (const input of rebootInputs(p,suggestion,previous,gaps)) {
+    const key = JSON.stringify(input);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (stats.decisions >= limits.decisions) { gaps.add("decision budget"); return; }
+    stats.decisions++;
+    if (!valid(p,input)) { gaps.add("validator rejected input"); continue; }
+    const commands = [];
+    let frame;
+    try {
+      ({ frame } = advance(p,previous,input,(_tag,_incoming,result) => commands.push(...result.outboxCmds.map(command))));
+    } catch (e) {
+      if (!(fault(e) || e instanceof ContractError)) throw e;
+      if (i+1 === steps.length) yield [...history,{ input,error:failure(e),rule:p.checks.failure(e) }];
+      else gaps.add("earlier failure");
+      continue;
+    }
+    if (!frame || (step.to && frame.state.tag !== step.to)) { gaps.add("different branch"); continue; }
+    const next = [...history,{ input,frame,commands }];
+    if (i+1 === steps.length) yield next;
+    else yield* realize(p,steps,stats,limits,gaps,next);
+  }
+}
+
+function snapshot(store) {
+  const current = store.getState(id);
+  // Compare the immutable command columns, including retired rows. Claim
+  // generations may have advanced outside a rolled-back reaction.
+  const entries = store.db.prepare(`SELECT attempt_id AS attemptId, kind, payload_json,
+    readonly, timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs
+    FROM outbox WHERE instance_id=? ORDER BY attempt_id`).all(id);
+  const timers = store.db.prepare(`SELECT timer_id AS timerId, name, due_at_ms AS due, status
+    FROM timers WHERE instance_id=? ORDER BY timer_id`).all(id).map(r=>({...r}));
+  return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), timers };
+}
+
+async function confirm(p,path) {
+  const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
+  const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[] };
+  const history = [], commands = [];
+  let recorded, end, expected;
+  const startMs = path[0].input.atMs;
+  try {
+    try {
+      await scriptedRun(p,async run => {
+        for (const item of path) {
+          const { input,frame,error,rule } = item;
+          const event = input.event?.kind ?? "init";
+          const before = snapshot(run.store);
+          let result;
+          try {
+            result = await run.step(input);
+          } catch (e) {
+            if (!error || !same(error,failure(e))) throw e;
+            end = snapshot(run.store);
+            requireThat(same(end,before),"Failed decision changed the checkpoint, timer or command history");
+            const fired = input.event?.timerId ? { ...input,event:{ ...input.event,timerId:run.due(input) } } : input;
+            if (input.event?.attemptId && !event.endsWith("::Expired"))
+              requireThat(run.calls.some(c=>c.attemptId === input.event.attemptId &&
+                c.claimGen === input.event.claimGen && c.kind === event.split("::")[0]),"Missing handoff");
+            history.push({ input:fired, error, rule, rolledBack:true });
+            expected = error;
+            recorded = { result:rule ? "refused" : "failed",error,rule };
+            throw e;
+          }
+          requireThat(!error,"Runner committed a rejected proposal");
+          const [step] = result.steps;
+          commands.push(...item.commands);
+          end = snapshot(run.store);
+          requireThat(result.steps.length === 1 && !step.ignored && !step.deferred &&
+            step.event === event && step.atMs === input.atMs && same(end.current?.state,frame.state) &&
+            same(end.commands,commands),"Different committed decision or command history");
+          history.push({ input:{atMs:input.atMs,...result.delivered}, state:step.state, issued:item.commands.length });
+        }
+        recorded = { result:"committed" };
+      },{ id,startMs,witness });
+    } catch (e) {
+      if (!expected || !same(expected,failure(e))) throw e;
+    }
+    const store = new SqliteGammaStore({ dbPath:witness.dbPath,bootId:"check",nowMs:()=>history.at(-1).input.atMs });
+    try { requireThat(same(snapshot(store),end),"History changed on reopen"); }
+    finally { store.close(); }
+    return { ...recorded, history, commands:end.commands,timers:end.timers,reopened:true,reboots:witness.reboots };
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+}
+
+// The caller must independently identify the observation in the actual
+// execution. A generated step can reach the same state via a different arm.
+export async function replay(p,model,question,accept,limits = budget) {
+  requireThat(p.info.digest === model.graph.plan.digest,"Different executable");
+  requireThat(!p.machine.local,"A local transfer needs a paired execution");
+  const stats = { queries:0,inconclusive:0,decisions:0,replays:0 };
+  const gaps = new Set();
+  try {
+    for (const proposal of search(model,question,limits,stats)) {
+      for (const path of realize(p,proposal.steps,stats,limits,gaps)) {
+        if (stats.replays >= limits.replays) { gaps.add("replay budget"); break; }
+        stats.replays++;
+        let observed;
+        try { observed = await confirm(p,path); }
+        catch (e) { gaps.add(e.message.slice(0,200)); continue; }
+        if (accept(observed)) return { observed, query:proposal.digest,stats,gaps:[...gaps] };
+        gaps.add("observation did not match");
+      }
+      if (stats.replays >= limits.replays || stats.decisions >= limits.decisions) break;
+    }
+  } catch (e) { gaps.add(e.message.slice(0,200)); }
+  return { stats,gaps:[...gaps] };
+}

@@ -138,5 +138,5 @@ export function product(graph, observer = {}) {
     }
     return { ...edge, pre, post: extend(r.to,post), observations };
   });
-  return { graph, header, states, inputs, steps, registers: Object.keys(before) };
+  return { graph, header, states, inputs, steps, before, registers: Object.keys(before) };
 }
