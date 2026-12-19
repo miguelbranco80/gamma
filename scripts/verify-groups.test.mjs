@@ -83,14 +83,17 @@ test("the release gate independently pins command maxima on both sides of a loca
   coreChecks((name,command,...args)=>{ calls.push(args); return true; },"gamma","evidence");
   assert.equal(calls.length,6);
   for (const [i,expected] of [
-    [0,["peak/Bank.bank_payout/5"]],
+    [0,["peak/Bank.bank_payout/5","calls/Bank.bank_payout/5","settlements/Bank.bank_payout/5",
+      "settlements/Bank.bank_lookup/5"]],
     [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1","joint/flush","joint/Live_resolve_post",
+      "calls/Storage.write/1","settlements/Storage.write/1","peer/calls/Bank.post/1","peer/settlements/Bank.post/1",
       "ticket/Storage.watch/repeat","ticket/Storage.watch/sent.batch",
       "ticket/Storage.watch/sent.item.posting","ticket/Storage.watch/sent.item.payment.operation"]]
   ]) {
     const run = calls[i], check = calls[i+1];
     assert.equal(run.includes("--joint"),i === 2);
     assert.ok(!run.some(arg=>arg.startsWith("joint/service/")));
+    assert.ok(!run.includes("calls/Bank.bank_lookup/5"));
     for (const flag of ["--core","--temporal","--lean"]) assert.ok(run.includes(flag));
     for (const claim of expected) assert.equal(run[run.indexOf(claim)-1],"--require");
     assert.equal(run.at(-2),"--out");

@@ -8,7 +8,9 @@ const cases = [
     file:"04-bench/exp2-payout/payout.gamma",
     options:["--temporal","--lean","--policy","04-bench/exp2-payout/payout.policy",
       "--fixed-window","Bank.bank_payout=6d","--monotone-time"],
-    required:["Inv_payment_limit","Reach_fifth_payment_request","peak/Bank.bank_payout/5","model/Live_settling_eventually_finishes"]
+    required:["Inv_payment_limit","Reach_fifth_payment_request","peak/Bank.bank_payout/5",
+      "calls/Bank.bank_payout/5","settlements/Bank.bank_payout/5","settlements/Bank.bank_lookup/5",
+      "model/Live_settling_eventually_finishes"]
   },
   {
     id:"writer",name:"Writer and caller",
@@ -17,6 +19,7 @@ const cases = [
     required:["batch/subject","batch/cursor","batch/reply","caller/Ledger.record/own_receipt",
       "copy/Ledger.record/reply","peer/copy/Ledger.record/return",
       "peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1",
+      "calls/Storage.write/1","settlements/Storage.write/1","peer/calls/Bank.post/1","peer/settlements/Bank.post/1",
       "ticket/Storage.watch/repeat","ticket/Storage.watch/sent.batch",
       "ticket/Storage.watch/sent.item.posting","ticket/Storage.watch/sent.item.payment.operation",
       "model/Live_find_receipt","peer/model/Live_resolve_post",

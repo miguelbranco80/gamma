@@ -42,7 +42,7 @@ const options = {temporal:args.includes("--temporal"),monotone:args.includes("--
 const counts = {}, results = [];
 const schedule = {programs:0,clock:options.monotone ? "monotone" : "default",matched:0,commits:0,
   properties:{},cycles:{},races:{},refined:0,commands:{bounded:0,attained:0,cycle:0}};
-if (audit) schedule.audit = {programs:0,checked:0};
+if (audit) schedule.audit = {programs:0,checked:0,settlements:0,calls:0};
 if (joint) schedule.joint = {pairs:0,properties:{},cycles:{},matched:0,decisions:0,commits:0};
 function add(group,status) { group[status] = 1+(group[status] ?? 0); }
 for (const file of files) {
@@ -86,7 +86,7 @@ for (const file of files) {
       add(schedule.commands,b.status);
       if (b.status === "bounded" && b.observed?.count === b.limit) schedule.commands.attained++;
     }
-    summary.schedule = {bounds:bounds.map(({operation,status,limit,observed})=>({operation,status,limit,observed})),
+    summary.schedule = {bounds:bounds.map(({operation,status,limit,observed,worker})=>({operation,status,limit,observed,worker})),
       properties:results.map(({key,status,active})=>({key,status,active})),
       cycles:cycles.map(({claims,status,reason,divergence})=>({claims,status,reason,divergence})),
       races:races.map(({from,caller,offsetMs,status})=>({from,caller,offsetMs,status})),
@@ -97,12 +97,22 @@ for (const file of files) {
     if (audit && required.length) {
       const next = await review(compiler,resolve(root,file),{...opts,lean:true});
       const proved = next.kernel?.bounds.filter(b=>b.subject === 0) ?? [];
-      const matches = next.completed && !next.failures.length && same(u.input,next.subjects[0].input) &&
+      const possible = next.kernel?.workers?.filter(w=>w.subject === 0) ?? [];
+      const modes = inspect(compiler,resolve(root,file)).graph.plan.replySchema.operations;
+      const expected = bounds.filter(b=>b.status === "bounded" && b.kind === "send").map(b=>
+        [b.operation,b.limit,modes.find(o=>o.operation === b.operation)?.mode]);
+      const audited = name=>next.kernel.theorems.some(t=>t.name === name);
+      const worker = same(expected,possible.map(w=>[w.operation,w.limit,w.mode])) && possible.every(w=>
+        w.table === u.temporal.projection.digest && audited(w.settlements) &&
+        (w.mode === "write" ? audited(w.calls) : w.mode === "read" && !w.calls));
+      const matches = next.completed && worker && !next.failures.length && same(u.input,next.subjects[0].input) &&
         same(required,proved.map(b=>[b.operation,b.limit])) &&
         proved.every(b=>b.table === u.temporal.projection.digest && next.kernel.theorems.some(t=>t.name === b.theorem));
       if (matches) {
         schedule.audit.programs++;
         schedule.audit.checked += proved.length;
+        schedule.audit.settlements += possible.length;
+        schedule.audit.calls += possible.filter(w=>w.calls).length;
         summary.schedule.lean = next.kernel.digest;
       } else {
         summary.failures.push({id:"audit",reason:"Could not reproduce all bounds in Lean",failures:next.failures});
