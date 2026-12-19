@@ -57,7 +57,8 @@ function projection({model,qs}) {
     for (let n=1;n<=max+1;n++) axis(issues(op,n),(_,v)=>`(>= ${v[sent(op)]} ${n})`);
   axis("terminal",s=>String(s.terminal));
 
-  const shape = {operations,timers,worker,temporal,gaps,fields:[...axes.keys()],
+  const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
+  const shape = {operations,timers,worker,temporal,gaps,vetoes,fields:[...axes.keys()],
     counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred};
   function observe(tag,values) {
     const state = states.get(tag);
