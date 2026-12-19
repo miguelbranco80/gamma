@@ -66,7 +66,12 @@ test("a command maximum alone cannot satisfy a worker call or reply question",()
   const q = {kind:"send",operation:"Box.reserve",status:"bounded",limit:3,observed:{trace:0,count:3},
     worker:{calls:{trace:1,count:2},settlements:{trace:2,count:3}}};
   const proof = {operation:q.operation,subject:1,mode:"write",limit:3,calls:"hand",settlements:"reply"};
-  const kernel = {workers:[proof],theorems:[{name:"hand"},{name:"reply"}]};
+  const histories = [1,2].map(trace=>({subject:1,trace,records:[1,2,3].map(attemptId=>({
+    attemptId,operation:q.operation,mode:"write",calls:1,settlements:Number(trace === 2),
+    theorems:["observed","counted"]
+  }))}));
+  const kernel = {workers:[proof],outbox:{histories},
+    theorems:["observed","counted","hand","reply"].map(name=>({name}))};
   const check = field=>countRequirement(q,field,3,kernel,1);
   assert.equal(check("peak"),undefined);
   assert.equal(check("settlements"),undefined);
@@ -75,7 +80,19 @@ test("a command maximum alone cannot satisfy a worker call or reply question",()
   assert.match(countRequirement(q,"settlements",3,kernel,0),/Missing audited/);
   q.worker.calls.count++;
   assert.equal(check("calls"),undefined);
+  for (const change of [
+    h=>h.records.pop(), h=>h.records[1].attemptId=3, h=>h.records[2].settlements=0,
+    h=>h.trace=1, h=>h.subject=0, h=>h.records[2].operation="Other.send",
+    h=>h.records[1].theorems=["observed","unknown"], h=>h.records[0].mode="read"
+  ]) {
+    const h = structuredClone(histories[1]);
+    change(h);
+    kernel.outbox.histories = [histories[0],h];
+    assert.match(check("settlements"),/Missing audited request histories/);
+  }
+  kernel.outbox.histories = histories;
   proof.mode = "read";
+  for (const h of histories) for (const r of h.records) r.mode = "read";
   assert.match(check("calls"),/read again/);
   assert.equal(check("settlements"),undefined);
   kernel.theorems.pop();

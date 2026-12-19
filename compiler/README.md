@@ -1210,7 +1210,7 @@ With `--temporal --lean`, inspect `kernel.workers`. The [worker theorem](bin/cor
 | Payout `Bank.bank_lookup` | ≤ 5 | ≤ 5 | Open. A read can be reclaimed. |
 | Writer `Storage.write` | ≤ 1 per batch | ≤ 1 | ≤ 1 |
 
-Use `calls/OP/N` and `settlements/OP/N` with `--temporal --lean` to pin exact maxima at those two boundaries. Like `peak/OP/N`, they require a checked ceiling of N and at least one reopened execution that reached N. A write with a proven command maximum can still expire before handoff. A read with one observed call can be reclaimed after a crash. Either situation can prevent the requested call maximum from being established.
+Use `calls/OP/N` and `settlements/OP/N` with `--temporal --lean` to pin exact maxima at those two boundaries. Like `peak/OP/N`, they require a checked ceiling of N and at least one reopened execution that reached N. For a positive call or settlement maximum, that execution must contribute N distinct [audited request histories](#checking-each-request) on the same instance and operation. Each must contain the requested observation exactly once. A write with a proven command maximum can still expire before handoff. A read with one observed call can be reclaimed after a crash. Either situation can prevent the requested call maximum from being established.
 
 ```sh
 app=04-bench/exp2-payout

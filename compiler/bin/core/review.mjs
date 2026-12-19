@@ -60,6 +60,19 @@ export function correspondenceFailures(model,prefix="") {
   return failures;
 }
 
+// At a positive maximum, every command must contribute exactly once.
+// Keep both sides of the count on the same subject and in the very
+// same execution. An equally large sample from another run cannot help.
+function witnessed(kernel,subject,proof,trace,field,total) {
+  const logs = kernel.outbox?.histories.filter(h=>h.subject === subject && h.trace === trace) ?? [];
+  if (logs.length !== 1) return false;
+  const rows = logs[0].records.filter(r=>r.operation === proof.operation);
+  const audited = new Set(kernel.theorems.map(t=>t.name));
+  return rows.length === total && new Set(rows.map(r=>r.attemptId)).size === total &&
+    rows.every(r=>r.mode === proof.mode && r[field] === 1 && r.theorems?.length === 2 &&
+      r.theorems.every(name=>audited.has(name)));
+}
+
 // Pin an exact maximum, with a witness at the requested boundary.
 // A model path with N commands alone cannot supply N adapter calls.
 export function countRequirement(row,counter,peak,kernel,subject) {
@@ -75,6 +88,8 @@ export function countRequirement(row,counter,peak,kernel,subject) {
     if (counter === "calls" && proof?.mode === "read") return "Recovery can hand off a read again";
     if (!proof?.[counter] || proof.limit !== row.limit || !kernel.theorems.some(t=>t.name === proof[counter]))
       return "Missing audited worker bound";
+    if (peak && seen?.count === peak && row.limit === peak &&
+        !witnessed(kernel,subject,proof,seen.trace,counter,peak)) return "Missing audited request histories";
   }
   if (row.limit !== peak) return "Table upper bound is "+row.limit;
   if (seen?.count !== peak)
