@@ -46,6 +46,14 @@ fn formula(f: &Formula) -> String {
 }
 
 pub(super) fn inventory(contract: Option<&ContractDecl>) -> String {
+    rows(contract, false)
+}
+
+pub(super) fn terms(contract: Option<&ContractDecl>) -> String {
+    rows(contract, true)
+}
+
+fn rows(contract: Option<&ContractDecl>, include_terms: bool) -> String {
     use ContractItem::*;
     let mut rows = vec![];
     for item in contract.into_iter().flat_map(|c| &c.items) {
@@ -69,8 +77,15 @@ pub(super) fn inventory(contract: Option<&ContractDecl>) -> String {
             FairCall { operation, line } => ("fair", operation, operation.clone(), line),
             Enforce(_) => continue,
         };
+        let term = match item {
+            Invariant { formula, .. } | Witness { formula, .. } | Liveness { formula, .. }
+                if include_terms => {
+                    format!(r#","term":{}"#, super::witness_replay::term(formula))
+                }
+            _ => String::new(),
+        };
         rows.push(format!(
-            r#"{{"kind":"{kind}","name":{},"body":{},"line":{line}}}"#,
+            r#"{{"kind":"{kind}","name":{},"body":{},"line":{line}{term}}}"#,
             string(name),
             string(&body)
         ));

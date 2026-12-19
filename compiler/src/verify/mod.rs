@@ -25,6 +25,38 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// Project ordinary runtime code before attaching any independent policy.
+// Use the same checked contract AST and witness vocabulary as verification.
+pub(crate) fn core_plan(
+    module: &Module,
+    input: &str,
+    args: &[String],
+) -> Result<String, String> {
+    let plan = crate::refine::event_plan(module, Path::new(input).file_name()
+        .and_then(|s| s.to_str()).unwrap_or(input))?;
+    let mut program = module.program.clone();
+    let mut base = 0;
+    let mut policy_text = "null".to_owned();
+    match args {
+        [] => {}
+        [file] => {
+            let source = fs::read_to_string(file).map_err(|e| format!("cannot read policy {file}: {e}"))?;
+            base = fs::read_to_string(input).map_err(|e| e.to_string())?.lines().count() + 1;
+            let policy = policy::Policy { file: file.clone(), source, base };
+            policy.attach(&mut program).map_err(|d| d.to_string())?;
+            if let Some(d) = Checker::check(&program).first() {
+                return Err(d.to_string());
+            }
+            policy_text = crate::json::string(&policy.source);
+        }
+        _ => return Err("expected a single policy file".into()),
+    }
+    let items = declared::terms(program.contract.as_ref());
+    Ok(format!(
+        r#"{{"plan":{plan},"items":{items},"policy":{policy_text},"offset":{base}}}"#
+    ))
+}
+
 struct Options {
     json: bool,
     automatic: bool,

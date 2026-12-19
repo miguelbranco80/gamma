@@ -253,6 +253,13 @@ fn main() {
                 }
             }
         }
+        "__core-plan" => match verify::core_plan(&module, input_path, &args[3..]) {
+            Ok(text) => println!("{text}"),
+            Err(reason) => {
+                eprintln!("{input_path}: {reason}");
+                process::exit(1);
+            }
+        },
         "__induction-plan" | "__exchange-plan" | "__observation-plan" | "__receipt-plan"
         | "__event-plan" | "__launch-plan" | "__input-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
