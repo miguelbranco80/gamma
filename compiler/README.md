@@ -1086,6 +1086,8 @@ The [inventory](bin/core/analysis.mjs) starts with all listed scalar evaluation 
 - `--require calculations` covers this profile's listed decision sites. An excluded site cannot be reached under the checked assumptions. Asking for an individual site requires a possible trigger. Conditional clock or text margins fail an unconditional requirement. Keep the existing `--require Evaluations` profile for its distinct validator and guard coverage.
 - `--json` gives all question IDs. Prefix an ID with `peer/` for the other program. The worker's `caller/` questions use the linked caller's predicates on the original subject. A worker launched by a direct test has no authority to invent a queue. Supply `--peer` to demonstrate a real assignment.
 
+A paired run reads [both sides](../04-bench/automatic/core-callers.test.mjs) at their own decision boundaries. Each caller has its own command totals. A refusal preserves earlier witnesses and cannot supply evidence for the rejected reply. In `executions` the run is filed under the worker. `caller` selects an individual task in that run. Inferred `issue/` field stability compares uses across **one instance**. A worker can have two different requests in one batch. The report shows the remaining ticket counts where that comparison changes. Changing fields across two requests can be intentional.
+
 | Result | Reading |
 | --- | --- |
 | `proved` | Induction and implication succeeded over the recorded scalar projection |

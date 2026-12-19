@@ -6470,6 +6470,8 @@ The [count controls](core-counts.test.mjs) compare [weighted paths](../../compil
 
 The [protocol controls](core-protocol.test.mjs) check the [transaction and queue theorems](../../compiler/bin/core/Protocol.lean). Two tickets have equal payloads and different routes. Five altered proofs must fail on separate premises covering uniqueness, ownership, receipt, acceptance and the new queue head.
 
+The [paired policy experiment](../../journal/2026-12-19-the-observations-were-already-there.md) puts false rules on both parties. Running without TLC must still report the first failure in each history. On Git a rejected reply cannot satisfy a witness for a newly received decision. The earlier lookup remains observable.
+
 The [caller controls](core-callers.test.mjs) and [command line checks](core-cli.test.mjs) require a Lean queue instance for each captured worker or joint cycle as well as each ordinary paired run.
 
 The [live transaction controls](core-transactions.test.mjs) compare [SQLite observations](../../compiler/bin/core/queue.mjs) to the same relation. They admit a third caller while two are assigned, reopen between answers, then complete a second batch. Lean must reject eight independently changed observations, including a lost waiting caller on reopen. A separate test intentionally accepts a forged receipt. Both the refusal and the dishonest acceptance follow the queue law under different evidence callbacks.

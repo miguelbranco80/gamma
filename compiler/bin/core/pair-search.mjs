@@ -84,7 +84,6 @@ function acceptedPath(step) {
 
 export async function exercise(task,worker,target,size=2,route,{accepted=false,plan}={}) {
   const stats = {queries:0,inconclusive:0};
-  const tracking = !!route || !!worker.histories;
   const dir = mkdtempSync(join(tmpdir(),"gamma-prefix-"));
   const scope = "synthetic replies and permissive evidence callback";
   const log = {scope,size,stats,steps:[],paths:[],reopened:false};
@@ -110,13 +109,13 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     };
     runner = paired({...options,bootId:"first"});
     log.queue = [{phase:"open",tickets:runner.checkpoint().tickets}];
-    const recorder = (task.histories || plan) && callerRecorder();
+    const recorder = callerRecorder();
     async function drive({id,init,path,address},i) {
       const step = path.steps[i];
       if (!i) {
         log.paths.push({id,digest:path.digest,init});
         requireThat(runner.callers.create(id,init).accepted,"Rejected caller launch");
-        recorder?.commit(runner,id,now,{init});
+        recorder.commit(runner,id,now,{init});
       } else {
         const from = runner.callers.getState(id).state.tag;
         const script = {step};
@@ -129,7 +128,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
           const event = {kind:step.event,...(payload !== undefined && {payload})};
           requireThat(runner.callers.dispatch(id,event).accepted,"Caller input was rejected");
         }
-        recorder?.commit(runner,id,now);
+        recorder.commit(runner,id,now);
         log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
       requireThat(runner.callers.getState(id).state.tag === step.to,"Different caller path");
@@ -159,12 +158,12 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     log.assigned = assigned;
     const args = {batch,head:assigned[0].subject,tail:size === 1 ? {tag:"None"} : {tag:"Some",value:assigned[1].subject}};
     const {model} = worker;
-    const end = target ?? {id:"finish",quantifier:"some",
+    const goal = target ?? {id:"finish",quantifier:"some",
       cases:model.steps.filter(s=>model.graph.states.get(s.r.to).terminal).map(s=>committed(s,"true"))};
     if (route) requireThat(route.guide.slice(1).every(s=>s.event.includes("::") &&
       !s.event.endsWith("::Expired") && (!s.event.endsWith("::UncertainCrash") || s.adapter)),
       "Paired replay needs a sequence of handoffs and adapter replies");
-    const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats,route,accepted && acceptedPath);
+    const path = sample(model,goal,pins(model.graph.nodes[0].h,args),stats,route,accepted && acceptedPath);
     const history = [], checkpoints = [];
     function observe(input,image,entered) {
       const cut = snapshot(runner.store,batch);
@@ -172,7 +171,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       history.push({input:{atMs:now,...input},state:cut.current.state.tag,issued,entered});
       checkpoints.push({...cut,tickets:prefix(image).assigned.length});
     }
-    if (tracking) observe({init:args},before,true);
+    observe({init:args},before,true);
     log.paths.push({id:batch,digest:path.digest});
     if (plan) await inputs(1);
     for (const [i,step] of path.steps.entries()) {
@@ -197,15 +196,13 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       record.remaining = remaining.length;
       log.steps.push(record);
       if (s.error) break;
-      if (s.published) recorder?.commit(runner,s.published.route[0],now,{route:s.published.route});
+      if (s.published) recorder.commit(runner,s.published.route[0],now,{route:s.published.route});
       requireThat(s.decisions[0].result.nextState.tag === step.to,"Different worker path");
-      if (tracking) {
-        const {event} = s.decisions[0];
-        requireThat(event.kind === step.event && s.claims.length === 1 &&
-          s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
-          "Different worker reply or generation");
-        observe({event,adapter:true},s.after,!!s.decisions[0].result.entered);
-      }
+      const {event} = s.decisions[0];
+      requireThat(event.kind === step.event && s.claims.length === 1 &&
+        s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
+        "Different worker reply or generation");
+      observe({event,adapter:true},s.after,!!s.decisions[0].result.entered);
       if (plan) await inputs(i+1);
     }
     const prior = runner.checkpoint();
@@ -215,14 +212,12 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     const current = runner.checkpoint();
     log.queue.push({phase:"reopen",tickets:current.tickets});
     const {published,waiting} = prefix(current);
-    if (recorder) log.callers = recorder.reopen(runner);
+    log.callers = recorder.reopen(runner);
     if (plan) log.addresses = log.callers.map(r=>callers.find(c=>c.id === r.id).address);
-    if (tracking) {
-      const {tickets,...end} = checkpoints.at(-1);
-      requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
-      log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
-        reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
-    }
+    const {tickets,...end} = checkpoints.at(-1);
+    requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
+    log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
+      reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
     Object.assign(log,{reopened:true,published,waiting});
   } catch (e) {
     log.gap = e.message.slice(0,240);

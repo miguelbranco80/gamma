@@ -1001,3 +1001,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 929. [Answer and ask again](2026-12-19-answer-and-ask-again.md) One caller can finish a wait without ever looking idle.
 930. [Where fairness starts](2026-12-19-where-fairness-starts.md) A worker that can keep looking and one that can get stuck before looking need different service assumptions.
 931. [One worker, two live histories](2026-12-19-one-worker-two-live-histories.md) Replay a late arrival and a first answer followed by three timeouts.
+932. [The observations were already there](2026-12-19-the-observations-were-already-there.md) Use reopened worker and caller checkpoints for ordinary contract questions.

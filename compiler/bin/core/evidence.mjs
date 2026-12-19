@@ -69,7 +69,12 @@ function record(unit,out,result) {
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
     followUp:result.observed.followUp?.state.tag});
   if (unit.histories) unit.histories.push({trace,run:result.observed});
+  observeRun(unit,r,{trace});
+}
+
+function observeRun(unit,r,ref,publicationsOnly=false) {
   for (const [i,q] of unit.qs.entries()) {
+    if (publicationsOnly && !issue(q) && !["witness","invariant"].includes(q.kind)) continue;
     const row = unit.report.questions[i];
     if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
     let found;
@@ -77,14 +82,29 @@ function record(unit,out,result) {
     catch (e) { (row.observationGaps ??= []).push(e.message); continue; }
     if (!found) continue;
     if (found.attribution === "handler") {
-      (row.relatedFailures ??= []).push({trace,...found});
+      (row.relatedFailures ??= []).push({...ref,...found});
       continue;
     }
     // Preserve the stage and time. Actual payloads belong in the
     // explicitly requested archive rather than the default review.
     const {original,changed,...details} = found;
-    attach(row,{trace,...details});
+    attach(row,{...ref,...details});
   }
+}
+
+// A veto can follow many committed decisions. The pending reaction
+// must never erase a prior publication or produce a new one. Inspect
+// each caller separately so two instances never share a command count.
+export function observePublications(unit,run,ref) {
+  requireThat(run.reopened && run.checkpoints,"Missing publication checkpoints");
+  observeRun(unit,afterPump(run),ref,true);
+}
+
+export function observePair(task,worker,run,trace) {
+  const ref = {trace,owner:"worker"};
+  observePublications(worker,run.observed,ref);
+  for (const [i,r] of run.callers.entries())
+    observePublications(task,r,{...ref,caller:run.addresses?.[i] ?? i+1});
 }
 
 export async function bind(compiler,unit) {
@@ -155,6 +175,7 @@ export async function demonstratePair(task,worker,out) {
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
       error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
     if (!run.reopened) continue;
+    observePair(task,worker,run,trace);
     worker.queueRuns?.push({trace,queue:run.queue});
     worker.jointRuns?.push({trace,run});
     finished ||= run.published === run.size;

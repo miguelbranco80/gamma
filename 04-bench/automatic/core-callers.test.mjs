@@ -171,3 +171,51 @@ test("fairness is a second question after checking the open wait",async t=>{
   assert.deepEqual(simple.moves,table.moves);
   assert.ok(!properties(simple).some(p=>p.assumeAnswer));
 });
+
+test("ordinary linked replay checks the first publication of both parties without TLC",async t=>{
+  const c = edited(t,task,"contract {",`contract {
+  witness received: in Returned && seen(Ledger.record::Recorded)
+  witness saw_wait: in Recording
+  invariant no_wait: always !(in Recording)
+  invariant one_post: always (sent(Bank.post) <= 1)`);
+  const w = edited(t,writer,"contract {",`contract {
+  witness first_watch: in Watching
+  invariant not_twice: always (sent(Storage.watch) <= 1)`);
+  const required = ["Reach_received","Reach_saw_wait","Inv_one_post","peer/Reach_first_watch"];
+  const r = await review(gamma,c,{peer:w,required});
+  assert.ok(r.completed,JSON.stringify(r.failures));
+  assert.deepEqual(r.failures,[{id:"program/no_wait",reason:"refuted"},
+    {id:"peer/program/not_twice",reason:"refuted"}]);
+  const get = (i,id)=>r.subjects[i].questions.find(q=>q.id === "program/"+id);
+  for (const [label,decision] of [["no_wait",3],["saw_wait",3],["received",4]]) {
+    const q = get(0,label);
+    assert.deepEqual(q.executions.map(e=>[e.owner,e.caller,e.decision,e.trace]),
+      [["worker",1,decision,0],["worker",2,decision,0]]);
+  }
+  assert.equal(get(0,"one_post").status,"proved");
+  assert.equal(get(1,"first_watch").executions[0].decision,2);
+  const [failure] = get(1,"not_twice").executions;
+  assert.deepEqual([failure.decision,failure.event,failure.atoms[0].observed],[3,"Storage.watch::Confirmed",2]);
+});
+
+test("a refused publication preserves earlier observations without supplying a receipt",async t=>{
+  const c = edited(t,publish,"contract {",`contract {
+  witness decided: seen(Catalog.publish::Decided)
+  witness asked: in Committing`);
+  const w = edited(t,indexer,"contract {",`contract {
+  witness looked: in Looking
+  witness found: seen(Repository.find::Known)`);
+  const r = await review(gamma,c,{peer:w,required:["Reach_decided","Reach_asked","peer/Reach_found","peer/Reach_looked"]});
+  assert.equal(r.status,"met",JSON.stringify(r.failures));
+  const hits = (i,id)=>r.subjects[i].questions.find(q=>q.id === "program/"+id).executions
+    .map(({trace,caller})=>[trace,caller ?? "worker"]);
+  assert.equal(r.subjects[1].traces[0].refused,"decision_matches");
+  assert.deepEqual(hits(0,"asked"),[[0,1],[0,2],[1,1],[1,2]]);
+  assert.deepEqual(hits(1,"looked"),[[0,"worker"],[1,"worker"]]);
+  assert.deepEqual(hits(1,"found"),[[1,"worker"]]);
+  assert.deepEqual(hits(0,"decided"),[[1,1],[1,2]]);
+  const key = r.subjects[1].questions.find(q=>q.id === "issue/Repository.apply/sent.edit.operation");
+  assert.equal(key.status,"refuted");
+  assert.deepEqual(key.executions[0].remaining,[2,1]);
+  assert.ok(key.executions[0].firstDecision < key.executions[0].decision);
+});

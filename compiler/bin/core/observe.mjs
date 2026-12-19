@@ -135,6 +135,10 @@ export function issueObservation(question,result) {
   if (kind === "stable" && records.length > 1) {
     const original = value(first.command,field);
     const i = records.findIndex(r=>value(r.command,field) !== original);
-    if (i >= 0) return { holds:false,...where(i),original,changed:value(records[i].command,field) };
+    if (i >= 0) {
+      const remaining = [first,records[i]].map(r=>result.checkpoints?.[r.decision-1]?.tickets);
+      return { holds:false,...where(i),firstDecision:first.decision,
+        ...(remaining.every(Number.isInteger) && {remaining}),original,changed:value(records[i].command,field) };
+    }
   }
 }

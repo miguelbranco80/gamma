@@ -40,7 +40,10 @@ function parse(args) {
 function result(q) {
   const observed = q.executions?.[0];
   let where = q.line ? " L"+q.line : "";
-  if (observed) where += " · "+observed.stage+" · run "+observed.trace;
+  if (observed) {
+    where += " · "+observed.stage+" · "+(observed.owner ? observed.owner+" " : "")+"run "+observed.trace;
+    if (observed.caller) where += " · caller "+observed.caller;
+  }
   if (q.reason) where += " · "+q.reason;
   return q.status.toUpperCase()+"  "+q.id+where;
 }
@@ -142,6 +145,10 @@ function summary(report,out) {
         const {decision,from,event,state,atoms=[],automatic} = finding;
         const steps = [from,event,state].filter(Boolean);
         lines.push("      Decision "+decision+(automatic ? " (automatic)" : "")+" · "+steps.join(" → "));
+        if (q.kind === "stable" && finding.firstDecision) {
+          const tickets = finding.remaining ? " · remaining tickets "+finding.remaining.join(" → ") : "";
+          lines.push("      Inferred across one instance · compared with decision "+finding.firstDecision+tickets);
+        }
         const totals = new Map(atoms.filter(a=>a.term[0] === "sent").map(a=>[a.term[1],a.observed]));
         if (totals.size) lines.push("      Committed by then · "+[...totals].map(([k,n])=>k+" × "+n).join(", "));
       } else if (t?.state) lines.push("      "+t.state+" · "+
