@@ -25,7 +25,7 @@ export function render(table,{ordered=false}={}) {
   const facts = states.map((_,i)=>cell(table,i+1));
   const cells = facts.map((s,i)=>record({
     id:i+1,tag:literal(s.tag),live:set(s.calls.map(opId)),armed:bool(s.armed),
-    done:bool(s.terminal),tickets:s.tickets ?? 0,
+    done:bool(s.terminal),tickets:s.tickets ?? 0,...(s.splits && {splits:set(s.splits)}),
     issued:"<<"+Object.values(s.counts).join(", ")+">>"
   }));
   const steps = moves.map((m,i)=>{
@@ -46,6 +46,8 @@ export function render(table,{ordered=false}={}) {
     "Reads == "+set(shape.operations.flatMap((o,i)=>o.mode === "read" ? [i+1] : [])),
     "Counters == "+sequence(Object.keys(shape.counts).map(literal)),
     "Worker == "+bool(shape.worker),
+    ...(shape.splits ?? []).map(({tag,test},i)=>
+      "\\* Split "+(i+1)+" in "+tag+"  "+JSON.stringify(test).replace(/[^\x20-\x7E]/g,"?")),
     "Cells == "+sequence(cells),
     "Rows == "+sequence(steps),
     "Starts == "+set(start),

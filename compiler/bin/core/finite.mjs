@@ -10,6 +10,7 @@ import { sent,translate } from "./policy.mjs";
 import { premise,queries } from "./proof.mjs";
 import { goal } from "./questions.mjs";
 import { pending } from "./world.mjs";
+import { instantiate } from "./predicates.mjs";
 
 const issues = (op,n)=>"issued/"+op+"/"+n;
 const trigger = name=>"trigger/"+name;
@@ -22,7 +23,7 @@ function thresholds(term,counts) {
   for (const part of term.slice(1)) thresholds(part,counts);
 }
 
-function projection({model,qs}) {
+function projection({model,qs},splits=[]) {
   const {graph,registers} = model;
   const {plan,world,states} = graph;
   requireThat(world.exact,"This temporal profile requires exact live requests");
@@ -56,10 +57,14 @@ function projection({model,qs}) {
   for (const [op,max] of limits) if (registers.includes(sent(op)))
     for (let n=1;n<=max+1;n++) axis(issues(op,n),(_,v)=>`(>= ${v[sent(op)]} ${n})`);
   axis("terminal",s=>String(s.terminal));
+  // Observe both truth values wherever a cut can apply. A path
+  // separator is almost never a global invariant of the state.
+  for (const [i,{tag,test}] of splits.entries())
+    axis("split/"+i,(s,vars)=>s.tag === tag ? instantiate(test,vars) : "false");
 
   const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
   const shape = {operations,timers,worker,temporal,gaps,vetoes,fields:[...axes.keys()],
-    counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred};
+    counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred,...(splits.length && {splits})};
   function observe(tag,values) {
     const state = states.get(tag);
     return [...axes.values()].map(test=>test(state,values));
@@ -123,10 +128,10 @@ function flags(keys,selected) {
   return bits;
 }
 
-export function validate(unit,table,out) {
+export function validate(unit,table,out,splits=[]) {
   // Check the serialized table. A missing entry, changed timer,
   // substituted destination or omitted effect cannot remove a case.
-  const {shape,groups} = projection(unit);
+  const {shape,groups} = projection(unit,splits);
   const {states,moves} = table;
   requireThat(same(shape,table.shape) && moves.length && states.length,"Missing or changed projection");
   const jobs = [], rows = [], used = new Set();
@@ -168,9 +173,9 @@ export function validate(unit,table,out) {
 }
 
 export async function finite(unit,out,options) {
-  const product = projection(unit);
+  const product = projection(unit,options?.splits);
   const table = assemble(product,await enumerate(unit.model.header,product.groups,options));
-  return {table,...validate(unit,table,out)};
+  return {table,...validate(unit,table,out,options?.splits)};
 }
 
 export function cell(table,id) {
@@ -179,6 +184,7 @@ export function cell(table,id) {
   const has = key=>values.includes(key);
   return {
     tag,armed:has("@armed"),terminal:has("terminal"),
+    ...(shape.splits && {splits:shape.splits.flatMap((_,i)=>has("split/"+i) ? [i+1] : [])}),
     calls:shape.operations.map(o=>o.operation).filter(op=>has(pending(op))),
     tickets:shape.worker ? Number(has(occupied))+Number(has(second)) : undefined,
     counts:Object.fromEntries(Object.entries(shape.counts).map(([op,max])=>
@@ -192,7 +198,7 @@ export function cell(table,id) {
 // Match all three parts jointly. Just selecting an edge by tag can lose
 // the predicate that activated the response or an intervening answer.
 export function rowFilter(unit,table) {
-  const {shape,groups} = projection(unit);
+  const {shape,groups} = projection(unit,table.shape.splits);
   const byEdge = new Map(groups.map(g=>[g.meta.edge,g]));
   const state = i=>i ? flags(shape.fields,table.states[i-1].values) : [];
   const cache = new Map();

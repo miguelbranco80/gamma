@@ -11,25 +11,56 @@ import { goal } from "./questions.mjs";
 // each clause inside its universal quantifier. A program's text equations
 // may be forgotten here, so equality over a constructed value is weaker.
 function closure(header) {
-  const variables = new Map(), definitions = new Map();
+  const variables = new Map(), definitions = new Map(), functions = new Map();
   for (const line of header.split("\n")) {
     const arg = /^\(declare-const (\w+) (Int|Bool)\)$/.exec(line);
     const def = /^\(define-fun (\w+) \(\) (?:Int|Bool) (.+)\)$/.exec(line);
+    const fn = /^\(declare-fun (\w+) \([^)]*\) (Int|Bool)\)$/.exec(line) ??
+      /^\(define-fun (\w+) \(\(.+\)\) (Int|Bool) /.exec(line);
+    if (fn) functions.set(fn[1],fn[2]);
     if (arg) variables.set(arg[1],arg[2]);
     if (def) definitions.set(def[1],def[2]);
   }
   return term=>{
-    const free = new Set(), bindings = new Map();
+    const free = new Set(), bindings = new Map(), unknowns = new Map();
+    // The Horn fragment has no uninterpreted data functions. Quantify
+    // their results locally, sharing identical applications in a clause.
+    // This forgets congruence across distinct calls. The independent
+    // implication checks retain the complete original definitions.
+    function abstract(text) {
+      let out = "", start = 0;
+      const names = /\((\w+)\s/g;
+      for (let m; (m = names.exec(text));) {
+        if (!functions.has(m[1])) continue;
+        let end = names.lastIndex, depth = 1;
+        while (end < text.length && depth) {
+          if (text[end] === "(") depth++;
+          if (text[end] === ")") depth--;
+          end++;
+        }
+        requireThat(!depth,"Incomplete function application");
+        const term = text.slice(m.index,end);
+        if (!unknowns.has(term)) {
+          const id = "opaque"+unknowns.size;
+          unknowns.set(term,id);
+          variables.set(id,functions.get(m[1]));
+        }
+        out += text.slice(start,m.index)+unknowns.get(term);
+        start = names.lastIndex = end;
+      }
+      return out+text.slice(start);
+    }
     function use(expr) {
       for (const name of expr.match(/\b\w+\b/g) ?? []) {
         if (variables.has(name)) free.add(name);
         if (definitions.has(name) && !bindings.has(name)) {
-          const rhs = definitions.get(name);
+          const rhs = abstract(definitions.get(name));
           use(rhs);
           bindings.set(name,rhs);
         }
       }
     }
+    term = abstract(term);
     use(term);
     const args = [...free].map(x=>`(${x} ${variables.get(x)})`);
     const lets = [...bindings].map(([id,rhs])=>`(let ((${id} ${rhs})) `).join("");
@@ -38,11 +69,10 @@ function closure(header) {
   };
 }
 
-// Compute reachability predicates R_i over one program state at a time.
-// Include the observer registers so the same construction can target
-// history properties, even when a step both consumes and issues work.
-export function clauses(model,questions,{timeout=1500}={}) {
-  const { graph,header,steps } = model;
+// A relation sees precisely the durable fields and observer registers
+// available at that program point. Inputs to this event stay local.
+function problem(model,states,{timeout=1500}={}) {
+  const { graph,header } = model;
   const close = closure(header);
   // Inlining a relation can turn its definition into an existential
   // over an entire predecessor trace. Ask for state predicates instead.
@@ -53,13 +83,13 @@ export function clauses(model,questions,{timeout=1500}={}) {
 (set-option :timeout ${timeout})
 `;
   const signatures = new Map();
-  for (const state of graph.states.values()) {
+  for (const [key,state] of states) {
     const name = "R" + signatures.size;
     const args = Object.entries({...graph.plan.context,...fields(state),...model.registerTypes})
       .map(([key,type])=>({key,type:sort(type)}));
     const types = args.map(a=>a.type).join(" ");
     script += `(declare-fun ${name} (${types}) Bool)\n`;
-    signatures.set(state.tag,{name,args});
+    signatures.set(key,{name,args});
   }
   function rel(tag,values) {
     if (tag === null) return "true";
@@ -68,17 +98,42 @@ export function clauses(model,questions,{timeout=1500}={}) {
     requireThat(actual.every(x=>typeof x === "string"),"Missing relation argument for "+tag);
     return actual.length ? `(${name} ${actual.join(" ")})` : name;
   }
-  for (const {id,h,r,pre,post,guard} of steps) {
+  function clause(id,body,head) {
+    script += "; "+id+"\n"+close(`(=> ${body} ${head})`);
+  }
+  function finish() {
+    requireThat(script.length <= 4<<20,"Horn input budget exceeded");
+    return {signatures,script:script+"(check-sat)\n"};
+  }
+  return {rel,clause,finish};
+}
+
+// One recursive relation per state. Infer invariants on arbitrary paths.
+export function clauses(model,questions,options) {
+  const {rel,clause,finish} = problem(model,model.graph.states,options);
+  for (const {id,h,r,pre,post,guard} of model.steps) {
     const body = and([rel(h.from,pre),guard]);
-    script += "; "+id+"\n"+close(`(=> ${body} ${rel(r.to,post)})`);
+    clause(id,body,rel(r.to,post));
   }
   for (const q of questions) for (const c of q.cases) {
     const from = rel(c.node.h.from,model.inputs.get(c.node));
     const body = and([from,goal(q,c)]);
-    script += "; "+q.id+"\n"+close(`(=> ${body} false)`);
+    clause(q.id,body,"false");
   }
-  requireThat(script.length <= 4<<20,"Horn input budget exceeded");
-  return {signatures,script:script+"(check-sat)\n"};
+  return finish();
+}
+
+// One relation per cut. A solution separates the reachable prefixes
+// from the suffixes that could complete this particular sequence.
+export function pathClauses(model,path,options) {
+  const cuts = path.slice(0,-1).map(({step},i)=>[i,model.graph.states.get(step.r.to)]);
+  const {rel,clause,finish} = problem(model,cuts,options);
+  for (const [i,{step,condition}] of path.entries()) {
+    const before = i === 0 ? "true" : rel(i-1,step.pre);
+    const after = i === path.length-1 ? "false" : rel(i,step.post);
+    clause(step.id,and([before,condition]),after);
+  }
+  return finish();
 }
 
 export function suggest(script) {

@@ -72,7 +72,7 @@ export function agrees(guide,run) {
 // to its first vertex. Never infer an unbounded run from this expansion.
 export function turns(g,result,count) {
   const {trace,loop} = result;
-  requireThat(Number.isSafeInteger(count) && count > 0 && count <= 8,"Invalid repetition count");
+  requireThat(Number.isSafeInteger(count) && count > 0 && count <= 24,"Invalid repetition count");
   requireThat(trace && trace.length * count <= 8192,"Model prefix budget exceeded");
   const path = [{action:"Init",to:trace[0].vertex}];
   function append(i) {
