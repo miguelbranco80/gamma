@@ -1,0 +1,68 @@
+// Readable program tables for the shared runtime. The fields cannot
+// depend on user-provided TLA expressions or on a witness trace.
+import { readFileSync } from "node:fs";
+import { requireThat } from "../model/load.mjs";
+import { cell } from "./finite.mjs";
+
+const sequence = items=>items.length ? "<<\n  "+items.join(",\n  ")+"\n>>" : "<<>>";
+const set = items=>"{"+items.join(", ")+"}";
+const bool = value=>value ? "TRUE" : "FALSE";
+const record = fields=>"["+Object.entries(fields).map(([k,v])=>k+" |-> "+v).join(", ")+"]";
+const rows = (table,at)=>table.moves.flatMap((m,i)=>m.from === at ? [i+1] : []);
+const literal = s=>{
+  requireThat(/^[A-Za-z0-9_./:]+$/.test(s),"Unexpected program label");
+  return JSON.stringify(s);
+};
+
+export function render(table,{ordered=false}={}) {
+  const {shape,moves,states} = table;
+  const operations = shape.operations.map(o=>o.operation);
+  const opId = op=>{
+    const i = operations.indexOf(op)+1;
+    requireThat(i,"Unmodeled operation "+op);
+    return i;
+  };
+  const facts = states.map((_,i)=>cell(table,i+1));
+  const cells = facts.map((s,i)=>record({
+    id:i+1,tag:literal(s.tag),live:set(s.calls.map(opId)),armed:bool(s.armed),
+    done:bool(s.terminal),tickets:s.tickets ?? 0,
+    issued:"<<"+Object.values(s.counts).join(", ")+">>"
+  }));
+  const steps = moves.map((m,i)=>{
+    const timer = shape.timers.some(t=>t.state === m.origin && t.event === m.event);
+    const [op,tag] = (m.event ?? "init").split("::");
+    const issues = m.marks.filter(k=>k.startsWith("send/")).map(k=>opId(k.split("/")[2]));
+    const denied = shape.vetoes.some(k=>m.marks.includes("bad/"+k));
+    return record({id:i+1,src:m.from,event:literal(m.event ?? "init"),line:m.line,dest:m.to,
+      enter:bool(m.entered),timer:bool(timer),issued:set(issues),
+      reply:tag ? opId(op) : 0,expired:bool(tag === "Expired"),uncertain:bool(tag === "UncertainCrash"),
+      answers:m.marks.filter(k=>k.startsWith("answer/")).length,refused:bool(denied)});
+  });
+  const start = rows(table,0).filter(i=>!shape.vetoes.some(k=>moves[i-1].marks.includes("bad/"+k)));
+  requireThat(start.length,"No supported starting decision");
+  const program = [
+    "Ordered == "+bool(ordered),
+    "Operations == "+sequence(operations.map(literal)),
+    "Reads == "+set(shape.operations.flatMap((o,i)=>o.mode === "read" ? [i+1] : [])),
+    "Counters == "+sequence(Object.keys(shape.counts).map(literal)),
+    "Worker == "+bool(shape.worker),
+    "Cells == "+sequence(cells),
+    "Rows == "+sequence(steps),
+    "Starts == "+set(start),
+    "Choices == "+sequence(states.map((_,i)=>set(rows(table,i+1))))
+  ].join("\n");
+  const claims = shape.temporal.map(({id,label},i)=>{
+    const region = key=>set(facts.flatMap((s,i)=>s[key].includes(id) ? [i+1] : []));
+    const formula = `(pc \\in ${region("triggers")}) ~> (pc \\in ${region("responses")})`;
+    return `\\* ${id}\nLive${i+1}_${label} == StableHost => (${formula})`;
+  });
+  const template = readFileSync(new URL("./Core.tla.in",import.meta.url),"utf8");
+  return template.replace("@PROGRAM@",program).replace("@CLAIMS@",claims.join("\n"));
+}
+
+export const properties = table=>[
+  ...table.shape.temporal.map(({id,label},i)=>({id,name:`Live${i+1}_${label}`,key:"Live_"+label})),
+  {id:"termination",name:"Terminates",key:"termination"}
+];
+
+export const config = property=>"SPECIFICATION Spec\nINVARIANT Aligned\n"+(property ? "PROPERTY "+property+"\n" : "");

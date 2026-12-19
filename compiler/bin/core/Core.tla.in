@@ -1,0 +1,124 @@
+----------------------------- MODULE Core -----------------------------
+EXTENDS Naturals, Sequences
+
+\* One fresh instance. Each cell is a combination of facts, not a sampled
+\* value. A row is a possible decision. Choices can lose data correlation.
+@PROGRAM@
+
+Idle == 0
+Pending == 1
+Reserved == 2
+Handed == 3
+Abandoned == 4
+Before == 0
+Due == 1
+After == 2
+
+VARIABLES pc, work, band, online, last
+vars == <<pc, work, band, online, last>>
+Ops == DOMAIN Operations
+Now == Cells[pc]
+Active == Now.live
+At(i) == {op \in Ops : work[op] = i}
+Boot == <<0, Before>>
+Normal == online /\ At(Abandoned) = {}
+AlarmDue == Now.armed /\ band >= Due
+
+Init ==
+  \E i \in Starts :
+    /\ pc = Rows[i].dest
+    /\ work = [op \in Ops |-> IF op \in Cells[pc].live THEN Pending ELSE Idle]
+    /\ band = Before
+    /\ online = TRUE
+    /\ last = <<i, Before>>
+
+\* A timer is eligible at equality. A queued caller can precede a pump.
+Tick ==
+  /\ Now.armed /\ band < After /\ band' = band + 1
+  /\ last' = Boot /\ UNCHANGED <<pc, work, online>>
+
+Regress ==
+  /\ ~Ordered /\ Now.armed /\ band > Before /\ band' = band - 1
+  /\ last' = Boot /\ UNCHANGED <<pc, work, online>>
+
+Crash ==
+  /\ online /\ ~Now.done /\ online' = FALSE
+  /\ work' = [op \in Ops |-> IF work[op] \in {Reserved, Handed}
+                              THEN Abandoned ELSE work[op]]
+  /\ last' = Boot /\ UNCHANGED <<pc, band>>
+
+Reopen ==
+  /\ ~online /\ online' = TRUE
+  /\ last' = Boot /\ UNCHANGED <<pc, work, band>>
+
+\* Reads can be reclaimed. An abandoned write instead delivers uncertainty.
+Reclaim(op) ==
+  /\ online /\ work[op] = Abandoned /\ op \in Reads
+  /\ work' = [work EXCEPT ![op] = Pending]
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+
+Claim ==
+  /\ Normal /\ ~AlarmDue /\ At(Pending) # {}
+  /\ work' = [op \in Ops |-> IF work[op] = Pending THEN Reserved ELSE work[op]]
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+
+Handoff(op) ==
+  /\ online /\ work[op] = Reserved
+  /\ work' = [work EXCEPT ![op] = Handed]
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+
+\* A successful decision publishes the new cell, fresh work and any ticket
+\* answer together. Ignored actions and rollback can leave the state fixed.
+Publish(i) ==
+  LET r == Rows[i] IN
+    /\ ~r.refused
+    /\ pc' = r.dest
+    /\ work' = [op \in Ops |->
+         IF op \in r.issued THEN Pending
+         ELSE IF r.enter \/ r.reply = op THEN Idle ELSE work[op]]
+    /\ band' = IF r.enter \/ r.timer THEN Before ELSE band
+    /\ last' = <<i, band>>
+    /\ UNCHANGED online
+
+Caller ==
+  /\ online
+  /\ \E i \in Choices[pc] :
+       /\ ~Rows[i].timer /\ Rows[i].reply = 0 /\ Publish(i)
+
+Alarm ==
+  /\ Normal /\ AlarmDue
+  /\ \E i \in Choices[pc] : Rows[i].timer /\ Publish(i)
+
+\* Choice of a service result is unconstrained. Recovery before handoff
+\* can also give UncertainCrash. No fairness requirement selects success.
+Settle(op) ==
+  /\ online
+  /\ \E i \in Choices[pc] :
+       LET r == Rows[i] IN
+         /\ r.reply = op
+         /\ CASE work[op] = Handed -> ~r.expired
+              [] work[op] = Reserved -> r.expired
+              [] work[op] = Abandoned -> op \notin Reads /\ r.uncertain
+              [] OTHER -> FALSE
+         /\ Publish(i)
+
+Next ==
+  \/ Tick \/ Regress \/ Crash \/ Reopen \/ Caller \/ Alarm \/ Claim
+  \/ \E op \in Ops : Reclaim(op) \/ Handoff(op) \/ Settle(op)
+  \/ UNCHANGED vars
+
+Aligned ==
+  /\ pc \in DOMAIN Cells
+  /\ Active = Ops \ At(Idle)
+  /\ (band # Before => Now.armed)
+  /\ (~online => At(Handed) = {} /\ At(Reserved) = {})
+
+Fair ==
+  /\ WF_vars(Tick) /\ WF_vars(Reopen) /\ WF_vars(Claim) /\ WF_vars(Alarm)
+  /\ \A op \in Ops : WF_vars(Reclaim(op)) /\ WF_vars(Handoff(op)) /\ WF_vars(Settle(op))
+
+Spec == Init /\ [][Next]_vars /\ Fair
+StableHost == <>[]online
+Terminates == StableHost => <>Now.done
+@CLAIMS@
+=======================================================================

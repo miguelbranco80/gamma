@@ -2,6 +2,8 @@
 
 [Design overview](README.md) · Design for finite models, counterexamples and temporal claims. The TLA+ on this page illustrates the proposed output. It is independent of the [current generator](../../compiler/src/codegen_tla.rs).
 
+The [finite implementation](../../compiler/bin/core/temporal.mjs) now emits and checks one projection with a [shared schedule](../../compiler/bin/core/Core.tla.in). See [the experiments and limits](../../journal/2026-12-19-what-does-watching-promise.md). The examples and transfer criteria below remain the design reference.
+
 Use TLA+ where **order** changes the answer. A retry count can often be proved by induction. Whether the fifth payment can actually be handed off depends on timers, claims, expiry and service replies. Whether a receipt can be returned to the wrong caller depends on two tasks, a queue and a worker. Keep the choices that matter visible in the generated model.
 
 ## A whole small model a person can read

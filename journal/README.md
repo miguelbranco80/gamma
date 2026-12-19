@@ -977,3 +977,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 905. [What survives a transfer?](2026-12-19-what-survives-a-transfer.md) Twenty-two calculations and one deadline gained proofs from inferred state relationships.
 906. [Right edit, wrong decision](2026-12-19-right-edit-wrong-decision.md) A real queue veto separates matching the stored request from telling the caller the truth.
 907. [When a shorter path answers](2026-12-19-when-a-shorter-path-answers.md) A change in solver choices exposed a real earlier veto that replay discarded.
+908. [What does watching promise?](2026-12-19-what-does-watching-promise.md) The generated model reaches Watching and admits a fair infinite execution without a receipt.

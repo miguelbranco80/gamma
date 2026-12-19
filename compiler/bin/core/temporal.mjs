@@ -1,0 +1,95 @@
+// Conditional results about a finite model. Keep them separate from the
+// induction, actual starts and executable failure inventory.
+import { existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join,resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runTlc,tlcSummary } from "../../tlc.mjs";
+import { hash,requireThat } from "../model/load.mjs";
+import { finite } from "./finite.mjs";
+import { response } from "./fair.mjs";
+import { schedule } from "./schedule.mjs";
+import { config,properties,render } from "./tla.mjs";
+import { compareGraph,counterexample } from "./tlc-graph.mjs";
+
+export function interpret(g,property,log,status,dot) {
+  const result = tlcSummary(log,status);
+  const states = g.states.length;
+  const count = log.match(/Checking temporal properties for the complete state space with ([\d,]+) total distinct states/);
+  const complete = log.includes("Finished checking temporal properties") &&
+    log.includes("0 states left on queue.") && Number(count?.[1].replaceAll(",","")) === states;
+  const violation = status === 13 && log.includes("Error: Temporal property "+property.name+" was violated.") &&
+    log.includes("Error: The following behavior constitutes a counter-example:") &&
+    (log.match(/^Error:/gm) ?? []).length === 2;
+  requireThat(complete && states === result.states && (result.success || violation),
+    "Incomplete temporal run for "+property.key+"\n"+log.slice(-420));
+  const graph = compareGraph(g,dot);
+  const r = response(g,property);
+  requireThat(r.counterexample === violation,"Temporal verdict disagreement for "+property.key);
+  const cycle = violation ? counterexample(g,property,log) : {};
+  return {...property,graph,active:r.triggerStates,pending:r.pendingStates,extendible:r.fairStates,
+    status:violation ? "counterexample" : !r.triggerStates ? "vacuous" : "holds",...cycle};
+}
+
+export function checkModel(g,source,out) {
+  const dir = mkdtempSync(join(tmpdir(),"gamma-core-tlc-"));
+  const archive = (file,content)=>{
+    if (out) writeFileSync(join(out,file),content,{flag:"wx"});
+    return {file,digest:hash(content)};
+  };
+  try {
+    const jar = resolve(process.env.TLC_JAR ?? fileURLToPath(new URL("../../../tools/tla2tools.jar",import.meta.url)));
+    requireThat(existsSync(jar),"Missing TLC. Set TLC_JAR to a local tla2tools.jar");
+    const module = archive("Core.tla",source);
+    writeFileSync(join(dir,module.file),source);
+    let version,graph;
+    const results = [], tasks = properties(g.table);
+    requireThat(tasks.length <= 24,"Too many temporal claims");
+    for (const property of tasks) {
+      const cfg = config(property.name);
+      const input = archive(property.name+".cfg",cfg);
+      writeFileSync(join(dir,input.file),cfg);
+      const args = ["-XX:+UseParallelGC","-Xmx512m","-cp",jar,"tlc2.TLC","-workers","1",
+        "-seed","1","-fp","0","-cleanup","-noGenerateSpecTE","-lncheck","final",
+        "-dump","dot,actionlabels","Graph.dot","-config",input.file,module.file];
+      const run = runTlc(args,{cwd:dir,encoding:"utf8",timeout:60000,maxBuffer:16<<20});
+      const log = (run.stdout ?? "")+(run.stderr ?? "");
+      const output = archive(property.name+".log",log);
+      if (run.error) throw run.error;
+      const banner = log.match(/^TLC2 Version .+$/m)?.[0];
+      version ??= banner;
+      requireThat(version && version === banner && existsSync(join(dir,"Graph.dot")),
+        "Missing TLC graph or tool change. "+log.slice(-360));
+      const dot = readFileSync(join(dir,"Graph.dot"),"utf8");
+      // Retain one labelled graph. Compare every run as sets, independent
+      // of the traversal order and the fingerprint printed by TLC.
+      graph ??= archive("Graph.dot",dot);
+      results.push({...interpret(g,property,log,run.status,dot),input,output});
+      rmSync(join(dir,"Graph.dot"));
+    }
+    return {version,module,graph,results};
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+}
+
+export async function temporal(unit,parent,{ordered=false}={}) {
+  const out = parent && join(parent,"temporal");
+  if (out) mkdirSync(out,{mode:0o700});
+  const {table,proof,digest} = await finite(unit,out);
+  if (out) writeFileSync(join(out,"table.json"),JSON.stringify(table),{flag:"wx"});
+  const graph = schedule(table,{ordered});
+  const tlc = checkModel(graph,render(table,{ordered}),out);
+  return {
+    scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
+    time:ordered ? "monotone samples" : "clock may regress",
+    limits:["One live request per operation. A cell records possible decisions and admission, not concrete paths.",
+      "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",
+      "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",
+      "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
+      "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
+    projection:{digest,proof,states:table.states.length,rows:table.moves.length,
+      overflowAfter:table.shape.counts,unsupported:table.shape.gaps},
+    ...tlc
+  };
+}
