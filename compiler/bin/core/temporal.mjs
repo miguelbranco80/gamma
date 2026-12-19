@@ -99,7 +99,7 @@ async function checkRound(unit,options,root,directory,prior,separator) {
   return {graph,out,report:{directory,projection,comparison,replay,bounds:commandBounds(table),...tlc}};
 }
 
-export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
+export async function temporal(unit,parent,{ordered=false,peer,fifo=0,goals}={}) {
   const root = parent && join(parent,"temporal");
   const prior = [];
   const options = {ordered,fifo};
@@ -120,7 +120,7 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
   }
   const {graph,out,report} = round;
   unit.countTable = graph.table;
-  if (unit.histories) await measure(unit,graph.table,report.bounds);
+  if (unit.histories) await measure(unit,graph.table,report.bounds,goals);
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
     local:graph.table.shape.local,fifo,

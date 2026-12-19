@@ -15,10 +15,10 @@ function resolve(units,name,joint) {
     return {name,joint:true,model:true,rows:joint?.results.filter(q=>q.key === name.slice(6)) ?? []};
   const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
   const unit = units[Number(peer)];
-  const peak = /^peak\/([^/]+)\/(0|[1-9]\d*)$/.exec(key);
-  if (unit && peak && Number.isSafeInteger(Number(peak[2]))) {
-    const rows = unit.report.temporal?.bounds.filter(r=>r.operation === peak[1]) ?? [];
-    return {name,unit,peak:Number(peak[2]),rows};
+  const peak = /^(peak|calls|settlements)\/([^/]+)\/(0|[1-9]\d*)$/.exec(key);
+  if (unit && peak && Number.isSafeInteger(Number(peak[3]))) {
+    const rows = unit.report.temporal?.bounds.filter(r=>r.operation === peak[2]) ?? [];
+    return {name,unit,peak:Number(peak[3]),counter:peak[1],operation:peak[2],rows};
   }
   if (unit && key.startsWith("model/")) {
     const rows = unit.report.temporal?.results.filter(q=>q.key === key.slice(6)) ?? [];
@@ -60,7 +60,28 @@ export function correspondenceFailures(model,prefix="") {
   return failures;
 }
 
-function gate(units,names,joint,release) {
+// Pin an exact maximum, with a witness at the requested boundary.
+// A model path with N commands alone cannot supply N adapter calls.
+export function countRequirement(row,counter,peak,kernel,subject) {
+  const issue = counter === "peak";
+  const seen = issue ? row.observed : row.worker?.[counter];
+  if (seen?.count > peak)
+    return "Recorded "+seen.count+" "+(issue ? "commands" : counter)+" in run "+seen.trace;
+  if (row.status !== "bounded") return "Command loop in the decision table";
+  if (!issue) {
+    if (row.kind !== "send") return "Local tickets do not use a remote adapter";
+    if (!kernel) return "Requires --lean for the worker proof";
+    const proof = kernel.workers?.find(w=>w.subject === subject && w.operation === row.operation);
+    if (counter === "calls" && proof?.mode === "read") return "Recovery can hand off a read again";
+    if (!proof?.[counter] || proof.limit !== row.limit || !kernel.theorems.some(t=>t.name === proof[counter]))
+      return "Missing audited worker bound";
+  }
+  if (row.limit !== peak) return "Table upper bound is "+row.limit;
+  if (seen?.count !== peak)
+    return issue ? "No matching SQLite count" : "No matching "+counter+" count in one execution";
+}
+
+function gate(units,names,joint,release,kernel) {
   const failures = [];
   function checkJoint(key,h) {
     if (h && h.status !== "matched") failures.push({id:"joint/"+key,reason:h.reason+" at cut "+h.cut});
@@ -68,7 +89,7 @@ function gate(units,names,joint,release) {
   for (const h of joint?.histories ?? []) checkJoint("run-"+h.trace,h);
   for (const c of joint?.cycles ?? []) checkJoint("cycle-"+c.index,c.correspondence);
   const selected = requirements(units,names,joint);
-  for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
+  for (const {name,rows,group,model,peak,counter,unit,joint:combined} of selected) {
     if (name.startsWith("upgrade/")) {
       const q = release?.checks.find(r=>r.id === name);
       if (q?.status !== (q?.kind === "sample" ? "matched" : "proved")) failures.push({id:name,reason:!release ? "Requires --upgrade-from" :
@@ -86,11 +107,8 @@ function gate(units,names,joint,release) {
     if (!rows.length || !group && rows.length !== 1) failures.push({id:name,reason:"Missing or ambiguous requirement"});
     for (const q of rows) {
       if (peak !== undefined) {
-        if (q.observed?.count > peak)
-          failures.push({id:name,reason:"Recorded "+q.observed.count+" commands in run "+q.observed.trace});
-        else if (q.status !== "bounded") failures.push({id:name,reason:"Command loop in the decision table"});
-        else if (q.limit !== peak) failures.push({id:name,reason:"Table upper bound is "+q.limit});
-        else if (q.observed?.count !== peak) failures.push({id:name,reason:"No matching SQLite count"});
+        const reason = countRequirement(q,counter,peak,kernel,units.indexOf(unit));
+        if (reason) failures.push({id:name,reason});
         continue;
       }
       if (model) {
@@ -184,8 +202,11 @@ export async function review(compiler,file,options={}) {
         if (peer || !deferred.length || !deferred.every(([,event])=>plan.callers.includes(event)))
           throw Error("FIFO requires a standalone program with deferred caller inputs");
       }
-      for (const [i,u] of units.entries())
-        u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo});
+      const workerGoals = requirements(units,required).filter(r=>["calls","settlements"].includes(r.counter));
+      for (const [i,u] of units.entries()) {
+        const goals = workerGoals.filter(r=>r.unit === u);
+        u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo,goals});
+      }
     }
     if (options.joint) {
       stage = "joint";
@@ -202,7 +223,7 @@ export async function review(compiler,file,options={}) {
     stage = "inputs";
     checkInputs(compiler,old ? [...units,old] : units,options,report.profile);
     stage = "gate";
-    Object.assign(report,gate(units,required,report.joint,report.upgrade));
+    Object.assign(report,gate(units,required,report.joint,report.upgrade,report.kernel));
     report.completed = true;
   } catch (e) {
     const reason = (e.stderr?.toString().trim() || e.message).slice(0,600);

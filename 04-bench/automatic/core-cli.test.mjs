@@ -20,7 +20,8 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   const dir = join(import.meta.dirname,"../exp2-payout");
   const r = run(join(dir,"payout.gamma"),["--policy",join(dir,"payout.policy"),"--require","Inv_payment_limit",
     "--require","Reach_fifth_payment_request","--fixed-window","Bank.bank_payout=6d","--temporal","--monotone-time",
-    "--lean","--require","peak/Bank.bank_payout/5"]);
+    "--lean","--require","peak/Bank.bank_payout/5","--require","calls/Bank.bank_payout/5",
+    "--require","settlements/Bank.bank_payout/5","--require","settlements/Bank.bank_lookup/5"]);
   assert.equal(r.status,"met");
   const [u] = r.subjects;
   assert.equal(u.questions.filter(q=>q.kind==="invariant" && q.status==="proved").length,12);
@@ -40,6 +41,10 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   assert.equal(bank.limit,5);
   const lookup = r.kernel.workers.find(w=>w.operation === "Bank.bank_lookup");
   assert.equal(lookup.mode,"read");
+  const lookupCounts = u.temporal.bounds.find(b=>b.operation === "Bank.bank_lookup");
+  assert.equal(lookupCounts.worker.settlements.count,5);
+  const settled = u.traces[lookupCounts.worker.settlements.trace];
+  assert.equal(settled.events.filter(e=>e.startsWith("Bank.bank_lookup::")).length,5);
   assert.ok(!Object.hasOwn(lookup,"calls"));
   for (const name of [bank.calls,bank.settlements,lookup.settlements,"Worker.repeatRead","Worker.noCall"])
     assert.ok(r.kernel.theorems.some(t=>t.name === name));
@@ -98,6 +103,8 @@ test("only explicit model requirements accept a finite response",()=>{
   const name = "model/Live_find_receipt";
   const ok = run(worker,[...base,"--require",name,"--lean","--require","peak/Storage.write/1",
     "--require","peer/peak/Bank.post/1","--require","peer/peak/Ledger.record/1",
+    "--require","calls/Storage.write/1","--require","peer/calls/Bank.post/1",
+    "--require","settlements/Storage.write/1","--require","peer/settlements/Bank.post/1",
     "--require","ticket/Storage.watch/repeat","--require","ticket/Storage.watch/sent.item.payment.operation"]);
   assert.deepEqual(ok.kernel.bounds.map(b=>[b.subject,b.operation,b.limit]),[
     [0,"Storage.write",1],[1,"Bank.post",1],[1,"Ledger.record",1]
@@ -211,4 +218,29 @@ test("joint claims require a shared schedule and distinguish conditional service
     assert.equal(q.theorems.length,3);
     assert.ok(q.theorems.every(name=>r.kernel.theorems.some(t=>t.name === name)));
   }
+});
+
+test("a bounded read with one real handoff proves only the settlement maximum",t=>{
+  const {file} = fixture(t,`module Lookup
+version 1
+external Archive {
+  send readonly read(id: String, timeout: Duration) -> Found | TimedOut
+}
+states v1 { Waiting terminal Finished }
+machine Lookup(id: String) uses Archive {
+  init() => {
+    send Archive.read(id, timeout: 5s)
+    enter Waiting
+  }
+  state Waiting {
+    on Archive.read::{Found | TimedOut} => enter Finished
+  }
+}`);
+  const args = ["--temporal","--require","calls/Archive.read/1","--require","settlements/Archive.read/1"];
+  const plain = run(file,args,1);
+  assert.deepEqual(plain.failures.map(f=>f.id),["calls/Archive.read/1","settlements/Archive.read/1"]);
+  assert.ok(plain.failures.every(f=>f.reason.includes("--lean")));
+  const checked = run(file,[...args,"--lean"],1);
+  assert.equal(checked.subjects[0].temporal.bounds[0].worker.calls.count,1);
+  assert.deepEqual(checked.failures,[{id:"calls/Archive.read/1",reason:"Recovery can hand off a read again"}]);
 });

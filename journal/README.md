@@ -1010,3 +1010,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 938. [A wrong posting that survives two green checks](2026-12-19-the-old-posting-at-release.md) Check saved fields, decisions and new rules independently on both builds.
 939. [When both callers still wait](2026-12-19-when-both-callers-still-wait.md) Dropping the second item can pass a restart after the first answer.
 940. [How far does five travel?](2026-12-19-from-the-outbox-to-the-adapter.md) Connect the table bound to worker calls and settlements for the same committed requests.
+941. [Five queued, four answered](2026-12-19-five-queued-four-answered.md) Ask for a history at the boundary where the proof ends.

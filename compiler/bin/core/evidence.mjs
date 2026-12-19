@@ -6,6 +6,7 @@ import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { samplePath } from "./counts.mjs";
 import { product } from "./graph.mjs";
+import { committed } from "./questions.mjs";
 import { account } from "./transport.mjs";
 import { policy } from "./policy.mjs";
 import { target } from "./routes.mjs";
@@ -253,7 +254,7 @@ export function compareCounts(unit,rows) {
 
 // A maximum in the projection is an upper bound. A search miss leaves
 // the lower and upper bounds separate.
-export async function measure(unit,table,rows) {
+export async function measure(unit,table,rows,goals=[]) {
   function keepTrial(r,result,info) {
     const {stats,gaps,query} = result;
     const trial = {...info,stats,gaps,query};
@@ -282,6 +283,12 @@ export async function measure(unit,table,rows) {
     if (r.status === "bounded" && r.observed?.count !== r.limit)
       keepTrial(r,await reachCount(unit,r),{kind:"total"});
   }
+  for (const {operation,counter,peak} of goals) {
+    const r = rows.find(b=>b.operation === operation && b.kind === "send");
+    if (!peak || r?.status !== "bounded" || r.limit !== peak || r.worker?.[counter]?.count === peak) continue;
+    if (counter === "calls" && unit.p.layout.operations[operation].mode === "read") continue;
+    keepTrial(r,await reachWorker(unit,r,counter),{kind:counter});
+  }
 }
 
 // One optimal abstract path can be impossible while another reaches
@@ -295,4 +302,22 @@ function reachCount({p,model:{graph}},{operation,limit}) {
   q.cases = q.cases.filter(c=>c.step.r.sends.some(s=>s.operation === operation));
   const matches = run=>run.result === "failed" || run.commands.filter(c=>c.kind === operation).length === limit;
   return replay(p,model,q,matches,{...budget,cuts:true});
+}
+
+// Reply counts guide search only. An adapter may be called without
+// committing a reply, and a recovered write can settle without a call.
+// Only the measured worker history can establish attainment.
+function reachWorker({p,model:{graph}},{operation,limit},counter) {
+  const key = "@observed-reply";
+  const selected = ({h})=>h.event?.startsWith(operation+"::") &&
+    (counter !== "calls" || !h.event.endsWith("::Expired"));
+  const model = product(graph,{
+    registers:{[key]:{type:"Int",initial:"0"}},
+    move:(step,pre)=>({updates:selected(step) ? {[key]:"(+ "+pre[key]+" 1)"} : {}})
+  });
+  const goal = {id:counter+"/"+operation,quantifier:"some",cases:model.steps.filter(selected)
+    .map(s=>committed(s,"(= "+s.post[key]+" "+limit+")"))};
+  const matches = run=>run.result === "failed" ||
+    account(afterPump(run),p.layout).find(c=>c.operation === operation)?.[counter] === limit;
+  return replay(p,model,goal,matches,{...budget,cuts:true});
 }

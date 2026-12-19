@@ -1189,6 +1189,17 @@ With `--temporal --lean`, inspect `kernel.workers`. The [worker theorem](bin/cor
 | Payout `Bank.bank_lookup` | ≤ 5 | ≤ 5 | Open. A read can be reclaimed. |
 | Writer `Storage.write` | ≤ 1 per batch | ≤ 1 | ≤ 1 |
 
+Use `calls/OP/N` and `settlements/OP/N` with `--temporal --lean` to pin exact maxima at those two boundaries. Like `peak/OP/N`, they require a checked ceiling of N and at least one reopened execution that reached N. A write with a proven command maximum can still expire before handoff. A read with one observed call can be reclaimed after a crash. Either situation can prevent the requested call maximum from being established.
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.policy" \
+  --temporal --monotone-time --lean --require calls/Bank.bank_payout/5 \
+  --require settlements/Bank.bank_payout/5 --require settlements/Bank.bank_lookup/5
+```
+
+For a standalone program the search can target a later reply when reaching the last issue still leaves the request pending. This step only proposes an execution. The [independent reader](bin/core/transport.mjs) checks each actual claim, call and reply against the original commands and final statuses. For a linked program the same checks use the paired runs already collected. Use `peer/` to ask about the other endpoint.
+
 For a [reopened execution](bin/core/transport.mjs), compare `worker.claims`, `worker.calls` and `worker.settlements` on each remote row of `subjects[i].temporal.bounds`. A claim reserves work in SQLite. A call enters the adapter. A settlement retires the request with an answer. These are independent maxima. Follow each `trace` to find the actual history. A failed transaction can leave the earlier handoff visible.
 
 The proof assumes the recorded decision table and the worker's transitions on a continuous SQLite history. The [checker](bin/core/kernel.mjs) compares the read or write mode on the executable layout, source plan and table. Named lanes count separately. The bound stops at the adapter entrance. One call can still make several transport requests or produce no effect. A local ticket uses the [queue law](#transaction-laws) instead.

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { review } from "../../compiler/bin/core/review.mjs";
+import { countRequirement,review } from "../../compiler/bin/core/review.mjs";
 import { attach } from "../../compiler/bin/core/evidence.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { counts,rack,broken,sound,kiln } from "./core-cases.mjs";
@@ -60,4 +60,26 @@ test("evidence cannot overwrite a conflicting proof",()=>{
     assert.equal(row.status,"conflict");
     assert.equal(row.executions[0].trace,3);
   }
+});
+
+test("a command maximum alone cannot satisfy a worker call or reply question",()=>{
+  const q = {kind:"send",operation:"Box.reserve",status:"bounded",limit:3,observed:{trace:0,count:3},
+    worker:{calls:{trace:1,count:2},settlements:{trace:2,count:3}}};
+  const proof = {operation:q.operation,subject:1,mode:"write",limit:3,calls:"hand",settlements:"reply"};
+  const kernel = {workers:[proof],theorems:[{name:"hand"},{name:"reply"}]};
+  const check = field=>countRequirement(q,field,3,kernel,1);
+  assert.equal(check("peak"),undefined);
+  assert.equal(check("settlements"),undefined);
+  assert.match(check("calls"),/No matching/);
+  assert.match(countRequirement(q,"settlements",3,undefined,1),/Requires --lean/);
+  assert.match(countRequirement(q,"settlements",3,kernel,0),/Missing audited/);
+  q.worker.calls.count++;
+  assert.equal(check("calls"),undefined);
+  proof.mode = "read";
+  assert.match(check("calls"),/read again/);
+  assert.equal(check("settlements"),undefined);
+  kernel.theorems.pop();
+  assert.match(check("settlements"),/Missing audited/);
+  q.kind = "post";
+  assert.match(check("settlements"),/Local tickets/);
 });
