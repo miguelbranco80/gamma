@@ -8,9 +8,10 @@ import { samplePath } from "./counts.mjs";
 import { product } from "./graph.mjs";
 import { policy } from "./policy.mjs";
 import { target } from "./routes.mjs";
+import { afterPump,firstPublication,position } from "./history.mjs";
 import { issueObservation } from "./observe.mjs";
 import { exercise } from "./pair-search.mjs";
-import { budget,executable,observation,replay } from "./replay.mjs";
+import { budget,executable,replay } from "./replay.mjs";
 
 function keep(report,out,record,summary) {
   const traces = report.traces ??= [];
@@ -38,36 +39,36 @@ function observed(unit,q,r) {
   const {history} = r;
   const last = history.at(-1), from = history.at(-2)?.state ?? null;
   if (q.kind === "admission") return {stage:"validated arguments"};
-  if (q.kind === "commit" && history[0]?.state) return {stage:"initial commit"};
-  if (q.kind === "exit" && history.some((h,i)=>i && history[i-1].state === q.from && h.state && h.state !== q.from))
-    return {stage:"committed departure"};
+  if (q.kind === "commit" && history[0]?.state) return {stage:"initial commit",...position(history,0)};
+  if (q.kind === "exit") {
+    const i = history.findIndex((h,i)=>i && history[i-1].state === q.from && h.state && h.state !== q.from);
+    if (i >= 0) return {stage:"committed departure",...position(history,i)};
+  }
   if (q.kind === "enforce" && r.rule?.name === q.label && r.rule.operation === q.operation &&
-      r.rule.line === q.line && r.result === "refused" && last.rolledBack) return {stage:"veto",rule:q.label};
+      r.rule.line === q.line && r.result === "refused" && last.rolledBack)
+    return {stage:"veto",rule:q.label,...position(history,history.length-1)};
   if (q.kind === "evaluation" && r.result === "failed" && last.rolledBack &&
       q.from === from && q.event === (last.input.event?.kind ?? null)) {
     // An exception alone cannot identify a subexpression among siblings.
     const count = q.point.node.h.sites.length;
-    return {stage:"rollback",error:r.error,attribution:count === 1 ? "site" : "handler"};
+    return {stage:"rollback",...position(history,history.length-1),error:r.error,attribution:count === 1 ? "site" : "handler"};
   }
-  if (q.kind === "witness" || q.kind === "invariant") {
-    const answer = observation(unit.p,q,r);
-    if (answer?.holds === (q.quantifier === "some")) return {stage:"publication",...answer};
-  }
+  if (q.kind === "witness" || q.kind === "invariant") return firstPublication(unit.p,q,r);
   if (issue(q)) {
     const answer = issueObservation(q,r);
-    if (answer?.holds === (q.quantifier === "some")) return answer;
+    if (answer?.holds === (q.quantifier === "some")) return {...position(history,answer.decision-1),...answer};
   }
 }
 
 function record(unit,out,result) {
-  const r = result.observed;
+  const r = afterPump(result.observed);
   const events = r.history.map(h=>h.input.event?.kind ?? "init");
   const counts = {};
   for (const c of r.commands) counts[c.kind] = (counts[c.kind] ?? 0)+1;
   const trace = keep(unit.report,out,result,{kind:"runner",events,counts,state:r.state?.tag,
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
-    followUp:r.followUp?.state.tag});
-  if (unit.histories) unit.histories.push({trace,run:r});
+    followUp:result.observed.followUp?.state.tag});
+  if (unit.histories) unit.histories.push({trace,run:result.observed});
   for (const [i,q] of unit.qs.entries()) {
     const row = unit.report.questions[i];
     if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
@@ -107,7 +108,7 @@ export async function demonstrate(unit,out,required=new Set()) {
     // budget. An explicit requirement uses the full replay budget.
     const extra = !required.has(q.id) && (issue(q) || q.kind === "exit");
     const limits = extra ? {...budget,steps:10,queries:2} : budget;
-    const result = await replay(p,model,q,r=>!!observed(unit,q,r),unit.histories ? {...limits,cuts:true} : limits);
+    const result = await replay(p,model,q,r=>!!observed(unit,q,afterPump(r)),{...limits,cuts:true});
     row.search = {limits,stats:result.stats,gaps:result.gaps,query:result.query};
     if (result.observed) record(unit,out,result);
   }

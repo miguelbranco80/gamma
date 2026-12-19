@@ -8,6 +8,7 @@ import { issueObservation, issues, together } from "../../compiler/bin/core/obse
 import { prove } from "../../compiler/bin/core/proof.mjs";
 import { questions, solve } from "../../compiler/bin/core/questions.mjs";
 import { budget, executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
+import { afterPump,firstPublication } from "../../compiler/bin/core/history.mjs";
 import { fixture, gamma } from "./choice-cases.mjs";
 
 const app = join(import.meta.dirname,"../exp2-payout");
@@ -72,9 +73,9 @@ test("prove the ceiling and reach each of the owner's five witnesses in a reopen
 });
 
 test("a reset counter cannot hide the sixth committed command",async t => {
-  const { status,execute } = await check(edit(t,"p.attempts + 1","1"));
+  const { status,execute,p } = await check(edit(t,"p.attempts + 1","1"));
   assert.equal(status("payment_limit"),"possible");
-  const { actual,answer } = await execute("payment_limit");
+  const { actual,answer,q } = await execute("payment_limit");
   assert.equal(answer.holds,false);
   assert.ok(answer.atoms[0].observed >= 6);
   // A longer witness can end after a reply. Read the exact publication
@@ -82,6 +83,13 @@ test("a reset counter cannot hide the sixth committed command",async t => {
   const sixth = actual.checkpoints.find(c=>c.commands.filter(d=>d.kind === op).length === 6);
   assert.equal(sixth.current.state.tag,"Paying");
   assert.equal(sixth.current.state.value.attempts,1);
+  const first = firstPublication(p,q,actual);
+  assert.equal(first.atoms[0].observed,6);
+  assert.equal(first.decision,actual.checkpoints.indexOf(sixth)+1);
+  assert.deepEqual([first.from,first.event,first.state],["RetryWait","RetryNow","Paying"]);
+  const fifth = firstPublication(p,{quantifier:"some",term:["sent",op,"==",5]},actual);
+  assert.ok(fifth.decision < first.decision);
+  assert.equal(fifth.atoms[0].observed,5);
   assert.ok(actual.commands.filter(c=>c.kind === op).length >= 6);
 });
 
@@ -104,9 +112,9 @@ async function monitor(file,field) {
   const q = qs.find(x=>x.field === field);
   assert.equal(rows.find(x=>x.id === q.id).status,"possible");
   const p = await executable(gamma,file,graph.plan);
-  const result = await replay(p,model,q,o=>issueObservation(q,o)?.holds === false);
+  const result = await replay(p,model,q,o=>issueObservation(q,o)?.holds === false,{...budget,cuts:true});
   assert.ok(result.observed,JSON.stringify(result));
-  return { failure:issueObservation(q,result.observed),actual:result.observed };
+  return { failure:issueObservation(q,result.observed),actual:result.observed,p };
 }
 
 test("the first instruction supplies the clock and identity for every later issue",async () => {
@@ -119,9 +127,13 @@ test("the first instruction supplies the clock and identity for every later issu
 
 test("a substituted retry key reaches the executable veto without publishing another payment",async t => {
   const file = edit(t,"p.token, amount, p.key,","p.token, amount, req,");
-  const {actual,failure} = await monitor(file,"sent.key");
+  const {actual,failure,p} = await monitor(file,"sent.key");
   assert.equal(failure.stage,"proposal");
   assert.equal(failure.original,"payout:"+failure.changed);
+  assert.equal(failure.occurrence,2);
+  assert.equal(failure.decision,actual.history.length);
+  assert.equal(firstPublication(p,{quantifier:"some",term:["sent",op,"==",2]},actual),undefined);
+  assert.equal(firstPublication(p,{quantifier:"some",term:["sent",op,"==",1]},actual).atoms[0].observed,1);
   assert.equal(actual.rule.name,"authorized_payment");
   assert.equal(actual.history.at(-1).rolledBack,true);
   assert.equal(actual.commands.filter(c=>c.kind === op).length,1);
@@ -138,13 +150,21 @@ test("moving the cutoff actually publishes a different instruction",async t => {
 
 test("issuing at equality and expiring before handoff are two commits in one pump",async t => {
   const file = edit(t,"on RetryNow =>\n      if now >=","on RetryNow =>\n      if now >");
-  const { actual,failure } = await monitor(file,"before");
+  const { actual,failure,p } = await monitor(file,"before");
   assert.equal(failure.stage,"publication");
   assert.equal(failure.at,failure.cutoff);
   assert.equal(actual.state.tag,"Paying");
   assert.equal(actual.followUp.trace[0].event,op+"::Expired");
   assert.equal(actual.followUp.state.tag,"NeedsReconciliation");
   assert.deepEqual(actual.followUp.commands,actual.commands);
+  const full = afterPump(actual);
+  const end = firstPublication(p,{quantifier:"some",term:["state","NeedsReconciliation"]},full);
+  assert.equal(end.automatic,true);
+  assert.equal(end.event,op+"::Expired");
+  assert.equal(end.decision,failure.decision+1);
+  assert.equal(end.atMs,failure.at);
+  assert.equal(full.state.tag,end.state);
+  assert.equal(afterPump(full),full);
 });
 
 test("a proposal aimed at instruction three can demonstrate an earlier veto of instruction two",async t=>{

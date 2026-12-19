@@ -28,13 +28,43 @@ export function committedHistory(run) {
   return history;
 }
 
+// Read the command log and public state at a single durable cut. A
+// suspended task has an outstanding local ticket in addition to outbox
+// work. A later rollback must not erase an earlier publication.
+function publication(history,cut) {
+  const local = cut.local?.filter(r=>!Object.hasOwn(r,"answer")).map(r=>r.operation) ?? [];
+  return {result:"committed",history,state:cut.current.state,commands:cut.commands,
+    pending:local.length ? [...cut.pending,...local] : cut.pending};
+}
+
+export function afterPump(run) {
+  if (!run.followUp) return run;
+  const {followUp,...base} = run;
+  return {...base,...publication(committedHistory(run),run.checkpoints.at(-1))};
+}
+
+export function position(history,i) {
+  const step = history[i];
+  return {decision:i+1,from:history[i-1]?.state ?? null,event:step.input.event?.kind ?? "init",
+    state:step.state,atMs:step.input.atMs,...(step.automatic && {automatic:true})};
+}
+
+export function firstPublication(p,q,run) {
+  const history = committedHistory(run);
+  for (const [i,cut] of run.checkpoints.entries()) {
+    requireThat(cut.current.state.tag === history[i].state,"Different recorded checkpoint");
+    const answer = observation(p,q,publication(history.slice(0,i+1),cut));
+    if (answer.holds === (q.quantifier === "some"))
+      return {stage:"publication",...position(history,i),...answer};
+  }
+}
+
 export function reading(unit,g,history,cut,previous) {
   const {input,issued:n,entered} = history.at(-1);
   const {commands,pending,current,tickets} = cut;
   const {state} = current;
   const local = waitObservation(cut,previous);
-  const observed = {result:"committed",history,state,commands,
-    pending:local.waiting ? [...pending,g.table.shape.local.operation] : pending};
+  const observed = publication(history,cut);
   const holds = term=>observation(unit.p,{term},observed).holds;
   const counts = {};
   for (const [op,max] of Object.entries(g.table.shape.counts))

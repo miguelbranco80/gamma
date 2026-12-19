@@ -19,7 +19,7 @@ The verifier stopped publication. Ann still waits. Bob cannot pass her.
 The restart check needs the original watch to remain recoverable.
 ```
 
-These are illustrative explanations. The exact review must link the specific run, evidence and source revision that support each sentence. A user should be able to ask what was assumed without opening a solver log.
+These are illustrative explanations. The [implemented prefix checks](../../04-bench/automatic/core-payout.test.mjs) locate the first bad count, the earlier fifth request, a veto and an automatic expiry in recorded histories. The exact review must link the specific run, evidence and source revision that support each sentence. A user should be able to ask what was assumed without opening a solver log.
 
 ## One question can have several answers
 

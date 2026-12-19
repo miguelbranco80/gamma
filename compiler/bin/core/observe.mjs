@@ -114,27 +114,27 @@ function value(command,key) {
 export function issueObservation(question,result) {
   const records = [];
   let offset = 0;
-  for (const step of result.history) {
+  for (const [i,step] of result.history.entries()) {
     const added = result.commands.slice(offset,offset+(step.issued ?? 0));
     offset += added.length;
     for (const command of [...added,...(step.proposed ?? [])])
       if (command.kind === question.operation)
-        records.push({command,at:step.input.atMs,proposed:!!step.proposed});
+        records.push({command,decision:i+1,at:step.input.atMs,proposed:!!step.proposed});
   }
   if (!records.length) return;
   const first = records[0], { field,kind } = question;
-  const where = i => records[i].proposed ? "proposal" : "publication";
-  if (kind === "repeat") return records.length >= 2 ? { holds:true,stage:where(1) } : undefined;
+  const where = i => ({stage:records[i].proposed ? "proposal" : "publication",decision:records[i].decision,occurrence:i+1});
+  if (kind === "repeat") return records.length >= 2 ? { holds:true,...where(1) } : undefined;
   if (kind === "window") return {
-    holds:first.command.safeUntilMs === first.at + question.windowMs, stage:where(0)
+    holds:first.command.safeUntilMs === first.at + question.windowMs, ...where(0)
   };
   if (kind === "before") {
     const i = records.findIndex(r=>r.at >= first.command.safeUntilMs);
-    return i < 0 ? undefined : { holds:false,stage:where(i),cutoff:first.command.safeUntilMs,at:records[i].at };
+    return i < 0 ? undefined : { holds:false,...where(i),cutoff:first.command.safeUntilMs,at:records[i].at };
   }
   if (kind === "stable" && records.length > 1) {
     const original = value(first.command,field);
     const i = records.findIndex(r=>value(r.command,field) !== original);
-    if (i >= 0) return { holds:false,stage:where(i),original,changed:value(records[i].command,field) };
+    if (i >= 0) return { holds:false,...where(i),original,changed:value(records[i].command,field) };
   }
 }

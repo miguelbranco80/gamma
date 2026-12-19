@@ -101,8 +101,15 @@ function summary(report,out) {
     lines.push("","  "+u.file+" · "+u.transitions+" transitions · "+u.sites+" calculation sites");
     for (const q of rows.filter(q=>q.status === "refuted" || q.status === "conflict")) {
       lines.push("    "+result(q));
-      const t = u.traces?.[q.executions?.[0]?.trace];
-      if (t?.state) lines.push("      "+t.state+" · "+
+      const finding = q.executions?.[0];
+      const t = u.traces?.[finding?.trace];
+      if (finding?.decision) {
+        const {decision,from,event,state,atoms=[],automatic} = finding;
+        const steps = [from,event,state].filter(Boolean);
+        lines.push("      Decision "+decision+(automatic ? " (automatic)" : "")+" · "+steps.join(" → "));
+        const totals = new Map(atoms.filter(a=>a.term[0] === "sent").map(a=>[a.term[1],a.observed]));
+        if (totals.size) lines.push("      Committed by then · "+[...totals].map(([k,n])=>k+" × "+n).join(", "));
+      } else if (t?.state) lines.push("      "+t.state+" · "+
         Object.entries(t.counts).map(([k,n])=>k+" × "+n).join(", "));
     }
     const learned = u.discovery?.changes ?? [];
