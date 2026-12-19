@@ -202,6 +202,8 @@ For a reviewable CI run, add `--out payout-core`. To [reproduce it](compiler/REA
 
 Gamma also [derives the maximum without a policy](04-bench/automatic/bounds/README.md). Lean checks the result on the exported graph. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
 
+**Can I deploy between two receipts?** [The upgrade check](compiler/README.md#checking-an-earlier-release) opens two copies of a real SQLite checkpoint. One runs the previous code and the other runs your edit. [Changing one saved field](journal/2026-12-19-when-both-callers-still-wait.md) leaves new launches unchanged and shows the wrong receipt to an existing client.
+
 **How many times did the bank debit the account?** Counting requests can't answer that. The [recipient experiments](04-bench/exp8-outcomes/README.md) include one call that wrote twice and two calls that wrote once.
 
 <details>

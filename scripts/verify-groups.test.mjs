@@ -81,7 +81,7 @@ test("direct Node test groups keep all files and bound simultaneous solvers", ()
 test("the release gate independently pins command maxima on both sides of a local call",()=>{
   const calls = [];
   coreChecks((name,command,...args)=>{ calls.push(args); return true; },"gamma","evidence");
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,6);
   for (const [i,expected] of [
     [0,["peak/Bank.bank_payout/5"]],
     [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1","joint/flush","joint/Live_resolve_post",
@@ -98,7 +98,14 @@ test("the release gate independently pins command maxima on both sides of a loca
     assert.equal(check.at(-1),run.at(-1));
     assert.deepEqual(check.slice(0,-2),run.slice(0,-2));
   }
+  const [earlier,again] = calls.slice(4);
+  assert.deepEqual(earlier.slice(0,7),["verify","04-bench/exp4-payments/payout-v2.gamma","--core",
+    "--peer","04-bench/exp4-payments/writer.gamma","--upgrade-from","04-bench/exp4-payments/payout.gamma"]);
+  for (const q of ["schema","frames","decisions","acceptance","continuation","partial"])
+    assert.equal(earlier[earlier.indexOf("upgrade/"+q)-1],"--require");
+  assert.equal(earlier.at(-2),"--out");
+  assert.deepEqual(again,[...earlier.slice(0,-2),"--recheck",earlier.at(-1)]);
   const failures = [];
   coreChecks((name,command,...args)=>{ failures.push(args.at(-2)); return false; },"gamma","evidence");
-  assert.deepEqual(failures,["--out","--out"]);
+  assert.deepEqual(failures,["--out","--out","--out"]);
 });
