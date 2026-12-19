@@ -39,6 +39,13 @@ export function schedule(table,{ordered=false}={}) {
     // Keep the position of each surviving sibling across stays. A
     // newly published request takes the first free slot of its kind.
     const work = operations.map((_,i)=>s && !m.entered && i !== settled ? s.work[i] : idle);
+    if (shape.local) {
+      const was = !!s && cells[s.pc].waiting;
+      const answered = shape.local.tags.some(t=>m.event === shape.local.operation+"::"+t);
+      const posted = m.marks.filter(k=>k.startsWith("post/")).length;
+      requireThat(Number(was)+posted-Number(answered) === Number(cells[m.to].waiting) &&
+        (!answered || was) && (!posted || m.entered),"Wrong local balance at "+m.edge);
+    }
     const remaining = [...cells[m.to].calls];
     for (const [i,w] of work.entries()) if (w) {
       const at = remaining.indexOf(operations[i]);
@@ -97,6 +104,9 @@ export function schedule(table,{ordered=false}={}) {
           if (ok) add(`Settle(${i+1})`,commit(s,choice,i));
         }
         continue;
+      } else if (shape.local?.tags.some(t=>event === shape.local.operation+"::"+t)) {
+        if (!here.waiting) continue;
+        action = "Answer";
       } else if (shape.timers.some(t=>t.event === event && t.state === here.tag)) {
         if (!due || !recovered) continue;
         action = "Alarm";
@@ -112,7 +122,7 @@ export function describeState(g,index) {
   const m = g.table.moves[s.last[0]-1];
   const calls = Object.fromEntries(s.work.flatMap((w,i)=>w ?
     [[g.labels[i],["idle","pending","reserved","handed","abandoned"][w]]] : []));
-  return {state:c.tag,calls,online:s.online,tickets:c.tickets,counts:c.counts,
+  return {state:c.tag,calls,online:s.online,tickets:c.tickets,counts:c.counts,...(c.waiting && {waiting:g.table.shape.local.operation}),
     ...(c.armed && {timer:["before","due","after"][s.band]}),
     ...(m && {event:m.event ?? "init",line:m.line,edge:m.edge,at:s.last[1]})};
 }

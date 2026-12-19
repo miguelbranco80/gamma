@@ -27,17 +27,19 @@ export function render(table,{ordered=false}={}) {
   const facts = states.map((_,i)=>cell(table,i+1));
   const cells = facts.map((s,i)=>record({
     id:i+1,tag:literal(s.tag),live:counts(s.calls.map(opId)),armed:bool(s.armed),
-    done:bool(s.terminal),tickets:s.tickets ?? 0,...(s.splits && {splits:set(s.splits)}),
+    done:bool(s.terminal),waiting:bool(s.waiting),tickets:s.tickets ?? 0,...(s.splits && {splits:set(s.splits)}),
     issued:"<<"+Object.values(s.counts).join(", ")+">>"
   }));
   const steps = moves.map((m,i)=>{
     const timer = shape.timers.some(t=>t.state === m.origin && t.event === m.event);
     const [op,tag] = (m.event ?? "init").split("::");
     const issues = m.marks.filter(k=>k.startsWith("send/")).map(k=>opId(k.split("/")[2]));
+    const local = shape.local?.operation === op;
     const denied = shape.vetoes.some(k=>m.marks.includes("bad/"+k));
     return record({id:i+1,src:m.from,event:literal(m.event ?? "init"),line:m.line,dest:m.to,
       enter:bool(m.entered),timer:bool(timer),issued:counts(issues),
-      reply:tag ? opId(op) : 0,expired:bool(tag === "Expired"),uncertain:bool(tag === "UncertainCrash"),
+      posts:bool(m.marks.some(k=>k.startsWith("post/"))),resumes:bool(local && tag),
+      reply:tag && !local ? opId(op) : 0,expired:bool(tag === "Expired"),uncertain:bool(tag === "UncertainCrash"),
       answers:m.marks.filter(k=>k.startsWith("answer/")).length,refused:bool(denied)});
   });
   const start = rows(table,0).filter(i=>!shape.vetoes.some(k=>moves[i-1].marks.includes("bad/"+k)));
@@ -49,6 +51,7 @@ export function render(table,{ordered=false}={}) {
     "Reads == "+set(kinds.flatMap((k,i)=>shape.operations[k-1].mode === "read" ? [i+1] : [])),
     "Counters == "+sequence(Object.keys(shape.counts).map(literal)),
     "Worker == "+bool(shape.worker),
+    ...(shape.local ? ["LocalPort == "+literal(shape.local.operation)] : []),
     ...(shape.splits ?? []).map(({tag,test},i)=>
       "\\* Split "+(i+1)+" in "+tag+"  "+JSON.stringify(test).replace(/[^\x20-\x7E]/g,"?")),
     "Cells == "+sequence(cells),
@@ -61,13 +64,21 @@ export function render(table,{ordered=false}={}) {
     const formula = `(pc \\in ${region("triggers")}) ~> (pc \\in ${region("responses")})`;
     return `\\* ${id}\nLive${i+1}_${label} == StableHost => (${formula})`;
   });
+  if (shape.worker) claims.push("Drain == StableHost => ((Now.tickets > 0) ~> (Now.tickets = 0))");
+  if (shape.local) claims.push("Drain == StableHost => (Now.waiting ~> ~Now.waiting)");
   const template = readFileSync(new URL("./Core.tla.in",import.meta.url),"utf8");
   return template.replace("@PROGRAM@",program).replace("@CLAIMS@",claims.join("\n"));
 }
 
-export const properties = table=>[
-  ...table.shape.temporal.map(({id,label},i)=>({id,name:`Live${i+1}_${label}`,key:"Live_"+label})),
-  {id:"termination",name:"Terminates",key:"termination"}
-];
+export function properties({shape}) {
+  const base = [
+    ...shape.temporal.map(({id,label},i)=>({id,name:`Live${i+1}_${label}`,key:"Live_"+label})),
+    {id:"termination",name:"Terminates",key:"termination"}
+  ];
+  if (shape.worker || shape.local) base.push({id:"drain",name:"Drain",key:"drain"});
+  if (!shape.local?.fair) return base;
+  return [...base,...base.map(q=>({...q,assumeAnswer:shape.local.operation,key:"fair/"+q.key}))];
+}
 
-export const config = property=>"SPECIFICATION Spec\nINVARIANT Aligned\n"+(property ? "PROPERTY "+property+"\n" : "");
+export const config = (property,assumeAnswer)=>"SPECIFICATION "+(assumeAnswer ? "WithAnswers" : "Spec")+
+  "\nINVARIANT Aligned\n"+(property ? "PROPERTY "+property+"\n" : "");

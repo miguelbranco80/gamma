@@ -5,6 +5,12 @@ import { test } from "node:test";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { premise,queries } from "../../compiler/bin/core/proof.mjs";
 import { bind,demonstratePair } from "../../compiler/bin/core/evidence.mjs";
+import { finite,validate } from "../../compiler/bin/core/finite.mjs";
+import { matchHistory } from "../../compiler/bin/core/history.mjs";
+import { review } from "../../compiler/bin/core/review.mjs";
+import { schedule } from "../../compiler/bin/core/schedule.mjs";
+import { properties,render } from "../../compiler/bin/core/tla.mjs";
+import { checkModel } from "../../compiler/bin/core/temporal.mjs";
 import { fixture,gamma } from "./choice-cases.mjs";
 
 const path = name=>join(import.meta.dirname,"..",name+".gamma");
@@ -70,4 +76,94 @@ test("a veto and a valid answer preserve their separate caller histories",async(
     assert.deepEqual(ticket.answer,after.history[2].input.event.payload);
     assert.equal(before.checkpoints[1].local[0].answer,undefined);
   }
+});
+
+test("scheduler keeps a posted ticket durable through restart until its own publication",async()=>{
+  const [a,b] = pair();
+  await bind(gamma,a);
+  await bind(gamma,b);
+  a.histories = [];
+  await demonstratePair(a,b);
+  const {table} = await finite(a);
+  const g = schedule(table);
+  assert.equal(table.shape.local.operation,"Ledger.record");
+  assert.equal(table.shape.local.fair,false);
+  assert.ok(!g.operations.includes(table.shape.local.operation));
+  assert.ok(!properties(table).some(p=>p.assumeAnswer));
+  for (const [i,s] of g.states.entries()) {
+    const answer = g.edges[i].filter(e=>e.action === "Answer");
+    if (g.cells[s.pc].waiting) {
+      assert.ok(!s.work.some(Boolean));
+      if (!s.online) assert.ok(g.edges[i].some(e=>e.action === "Reopen" && g.cells[g.states[e.to].pc].waiting));
+      else assert.ok(answer.length && answer.every(e=>g.cells[g.states[e.to].pc].terminal));
+    } else assert.equal(answer.length,0);
+  }
+  const [first,second] = a.histories.map(h=>h.run);
+  for (const run of [first,second]) {
+    const result = matchHistory(a,g,run);
+    assert.equal(result.status,"matched",result.reason);
+    assert.equal(result.decisions,4);
+  }
+  for (const [i,change] of [
+    [3,r=>r.checkpoints[2].local[0].route = second.checkpoints[2].local[0].route],
+    [4,r=>r.history[3].input.route = second.history[3].input.route],
+    [4,r=>r.checkpoints[3].local[0].answer.entry += "!"],
+    [4,r=>r.checkpoints[3].local[0].subject.posting += "!"]
+  ]) {
+    const altered = structuredClone(first);
+    change(altered);
+    const r = matchHistory(a,g,altered);
+    assert.equal(r.status,"mismatch");
+    assert.equal(r.decision,i);
+  }
+  const lost = structuredClone(table);
+  const m = lost.moves.find(m=>m.marks.some(k=>k.startsWith("post/")));
+  m.marks = m.marks.filter(k=>!k.startsWith("post/"));
+  assert.throws(()=>validate(a,lost),/Omitted transition/);
+  assert.throws(()=>schedule(lost),/Wrong local balance/);
+  const grant = structuredClone(table);
+  grant.shape.local.fair = true;
+  assert.throws(()=>validate(a,grant),/changed projection/);
+});
+
+test("Payout can leave Posting while the linked Writer keeps its original caller waiting",async()=>{
+  const required = ["model/Live_resolve_post","peer/model/Live_find_receipt","peer/model/drain","model/drain"];
+  const report = await review(gamma,task,{peer:writer,temporal:true,required});
+  assert.equal(report.status,"unverified");
+  assert.deepEqual(report.failures,required.slice(2).map(id=>({id,reason:"counterexample"})));
+  const [caller,worker] = report.subjects.map(u=>u.temporal);
+  assert.deepEqual(caller.histories.map(r=>r.decisions),[4,4]);
+  assert.ok(worker.cycles.some(c=>c.claims.includes("drain") && c.status === "replayed" && c.waiting));
+  assert.ok(!caller.results.some(q=>q.assumeAnswer));
+});
+
+test("fairness is a second question after checking the open wait",async t=>{
+  const {dir} = fixture(t,"");
+  const out = join(dir,"paired");
+  const required = ["model/fair/Live_finish_commit","model/fair/drain","peer/model/Live_check_write"];
+  const report = await review(gamma,publish,{peer:indexer,temporal:true,required,out});
+  assert.equal(report.status,"met",JSON.stringify(report.failures));
+  const [caller,worker] = report.subjects.map(u=>u.temporal);
+  const get = key=>caller.results.find(q=>q.key === key);
+  for (const key of ["Live_finish_commit","drain"]) {
+    assert.equal(get(key).status,"counterexample");
+    assert.equal(get("fair/"+key).status,"holds");
+    assert.equal(get("fair/"+key).assumeAnswer,"Catalog.publish");
+    assert.ok(get("fair/"+key).pending > 0);
+  }
+  assert.equal(get("fair/termination").status,"counterexample");
+  assert.equal(worker.results.find(q=>q.key === "drain").status,"counterexample");
+  assert.equal(caller.histories.length,4);
+  assert.ok(caller.histories.every(h=>h.status === "matched"));
+  const table = JSON.parse(readFileSync(join(out,"temporal/table.json")));
+  const g = schedule(table);
+  const code = render(table);
+  // The graph is unchanged if the fairness condition vanishes.
+  assert.throws(()=>checkModel(g,code.replace("WithAnswers == Spec /\\ WF_vars(Answer)","WithAnswers == Spec")),
+    /Temporal verdict disagreement for fair/);
+  const lost = edited(t,publish,"  fair Catalog.publish","");
+  const [unassisted] = pair(lost,indexer);
+  const simple = (await finite(unassisted)).table;
+  assert.deepEqual(simple.moves,table.moves);
+  assert.ok(!properties(simple).some(p=>p.assumeAnswer));
 });

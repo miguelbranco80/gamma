@@ -28,6 +28,7 @@ AlarmDue == Now.armed /\ band >= Due
 Init ==
   \E i \in Starts :
     /\ pc = Rows[i].dest
+    /\ Now.waiting = Rows[i].posts
     /\ work = [op \in Ops |-> IF Rank(Slots(Kind[op]), op) < Cells[pc].live[Kind[op]]
                                THEN Pending ELSE Idle]
     /\ band = Before
@@ -78,6 +79,7 @@ Publish(i, retired) ==
   IN
     /\ ~r.refused
     /\ pc' = r.dest
+    /\ Cells[pc'].waiting = (r.posts \/ (Now.waiting /\ ~r.resumes))
     /\ work' = [op \in Ops |->
          IF op \in retained THEN work[op]
          ELSE IF Rank(free(op), op) < r.issued[Kind[op]] THEN Pending ELSE Idle]
@@ -88,7 +90,13 @@ Publish(i, retired) ==
 Caller ==
   /\ online
   /\ \E i \in Choices[pc] :
-       /\ ~Rows[i].timer /\ Rows[i].reply = 0 /\ Publish(i, 0)
+       /\ ~Rows[i].timer /\ ~Rows[i].resumes /\ Rows[i].reply = 0 /\ Publish(i, 0)
+
+\* A local wait is durable. It needs no transport claim or lease. The
+\* ordinary schedule allows the worker to leave it waiting forever.
+Answer ==
+  /\ online /\ Now.waiting
+  /\ \E i \in Choices[pc] : Rows[i].resumes /\ Publish(i, 0)
 
 Alarm ==
   /\ Normal /\ AlarmDue
@@ -108,7 +116,7 @@ Settle(op) ==
          /\ Publish(i, op)
 
 Next ==
-  \/ Tick \/ Regress \/ Crash \/ Reopen \/ Caller \/ Alarm \/ Claim
+  \/ Tick \/ Regress \/ Crash \/ Reopen \/ Caller \/ Alarm \/ Claim \/ Answer
   \/ \E op \in Ops : Reclaim(op) \/ Handoff(op) \/ Settle(op)
   \/ UNCHANGED vars
 
@@ -123,6 +131,7 @@ Fair ==
   /\ \A op \in Ops : WF_vars(Reclaim(op)) /\ WF_vars(Handoff(op)) /\ WF_vars(Settle(op))
 
 Spec == Init /\ [][Next]_vars /\ Fair
+WithAnswers == Spec /\ WF_vars(Answer)
 StableHost == <>[]online
 Terminates == StableHost => <>Now.done
 @CLAIMS@

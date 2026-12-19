@@ -97,17 +97,23 @@ function summary(report,out) {
       const {nodes,edges} = results[0].graph;
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",
         "      Assumes eventual host stability and weak fairness of clock and worker actions");
+      const prefix = u === report.subjects[0] ? "model/" : "peer/model/";
+      if (u.temporal.local) {
+        const {operation,fair} = u.temporal.local;
+        lines.push("      "+operation+" may wait forever. Drain means leaving the local wait.");
+        if (fair) lines.push("      Only "+prefix+"fair/ assumes weak fairness of the "+operation+" answer");
+      } else if (u.role === "worker") lines.push("      Drain means answering the assigned batch.");
       for (const pass of u.temporal.prior) {
         const split = pass.separation.find(s=>s.splits);
         lines.push("      Refined "+split.claim+" · proved a "+split.rows.length+"-decision path impossible · "+
           split.splits.length+" predicates retained");
       }
       for (const q of results) {
-        lines.push("      "+q.status.toUpperCase()+"  model/"+q.key+" · "+q.active+" trigger states");
+        lines.push("      "+q.status.toUpperCase()+"  "+prefix+q.key+" · "+q.active+" trigger states");
         if (q.trace) {
           const loop = q.trace.slice(q.loop);
           const steps = loop.map((s,i)=>{
-            if (/^(Caller|Alarm|Settle)/.test(s.next)) return loop[(i+1)%loop.length].event ?? s.next;
+            if (/^(Caller|Alarm|Settle|Answer)/.test(s.next)) return loop[(i+1)%loop.length].event ?? s.next;
             return s.next.replace(/\((\d+)\)/,(_,n)=>" "+u.temporal.operations[n-1]);
           });
           lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));

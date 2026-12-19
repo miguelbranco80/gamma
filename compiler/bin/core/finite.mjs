@@ -23,12 +23,14 @@ function thresholds(term,counts) {
   for (const part of term.slice(1)) thresholds(part,counts);
 }
 
-function projection({model,qs},splits=[]) {
+function projection({model,qs,input},splits=[]) {
   const {graph,registers} = model;
   const {plan,world,states} = graph;
   requireThat(world.exact,"This temporal profile requires exact live requests");
-  requireThat(!plan.exchanges.task || !plan.replySchema.operations.some(o=>o.mode === "local"),
-    "Model the local worker with its assigned tickets");
+  const waits = plan.replySchema.operations.filter(o=>world.local.has(o.operation));
+  requireThat(waits.length <= 1,"More than one local port");
+  const port = waits[0];
+  const local = port && {...port,fair:input.declarations.some(d=>d.kind === "fair" && d.name === port.operation)};
   const operations = plan.replySchema.operations.filter(o=>world.remote.has(o.operation));
   const timers = plan.timers;
   requireThat(!timers.some(t=>plan.callers.includes(t.event) ||
@@ -43,6 +45,7 @@ function projection({model,qs},splits=[]) {
     axis(pending(op),(_,v)=>"(> "+v[pending(op)]+" 0)");
     for (let i=2;i<=size;i++) axis(pending(op)+"/"+i,(_,v)=>"(>= "+v[pending(op)]+" "+i+")");
   }
+  if (local) axis(pending(local.operation),(_,v)=>"(= "+v[pending(local.operation)]+" 1)");
   if (timers.length) axis("@armed",(_,v)=>v["@armed"]);
   const worker = registers.includes(occupied);
   if (worker) for (const key of [occupied,second]) axis(key,(_,v)=>v[key]);
@@ -71,7 +74,7 @@ function projection({model,qs},splits=[]) {
     axis("split/"+i,(s,vars)=>s.tag === tag ? instantiate(test,vars) : "false");
 
   const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
-  const shape = {operations,capacities,timers,worker,temporal,gaps,vetoes,fields:[...axes.keys()],
+  const shape = {operations,capacities,timers,worker,...(local && {local}),temporal,gaps,vetoes,fields:[...axes.keys()],
     counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred,...(splits.length && {splits})};
   function observe(tag,values) {
     const state = states.get(tag);
@@ -85,8 +88,8 @@ function projection({model,qs},splits=[]) {
     // Each site is distinct. Conditionally issued work is a joint
     // observation with the source, successor and reply, never a guess.
     for (const [i,s] of r.sends.entries()) {
-      requireThat(world.remote.has(s.operation),"Unsupported local send");
-      marks.set("send/"+i+"/"+s.operation,s.when);
+      requireThat(world.tracked.has(s.operation),"Unsupported send");
+      marks.set((s.operation === local?.operation ? "post/" : "send/")+i+"/"+s.operation,s.when);
     }
     for (const [i,test] of r.localReplies.entries()) marks.set("answer/"+i,test);
     for (const q of qs) {
@@ -97,8 +100,20 @@ function projection({model,qs},splits=[]) {
     }
     // The capacity is a proposal. Its actual bound must hold at both
     // ends of every step, independently of how it was discovered.
-    const fits = and([...world.remote].flatMap(op=>(h.from === null ? [step.post] : [step.pre,step.post])
-      .map(values=>"(<= 0 "+values[pending(op)]+" "+capacities[op]+")")));
+    const bounds = [...world.remote].flatMap(op=>(h.from === null ? [step.post] : [step.pre,step.post])
+      .map(values=>"(<= 0 "+values[pending(op)]+" "+capacities[op]+")"));
+    if (local) {
+      // Prove the one-wait rule from the decisions. Entry may not
+      // silently clear a ticket. Only its own answer can discharge it.
+      const field = pending(local.operation);
+      const reply = local.tags.some(tag=>h.event === local.operation+"::"+tag);
+      const before = h.from === null ? "0" : step.pre[field], after = step.post[field];
+      bounds.push("(<= 0 "+before+" 1)","(<= 0 "+after+" 1)");
+      if (reply || r.entered) bounds.push("(= "+before+" "+Number(reply)+")");
+      if (states.get(r.to).terminal) bounds.push("(= "+after+" 0)");
+      if (!r.entered) for (const s of r.sends) if (s.operation === local.operation) bounds.push(not(s.when));
+    }
+    const fits = and(bounds);
     const meta = {edge:id,origin:h.from,event:h.event,line:r.line,entered:r.entered,destination:r.to};
     const guard = and([premise(model,step.node),step.guard]);
     return {meta,fits,premise:guard,terms:[...source,...dest,...marks.values()],
@@ -192,6 +207,7 @@ export function cell(table,id) {
   const has = key=>values.includes(key);
   return {
     tag,armed:has("@armed"),terminal:has("terminal"),
+    ...(shape.local && {waiting:has(pending(shape.local.operation))}),
     ...(shape.splits && {splits:shape.splits.flatMap((_,i)=>has("split/"+i) ? [i+1] : [])}),
     calls:shape.operations.flatMap(({operation:op})=>Array.from({length:shape.capacities[op]},(_,i)=>i)
       .filter(i=>has(pending(op)+(i ? "/"+(i+1) : ""))).map(()=>op)),

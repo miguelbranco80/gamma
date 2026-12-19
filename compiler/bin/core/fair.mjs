@@ -3,15 +3,15 @@
 // strongly connected region can visit all of its nodes and edges forever.
 import { requireThat } from "../model/load.mjs";
 
-const fair = action=>!["Next","Crash","Caller","Regress"].includes(action);
-function enabled(g,i) {
-  return new Set(g.edges[i].flatMap(e=>e.to !== i && fair(e.action) ? [e.action] : []));
+const fair = (action,p)=>action === "Answer" ? !!p.assumeAnswer : !["Next","Crash","Caller","Regress"].includes(action);
+function enabled(g,i,p) {
+  return new Set(g.edges[i].flatMap(e=>e.to !== i && fair(e.action,p) ? [e.action] : []));
 }
 
-function required(g,nodes) {
+function required(g,nodes,p) {
   let all;
   for (const i of nodes) {
-    const acts = enabled(g,i);
+    const acts = enabled(g,i,p);
     all = all === undefined ? acts : all.intersection(acts);
   }
   return all;
@@ -54,11 +54,11 @@ function* components(g,back,allowed) {
   }
 }
 
-function mayContinue(g,back,allowed) {
+function mayContinue(g,back,allowed,p) {
   const reach = new Set();
   for (const region of components(g,back,allowed)) {
     // Explicit stuttering provides a loop even for a singleton.
-    const must = required(g,region);
+    const must = required(g,region,p);
     for (const i of region) for (const {to,action} of g.edges[i])
       if (to !== i && region.has(to)) must.delete(action);
     if (!must.size) for (const i of region) reach.add(i);
@@ -69,17 +69,21 @@ function mayContinue(g,back,allowed) {
 
 function tests(g,property) {
   const c = i=>g.cells[g.states[i].pc];
+  if (property.id === "drain") {
+    const pending = i=>g.table.shape.worker ? c(i).tickets > 0 : c(i).waiting;
+    return {trigger:pending,goal:i=>!pending(i)};
+  }
   if (property.id === "termination") return {trigger:i=>g.starts.has(i),goal:i=>c(i).terminal};
   return {trigger:i=>c(i).triggers.includes(property.id),goal:i=>c(i).responses.includes(property.id)};
 }
 
 export function response(g,property) {
   const back = reverse(g);
-  const fair = mayContinue(g,back,()=>true);
+  const fair = mayContinue(g,back,()=>true,property);
   requireThat([...g.starts].some(i=>fair.has(i)),"No fair continuation");
   const {trigger,goal} = tests(g,property);
   const starts = [...fair].filter(trigger);
-  const bad = mayContinue(g,back,i=>!goal(i));
+  const bad = mayContinue(g,back,i=>!goal(i),property);
   return {fairStates:fair.size,triggerStates:starts.length,pendingStates:starts.filter(i=>!goal(i)).length,
     counterexample:starts.some(i=>bad.has(i))};
 }
@@ -92,7 +96,7 @@ export function validateCycle(g,property,ids,loop,actions) {
     "Bad counterexample boundary");
   const suffix = ids.slice(loop);
   requireThat(suffix.every(i=>g.states[i].online),"Cycle violates stable-host premise");
-  const must = required(g,suffix);
+  const must = required(g,suffix,property);
   for (const [j,i] of ids.entries()) {
     const to = ids[j+1] ?? ids[loop];
     const action = actions[j];

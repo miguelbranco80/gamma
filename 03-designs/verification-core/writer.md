@@ -159,3 +159,9 @@ There are three distinct service contracts worth presenting to the owner.
 3. **Make unresolved work visible and transfer responsibility.** A terminal human review outcome needs an explicit owner and evidence of handoff. A timer alone does not resolve what storage did.
 
 None follows from an arbitrary timeout. The verifier's first deliverable is the missing implication and a short history. Which contract the product wants remains a human decision.
+
+## Implemented progress checks
+
+[The two local schedules](../../compiler/README.md#temporal-checks-in-the-core) have separate obligations. The caller holds an unanswered ticket. Only a matching local reply can retire it. Reopening leaves it waiting. The worker has an ordered assignment and a count of remaining tickets. The ordinary caller model permits indefinite waiting. The worker model permits an endless succession of timeouts. Both facts matter even when the particular source responses hold.
+
+[One experiment](../../04-bench/automatic/core-callers.test.mjs) altered only an assumption. Removing weak fairness of the local answer from the generated configuration leaves the graph intact, yet the publisher's response no longer holds. The independent graph check must reject that edit. Positive paired evidence still comes from actual publication, a second database connection and reopening. These two schedules alone leave progress across assignment, the host and receipt authority open.

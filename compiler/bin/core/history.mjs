@@ -3,6 +3,7 @@
 // every individually plausible state. Unobserved actions stay implicit.
 import { requireThat,same } from "../model/load.mjs";
 import { observation } from "./replay.mjs";
+import { checkWait,waitObservation } from "./local-history.mjs";
 import { abandonedAt } from "./schedule.mjs";
 
 const issued = m=>m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
@@ -27,11 +28,13 @@ export function committedHistory(run) {
   return history;
 }
 
-export function reading(unit,g,history,cut) {
+export function reading(unit,g,history,cut,previous) {
   const {input,issued:n,entered} = history.at(-1);
   const {commands,pending,current,tickets} = cut;
   const {state} = current;
-  const observed = {result:"committed",history,state,commands,pending};
+  const local = waitObservation(cut,previous);
+  const observed = {result:"committed",history,state,commands,
+    pending:local.waiting ? [...pending,g.table.shape.local.operation] : pending};
   const holds = term=>observation(unit.p,{term},observed).holds;
   const counts = {};
   for (const [op,max] of Object.entries(g.table.shape.counts))
@@ -56,7 +59,7 @@ export function reading(unit,g,history,cut) {
   }
   return {event:input.event?.kind ?? null,entered,added,marks,
     tag:state.tag,terminal:unit.p.machine.terminalTags.has(state.tag),armed:!!active(cut),
-    tickets,calls:sorted(pending),counts,triggers,responses};
+    tickets,calls:sorted(pending),counts,triggers,responses,...local};
 }
 
 export function difference(x,g,row) {
@@ -66,6 +69,9 @@ export function difference(x,g,row) {
   if (c.tag !== x.tag || c.terminal !== x.terminal) return "state";
   if (c.armed !== x.armed) return "active timer";
   if (c.tickets !== x.tickets) return "outstanding tickets";
+  if (c.waiting !== x.waiting) return "local wait";
+  if (x.posted !== undefined && m.marks.filter(k=>k.startsWith("post/")).length !== x.posted)
+    return "local ticket issuance";
   if (!same(x.calls,sorted(c.calls))) return "live requests";
   if (!same(x.counts,c.counts)) return "issue count";
   if (!same(x.added.map(c=>c.kind),issued(m))) return "command order";
@@ -97,7 +103,7 @@ export function matchHistory(unit,g,run) {
   for (const [n,h] of history.entries()) {
     const {input} = h, event = input.event;
     const cut = run.checkpoints[n], prev = run.checkpoints[n-1];
-    const x = reading(unit,g,history.slice(0,n+1),cut);
+    const x = reading(unit,g,history.slice(0,n+1),cut,prev);
     const next = new Map(), rejected = new Set();
     const fail = reason=>({status:"mismatch",decision:n+1,event:x.event,reason});
     if (h.state !== x.tag || !n && !input.init || n && !event) return fail("inconsistent step");
@@ -105,6 +111,10 @@ export function matchHistory(unit,g,run) {
       !same(cut.commands.slice(0,prev.commands.length),prev.commands))) return fail("changed committed prefix");
     if ((prev?.commands.length ?? 0)+h.issued !== cut.commands.length) return fail("issue delta");
     if (g.ordered && prev && input.atMs < history[n-1].input.atMs) return fail("clock regression");
+    if (g.table.shape.local) {
+      const gap = checkWait(g.table.shape.local,run.id,cut,prev,input);
+      if (gap) return fail(gap);
+    }
     const timer = prev && active(prev);
     const current = active(cut);
     if (cut.timers.filter(t=>t.status === "Active").length > 1) return fail("extra timer");
@@ -133,7 +143,7 @@ export function matchHistory(unit,g,run) {
     else for (const p of positions) {
       const slot = event.attemptId ? p.ids.indexOf(event.attemptId) : -1;
       if (event.attemptId && slot < 0) { rejected.add("unmatched attempt"); continue; }
-      const action = slot >= 0 ? "Settle("+(slot+1)+")" : event.timerId ? "Alarm" : "Caller";
+      const action = slot >= 0 ? "Settle("+(slot+1)+")" : event.timerId ? "Alarm" : input.route ? "Answer" : "Caller";
       const recovery = !input.adapter && event.kind.endsWith("::UncertainCrash");
       const queue = [p.vertex], seen = new Set(queue);
       for (const at of queue) {
@@ -145,7 +155,7 @@ export function matchHistory(unit,g,run) {
               (!recovery || abandonedAt(s,slot))) consider(e.to,p,slot);
             continue;
           }
-          if (/^(Alarm|Caller|Settle|Next)/.test(e.action) || e.action === "Crash" && !recovery) continue;
+          if (/^(Alarm|Caller|Answer|Settle|Next)/.test(e.action) || e.action === "Crash" && !recovery) continue;
           if (!seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
         }
       }

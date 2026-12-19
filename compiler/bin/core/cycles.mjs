@@ -14,7 +14,7 @@ export function compareCuts(unit,g,guide,run) {
   requireThat(agrees(guide,run) && guide.length === run.checkpoints?.length &&
     !run.followUp,"Different committed history");
   for (const [i,d] of guide.entries()) {
-    const x = reading(unit,g,run.history.slice(0,i+1),run.checkpoints[i]);
+    const x = reading(unit,g,run.history.slice(0,i+1),run.checkpoints[i],run.checkpoints[i-1]);
     const gap = difference(x,g,d.row);
     requireThat(!gap,"Different "+gap+" at decision "+(i+1));
   }
@@ -74,6 +74,7 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
       row.reason = "missing executable or caller";
       continue;
     }
+    if (unit.report.role === "task") { row.reason = "a local return needs its linked worker"; continue; }
     if (result.trace.some(s=>s.next === "Regress")) { row.reason = "requires clock regression"; continue; }
     if (count*result.trace.length > 8192) { row.reason = "model path budget"; continue; }
     const {guide,prefix,period} = turns(g,result,count);

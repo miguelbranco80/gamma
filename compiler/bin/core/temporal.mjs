@@ -50,15 +50,16 @@ export function checkModel(g,source,out) {
     const results = [], tasks = properties(g.table);
     requireThat(tasks.length <= 24,"Too many temporal claims");
     for (const property of tasks) {
-      const cfg = config(property.name);
-      const input = archive(property.name+".cfg",cfg);
+      const label = (property.assumeAnswer ? "Fair_" : "")+property.name;
+      const cfg = config(property.name,property.assumeAnswer);
+      const input = archive(label+".cfg",cfg);
       writeFileSync(join(dir,input.file),cfg);
       const args = ["-XX:+UseParallelGC","-Xmx512m","-cp",jar,"tlc2.TLC","-workers","1",
         "-seed","1","-fp","0","-cleanup","-noGenerateSpecTE","-lncheck","final",
         "-dump","dot,actionlabels","Graph.dot","-config",input.file,module.file];
       const run = runTlc(args,{cwd:dir,encoding:"utf8",timeout:60000,maxBuffer:16<<20});
       const log = (run.stdout ?? "")+(run.stderr ?? "");
-      const output = archive(property.name+".log",log);
+      const output = archive(label+".log",log);
       if (run.error) throw run.error;
       const banner = log.match(/^TLC2 Version .+$/m)?.[0];
       version ??= banner;
@@ -106,6 +107,7 @@ export async function temporal(unit,parent,{ordered=false,peer}={}) {
   const {graph,out,report} = round;
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
+    local:graph.table.shape.local,
     time:ordered ? "monotone samples" : "clock may regress",operations:graph.labels,capacities:graph.table.shape.capacities,
     limits:["Certified slots for live requests. Payload correlation among siblings can be abstracted.",
       "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",

@@ -7,13 +7,12 @@ import { temporal } from "./temporal.mjs";
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 
 function resolve(units,name) {
-  if (name.startsWith("model/")) {
-    const unit = units[0], key = name.slice(6);
-    const rows = unit.report.temporal?.results.filter(q=>q.key === key) ?? [];
-    return {name,unit,model:true,rows};
-  }
   const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
   const unit = units[Number(peer)];
+  if (unit && key.startsWith("model/")) {
+    const rows = unit.report.temporal?.results.filter(q=>q.key === key.slice(6)) ?? [];
+    return {name,unit,model:true,rows};
+  }
   const rows = unit?.report.questions ?? [];
   const type = /^(Inv|Reach|Live)_(.+)$/.exec(key);
   let matches = rows.filter(q=>q.id === key);
@@ -84,6 +83,7 @@ const scope = [
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
   "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
+  "Linked schedules are checked separately. Only model/fair/ adds the declared weak fairness of local answers.",
   "A model/ result applies to its finite schedule. No guarantee of deployed progress, migration, external effects or authority."
 ];
 
@@ -109,7 +109,7 @@ export async function review(compiler,file,options={}) {
     stage = "binding";
     for (const u of units) await bind(compiler,u);
     stage = "replay";
-    if (options.temporal) units[0].histories = [];
+    if (options.temporal) for (const u of units) u.histories = [];
     if (peer) {
       const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
       await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
@@ -122,8 +122,9 @@ export async function review(compiler,file,options={}) {
     if (options.temporal) {
       stage = "temporal";
       if (units.some(u=>!complete(u.report))) throw Error("Incomplete source correspondence for temporal model");
-      const primary = units[0];
-      primary.report.temporal = await temporal(primary,primary.out,{ordered:options.monotone,peer:units[1]});
+      if (units[0].report.role === "task" && !peer) throw Error("Missing --peer with the local worker");
+      for (const [i,u] of units.entries())
+        u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i]});
     }
     stage = "gate";
     Object.assign(report,gate(units,required));
