@@ -1,0 +1,30 @@
+// The checkout, required questions and assumptions come from CI.
+// A saved report has no authority to decide what the next run checks.
+import { join } from "node:path";
+
+const cases = [
+  {
+    id:"payout",name:"Payout",
+    file:"04-bench/exp2-payout/payout.gamma",
+    options:["--policy","04-bench/exp2-payout/payout.policy",
+      "--fixed-window","Bank.bank_payout=6d","--monotone-time"],
+    required:["Inv_payment_limit","Reach_fifth_payment_request","model/Live_settling_eventually_finishes"]
+  },
+  {
+    id:"writer",name:"Writer and caller",
+    file:"04-bench/exp4-payments/writer.gamma",
+    options:["--peer","04-bench/exp4-payments/payout-v2.gamma"],
+    required:["batch/subject","batch/cursor","batch/reply","caller/Ledger.record/own_receipt",
+      "copy/Ledger.record/reply","peer/copy/Ledger.record/return",
+      "model/Live_find_receipt","peer/model/Live_resolve_post"]
+  }
+];
+
+export function coreChecks(gate,compiler,out) {
+  for (const {id,name,file,options,required} of cases) {
+    const args = ["verify",file,"--core","--temporal",...options,...required.flatMap(n=>["--require",n])];
+    const path = join(out,"core-"+id);
+    if (gate(name+" verification core",compiler,...args,"--out",path))
+      gate(name+" evidence replay",compiler,...args,"--recheck",path);
+  }
+}

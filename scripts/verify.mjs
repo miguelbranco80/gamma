@@ -15,6 +15,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import path from "node:path";
 import { availableParallelism } from "node:os";
 
+import { coreChecks } from "./core-checks.mjs";
 import { selection, runGroups, partialSummary, testArguments } from "./verify-groups.mjs";
 
 const selected = selection(process.argv.slice(2));
@@ -456,6 +457,7 @@ function workerChecks() {
 
 const checks = {
   async models() {
+    coreChecks(gate,gamma,out);
     gate("TLC temporal controls", process.execPath, "04-bench/exp7-pi/driver/model/tiny.mjs",
       path.join(out, "temporal-controls.json"));
     compatibility();
