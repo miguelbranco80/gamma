@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 type Shape = BTreeMap<String, String>;
 const SLOT_LIMIT: usize = 64;
 
-fn declaration<'a>(p: &'a Program, name: &str) -> Option<&'a TypeDecl> {
+pub(super) fn declaration<'a>(p: &'a Program, name: &str) -> Option<&'a TypeDecl> {
     // Keep ordinary aliases transparent when projecting a record or sum.
     // Refined and generic aliases need separate admission semantics.
     let mut current = name;
@@ -245,6 +245,28 @@ impl<'a> Plan<'a> {
             word_tests: vec![],
         }
     }
+}
+
+// Migrations need the complete result and the cost of all eager work.
+// Keep opaque terms and fresh-state invariants out of this comparison.
+pub(super) fn saved_values(
+    p: &Program,
+    q: &mut Query,
+    env: &Env,
+    payload: &TransitionPayload,
+) -> Check<(Env, String)> {
+    let index = crate::checker::equalities::Index::checked(p)?;
+    let results = BTreeMap::new();
+    let mut plan = Plan::new(p, &index, &results, Projection::Standard, std::mem::take(q));
+    let value = match payload {
+        TransitionPayload::Expr(e) => plan.pure(p, env, e, 0),
+        TransitionPayload::Fields(fs) => plan.object(p, env, None, fs, 0),
+        TransitionPayload::Unit => None,
+    }
+    .ok_or("Incomplete saved expression")?;
+    ensure(plan.gaps.is_empty(), "Incomplete saved evaluation")?;
+    *q = plan.q;
+    Ok((value.at("value"), value.safe))
 }
 
 // Use only the checked expression evaluator. A partial decision projection

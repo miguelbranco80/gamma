@@ -104,7 +104,7 @@ async function changed(t,edit,guards) {
   assert.ok(r.completed,JSON.stringify(r.failures));
   assert.deepEqual(r.failures.map(f=>f.id),["upgrade/frames","upgrade/continuation","upgrade/recovery"]);
   const checks = Object.fromEntries(r.upgrade.checks.map(q=>[q.id,q.status]));
-  assert.deepEqual(required.map(k=>checks[k]),["proved","proved","open","changed","changed"]);
+  assert.deepEqual(required.map(k=>checks[k]),["proved","proved","refuted","changed","changed"]);
   return r.upgrade.restarts.samples.flatMap(s=>s.cuts);
 }
 
@@ -159,6 +159,12 @@ test("a counter reset on the penultimate wait schedules another call three input
   const options = {upgradeFrom,required:["upgrade/schema","upgrade/decisions","upgrade/continuation","upgrade/recovery"]};
   const short = await review(gamma,file,options);
   assert.equal(short.status,"met",JSON.stringify(short.failures));
+  const frame = short.upgrade.checks.find(q=>q.id === "upgrade/frames");
+  assert.equal(frame.status,"refuted");
+  const witness = short.upgrade.comparison.migration.obligations.find(q=>q.digest === frame.obligation);
+  assert.deepEqual(witness.example.change,{path:"value.attempts",before:4,after:1});
+  assert.equal(witness.example.reachability,"unknown");
+  assert.ok(Number.isSafeInteger(witness.example.input.state.value.token.epoch));
   const result = await review(gamma,file,{...options,out,temporal:true,monotone:true,fifo:2,
     required:[...options.required,"upgrade/deferred"]});
   assert.ok(result.completed,JSON.stringify(result.failures));

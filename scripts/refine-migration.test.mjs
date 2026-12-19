@@ -605,3 +605,72 @@ test("old clocks and replies must pass the runner, including its original guard"
     assert.equal(prefix[1].pump,true);
   }
 });
+
+const library = `module Sensor
+version 1
+type Scale = Int where self >= 0 && self <= 4096
+type Reading { raw_value: Scale, lane_id: String }
+type Pair { first: Reading, last: Reading }
+`;
+const program = `module Capture
+version 1
+use "./sensor.gamma"
+type Buffer { pair: Pair, length: Nat }
+event { Flush }
+states v1 { Buffering(Buffer) terminal Final(Pair) }
+machine Capture(source: Pair) {
+  init() => enter Buffering(Buffer { pair: source, length: 2 })
+  state Buffering(b) { on Flush => enter Final(b.pair) }
+}`;
+function savedPair(dir,edit,lib=library) {
+  const schema = program.match(/^states v1 .+$/m)[0];
+  const migrated = "migrate v1 -> v2 { Buffering(s) => Buffering("+edit+") Final(x) => Final(x) }";
+  const next = program.replace("version 1","version 2").replace(schema,
+    [schema,schema.replace("v1","v2"),migrated].join("\n"));
+  writeFileSync(join(dir,"sensor.gamma"),lib);
+  const a = join(dir,"v1.gamma"), b = join(dir,"v2.gamma");
+  writeFileSync(a,program);
+  writeFileSync(b,next);
+  return [a,b];
+}
+const update = term=>"s with { pair: s.pair with { first: s.pair.first with { raw_value: "+term+" } } }";
+
+test("the same evaluator checks every field of an imported saved record and its nested context",solver,async t=>{
+  const count = "s.pair.first.raw_value";
+  const add = update("("+count+" + 1) - 1");
+  const check = (code,body,lib)=>inspect(code,"refine",...savedPair(scratch(t),body,lib),required).migration;
+  for (const source of [add,update("if "+count+" <= 4096 { "+count+" } else { 7 / 0 }")]) {
+    const valid = check(0,source);
+    assert.equal(valid.status,"proved");
+    const [proof] = valid.obligations;
+    assert.equal(proof.status,"proved");
+    assert.deepEqual(proof.variables.map(v=>v.field),[
+      "context.source.first.rawValue","context.source.first.laneId",
+      "context.source.last.rawValue","context.source.last.laneId",
+      "value.pair.first.rawValue","value.pair.first.laneId",
+      "value.pair.last.rawValue","value.pair.last.laneId","value.length"
+    ]);
+  }
+
+  // Check the model through generated migration code and real typed
+  // readers. No example ties a saved value to its original context.
+  const paths = savedPair(scratch(t),"s with { pair: Pair { first: s.pair.last, last: s.pair.first } }");
+  const swapped = inspect(2,"refine",...paths,required).migration.obligations[0];
+  const {input,reachability,change} = swapped.example;
+  assert.equal(reachability,"unknown");
+  assert.ok(change.path.startsWith("value.pair.first."));
+  const {bindings:{captureMachine:old}} = await compile(gamma,paths[0]);
+  const {bindings:{captureMachine:next}} = await compile(gamma,paths[1]);
+  old.protocol.context(input.context);
+  old.protocol.state(1,input.state);
+  const result = next.migrate(1,input.state,input.context);
+  assert.deepEqual(result.value.pair,{first:input.state.value.pair.last,last:input.state.value.pair.first});
+  assert.notDeepEqual(result.value.pair,input.state.value.pair);
+
+  const unbounded = check(2,add,library.replace(" && self <= 4096","")).obligations[0].example;
+  assert.equal(unbounded.input.state.value.pair.first.rawValue,Number.MAX_SAFE_INTEGER);
+  assert.equal(unbounded.error.name,"ArithmeticError");
+  const hidden = check(2,update(count+" + 0 / (s.pair.last.raw_value - 1617)")).obligations[0].example;
+  assert.equal(hidden.input.state.value.pair.last.rawValue,1617);
+  assert.match(hidden.error.message,/division by zero/);
+});

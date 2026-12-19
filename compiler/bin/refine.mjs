@@ -171,10 +171,22 @@ function difference(a, b, path = "") {
 // here, so this evidence never constitutes a changed fresh decision.
 function savedExample([before, after], item) {
   const { assignment: data, label: tag } = item;
-  const fields = prefix => Object.fromEntries(Object.entries(data)
-    .filter(([key]) => key.startsWith(prefix)).map(([key, x]) => [key.slice(prefix.length), x]));
-  const context = fields("context.");
-  const state = { tag, value: Object.hasOwn(data, "value") ? data.value : fields("value.") };
+  function record(entries) {
+    const groups = new Map();
+    for (const [path,x] of entries) {
+      const [first,...rest] = path;
+      requireThat(first, "Missing saved field name");
+      if (!groups.has(first)) groups.set(first, []);
+      groups.get(first).push([rest,x]);
+    }
+    return Object.fromEntries([...groups].map(([name,parts]) => {
+      if (parts.every(([path]) => path.length)) return [name,record(parts)];
+      requireThat(parts.length === 1, "Ambiguous saved field " + name);
+      return [name,parts[0][1]];
+    }));
+  }
+  const { context = {}, value } = record(Object.entries(data).map(([path,x]) => [path.split("."),x]));
+  const state = { tag, value };
   const from = before.machine.version, to = after.machine.version;
   for (const { machine } of [before, after]) {
     machine.protocol.context(context);

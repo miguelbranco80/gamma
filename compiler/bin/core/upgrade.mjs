@@ -92,7 +92,14 @@ export async function upgrade(compiler,old,current,peer,schedule) {
   check("decisions",bound && plain.status === "proved" && plain.proven.includes("freshDecisionEquivalence"),
     plain.error ?? "Fresh decisions differ");
   const m = plain.migration;
-  check("frames",bound && m?.status === "proved" && same([m.from,m.to],versions) && m.tags.length,
+  const paired = bound && same([m?.from,m?.to],versions);
+  const failed = paired && m.obligations?.find(q=>q.status === "model" && q.example?.replayed);
+  if (failed) {
+    const {change,error} = failed.example;
+    result.checks.push({id:"upgrade/frames",status:"refuted",obligation:failed.digest,
+      reason:failed.label+" · "+(change ? "changed "+change.path : error.name)+
+        " on a typed earlier snapshot. Reachability checked separately."});
+  } else check("frames",paired && m.status === "proved" && m.tags.length,
     m?.reason ?? "No proof for the earlier schema");
 
   const a = result.admission = acceptance(old.input.graph,current.input.graph,peer?.input.graph,out);

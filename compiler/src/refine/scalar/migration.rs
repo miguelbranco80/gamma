@@ -1,23 +1,54 @@
-//! A computed arm must preserve every valid old payload, even one which
-//! no initialization or handler can produce. No fresh invariant is assumed.
-use super::{kind, Env, Query, Subject, Value};
+//! Check a computed arm on every typed old payload. The induction
+//! evaluator supplies terms, never invariants from a fresh execution.
+use super::{induction, kind, Env, Query, Subject};
 use crate::{
     ast::*,
     codegen_ts::to_camel,
     refine::{ensure, Check},
 };
+use std::collections::BTreeSet;
 
-// The caller already checked identical released, claimed and destination
-// shapes. Require acceptance by the new reader as a conclusion, never as a
-// premise that could exclude a value admitted by the old release.
-fn input(q: &mut Query, a: &Program, b: &Program, path: &str, ty: &TypeRef) -> Check<Value> {
-    ensure(ty.args.is_empty(), "Expected a scalar saved input")?;
-    let x = q.variable(kind(a, &ty.name)?, path);
-    let admitted = q.domain(a, &ty.name, &x)?;
-    let accepted = q.domain(b, &ty.name, &x)?;
-    q.inputs.push(admitted);
-    q.domains.push(accepted);
-    Ok(x)
+// A projected decision may omit fields. A frame comparison cannot.
+// Walk the declared layout first and reject any incomplete projection.
+#[derive(Default)]
+struct Layout {
+    leaves: Vec<(String, String)>,
+    wires: BTreeSet<String>,
+}
+
+impl Layout {
+    fn fields(&mut self, p: &Program, path: &str, fields: &[FieldDecl], depth: usize) -> Check<()> {
+        ensure(!fields.is_empty(), "Empty saved record")?;
+        for f in fields {
+            self.add(p, &format!("{path}.{}", f.name), &f.ty, depth)?;
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, p: &Program, path: &str, ty: &TypeRef, depth: usize) -> Check<()> {
+        ensure(
+            depth < 24 && self.leaves.len() < 128,
+            "Saved layout budget exceeded",
+        )?;
+        ensure(ty.args.is_empty(), "Generic saved input")?;
+        let wire = path.split('.').map(to_camel).collect::<Vec<_>>().join(".");
+        ensure(self.wires.insert(wire), "Duplicate saved field")?;
+        if kind(p, &ty.name).is_ok() {
+            self.leaves.push((path.to_string(), ty.name.clone()));
+            return Ok(());
+        }
+        // Sealed records can be stored and copied. No construction
+        // authority or relation between two stored fields is assumed.
+        let Some(TypeDecl::Record {
+            fields,
+            is_linear: false,
+            ..
+        }) = induction::declaration(p, &ty.name)
+        else {
+            return Err(format!("Unsupported saved input {}", ty.name));
+        };
+        self.fields(p, path, fields, depth + 1)
+    }
 }
 
 pub(in crate::refine) fn query(
@@ -28,8 +59,8 @@ pub(in crate::refine) fn query(
 ) -> Check<String> {
     for p in [a, b] {
         ensure(
-            !p.machine.as_ref().unwrap().is_task && p.imported_modules.is_empty(),
-            "Computed migrations require an explicit machine without imports",
+            !p.machine.as_ref().unwrap().is_task,
+            "Computed migrations require an explicit machine",
         )?;
     }
     let binding = arm
@@ -40,88 +71,47 @@ pub(in crate::refine) fn query(
         return Err("Unknown migration target".into());
     };
     ensure(tag == &old.tag, "State tag changed")?;
+
+    let mut layout = Layout::default();
+    for f in &a.machine.as_ref().unwrap().params {
+        layout.add(a, &format!("context.{}", f.name), &f.ty, 0)?;
+    }
+    let start = layout.leaves.len();
+    match &old.payload {
+        VariantPayload::Fields(fs) => layout.fields(a, "value", fs, 0)?,
+        VariantPayload::Single(t) => layout.add(a, "value", t, 0)?,
+        VariantPayload::Unit => return Err("Expected a saved value".into()),
+    }
+
     let mut q = Query {
         saved_payload: true,
         ..Default::default()
     };
     let mut env = Env::new();
-    // Include a valid context in a replay, but do not let expressions
-    // depend on it. In particular, never equate a key with a saved field.
-    for f in &a.machine.as_ref().unwrap().params {
-        let key = format!("context.{}", to_camel(&f.name));
-        input(&mut q, a, b, &key, &f.ty)?;
-    }
-
-    // A scalar, inline record or named record has one fixed layout.
-    let fields = match &old.payload {
-        VariantPayload::Fields(fs) => fs,
-        VariantPayload::Single(ty) if ty.args.is_empty() => {
-            if kind(a, &ty.name).is_ok() {
-                let TransitionPayload::Expr(e) = payload else {
-                    return Err("Expected a scalar result".into());
-                };
-                let x = input(&mut q, a, b, "value", ty)?;
-                env.insert(binding.into(), x.clone());
-                let y = q.expr(b, &env, e, 0)?;
-                let valid = q.domain(b, &ty.name, &y)?;
-                return q.finish(Subject::Migration(tag), vec![valid], &[x], &[y]);
-            }
-            a.types
-                .iter()
-                .find_map(|decl| match decl {
-                    TypeDecl::Record {
-                        name,
-                        fields,
-                        is_linear: false,
-                        is_sealed: false,
-                        ..
-                    } if name == &ty.name => Some(fields),
-                    _ => None,
-                })
-                .ok_or("Expected a scalar or plain record")?
-        }
-        _ => return Err("Unsupported computed payload".into()),
-    };
-    let (writes, partial) = match payload {
-        TransitionPayload::Fields(fs) if matches!(old.payload, VariantPayload::Fields(_)) => {
-            (fs, false)
-        }
-        TransitionPayload::Expr(e) => match &**e {
-            Expr::RecordLit {
-                type_name, fields, ..
-            } if matches!(&old.payload, VariantPayload::Single(t) if &t.name == type_name) => {
-                (fields, false)
-            }
-            Expr::RecordWith { base, updates, .. } if matches!(&**base, Expr::Ident { name, .. } if name == binding) => {
-                (updates, true)
-            }
-            _ => return Err("Expected a record literal or an update of the old record".into()),
-        },
-        _ => return Err("Expected a record result".into()),
-    };
-
     let mut before = vec![];
-    for f in fields {
-        let key = format!("value.{}", to_camel(&f.name));
-        let x = input(&mut q, a, b, &key, &f.ty)?;
-        env.insert(format!("{binding}.{}", f.name), x.clone());
-        before.push(x);
+    for (i, (path, ty)) in layout.leaves.iter().enumerate() {
+        let wire = path.split('.').map(to_camel).collect::<Vec<_>>().join(".");
+        let x = q.variable(kind(a, ty)?, &wire);
+        let admitted = q.domain(a, ty, &x)?;
+        let accepted = q.domain(b, ty, &x)?;
+        q.inputs.push(admitted);
+        q.domains.push(accepted);
+        if i >= start {
+            env.insert(format!("{binding}{}", &path["value".len()..]), x.clone());
+            before.push(x);
+        }
     }
+
+    let (mut fields, safe) = induction::saved_values(b, &mut q, &env, payload)?;
     let mut after = vec![];
-    let mut valid = vec![];
-    let mut seen = 0;
-    for (field, old_value) in fields.iter().zip(&before) {
-        let value = match writes.iter().find(|(key, _)| *key == field.name) {
-            Some((_, e)) => {
-                seen += 1;
-                q.expr(b, &env, e, 0)?
-            }
-            None if partial => old_value.clone(),
-            None => return Err(format!("Missing field {}", field.name)),
-        };
-        valid.push(q.domain(b, &field.ty.name, &value)?);
-        after.push(value);
+    let mut valid = vec![safe];
+    for (path, ty) in &layout.leaves[start..] {
+        let x = fields
+            .remove(path)
+            .ok_or_else(|| format!("Missing field {path}"))?;
+        valid.push(q.domain(b, ty, &x)?);
+        after.push(x);
     }
-    ensure(seen == writes.len(), "Unknown or duplicate migration field")?;
+    ensure(fields.is_empty(), "Unexpected migration fields")?;
     q.finish(Subject::Migration(tag), valid, &before, &after)
 }

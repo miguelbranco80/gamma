@@ -243,7 +243,14 @@ fn plan(left: &Input, right: &Input) -> Check<(Vec<String>, Vec<String>)> {
             .ok_or_else(|| format!("Missing migration for {tag}"))?;
         if let Err(why) = copy(a, old, b, new, arm) {
             let reason = format!("{tag} on line {}. {why}", arm.line);
-            let query = scalar::migration::query(a, b, old, arm)
+            let source = right.release.original.as_deref().ok_or("Missing source migration")?;
+            let original = source
+                .migrations
+                .iter()
+                .find(|m| m.to_ver == to)
+                .and_then(|m| m.arms.iter().find(|s| s.from_tag == *tag))
+                .ok_or("Missing original arm")?;
+            let query = scalar::migration::query(a, source, old, original)
                 .map_err(|detail| format!("{reason}. {detail}"))?;
             checks.push(format!(
                 r#"{{"reason":{},"query":{query}}}"#,

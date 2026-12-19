@@ -5642,7 +5642,7 @@ still takes knowledge of the service.
 
 ### Can an upgrade calculate the same saved value?
 
-With Z3 installed, `node --test scripts/refine-migration.test.mjs` also checks [computed migrations](../../compiler/src/refine/scalar/migration.rs). A bounded count can be replaced with `(count + 1) - 1`. Removing its upper bound can invalidate the first addition. We require a nonempty starting domain and check every evaluated intermediate operation. The proof trusts the checked scalar translation, the generated reader and Z3.
+With Z3 installed, `node --test scripts/refine-migration.test.mjs` also checks [computed migrations](../../compiler/src/refine/scalar/migration.rs). A bounded count can be replaced with `(count + 1) - 1`. Removing its upper bound can invalidate the first addition. We require a nonempty starting domain and check every evaluated intermediate operation. The proof trusts the checked scalar translation, the generated reader and Z3. The same suite updates a reading inside two imported records. It swaps the readings, removes the upper bound on just one type and triggers division by zero on the last reading. A [Payout test](core-upgrade-standalone.test.mjs) distinguishes a typed example from an earlier commit that actually reached the fourth wait.
 
 For a different edit the public view still says pending immediately after migration, but on settlement the filing ID can change. A second edit can divide by zero. The ordinary sample missed both. Each failed the saved field obligation at 12,345. A generated snapshot satisfying the old type need not be reachable. The [experiment](../../scripts/refine-migration.test.mjs) also starts an actual ticket at that number and independently checks the changed filing and rollback.
 

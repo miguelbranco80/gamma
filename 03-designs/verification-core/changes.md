@@ -87,6 +87,8 @@ The [standalone comparison](../../compiler/bin/core/restart-standalone.mjs) also
 
 Running both programs with `--temporal --monotone-time --fifo 2` reaches all three Payout situations above in SQLite. The old model contributes the repeated-attempt runs and the queued approvals. With an edited migration that resets the counter only at four, a [single continuation](../../journal/2026-12-19-sixth-command-after-migration.md) exposes an extra scheduled wake. The candidate issues a sixth payout at that wake. The earlier program had stopped. Evidence for the new program starting from scratch remains scoped to that entry condition.
 
+The [computed frame check](../../compiler/src/refine/scalar/migration.rs) now asks the shared expression evaluator about a complete declared layout, including imported records. On the same edit it finds `value.attempts` changing from 4 to 1. This second result concerns all admitted old snapshots. It needs no earlier execution, and cannot establish that the bank call occurred.
+
 ## What can be automated in CI?
 
 Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.
