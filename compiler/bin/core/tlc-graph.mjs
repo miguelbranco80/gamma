@@ -6,17 +6,19 @@ import { validateCycle } from "./fair.mjs";
 
 function identify(g,label) {
   const fields = {};
+  const names = g.variables ?? ["pc","work","online","last","band","inbox"];
+  const encode = g.key ?? key;
   const vars = label.trim().split("/\\").map(v=>v.trim()).filter(Boolean);
-  requireThat(vars.length === 6,"Incomplete TLC state");
+  requireThat(vars.length === names.length,"Incomplete TLC state");
   for (const line of vars) {
-    const m = /^(pc|work|online|last|band|inbox) = (\d+|TRUE|FALSE|<<[\d,\s]*>>)$/.exec(line);
-    requireThat(m && !Object.hasOwn(fields,m[1]),"Unexpected TLC field");
+    const m = /^(\w+) = (\d+|TRUE|FALSE|<<[\d,\s]*>>)$/.exec(line);
+    requireThat(m && names.includes(m[1]) && !Object.hasOwn(fields,m[1]),"Unexpected TLC field");
     const value = m[2];
     fields[m[1]] = value.startsWith("<<") ? JSON.parse("["+value.slice(2,-2)+"]") :
       value === "TRUE" ? true : value === "FALSE" ? false : Number(value);
   }
-  const index = g.seen.get(key(fields));
-  requireThat(index !== undefined,"TLC reached a different state "+key(fields));
+  const index = g.seen.get(encode(fields));
+  requireThat(index !== undefined,"TLC reached a different state "+encode(fields));
   return index;
 }
 
@@ -79,5 +81,5 @@ export function counterexample(g,property,log) {
     ids.push(identify(g,body.join("\n")));
   }
   validateCycle(g,property,ids,loop,actions);
-  return {loop,trace:ids.map((id,i)=>({vertex:id,...describeState(g,id),next:actions[i]}))};
+  return {loop,trace:ids.map((id,i)=>({vertex:id,...(g.describe ?? describeState)(g,id,actions[i]),next:actions[i]}))};
 }

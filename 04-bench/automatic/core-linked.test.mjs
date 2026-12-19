@@ -7,6 +7,8 @@ import { response } from "../../compiler/bin/core/fair.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { exercise } from "../../compiler/bin/core/pair-search.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
+import { renderLinked } from "../../compiler/bin/core/linked-tla.mjs";
+import { checkModel,interpret } from "../../compiler/bin/core/temporal.mjs";
 import { linked } from "../../compiler/bin/core/linked.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { gamma,fixture } from "./choice-cases.mjs";
@@ -132,4 +134,38 @@ test("an immediate second request reuses the caller address and goes to the back
   assert.notEqual(p.route[1],r.route[1]);
   assert.notEqual(q.route[1],s.route[1]);
   assert.deepEqual(answers[0].tickets.filter(t=>!Object.hasOwn(t,"answer")).map(t=>t.route),[q.route,r.route]);
+});
+
+test("TLC must agree on both endpoints, every store transition and conditional progress",async t=>{
+  for (const [x,y,answers] of [
+    [task,writer,["holds","counterexample","holds","holds","holds"]],
+    [publish,indexer,["holds","counterexample","counterexample","counterexample","counterexample"]]
+  ]) {
+    const {g} = await programs(x,y);
+    const code = renderLinked(g), {dir} = fixture(t,"");
+    const model = checkModel(g,code,dir);
+    assert.deepEqual(model.results.map(q=>q.status),answers);
+    for (const p of model.results) {
+      assert.deepEqual(p.graph,{initial:1,nodes:g.states.length,edges:g.count});
+      assert.ok(p.pending > 0);
+      if (p.trace) {
+        assert.ok(p.trace.some(v=>v.actor === "worker" && v.action === "Flush"));
+        assert.ok(p.trace.slice(p.loop).every(v=>v.queue.length > 0));
+      }
+    }
+    if (x === task) {
+      const log = readFileSync(join(dir,"Answers.log"),"utf8");
+      const dot = readFileSync(join(dir,"Graph.dot"),"utf8");
+      const p = g.claims[1];
+      assert.throws(()=>interpret(g,p,log.replace("Checking 2 branches","Checking 1 branches"),13,dot),
+        /Incomplete temporal run/);
+      assert.throws(()=>interpret(g,p,log,13,dot.replace('label="Crash"','label="Reopen"')),/Unexpected TLC action/);
+      // Removing an assumption changes the verdict without removing a single edge.
+      assert.throws(()=>checkModel({...g,claims:[g.claims[3]]},
+        code.replace("WithService == Spec /\\ SF_vars(Delivered)","WithService == Spec")),
+        /Temporal verdict disagreement/);
+      assert.throws(()=>checkModel({...g,claims:[g.claims[0]]},
+        code.replace("n == Head(queue)","n == queue[Len(queue)]")),/Incomplete temporal run|different state/);
+    }
+  }
 });

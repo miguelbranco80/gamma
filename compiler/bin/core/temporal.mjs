@@ -21,9 +21,10 @@ import { compareGraph,counterexample } from "./tlc-graph.mjs";
 
 export function interpret(g,property,log,status,dot) {
   const result = tlcSummary(log,status);
-  const count = log.match(/Checking temporal properties for the complete state space with ([\d,]+) total distinct states/);
+  const count = log.match(/Checking (?:(\d+) branches of )?temporal properties for the complete state space with ([\d,]+) total distinct states/);
   const complete = log.includes("Finished checking temporal properties") &&
-    log.includes("0 states left on queue.") && Number(count?.[1].replaceAll(",","")) === result.states;
+    log.includes("0 states left on queue.") && Number(count?.[1] ?? 1) === (g.branches ?? 1) &&
+    Number(count?.[2].replaceAll(",","")) === result.states*(g.branches ?? 1);
   const violation = status === 13 && log.includes("Error: Temporal property "+property.name+" was violated.") &&
     log.includes("Error: The following behavior constitutes a counter-example:") &&
     (log.match(/^Error:/gm) ?? []).length === 2;
@@ -51,11 +52,11 @@ export function checkModel(g,source,out) {
     const module = archive("Core.tla",source);
     writeFileSync(join(dir,module.file),source);
     let version,graph;
-    const results = [], tasks = properties(g.table,g.fifo);
+    const results = [], tasks = g.claims ?? properties(g.table,g.fifo);
     requireThat(tasks.length <= 24,"Too many temporal claims");
     for (const property of tasks) {
-      const label = (property.assumeAnswer ? "Fair_" : "")+property.name;
-      const cfg = config(property.name,property.assumeAnswer);
+      const label = (property.service ? "Service_" : property.assumeAnswer ? "Fair_" : "")+property.name;
+      const cfg = config(property.name,property.assumeAnswer,property.service);
       const input = archive(label+".cfg",cfg);
       writeFileSync(join(dir,input.file),cfg);
       const args = ["-XX:+UseParallelGC","-Xmx512m","-cp",jar,"tlc2.TLC","-workers","1",

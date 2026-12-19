@@ -86,9 +86,11 @@ function responses(g,p) {
   }));
 }
 
-function describe(g,i) {
+function describe(g,i,action) {
   const s = g.states[i];
+  const step = g.labels.find(k=>k?.name === action);
   return {online:s.online,queue:s.queue,assigned:s.assigned,turn:s.turn,declined:s.declined,
+    ...(step && {actor:step.actor ? "caller-"+step.actor : "worker",action:step.action}),
     tasks:s.tasks.map(id=>id ? describeState(g.task.g,id-1) : null),
     worker:s.worker ? describeState(g.writer.g,s.worker-1) : null};
 }

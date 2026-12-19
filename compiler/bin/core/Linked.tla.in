@@ -1,0 +1,102 @@
+----------------------------- MODULE Core -----------------------------
+EXTENDS Naturals, Sequences, FiniteSets
+
+\* Local schedules supply possible decisions and transport actions.
+\* This module constructs the shared store and all interleavings.
+@ENDPOINTS@
+
+VARIABLES tasks, worker, queue, assigned, turn, declined, online
+vars == <<tasks, worker, queue, assigned, turn, declined, online>>
+Addresses == 1..2
+Caller(n) == Clients[tasks[n]+1]
+Batch == Workers[worker+1]
+Post(q, n, step) == IF step.post THEN Append(q, n) ELSE q
+Retire(step) == IF Workers[step.dest+1].done THEN 0 ELSE step.dest
+
+Init ==
+  /\ tasks = <<0, 0>> /\ worker = 0
+  /\ queue = <<>> /\ assigned = 0
+  /\ turn = FALSE /\ declined = FALSE /\ online = TRUE
+
+Crash ==
+  /\ online /\ online' = FALSE
+  /\ ~(worker = 0 /\ \A n \in Addresses : tasks[n] = 0 \/ Caller(n).done)
+  /\ tasks' = [n \in Addresses |-> Caller(n).crash]
+  /\ worker' = Batch.crash
+  /\ UNCHANGED <<queue, assigned, turn, declined>>
+
+Reopen ==
+  /\ ~online /\ online' = TRUE
+  /\ tasks' = [n \in Addresses |-> Caller(n).reopen]
+  /\ worker' = Batch.reopen
+  /\ UNCHANGED <<queue, assigned, turn, declined>>
+
+\* A local resume is absent from ordinary caller actions.
+RunCaller(n, r) ==
+  /\ ~(~online /\ tasks[n] = 0)
+  /\ tasks' = [tasks EXCEPT ![n] = r.dest]
+  /\ queue' = Post(queue, n, r)
+  /\ UNCHANGED <<worker, assigned, turn, declined, online>>
+
+\* A flush chooses a start for the exact size of the pending prefix.
+\* Later posts never change that assignment.
+Eligible(r) ==
+  IF worker = 0 THEN online /\ Len(queue) > 0 /\ r.width = Len(queue)
+  ELSE TRUE
+Size == IF worker = 0 THEN Len(queue) ELSE assigned
+RunWorker(r) ==
+  /\ worker' = Retire(r) /\ assigned' = Size
+  /\ UNCHANGED <<tasks, queue, turn, declined, online>>
+
+Publish(r) ==
+  /\ Size > 0 /\ r.reply
+  /\ LET n == Head(queue) IN
+       \E a \in Caller(n).resume :
+         /\ tasks' = [tasks EXCEPT ![n] = a.dest]
+         /\ queue' = Post(Tail(queue), n, a)
+  /\ worker' = Retire(r) /\ assigned' = Size - 1
+  /\ turn' = ~turn /\ UNCHANGED <<declined, online>>
+
+\* A failed verification or failed resume leaves all durable data intact.
+\* Track attempts so scheduling a result need never imply its acceptance.
+Decline ==
+  /\ declined' = ~declined
+  /\ UNCHANGED <<tasks, worker, queue, assigned, turn, online>>
+
+Act(k) ==
+  LET n == Actions[k].actor IN
+    IF n = 0
+    THEN \E r \in Batch.steps :
+         /\ r.kind = Actions[k].kind /\ Eligible(r)
+         /\ IF r.reply THEN Publish(r) \/ Decline ELSE RunWorker(r)
+    ELSE \E r \in Caller(n).steps :
+         /\ r.kind = Actions[k].kind /\ RunCaller(n, r)
+
+Next == Crash \/ Reopen \/ (\E k \in DOMAIN Actions : Act(k)) \/ UNCHANGED vars
+Delivered == \E r \in Batch.steps : Eligible(r) /\ Publish(r)
+
+Aligned ==
+  /\ assigned <= Len(queue) /\ Len(queue) <= 2
+  /\ assigned = Batch.tickets /\ (assigned = 0) = (worker = 0)
+  /\ (worker # 0 => Batch.up = online)
+  /\ \A j \in DOMAIN queue : queue[j] \in Addresses
+  /\ \A n \in Addresses :
+       /\ Cardinality({j \in DOMAIN queue : queue[j] = n}) = IF Caller(n).waiting THEN 1 ELSE 0
+       /\ (tasks[n] # 0 /\ ~Caller(n).done => Caller(n).up = online)
+
+Spec ==
+  /\ Init /\ [][Next]_vars
+  /\ WF_vars(Reopen) /\ \A k \in FairActions : WF_vars(Act(k))
+
+WithService == Spec /\ SF_vars(Delivered)
+StableHost == <>[]online
+
+\* If the queue never empties, every head must still make progress.
+\* turn flips on publication even if the caller immediately posts again.
+Answers == StableHost =>
+  (\A b \in BOOLEAN : (Len(queue) > 0 /\ turn = b) ~> (turn # b))
+FlushReady == StableHost =>
+  (\A b \in BOOLEAN : (Len(queue) > 0 /\ worker = 0 /\ turn = b) ~> (worker # 0 \/ turn # b))
+
+@CLAIMS@
+=======================================================================

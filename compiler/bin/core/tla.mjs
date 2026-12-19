@@ -92,5 +92,5 @@ export function properties({shape},fifo=0) {
   return [...base,...base.map(q=>({...q,assumeAnswer:shape.local.operation,key:"fair/"+q.key}))];
 }
 
-export const config = (property,assumeAnswer)=>"SPECIFICATION "+(assumeAnswer ? "WithAnswers" : "Spec")+
+export const config = (property,assumeAnswer,service)=>"SPECIFICATION "+(service ? "WithService" : assumeAnswer ? "WithAnswers" : "Spec")+
   "\nINVARIANT Aligned\n"+(property ? "PROPERTY "+property+"\n" : "");
