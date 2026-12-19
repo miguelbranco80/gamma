@@ -968,3 +968,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 896. [A verdict without its reason](2026-12-19-a-verdict-without-its-reason.md) The same deferred input test passed locally after a hosted run lost the diagnostic behind an unverified result.
 897. [Admission before induction](2026-12-19-admission-before-induction.md) The same compiler export now carries the boundary rules and the checks on each path.
 898. [One request cannot answer twice](2026-12-19-one-request-cannot-answer-twice.md) A failed replay changed the runtime relation shared by search and proof.
+899. [Two commits in one pump](2026-12-19-two-commits-in-one-pump.md) A deadline mutation forced replay to distinguish issuing a command from dispatching it.

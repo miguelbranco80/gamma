@@ -37,6 +37,8 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
         if (witness) {
           requireThat(instanceId === id, "Unexpected second machine in a single-party replay");
           witness.states.push(stateValue === undefined ? { tag:stateTag } : { tag:stateTag, value:stateValue });
+          // Read committed SQL before the pump can start another transaction.
+          witness.afterCommit?.(store);
         }
         const event = phase === "Init" ? "init" : eventKind;
         const ignored = phase !== "Init" && !deferred && !Object.hasOwn(machine.source.states[before].on, event);

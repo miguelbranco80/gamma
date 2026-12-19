@@ -31,6 +31,11 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
   const suggestions = [step];
   if (Object.keys(step.derived).length)
     suggestions.unshift({ ...step,fields:{ ...step.fields,...step.derived } });
+  // Symbolic times on a decision can exceed the lifetime of an already
+  // claimed request. Also try the earliest reply. Only the actual runner
+  // can establish that this request was still outstanding.
+  if (previous && p.machine.inputs.replies.has(step.event) && step.fields.now > previous.now)
+    suggestions.unshift(...suggestions.map(s=>({ ...s,fields:{...s.fields,now:previous.now} })));
   const seen = new Set();
   for (const suggestion of suggestions) for (const input of rebootInputs(p,suggestion,previous,gaps)) {
     const key = JSON.stringify(input);
@@ -72,18 +77,30 @@ function snapshot(store) {
 
 async function confirm(p,path) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
-  const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[] };
+  const checkpoints = [];
+  const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
+    afterCommit:store=>checkpoints.push(snapshot(store)) };
   const history = [], commands = [];
-  let recorded, end, expected;
+  let recorded, end, expected, proposed, observed, followUp;
+  // Observe the value returned by the unmodified generated decision.
+  // The runner still validates and commits or rejects that very value.
+  const wrap = method => (...args) => {
+    const result = p.machine[method](...args);
+    proposed = result.outboxCmds.map(command);
+    return result;
+  };
+  const machine = { ...p.machine, init:wrap("init"), step:wrap("step") };
   const startMs = path[0].input.atMs;
   try {
     try {
-      await scriptedRun(p,async run => {
+      await scriptedRun({ ...p,machine },async run => {
         for (const item of path) {
           const { input,frame,error,rule } = item;
           const event = input.event?.kind ?? "init";
           const before = snapshot(run.store);
+          const index = checkpoints.length;
           let result;
+          proposed = undefined;
           try {
             result = await run.step(input);
           } catch (e) {
@@ -94,7 +111,7 @@ async function confirm(p,path) {
             if (input.event?.attemptId && !event.endsWith("::Expired"))
               requireThat(run.calls.some(c=>c.attemptId === input.event.attemptId &&
                 c.claimGen === input.event.claimGen && c.kind === event.split("::")[0]),"Missing handoff");
-            history.push({ input:fired, error, rule, rolledBack:true });
+            history.push({ input:fired, error, rule, rolledBack:true, ...(proposed && { proposed }) });
             expected = error;
             recorded = { result:rule ? "refused" : "failed",error,rule };
             throw e;
@@ -103,9 +120,20 @@ async function confirm(p,path) {
           const [step] = result.steps;
           commands.push(...item.commands);
           end = snapshot(run.store);
-          requireThat(result.steps.length === 1 && !step.ignored && !step.deferred &&
-            step.event === event && step.atMs === input.atMs && same(end.current?.state,frame.state) &&
-            same(end.commands,commands),"Different committed decision or command history");
+          // A single pump can commit a timer reaction, then a second
+          // transaction for immediate expiry. Observe the requested cut.
+          // A FIFO replay inside the same transaction has no such cut.
+          const cut = checkpoints[index];
+          const extra = result.steps.slice(1);
+          requireThat(step && !step.ignored && !step.deferred &&
+            step.event === event && step.atMs === input.atMs && same(cut?.current?.state,frame.state) &&
+            same(cut.commands,commands),"Different committed decision or command history");
+          if (extra.length) {
+            requireThat(item === path.at(-1) && extra.every(e => e.phase === "Step") &&
+              end.current.version > cut.current.version,"Unmodeled steps in one transaction");
+            observed = cut;
+            followUp = { trace:extra, state:end.current.state, commands:end.commands, pending:end.pending };
+          }
           history.push({ input:{atMs:input.atMs,...result.delivered}, state:step.state, issued:item.commands.length });
         }
         recorded = { result:"committed" };
@@ -116,8 +144,9 @@ async function confirm(p,path) {
     const store = new SqliteGammaStore({ dbPath:witness.dbPath,bootId:"check",nowMs:()=>history.at(-1).input.atMs });
     try { requireThat(same(snapshot(store),end),"History changed on reopen"); }
     finally { store.close(); }
-    return { ...recorded, history, state:end.current?.state, pending:end.pending, commands:end.commands,
-      timers:end.timers,reopened:true,reboots:witness.reboots };
+    const result = observed ?? end;
+    return { ...recorded, history, state:result.current?.state, pending:result.pending, commands:result.commands,
+      timers:result.timers,reopened:true,reboots:witness.reboots, ...(followUp && {followUp}) };
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 

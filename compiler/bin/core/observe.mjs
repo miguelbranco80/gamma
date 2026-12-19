@@ -1,0 +1,139 @@
+// Composition by disjoint registers. Every monitor sees every enabled
+// step, in order, including repeated commands inside one decision.
+import { and } from "../model/induction-logic.mjs";
+import { requireThat, wireKey } from "../model/load.mjs";
+import { choose, eq, fields, implies, not } from "./graph.mjs";
+import { committed } from "./questions.mjs";
+
+export function together(...observers) {
+  const registers = {};
+  for (const o of observers) for (const [k,v] of Object.entries(o.registers)) {
+    requireThat(!Object.hasOwn(registers,k),"Overlapping observers");
+    registers[k] = v;
+  }
+  return {
+    registers,
+    facts:s=>observers.flatMap(o=>o.facts(s)),
+    move(edge,pre,fresh) {
+      const all = { updates:{}, observations:[] };
+      for (const o of observers) {
+        const { updates,observations = [] } = o.move(edge,pre,fresh);
+        for (const [k,v] of Object.entries(updates)) {
+          requireThat(Object.hasOwn(o.registers,k),"Observer wrote outside its registers");
+          all.updates[k] = v;
+        }
+        all.observations.push(...observations);
+      }
+      return all;
+    },
+    questions:model=>observers.flatMap(o=>o.questions(model))
+  };
+}
+
+export function collect(model,descriptions) {
+  const queries = new Map(descriptions.map(d=>[d.id,{ ...d,cases:[] }]));
+  requireThat(queries.size === descriptions.length,"Duplicate monitor question");
+  for (const step of model.steps) for (const { id,good,when } of step.observations) {
+    const q = queries.get(id);
+    if (q) q.cases.push(committed(step,good,when));
+  }
+  return [...queries.values()];
+}
+
+// Compare fields across issues, retaining the first command independently
+// of the machine's mutable data. A regularity alone is not an owner rule.
+export function issues(graph,operation,windowMs) {
+  const sends = graph.edges.flatMap(e=>e.r.sends.filter(s=>s.operation === operation));
+  requireThat(sends.length && graph.world.remote.has(operation),"No remote issues of " + operation);
+  const shape = Object.assign({},...sends.map(s=>s.shape));
+  if (sends.some(s=>"safeUntil" in s)) shape.safeUntil = "Instant";
+  if (windowMs !== undefined) requireThat(Number.isSafeInteger(windowMs) && windowMs > 0 && shape.safeUntil,
+    "Expected a positive window on an operation with a cutoff");
+  const id = key => "issue/" + operation + "/" + key;
+  const first = key => "@" + id(key), seen = first("seen");
+  const registers = { [seen]:{type:"Bool",initial:"false"} };
+  const descriptions = [];
+  const ask = (key,label,kind,quantifier="every") => descriptions.push({
+    id:id(key), label, operation, kind, quantifier, field:key,
+    ...(key === "window" && { windowMs })
+  });
+  ask("repeat","can issue " + operation + " twice","repeat","some");
+  for (const [key,type] of Object.entries(shape)) {
+    registers[first(key)] = { type };
+    ask(key,operation + " keeps " + key,"stable");
+  }
+  if (shape.safeUntil) ask("before",operation + " issues before the original cutoff","before");
+  if (windowMs) ask("window",operation + " starts with the requested window","window");
+
+  function facts(state) {
+    const guesses = [true,false].map(b=>({ a:seen,op:"==",b }));
+    for (const [key,type] of Object.entries(shape)) {
+      for (const [field,t] of Object.entries({ ...graph.plan.context,...fields(state) })) {
+        if (t !== type || field.includes("#")) continue;
+        const a = first(key);
+        guesses.push({ name:a+" = "+field,
+          test:v=>implies(v[seen],eq(v[a],v[field])) });
+      }
+    }
+    return guesses;
+  }
+  function move({ h,r },pre,fresh) {
+    const updates = {}, observations = [];
+    let prior = pre[seen];
+    for (const s of r.sends) if (s.operation === operation) {
+      const retry = and([s.when,prior]);
+      observations.push({ id:id("repeat"),when:retry,good:"true" });
+      for (const [key,type] of Object.entries(shape)) {
+        const k = first(key), old = updates[k] ?? pre[k];
+        const value = key === "safeUntil" ? s.safeUntil : s.fields[key];
+        observations.push({ id:id(key),when:retry,good:value ? eq(value,old) : null });
+        if (key === "safeUntil") {
+          observations.push({ id:id("before"),when:s.when,
+            good:value ? `(< ${h.vars.now} ${choose(prior,old,value)})` : null });
+          if (windowMs) observations.push({ id:id("window"),when:and([s.when,not(prior)]),
+            good:value ? eq(value,`(+ ${h.vars.now} ${windowMs})`) : null });
+        }
+        updates[k] = choose(and([s.when,not(prior)]),value ?? fresh(type),old);
+      }
+      prior = choose(s.when,"true",prior);
+      updates[seen] = prior;
+    }
+    return { updates,observations };
+  }
+  return { registers,facts,move,questions:model=>collect(model,descriptions) };
+}
+
+function value(command,key) {
+  if (key === "safeUntil") return command.safeUntilMs;
+  return key.split(".").slice(1).reduce((v,k)=>v?.[wireKey(k)],command.payload);
+}
+
+// Use actual SQL commands for a publication. Proposals rejected by an
+// executable contract are distinct evidence, even for the same command.
+export function issueObservation(question,result) {
+  const records = [];
+  let offset = 0;
+  for (const step of result.history) {
+    const added = result.commands.slice(offset,offset+(step.issued ?? 0));
+    offset += added.length;
+    for (const command of [...added,...(step.proposed ?? [])])
+      if (command.kind === question.operation)
+        records.push({command,at:step.input.atMs,proposed:!!step.proposed});
+  }
+  if (!records.length) return;
+  const first = records[0], { field,kind } = question;
+  const where = i => records[i].proposed ? "proposal" : "publication";
+  if (kind === "repeat") return records.length >= 2 ? { holds:true,stage:where(1) } : undefined;
+  if (kind === "window") return {
+    holds:first.command.safeUntilMs === first.at + question.windowMs, stage:where(0)
+  };
+  if (kind === "before") {
+    const i = records.findIndex(r=>r.at >= first.command.safeUntilMs);
+    return i < 0 ? undefined : { holds:false,stage:where(i),cutoff:first.command.safeUntilMs,at:records[i].at };
+  }
+  if (kind === "stable" && records.length > 1) {
+    const original = value(first.command,field);
+    const i = records.findIndex(r=>value(r.command,field) !== original);
+    if (i >= 0) return { holds:false,stage:where(i),original,changed:value(records[i].command,field) };
+  }
+}

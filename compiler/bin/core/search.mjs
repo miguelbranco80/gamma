@@ -94,7 +94,6 @@ function unroll(model,question,length,dist,options) {
       const { h } = node;
       if ((h.from === null) !== (i === 0)) continue;
       if (!target && !(dist.get(step.r.to) < remaining)) continue;
-      if (!options.crashes && h.event?.endsWith("::UncertainCrash")) continue;
       const conditions = [eq(control(i),tags.get(h.from)),eq(choice,a),at(test,i),eq(time(i),at(h.vars.now,i))];
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
       if (i === 0) {
@@ -173,8 +172,7 @@ export function* search(model,question,limits,stats) {
   depths.add(limits.steps);
   for (const depth of depths) {
     // Prefer short, on-time witnesses. Widen clocks on the last pass.
-    const profiles = depth === limits.steps ? [{ crashes:true },{ anyStart:true, late:true, crashes:true }] :
-      [{ crashes:true }];
+    const profiles = depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
     for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
       const built = unroll(model,question,depth,dist,options);

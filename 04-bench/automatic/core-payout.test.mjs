@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { load } from "../../compiler/bin/core/load.mjs";
 import { policy, sent } from "../../compiler/bin/core/policy.mjs";
+import { issueObservation, issues, together } from "../../compiler/bin/core/observe.mjs";
 import { prove } from "../../compiler/bin/core/proof.mjs";
 import { questions, solve } from "../../compiler/bin/core/questions.mjs";
 import { executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
@@ -84,4 +85,60 @@ test("dropping retries keeps the proof but excludes the requested fifth issue",a
   const { status } = await check(edit(t,"p.attempts >= 5","p.attempts >= 1"));
   assert.equal(status("payment_limit"),"proved");
   assert.equal(status("fifth_payment_request"),"excluded");
+});
+
+const windowMs = 6 * 86400000;
+
+async function monitor(file,field) {
+  const { graph,declarations } = load(gamma,file,owner);
+  const first = issues(graph,op,windowMs);
+  const obs = field ? first : together(first,policy(graph,declarations));
+  const { model } = prove(graph,obs);
+  const qs = questions(model,obs.questions(model));
+  const { rows } = solve(model,qs);
+  if (!field) return rows;
+  const q = qs.find(x=>x.field === field);
+  assert.equal(rows.find(x=>x.id === q.id).status,"possible");
+  const p = await executable(gamma,file,graph.plan);
+  const result = await replay(p,model,q,o=>issueObservation(q,o)?.holds === false);
+  assert.ok(result.observed,JSON.stringify(result));
+  return { failure:issueObservation(q,result.observed),actual:result.observed };
+}
+
+test("the first instruction supplies the clock and identity for every later issue",async () => {
+  const rows = await monitor(payout);
+  for (const field of ["sent.key","sent.token.req","sent.amount","window","before","safeUntil"])
+    assert.equal(rows.find(r=>r.field === field).status,"proved",field);
+  assert.equal(rows.find(r=>r.field === "repeat").status,"possible");
+  assert.equal(rows.find(r=>r.label === "payment_limit").status,"proved");
+});
+
+test("a substituted retry key reaches the executable veto without publishing another payment",async t => {
+  const file = edit(t,"p.token, amount, p.key,","p.token, amount, req,");
+  const {actual,failure} = await monitor(file,"sent.key");
+  assert.equal(failure.stage,"proposal");
+  assert.equal(failure.original,"payout:"+failure.changed);
+  assert.equal(actual.rule.name,"authorized_payment");
+  assert.equal(actual.history.at(-1).rolledBack,true);
+  assert.equal(actual.commands.filter(c=>c.kind === op).length,1);
+  assert.equal(actual.timers.at(-1).status,"Active");
+});
+
+test("moving the cutoff actually publishes a different instruction",async t => {
+  const file = edit(t,"safe_until: p.safe_until)","safe_until: p.safe_until + 1s)");
+  const {actual,failure} = await monitor(file,"safeUntil");
+  assert.equal(failure.stage,"publication");
+  assert.equal(failure.changed-failure.original,1000);
+  assert.ok(actual.commands.filter(c=>c.kind === op).length >= 2);
+});
+
+test("issuing at equality and expiring before handoff are two commits in one pump",async t => {
+  const file = edit(t,"on RetryNow =>\n      if now >=","on RetryNow =>\n      if now >");
+  const { actual,failure } = await monitor(file,"before");
+  assert.equal(failure.stage,"publication");
+  assert.equal(failure.at,failure.cutoff);
+  assert.equal(actual.state.tag,"Paying");
+  assert.equal(actual.followUp.trace[0].event,op+"::Expired");
+  assert.equal(actual.followUp.state.tag,"NeedsReconciliation");
+  assert.deepEqual(actual.followUp.commands,actual.commands);
 });
