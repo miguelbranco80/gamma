@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { copyFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { load } from "../../compiler/bin/core/load.mjs";
+import { policy, sent } from "../../compiler/bin/core/policy.mjs";
+import { prove } from "../../compiler/bin/core/proof.mjs";
+import { questions, solve } from "../../compiler/bin/core/questions.mjs";
+import { executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
+import { fixture, gamma } from "./choice-cases.mjs";
+
+const app = join(import.meta.dirname,"../exp2-payout");
+const payout = join(app,"payout.gamma"), owner = join(app,"payout.policy");
+const op = "Bank.bank_payout";
+
+function edit(t,old,value) {
+  const source = readFileSync(payout,"utf8");
+  assert.equal(source.split(old).length,2);
+  const { dir,file } = fixture(t,source.replace(old,value));
+  copyFileSync(join(app,"approval.gamma"),join(dir,"approval.gamma"));
+  return file;
+}
+
+async function check(file) {
+  const { graph,declarations } = load(gamma,file,owner);
+  const obs = policy(graph,declarations);
+  const { model, proof } = prove(graph,obs);
+  assert.equal(proof.expected.length,graph.edges.length);
+  const qs = questions(model,obs.questions(model));
+  const { rows } = solve(model,qs);
+  const p = await executable(gamma,file,graph.plan);
+  async function execute(label) {
+    const q = qs.find(q=>q.label === label);
+    const result = await replay(p,model,q,x=>matches(p,q,x));
+    assert.ok(result.observed,JSON.stringify({label,...result}));
+    return { actual:result.observed, answer:observation(p,q,result.observed), q };
+  }
+  return { model,p,rows,execute,status:label=>rows.find(r=>r.label === label).status };
+}
+
+test("prove the ceiling and reach each of the owner's five witnesses in a reopened store",async () => {
+  const { model,p,rows,execute } = await check(payout);
+  const safety = rows.filter(q=>q.kind === "invariant");
+  assert.equal(safety.length,12);
+  for (const q of safety) assert.equal(q.status,"proved",q.label);
+  assert.equal(rows.filter(q=>q.kind === "liveness" && q.status === "open").length,4);
+  for (const tag of ["Paying","Reconciling","RetryWait"]) {
+    const state = model.states.get(tag);
+    assert.ok(state.facts.some(f=>f.a === sent(op) && f.op === "==" && f.b === "saved.attempts" && !f.shift));
+    if (tag === "RetryWait") assert.ok(state.facts.some(f=>f.a === sent(op) && f.op === "<=" && f.b === 4));
+  }
+  const witnesses = rows.filter(q=>q.kind === "witness");
+  assert.equal(witnesses.length,5);
+  for (const { label,status } of witnesses) {
+    assert.equal(status,"possible");
+    const { actual,answer,q } = await execute(label);
+    assert.equal(answer.holds,true);
+    assert.ok(actual.reopened);
+    if (label === "retry_after_crash") assert.ok(actual.reboots.some(x=>x.kind === op));
+    if (label === "fifth_payment_request") {
+      const writes = actual.commands.filter(c=>c.kind === op);
+      assert.equal(writes.length,5);
+      assert.equal(new Set(writes.map(c=>c.attemptId)).size,5);
+      assert.equal(new Set(writes.map(c=>c.payload.key)).size,1);
+      assert.equal(new Set(writes.map(c=>c.safeUntilMs)).size,1);
+      // Keep the checkpoint but remove a real issue. The claim must fail.
+      const shortened = { ...actual,commands:actual.commands.filter(c=>c!==writes[0]) };
+      assert.equal(matches(p,q,shortened),false);
+    }
+  }
+});
+
+test("a reset counter cannot hide the sixth committed command",async t => {
+  const { status,execute } = await check(edit(t,"p.attempts + 1","1"));
+  assert.equal(status("payment_limit"),"possible");
+  const { actual,answer } = await execute("payment_limit");
+  assert.equal(answer.holds,false);
+  assert.ok(answer.atoms[0].observed >= 6);
+  assert.equal(actual.state.value.attempts,1);
+  assert.ok(actual.commands.filter(c=>c.kind === op).length >= 6);
+});
+
+test("dropping retries keeps the proof but excludes the requested fifth issue",async t => {
+  const { status } = await check(edit(t,"p.attempts >= 5","p.attempts >= 1"));
+  assert.equal(status("payment_limit"),"proved");
+  assert.equal(status("fifth_payment_request"),"excluded");
+});

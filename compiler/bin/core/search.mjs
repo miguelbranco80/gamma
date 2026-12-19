@@ -168,9 +168,14 @@ export function* search(model,question,limits,stats) {
   const dist = distances(model.steps,question);
   const shortest = dist.get(null);
   if (!shortest || shortest > limits.steps) return;
-  const depths = new Set([shortest,Math.min(shortest+2,limits.steps),limits.steps]);
+  const depths = new Set([shortest]);
+  for (let d=Math.max(4,shortest*2); d<limits.steps; d*=2) depths.add(d);
+  depths.add(limits.steps);
   for (const depth of depths) {
-    for (const options of [{}, { anyStart:true, late:true, crashes:true }]) {
+    // Prefer short, on-time witnesses. Widen clocks on the last pass.
+    const profiles = depth === limits.steps ? [{ crashes:true },{ anyStart:true, late:true, crashes:true }] :
+      [{ crashes:true }];
+    for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
       const built = unroll(model,question,depth,dist,options);
       stats.queries++;

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ContractError, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "../model/compare-rules.mjs";
 import { advance } from "../model/decision-model.mjs";
+import { endpoints, evaluate } from "../model/witness-condition.mjs";
 import { same, requireThat } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { fault, valid, rebootInputs } from "../model/source-inputs.mjs";
@@ -21,7 +22,7 @@ export async function executable(compiler,file,plan) {
   const p = await enforcedProgram(compiler,file,await enforcedProgram(compiler,file));
   requireThat(p.info.digest === plan.digest,"Program changed before replay");
   // Views are an independent observation, never a premise for commit.
-  return { ...p,views:{} };
+  return { ...p,views:{},readViews:p.views,linear:plan.resources?.types };
 }
 
 function* realize(p,steps,stats,limits,gaps,history = []) {
@@ -64,7 +65,9 @@ function snapshot(store) {
     FROM outbox WHERE instance_id=? ORDER BY attempt_id`).all(id);
   const timers = store.db.prepare(`SELECT timer_id AS timerId, name, due_at_ms AS due, status
     FROM timers WHERE instance_id=? ORDER BY timer_id`).all(id).map(r=>({...r}));
-  return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), timers };
+  const pending = store.db.prepare(`SELECT kind FROM outbox WHERE instance_id=?
+    AND status IN ('Pending','Dispatched') ORDER BY attempt_id`).all(id).map(r=>r.kind);
+  return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), pending, timers };
 }
 
 async function confirm(p,path) {
@@ -113,8 +116,27 @@ async function confirm(p,path) {
     const store = new SqliteGammaStore({ dbPath:witness.dbPath,bootId:"check",nowMs:()=>history.at(-1).input.atMs });
     try { requireThat(same(snapshot(store),end),"History changed on reopen"); }
     finally { store.close(); }
-    return { ...recorded, history, commands:end.commands,timers:end.timers,reopened:true,reboots:witness.reboots };
+    return { ...recorded, history, state:end.current?.state, pending:end.pending, commands:end.commands,
+      timers:end.timers,reopened:true,reboots:witness.reboots };
   } finally { rmSync(dir,{recursive:true,force:true}); }
+}
+
+// Interpret the complete owner question from the committed checkpoint
+// and SQL rows. No inferred facts or monitor registers are read here.
+export function observation(p,question,result) {
+  if (result.result !== "committed" || !result.state) return;
+  const read = { ...p,views:p.readViews };
+  const trace = result.history.map(({input})=>({
+    input, phase:input.init ? "Init" : "Step", event:input.event?.kind ?? "init"
+  }));
+  return evaluate(question.term,{
+    ...endpoints(read,result.state),trace,pending:result.pending,sent:result.commands.map(c=>c.kind)
+  });
+}
+
+export function matches(p,question,result) {
+  const answer = observation(p,question,result);
+  return answer?.holds === (question.quantifier === "some");
 }
 
 // The caller must independently identify the observation in the actual
