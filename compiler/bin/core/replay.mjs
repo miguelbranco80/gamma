@@ -37,7 +37,8 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
   if (previous && p.machine.inputs.replies.has(step.event) && step.fields.now > previous.now)
     suggestions.unshift(...suggestions.map(s=>({ ...s,fields:{...s.fields,now:previous.now} })));
   const seen = new Set();
-  for (const suggestion of suggestions) for (const input of rebootInputs(p,suggestion,previous,gaps)) {
+  for (const suggestion of suggestions) for (const input of rebootInputs(p,
+    limits.guide?.[i]?.adapter ? {...suggestion,adapter:true} : suggestion,previous,gaps)) {
     const key = JSON.stringify(input);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -64,7 +65,7 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
   }
 }
 
-export function snapshot(store) {
+export function snapshot(store,id = "sample") {
   const current = store.getState(id);
   // Compare the immutable command columns, including retired rows. Claim
   // generations may have advanced outside a rolled-back reaction.
@@ -78,7 +79,7 @@ export function snapshot(store) {
   return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), pending, timers };
 }
 
-async function confirm(p,path,{capture}) {
+async function confirm(p,path,{capture,cuts}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
   const checkpoints = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
@@ -150,7 +151,7 @@ async function confirm(p,path,{capture}) {
     finally { store.close(); }
     const result = observed ?? end;
     return { ...recorded, history, state:result.current?.state, pending:result.pending, commands:result.commands,
-      timers:result.timers,reopened:true,reboots:witness.reboots, ...(followUp && {followUp}), ...(capture && {prior}) };
+      timers:result.timers,reopened:true,reboots:witness.reboots, ...(followUp && {followUp}), ...(capture && {prior}), ...(cuts && {checkpoints}) };
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 

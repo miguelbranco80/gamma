@@ -2,6 +2,7 @@
 // proposes a sequence of decisions. The runner can reject it.
 import { requireThat } from "../model/load.mjs";
 import { committed } from "./questions.mjs";
+import { describeState } from "./schedule.mjs";
 
 export function routes(g) {
   const parent = new Map(), queue = [...g.starts];
@@ -25,13 +26,16 @@ export function routes(g) {
 
 export function decisions(g,path) {
   const result = [];
-  for (const {action,to} of path) {
+  for (const {action,to,from} of path) {
     if (!/^(Init|Alarm|Caller|Settle\(\d+\))$/.test(action)) continue;
     const [index,band] = g.states[to].last;
     const m = g.table.moves[index-1];
     const timer = g.table.shape.timers.find(t=>t.state === m.origin);
     const issued = m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
-    result.push({edge:m.edge,from:m.origin,event:m.event,to:m.destination,entered:m.entered,
+    const op = m.event?.endsWith("::UncertainCrash") && m.event.split("::")[0];
+    const adapter = op && describeState(g,from).calls[op] === "handed";
+    result.push({row:index,edge:m.edge,from:m.origin,event:m.event,to:m.destination,entered:m.entered,
+      ...(adapter && {adapter:true}),
       issued,...(timer && g.cells[m.from].armed && {timer,band})});
   }
   return result;
@@ -62,4 +66,25 @@ export function agrees(guide,run) {
     if (d.entered) entered = input.atMs;
   }
   return sent === run.commands.length;
+}
+
+// Expand a finite number of turns of the lasso, including the edge back
+// to its first vertex. Never infer an unbounded run from this expansion.
+export function turns(g,result,count) {
+  const {trace,loop} = result;
+  requireThat(Number.isSafeInteger(count) && count > 0 && count <= 8,"Invalid repetition count");
+  requireThat(trace && trace.length * count <= 8192,"Model prefix budget exceeded");
+  const path = [{action:"Init",to:trace[0].vertex}];
+  function append(i) {
+    const {vertex:from,next:action} = trace[i];
+    const to = trace[i+1]?.vertex ?? trace[loop].vertex;
+    requireThat(path.at(-1).to === from && g.edges[from]?.some(e=>e.to === to && e.action === action),
+      "Unmatched model step");
+    path.push({action,from,to});
+  }
+  for (let i=0;i<loop;i++) append(i);
+  const prefix = decisions(g,path).length;
+  for (let n=0;n<count;n++) for (let i=loop;i<trace.length;i++) append(i);
+  const guide = decisions(g,path);
+  return {guide,prefix,period:(guide.length-prefix)/count};
 }

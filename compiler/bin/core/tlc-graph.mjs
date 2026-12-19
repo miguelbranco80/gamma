@@ -79,5 +79,5 @@ export function counterexample(g,property,log) {
     ids.push(identify(g,body.join("\n")));
   }
   validateCycle(g,property,ids,loop,actions);
-  return {loop,trace:ids.map((id,i)=>({...describeState(g,id),next:actions[i]}))};
+  return {loop,trace:ids.map((id,i)=>({vertex:id,...describeState(g,id),next:actions[i]}))};
 }

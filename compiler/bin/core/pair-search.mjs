@@ -11,14 +11,16 @@ import { committed } from "./questions.mjs";
 import { savedPrefix } from "./batch.mjs";
 import { paired } from "./paired.mjs";
 import { search } from "./search.mjs";
+import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
 
-function sample(model,goal,bindings,stats) {
+function sample(model,goal,bindings,stats,route) {
   // This particular scenario drives one request at a time, without
   // inventing timer firings, transport crashes or concurrent requests.
   const allow = h=>!h.event || (h.event.includes("::") &&
     !/::(TimedOut|UncertainCrash|Expired)$/.test(h.event));
-  const limits = {steps:10,queries:stats.queries+4,shortest:true,allow};
+  const limits = route ? {steps:24,queries:stats.queries+2,...route} :
+    {steps:10,queries:stats.queries+4,shortest:true,allow};
   const result = search(model,goal,limits,stats,bindings).next().value;
   requireThat(result,"No bounded synchronous path to " + goal.id);
   return result;
@@ -71,7 +73,7 @@ function refusal(pair,error) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export async function exercise(task,worker,target,size=2) {
+export async function exercise(task,worker,target,size=2,route) {
   const stats = {queries:0,inconclusive:0};
   const dir = mkdtempSync(join(tmpdir(),"gamma-prefix-"));
   const scope = "synthetic replies and permissive evidence callback";
@@ -81,13 +83,16 @@ export async function exercise(task,worker,target,size=2) {
     requireThat(size === 1 || size === 2,"Expected one or two callers");
     const callers = Array.from({length:size},(_,i)=>caller(task.model,task.p,i+1,stats));
     const scripts = new Map();
+    let now = 0;
     const options = {task:task.p.machine,worker:worker.p.machine,dbPath:join(dir,"execution.db"),
-      nowMs:()=>0,verify:()=>true,
+      nowMs:()=>now,verify:()=>true,
       execute(claim) {
         const script = scripts.get(claim.instanceId);
         requireThat(script && !script.used,"Concurrent sends in sequential scenario");
         script.used = true;
         script.reply = outcome(script.step,claim);
+        if (script.reply.tag === "TimedOut") now += claim.timeoutMs;
+        requireThat(Number.isSafeInteger(now),"Unsupported clock sample");
         return script.reply;
       }
     };
@@ -115,7 +120,18 @@ export async function exercise(task,worker,target,size=2) {
     const {model} = worker;
     const end = target ?? {id:"finish",quantifier:"some",
       cases:model.steps.filter(s=>model.graph.states.get(s.r.to).terminal).map(s=>committed(s,"true"))};
-    const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats);
+    if (route) requireThat(route.guide.slice(1).every(s=>s.event.includes("::") &&
+      !s.event.endsWith("::Expired") && (!s.event.endsWith("::UncertainCrash") || s.adapter)),
+      "Paired replay needs a sequence of handoffs and adapter replies");
+    const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats,route);
+    const history = [], checkpoints = [];
+    function observe(input,image) {
+      const cut = snapshot(runner.store,batch);
+      const issued = cut.commands.length-(checkpoints.at(-1)?.commands.length ?? 0);
+      history.push({input:{atMs:now,...input},state:cut.current.state.tag,issued});
+      checkpoints.push({...cut,tickets:prefix(image).assigned.length});
+    }
+    if (route) observe({init:args},before);
     log.paths.push({id:batch,digest:path.digest});
     for (const [i,step] of path.steps.entries()) {
       if (!i) continue;
@@ -139,6 +155,13 @@ export async function exercise(task,worker,target,size=2) {
       log.steps.push(record);
       if (s.error) break;
       requireThat(s.decisions[0].result.nextState.tag === step.to,"Different worker path");
+      if (route) {
+        const {event} = s.decisions[0];
+        requireThat(event.kind === step.event && s.claims.length === 1 &&
+          s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
+          "Different worker reply or generation");
+        observe({event,adapter:true},s.after);
+      }
     }
     const prior = runner.checkpoint();
     runner.close();
@@ -146,6 +169,12 @@ export async function exercise(task,worker,target,size=2) {
     runner = paired({...options,bootId:"again",prior});
     const {published,waiting} = prefix(runner.checkpoint());
     Object.assign(log,{reopened:true,published,waiting});
+    if (route) {
+      const {tickets,...end} = checkpoints.at(-1);
+      requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
+      log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
+        reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
+    }
   } catch (e) {
     log.gap = e.message.slice(0,240);
   } finally {

@@ -194,7 +194,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       }
       requireThat(atMs >= now, "Reply precedes the adapter handoff");
       const elapsed = atMs - request.sent;
-      if (tag === "UncertainCrash") {
+      if (tag === "UncertainCrash" && !input.adapter) {
         requireThat(witness?.dbPath && !request.claim.readonly && store.ownsClaim(request.claim),
           "Need a durable claimed write for crash recovery");
         if (event.attemptId===witness.abandonAttempt) await abandonWrite(request,atMs);
@@ -223,6 +223,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     check();
     const answer = init ? { init } : { event: delivered };
     if (claimAtMs !== undefined) answer.claimAtMs = claimAtMs;
+    if (input.adapter) answer.adapter = true;
     return { steps: trace.slice(start), delivered: answer };
   }
   async function finish(lateAnswers = false) {

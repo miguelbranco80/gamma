@@ -187,3 +187,24 @@ export function cell(table,id) {
     responses:shape.temporal.filter(q=>has(response(q.id))).map(q=>q.id)
   };
 }
+
+// Rebind the chosen rows to the original terms for a single path query.
+// Match all three parts jointly. Just selecting an edge by tag can lose
+// the predicate that activated the response or an intervening answer.
+export function rowFilter(unit,table) {
+  const {shape,groups} = projection(unit);
+  const byEdge = new Map(groups.map(g=>[g.meta.edge,g]));
+  const state = i=>i ? flags(shape.fields,table.states[i-1].values) : [];
+  const cache = new Map();
+  return ({edge,row})=>{
+    const m = table.moves[row-1];
+    requireThat(m && m.edge === edge && byEdge.has(edge),"Inconsistent projected decision");
+    if (!cache.has(row)) {
+      const {terms,marks} = byEdge.get(edge);
+      const match = [...state(m.from),...state(m.to),...flags(marks,m.marks)];
+      requireThat(terms.length === match.length,"Incomplete row conditions");
+      cache.set(row,cube(terms,match));
+    }
+    return cache.get(row);
+  };
+}

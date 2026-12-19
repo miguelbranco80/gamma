@@ -22,7 +22,7 @@ export function contests(g) {
       if (!m.entered) continue;
       const key = m.edge+"/"+band;
       if (found.has(key)) continue;
-      const guide = decisions(g,[...path(from),{action,to}]);
+      const guide = decisions(g,[...path(from),{from,action,to}]);
       const d = guide.at(-1);
       requireThat(d.timer && d.band === band && band > 0,"Alarm without an active timer");
       d.offset = band-1;
