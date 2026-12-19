@@ -73,6 +73,7 @@ function record(unit,out,result) {
 }
 
 function observeRun(unit,r,ref,publicationsOnly=false) {
+  if (r.reopened && r.checkpoints?.length) recordCounts(unit,r.checkpoints.at(-1),ref);
   for (const [i,q] of unit.qs.entries()) {
     if (publicationsOnly && !issue(q) && !["witness","invariant"].includes(q.kind)) continue;
     const row = unit.report.questions[i];
@@ -204,32 +205,47 @@ export async function demonstratePair(task,worker,out,required=new Set()) {
   }
 }
 
-// A maximum in the projection is an upper bound. Look for the same
-// number in the durable rows of a single reopened instance. A search
-// miss leaves the lower and upper bounds separate.
-export async function measure(unit,table,rows) {
-  function observe({trace,run}) {
-    const end = run.checkpoints?.at(-1);
-    if (!end || !run.reopened) return;
-    for (const r of rows) {
-      const entries = r.kind === "post" ? end.local : end.commands;
-      const count = entries.filter(c=>(r.kind === "post" ? c.operation : c.kind) === r.operation).length;
-      requireThat(r.limit === undefined || count <= r.limit,"SQLite exceeded projected bound for "+r.operation);
-      if (!r.observed || r.observed.count < count) r.observed = {trace,count};
-    }
+// Keep the largest sample per operation, never a sum across histories
+// or across two callers. A run for another question can be the best
+// example, including a replay after the final table has been checked.
+function recordCounts(unit,end,ref) {
+  const trace = ref.caller ? ref.trace+"/caller-"+ref.caller : ref.trace;
+  const {max} = unit.countEvidence ??= {first:trace,max:new Map()};
+  const totals = new Map();
+  const add = key=>totals.set(key,(totals.get(key) ?? 0)+1);
+  end.commands.forEach(c=>add("send/"+c.kind));
+  if (unit.report.role === "task") end.local.forEach(c=>add("post/"+c.operation));
+  for (const [key,count] of totals)
+    if ((max.get(key)?.count ?? 0) < count) max.set(key,{trace,count});
+}
+
+export function compareCounts(unit,rows) {
+  if (!unit.countEvidence) return;
+  const {first,max} = unit.countEvidence;
+  const keys = new Set();
+  for (const r of rows) {
+    const key = r.kind+"/"+r.operation;
+    keys.add(key);
+    r.observed = max.get(key) ?? {trace:first,count:0};
+    requireThat(r.limit === undefined || r.observed.count <= r.limit,"SQLite exceeded projected bound for "+r.operation);
   }
+  for (const key of max.keys()) requireThat(keys.has(key),"Missing projected operation "+key);
+}
+
+// A maximum in the projection is an upper bound. A search miss leaves
+// the lower and upper bounds separate.
+export async function measure(unit,table,rows) {
   function keepTrial(r,result,info) {
     const {stats,gaps,query} = result;
     const trial = {...info,stats,gaps,query};
     (r.trials ??= []).push(trial);
     if (result.observed) {
       record(unit,unit.out,result);
-      const last = unit.histories.at(-1);
-      trial.trace = last.trace;
-      observe(last);
+      trial.trace = unit.histories.at(-1).trace;
+      compareCounts(unit,rows);
     }
   }
-  unit.histories.forEach(observe);
+  compareCounts(unit,rows);
   if (unit.report.role !== "standalone") return;
   const filter = rowFilter(unit,table);
   let trials = 0;

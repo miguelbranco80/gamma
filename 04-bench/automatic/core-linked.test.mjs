@@ -251,6 +251,10 @@ test("repeat three turns with a late admission and with one caller already answe
     assert.equal(row.correspondence.status,"matched");
     const run = JSON.parse(readFileSync(join(dir,row.file)));
     assert.ok(run.reopened);
+    const watch = b.report.questions.find(q=>q.id === "ticket/Storage.watch/repeat");
+    const latest = watch.executions.at(-1);
+    assert.deepEqual([latest.trace,latest.decision,latest.event],
+      ["joint/cycle-0",late ? 3 : 4,"Storage.watch::TimedOut"]);
     assert.deepEqual(run.observed.history.slice(-3).map(h=>h.input.event.kind),
       Array(3).fill("Storage.watch::TimedOut"));
     const [one,two] = run.queue.at(-1).tickets;

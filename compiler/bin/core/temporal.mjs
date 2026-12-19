@@ -107,7 +107,7 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
   for (let i=1;i<=3;i++) {
     const {graph,out,report} = round;
     if (fifo) {
-      const rows = report.transactions = await transactions(unit,graph,out);
+      const rows = report.transactions = await transactions(unit,graph,out,{directory:report.directory});
       // A different proof target must never hide a disagreement with
       // the runner by refining this table before preserving the evidence.
       if (rows.some(r=>r.status === "mismatch" || r.correspondence && r.correspondence.status !== "matched")) break;

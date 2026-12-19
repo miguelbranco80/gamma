@@ -258,3 +258,32 @@ test("a new head resets the comparison even when publication also issues a watch
   assert.deepEqual([e.trace,e.firstDecision,e.decision,e.remaining,e.stage],[1,2,3,[2,2],"publication"]);
   assert.equal(e.event,"Storage.watch::Confirmed");
 });
+
+test("a model replay is also a concrete witness, a failed rule and a larger count",async t=>{
+  const w = edited(t,writer,"contract {",`contract {
+  witness third: sent(Storage.watch) == 3
+  invariant few: always (sent(Storage.watch) <= 2)`);
+  const {dir} = fixture(t,"");
+  const out = join(dir,"recorded");
+  const r = await review(gamma,w,{peer:task,required:["Reach_third"],temporal:true,out});
+  assert.ok(r.completed,JSON.stringify(r.failures));
+  assert.deepEqual(r.failures,[{id:"program/few",reason:"refuted"}]);
+  const [u] = r.subjects;
+  const [cycle] = u.temporal.cycles;
+  assert.equal(cycle.status,"replayed",cycle.reason);
+  const trace = "model/cycle-"+cycle.index;
+  const path = join(out,"temporal",u.temporal.directory,cycle.file);
+  const {evidence:{observed}} = JSON.parse(readFileSync(path));
+  assert.ok(observed.reopened);
+  const count = cut=>cut.commands.filter(c=>c.kind === "Storage.watch").length;
+  const first = observed.checkpoints.findIndex(c=>count(c) === 3);
+  assert.ok(first > 0);
+  for (const id of ["third","few"]) {
+    const q = u.questions.find(q=>q.id === "program/"+id);
+    const [e] = q.executions;
+    assert.deepEqual([e.trace,e.stage,e.decision],[trace,"publication",first+1]);
+  }
+  const peak = u.temporal.bounds.find(r=>r.operation === "Storage.watch");
+  assert.deepEqual(peak.observed,{trace,count:count(observed.checkpoints.at(-1))});
+  assert.ok(peak.observed.count >= 3);
+});

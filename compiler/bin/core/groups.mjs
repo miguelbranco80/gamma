@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
+import { observePublications } from "./evidence.mjs";
 import { deliverEarly } from "./group-run.mjs";
 import { matchHistory,reading } from "./history.mjs";
 import { budget,replay } from "./replay.mjs";
@@ -111,7 +112,7 @@ export function visibility(unit,g,run) {
   return {terminal:cuts.at(-1).terminal,differences};
 }
 
-export async function transactions(unit,g,out,{limit=24}={}) {
+export async function transactions(unit,g,out,{limit=24,directory="."}={}) {
   const rows = [];
   for (const [index,candidate] of groups(g).entries()) {
     const {first,size,guide} = candidate;
@@ -129,8 +130,13 @@ export async function transactions(unit,g,out,{limit=24}={}) {
       continue;
     }
     const evidence = {reference:ref};
+    const trace = "model/"+(directory === "." ? "" : directory+"/")+"group-"+index;
+    // The reference is a real run with ordinary arrival times. A second
+    // run delivers those inputs early. Never count the injected abort.
+    observePublications(unit,ref.run,{trace:trace+"/reference"});
     try {
       const a = evidence.committed = await deliverEarly(unit.p,ref);
+      observePublications(unit,a.run,{trace});
       const b = evidence.rollback = await deliverEarly(unit.p,ref,{abort:true});
       requireThat(same(a.groups.map(g=>g.prior),b.groups.map(g=>g.prior)),"Different inputs before rollback control");
       const {run} = a;

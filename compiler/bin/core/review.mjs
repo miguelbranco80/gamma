@@ -1,7 +1,7 @@
 import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { structural,prepare,certify,complete } from "./analysis.mjs";
-import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
+import { bind,compareCounts,demonstrate,demonstratePair } from "./evidence.mjs";
 import { archiveProgram,checkInputs,profile } from "./identity.mjs";
 import { jointReview } from "./joint.mjs";
 import { temporal } from "./temporal.mjs";
@@ -173,6 +173,10 @@ export async function review(compiler,file,options={}) {
     if (options.joint) {
       stage = "joint";
       report.joint = await jointReview(byRole.task,byRole.worker,out,report.profile.schedule);
+    }
+    if (options.temporal) {
+      stage = "counts";
+      for (const u of units) compareCounts(u,u.report.temporal.bounds);
     }
     if (options.lean) {
       stage = "lean";

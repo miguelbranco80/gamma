@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { compareCuts } from "./cycles.mjs";
 import { rowFilter } from "./finite.mjs";
+import { observePair } from "./evidence.mjs";
 import { matchLinked } from "./joint-history.mjs";
 import { exercise } from "./pair-search.mjs";
 import { budget } from "./replay.mjs";
@@ -110,8 +111,10 @@ export async function jointCycles(task,worker,g,results,out) {
       Object.assign(row,{status:"unresolved",reason:run.gap ?? "Missing reopen"});
       continue;
     }
-    worker.queueRuns?.push({trace:"joint/cycle-"+row.index,queue:run.queue});
+    const trace = "joint/cycle-"+row.index;
+    worker.queueRuns?.push({trace,queue:run.queue});
     row.correspondence = matchLinked(task,worker,g,run);
+    observePair(task,worker,run,trace);
     row.waiting = run.waiting.length;
     row.published = run.published;
     try {

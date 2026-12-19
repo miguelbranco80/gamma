@@ -89,7 +89,9 @@ test("a point before handling approval can disappear between Payout commits",asy
 test("invalid then valid approval publishes once and a late abort restores both inputs",async t=>{
   const {dir} = fixture(t,"");
   const policy = join(dir,"observe.policy");
-  writeFileSync(policy,rule);
+  writeFileSync(policy,rule.replace("contract {",`contract {
+  witness before_input: !pending(Checks.run_budget) && !pending(Checks.run_compliance) && !seen(Approve)
+  witness paid: view(v1) == "Paid"`));
   const {u,g} = await load(payout,{policy});
   const rows = await transactions(u,g,dir);
   const row = rows.find(r=>r.size === 2 && r.end === "Paid");
@@ -98,6 +100,12 @@ test("invalid then valid approval publishes once and a late abort restores both 
   assert.equal(row.correspondence.status,"matched");
   assert.deepEqual(row.states,["WaitingApproval","WaitingApproval","Paying"]);
   assert.deepEqual([row.before,row.after,row.restored],[2,5,2]);
+  const trace = "model/group-"+row.index;
+  const hits = id=>u.report.questions.find(q=>q.id === "policy/"+id).executions
+    .filter(e=>e.trace.startsWith(trace)).map(e=>[e.trace,e.stage,e.state]);
+  assert.deepEqual(hits("before_input"),[[trace+"/reference","publication","WaitingApproval"],
+    [trace,"decision inside commit","WaitingApproval"]]);
+  assert.deepEqual(hits("paid"),[[trace+"/reference","publication","Paid"],[trace,"publication","Paid"]]);
   const visible = row.differences.find(d=>d.key === "Live_before_approval");
   assert.equal(visible.unansweredCommit,1);
   assert.deepEqual(visible.hidden,[{state:"WaitingApproval",revision:3,trigger:false,response:true}]);

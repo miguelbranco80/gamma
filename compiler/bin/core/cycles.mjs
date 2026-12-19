@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
+import { observePair,observePublications } from "./evidence.mjs";
 import { exercise } from "./pair-search.mjs";
 import { deliverEarly } from "./group-run.mjs";
 import { budget,replay } from "./replay.mjs";
@@ -107,11 +108,13 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
       if (!evidence) continue;
       row.divergence = evidence.divergence;
     }
-    if (unit.report.role === "worker") {
-      unit.queueRuns?.push({trace:"model/cycle-"+row.index,queue:evidence.queue});
-      row.published = evidence.published;
-    }
+    const trace = "model/cycle-"+row.index;
     row.correspondence = matchHistory(unit,g,evidence.observed);
+    if (unit.report.role === "worker") {
+      unit.queueRuns?.push({trace,queue:evidence.queue});
+      row.published = evidence.published;
+      observePair(peer,unit,evidence,trace);
+    } else observePublications(unit,evidence.observed,{trace});
     const {history,state,reboots,wake,reopenedWake} = evidence.observed;
     if (idle) {
       row.wake = {initial:wake,afterReopen:reopenedWake};

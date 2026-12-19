@@ -138,7 +138,11 @@ export function issueObservation(question,result) {
 
 function compareIssues(question,result,records) {
   const first = records[0], { field,kind } = question;
-  const where = i => ({stage:records[i].proposed ? "proposal" : "publication",decision:records[i].decision,occurrence:i+1});
+  const where = i => {
+    const {decision,proposed} = records[i];
+    return {stage:proposed ? "proposal" : result.history[decision]?.replay ? "decision inside commit" : "publication",
+      decision,occurrence:i+1};
+  };
   if (kind === "repeat") return records.length >= 2 ? { holds:true,...where(1) } : undefined;
   if (kind === "window") return {
     holds:first.command.safeUntilMs === first.at + question.windowMs, ...where(0)

@@ -55,7 +55,7 @@ export function firstPublication(p,q,run) {
     requireThat(cut.current.state.tag === history[i].state,"Different recorded checkpoint");
     const answer = observation(p,q,publication(history.slice(0,i+1),cut));
     if (answer.holds === (q.quantifier === "some"))
-      return {stage:"publication",...position(history,i),...answer};
+      return {stage:history[i+1]?.replay ? "decision inside commit" : "publication",...position(history,i),...answer};
   }
 }
 
