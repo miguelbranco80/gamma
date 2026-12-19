@@ -51,6 +51,10 @@ export function correspondenceFailures(model,prefix="") {
     if (row.status === "mismatch") failures.push({id:prefix+"model/"+id,reason:row.reason});
     check(id,row.correspondence);
   }
+  for (const [i,r] of (model?.races ?? []).entries()) {
+    check("race-"+i+"/caller",r.callerPath);
+    check("race-"+i+"/alarm",r.alarmPath);
+  }
   for (const c of model?.cycles ?? []) check("cycle-"+c.index,c.correspondence);
   return failures;
 }

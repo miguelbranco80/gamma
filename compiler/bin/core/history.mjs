@@ -151,6 +151,18 @@ export function matchHistory(unit,g,run) {
       !same(cut.commands.slice(0,prev.commands.length),prev.commands))) return fail("changed committed prefix");
     if ((prev?.commands.length ?? 0)+h.issued !== cut.commands.length) return fail("issue delta");
     if (g.ordered && prev && input.atMs < history[n-1].input.atMs) return fail("clock regression");
+    if (h.ignored) {
+      // An ignored caller can commit a new version. It corresponds to
+      // stuttering only if *all* projected data is unchanged.
+      const state = prev?.current.state.tag;
+      if (!prev || event.attemptId || event.timerId || h.entered || h.replay || h.queued ||
+        !unit.model.graph.plan.callers.includes(event.kind) ||
+        g.table.shape.deferred.some(([s,e])=>s === state && event.kind === e) ||
+        Object.hasOwn(unit.p.machine.source.states[state].on,event.kind) ||
+        !same(cut,{...prev,current:{...prev.current,version:prev.current.version+1}}))
+        return fail("changed ignored input");
+      continue;
+    }
     if (g.table.shape.local) {
       const gap = checkWait(g.table.shape.local,run.id,cut,prev,input);
       if (gap) return fail(gap);

@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
-import { budget,replay,snapshot } from "./replay.mjs";
+import { budget,recorder,replay,snapshot } from "./replay.mjs";
+import { observePublications } from "./evidence.mjs";
+import { matchHistory } from "./history.mjs";
 import { agrees,decisions,routes,target } from "./routes.mjs";
 
 export function contests(g) {
@@ -44,13 +46,39 @@ function capture(store) {
 const timerAt = (s,d)=>s.timers.find(t=>t.name === d.timer.event && t.status === "Active");
 const status = (s,t)=>s.timers.find(r=>r.timerId === t.timerId)?.status;
 
+// Retain every actual decision after swapping the last two inputs.
+// In particular the losing caller may be ignored, or arrive after
+// termination and produce no decision at all.
+function alarmHistory(observed,timer,recorded,trace,checkpoints) {
+  const n = observed.history.length-1;
+  const {actual,entries} = recorded;
+  requireThat(same(checkpoints.slice(0,n),observed.checkpoints.slice(0,n)),
+    "Different decisions before timer race");
+  requireThat(trace.length === checkpoints.length && entries.length === trace.length && trace.length > n,
+    "Missing decisions during timer race");
+  const history = observed.history.slice(0,n);
+  for (let i=n;i<trace.length;i++) {
+    const step = trace[i], cut = checkpoints[i];
+    const input = {atMs:step.atMs,...actual[i]};
+    requireThat(!step.deferred && input.event?.kind === step.event && cut.current.state.tag === step.state &&
+      cut.current.version === checkpoints[i-1].current.version+1,"Expected one commit per timer race decision");
+    if (i === n) requireThat(input.event.timerId === timer.timerId,"Different first timer");
+    const issued = cut.commands.length-checkpoints[i-1].commands.length;
+    history.push({input,entered:entries[i],issued,state:step.state,...(step.ignored && {ignored:true})});
+  }
+  const {current,commands,pending,timers} = checkpoints.at(-1);
+  return {history,checkpoints,state:current.state,commands,pending,timers,result:"committed",reopened:true};
+}
+
 export async function alarmFirst(p,observed,timer) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-alarm-"));
-  const witness = {dbPath:join(dir,"store.db"),states:[],reboots:[]};
+  const checkpoints = [], recorded = recorder(p.machine);
+  const witness = {dbPath:join(dir,"store.db"),states:[],reboots:[],
+    afterCommit:store=>checkpoints.push(snapshot(store))};
   const inputs = observed.history.map(h=>h.input);
   const caller = inputs.at(-1), atMs = caller.atMs;
   try {
-    const other = await scriptedRun(p,async run=>{
+    const other = await scriptedRun({...p,machine:recorded.machine},async run=>{
       for (const input of inputs.slice(0,-1)) await run.step(input);
       requireThat(same(capture(run.store),observed.prior),"Different durable prefix");
       const alarm = {atMs,event:{timerId:timer.timerId,kind:timer.name,payload:{at:timer.due}}};
@@ -62,12 +90,16 @@ export async function alarmFirst(p,observed,timer) {
       requireThat(status(after,timer) === "Fired","Alarm not retired");
       const next = await run.step(caller);
       const end = capture(run.store);
-      return {alarm,steps,after,caller,next:next.steps,end};
+      return {alarm,steps,after,caller,next:next.steps,end,trace:run.trace};
     },{startMs:inputs[0].atMs,witness});
     const db = new SqliteGammaStore({dbPath:witness.dbPath,bootId:"check",nowMs:()=>atMs});
-    try { requireThat(same(capture(db),other.end),"Alarm outcome changed on reopen"); }
-    finally { db.close(); }
-    return {...other,reopened:true};
+    try {
+      requireThat(same(capture(db),other.end) && same(snapshot(db),checkpoints.at(-1)),
+        "Alarm outcome changed on reopen");
+    } finally { db.close(); }
+    const {trace,...info} = other;
+    const run = alarmHistory(observed,timer,recorded,trace,checkpoints);
+    return {...info,run,reopened:true};
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 
@@ -89,7 +121,7 @@ export async function races(unit,g,out,{limit=12}={}) {
       const t = timerAt(run.prior,d);
       return t && run.prior.current.state.tag === d.from && run.history.at(-1).input.atMs-t.due === d.offset &&
         status(run,t) === "Cancelled";
-    },{...budget,capture,guide});
+    },{...budget,capture,guide,cuts:true});
     row.search = result.stats;
     const first = result.observed;
     if (!first) {
@@ -97,15 +129,24 @@ export async function races(unit,g,out,{limit=12}={}) {
       continue;
     }
     const timer = timerAt(first.prior,d);
+    const trace = "model/race-"+index;
+    function check(run,order) {
+      observePublications(unit,run,{trace:trace+"/"+order});
+      return matchHistory(unit,g,run);
+    }
+    row.callerPath = check(first,"caller");
     let second;
     try { second = await alarmFirst(unit.p,first,timer); }
-    catch (e) { row.reason = e.message.slice(0,200); continue; }
-    const count = first.prior.commands.length;
-    const issued = end=>end.commands.slice(count).map(c=>c.kind);
-    Object.assign(row,{status:"replayed",atMs:timer.due+d.offset,
-      callerFirst:{state:first.state.tag,issued:issued(first)},
-      alarmFirst:{state:second.end.current.state.tag,issued:issued(second.end)},
-      differs:!same(first.state,second.end.current.state) || !same(first.commands,second.end.commands)});
+    catch (e) { row.reason = e.message.slice(0,200); }
+    if (second) {
+      row.alarmPath = check(second.run,"alarm");
+      const count = first.prior.commands.length;
+      const issued = end=>end.commands.slice(count).map(c=>c.kind);
+      Object.assign(row,{status:"replayed",atMs:timer.due+d.offset,
+        callerFirst:{state:first.state.tag,issued:issued(first)},
+        alarmFirst:{state:second.end.current.state.tag,issued:issued(second.end)},
+        differs:!same(first.state,second.end.current.state) || !same(first.commands,second.end.commands)});
+    }
     const data = JSON.stringify({guide,query:result.query,callerFirst:first,alarmFirst:second},null,2)+"\n";
     row.digest = hash(data);
     if (out) {

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
+import { copyFileSync,readFileSync } from "node:fs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
+import { matchHistory } from "../../compiler/bin/core/history.mjs";
+import { correspondenceFailures } from "../../compiler/bin/core/review.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { agrees } from "../../compiler/bin/core/routes.mjs";
@@ -26,6 +28,7 @@ test("Payout can approve at and after expiration before the same due alarm runs"
   const [u,g] = await model(path("exp2-payout/payout.gamma"));
   const rows = await races(u,g,dir);
   assert.equal(rows.length,6);
+  assert.ok(rows.every(r=>r.callerPath?.status === "matched" && r.alarmPath?.status === "matched"));
   assert.ok(rows.every(r=>r.status === "replayed" && r.differs));
   const cases = rows.filter(r=>r.caller === "Approve");
   assert.deepEqual(cases.map(c=>c.offsetMs),[0,1]);
@@ -71,4 +74,43 @@ test("an explicit cutoff can rule out a projected boundary even when the caller 
       else assert.equal(r.status,"unresolved");
     }
   }
+});
+
+test("an ignored input can advance the SQLite version without satisfying seen",async t=>{
+  const source = readFileSync(path("exp2-payout/payout.gamma"),"utf8");
+  const {file,dir} = fixture(t,source.replace("contract {",`contract {
+  witness cancelled: seen(Cancel)
+  witness elapsed: seen(CheckTimedOut)
+  invariant never_expired: always !(seen(ApprovalExpired))`));
+  copyFileSync(path("exp2-payout/approval.gamma"),join(dir,"approval.gamma"));
+  const [u,g] = await model(file);
+  const rows = await races(u,g,dir);
+  assert.equal(rows.length,6);
+  assert.deepEqual(correspondenceFailures({races:rows}),[]);
+  const expected = (test,order)=>rows.flatMap((r,i)=>test(r) ? ["model/race-"+i+"/"+order] : []);
+  const check = (label,status,paths)=>{
+    const q = u.report.questions.find(q=>q.id === "program/"+label);
+    assert.equal(q.status,status);
+    assert.ok(paths.length);
+    assert.deepEqual(q.executions.map(e=>e.trace),paths);
+  };
+  check("cancelled","reached",expected(r=>r.caller === "Cancel","caller"));
+  check("elapsed","reached",expected(r=>r.timer === "CheckTimedOut","alarm"));
+  check("never_expired","refuted",expected(r=>r.timer === "ApprovalExpired","alarm"));
+
+  const i = rows.findIndex(r=>r.timer === "CheckTimedOut");
+  const {alarmFirst:{run}} = JSON.parse(readFileSync(join(dir,rows[i].file)));
+  const last = run.history.at(-1);
+  assert.equal(last.ignored,true);
+  assert.equal(last.input.event.kind,"Cancel");
+  const [a,b] = run.checkpoints.slice(-2);
+  assert.equal(b.current.version,a.current.version+1);
+  assert.equal(matchHistory(u,g,run).status,"matched");
+  last.ignored = false;
+  assert.equal(matchHistory(u,g,run).status,"mismatch");
+  last.ignored = true;
+  b.pending.pop();
+  rows[i].alarmPath = matchHistory(u,g,run);
+  assert.equal(rows[i].alarmPath.reason,"changed ignored input");
+  assert.equal(correspondenceFailures({races:rows})[0].id,"model/race-"+i+"/alarm");
 });

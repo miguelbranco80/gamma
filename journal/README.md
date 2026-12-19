@@ -1005,3 +1005,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 933. [What does a retry have to keep?](2026-12-19-same-ticket-different-issue.md) Compare commands within each queue head and keep the instance-wide question separate.
 934. [How many times did the same transition occur?](2026-12-19-how-many-of-the-same-arrow.md) Check all occurrences of a visible edge when several decisions converge.
 935. [One execution can answer several questions](2026-12-19-one-execution-several-questions.md) Use reopened loop and deferred executions to check rules and count issued commands.
+936. [A recorded input can still be ignored](2026-12-19-recorded-without-being-handled.md) Check both timer orders against the decision graph and the owner rules.

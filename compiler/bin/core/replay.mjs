@@ -83,23 +83,34 @@ export function snapshot(store,id = "sample") {
     pending:active.map(r=>r.kind),pendingIds:active.map(r=>r.attempt_id),timers};
 }
 
-async function confirm(p,path,{capture,cuts,until}) {
-  const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
-  const checkpoints = [];
-  const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
-    afterCommit:store=>checkpoints.push(snapshot(store)) };
-  const history = [], commands = [], actual = [], entries = [];
-  let recorded, end, expected, proposed, observed, followUp, prior;
-  // Observe the value returned by the unmodified generated decision.
-  // The runner still validates and commits or rejects that very value.
+// Observe the inputs and outputs of each generated decision. The
+// runner still validates and commits or rejects that very value.
+export function recorder(base) {
+  const actual = [], entries = [];
+  let proposed;
   const wrap = method => (...args) => {
-    const result = p.machine[method](...args);
+    const result = base[method](...args);
     proposed = result.outboxCmds.map(command);
     actual.push(method === "init" ? {init:args[0]} : {event:structuredClone(args[1])});
     entries.push(method === "init" || !!result.entered);
     return result;
   };
-  const machine = { ...p.machine, init:wrap("init"), step:wrap("step") };
+  return {
+    machine:{...base,init:wrap("init"),step:wrap("step")}, actual, entries,
+    get proposed() { return proposed; },
+    reset() { proposed = undefined; actual.length = entries.length = 0; }
+  };
+}
+
+async function confirm(p,path,{capture,cuts,until}) {
+  const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
+  const checkpoints = [];
+  const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
+    afterCommit:store=>checkpoints.push(snapshot(store)) };
+  const history = [], commands = [];
+  let recorded, end, expected, observed, followUp, prior;
+  const captureDecision = recorder(p.machine);
+  const {machine,actual,entries} = captureDecision;
   const startMs = path[0].input.atMs;
   try {
     try {
@@ -112,8 +123,7 @@ async function confirm(p,path,{capture,cuts,until}) {
           if (capture && item === path.at(-1)) prior = capture(run.store);
           const index = checkpoints.length;
           let result;
-          proposed = undefined;
-          actual.length = entries.length = 0;
+          captureDecision.reset();
           try {
             result = await run.step(input);
           } catch (e) {
@@ -124,6 +134,7 @@ async function confirm(p,path,{capture,cuts,until}) {
             if (input.event?.attemptId && !event.endsWith("::Expired"))
               requireThat(run.calls.some(c=>c.attemptId === input.event.attemptId &&
                 c.claimGen === input.event.claimGen && c.kind === event.split("::")[0]),"Missing handoff");
+            const {proposed} = captureDecision;
             history.push({ input:fired, error, rule, rolledBack:true, ...(proposed && { proposed }) });
             expected = error;
             recorded = { result:rule ? "refused" : "failed",error,rule };
@@ -193,8 +204,8 @@ async function confirm(p,path,{capture,cuts,until}) {
 export function observation(p,question,result) {
   if (result.result !== "committed" || !result.state) return;
   const read = { ...p,views:p.readViews };
-  const trace = result.history.map(({input})=>({
-    input, phase:input.init ? "Init" : "Step", event:input.event?.kind ?? "init"
+  const trace = result.history.map(({input,ignored})=>({
+    input, phase:input.init ? "Init" : "Step", event:input.event?.kind ?? "init", ignored
   }));
   return evaluate(question.term,{
     ...endpoints(read,result.state),trace,pending:result.pending,sent:result.commands.map(c=>c.kind)
