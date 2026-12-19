@@ -1,7 +1,7 @@
 // Intersect a reopened store history with the joint schedule, advancing
 // one set of positions rather than starting over at each observation.
-// These paired runs use one assignment, sequenced admissions, no host
-// crash during a pump and at most one decision per external settlement.
+// These paired runs use one assignment, no host crash during a
+// pump and at most one decision per external settlement.
 import { option,requireThat,same } from "../model/load.mjs";
 import { matchHistory } from "./history.mjs";
 
@@ -51,11 +51,13 @@ export function matchLinked(task,worker,g,run) {
 
   try {
     const {callers,queue,observed} = run;
-    requireThat(run.reopened && callers.length === run.size && run.size >= 1 && run.size <= 2 &&
+    requireThat(run.reopened && callers.length >= run.size && run.size >= 1 && callers.length <= 2 &&
       queue[0]?.phase === "open" && !queue[0].tickets.length && queue.at(-1).phase === "reopen",
       "Incomplete paired history");
     const ids = callers.map(c=>c.id), offsets = callers.map(()=>0);
-    requireThat(new Set(ids).size === ids.length,"Repeated caller address");
+    const addresses = run.addresses ?? ids.map((_,i)=>i+1);
+    requireThat(new Set(ids).size === ids.length && addresses.length === ids.length &&
+      new Set(addresses).size === ids.length && addresses.every(n=>n === 1 || n === 2),"Invalid caller addresses");
     const tasks = callers.map(r=>rows(task,g.task,r)), batch = rows(worker,g.writer,observed);
     let admitted = 0, w = 0, lastTime;
     function sample(input) {
@@ -65,9 +67,18 @@ export function matchLinked(task,worker,g,run) {
     }
     for (cut=1;cut<queue.length;cut++) {
       const step = queue[cut], {phase,tickets} = step, before = queue[cut-1].tickets;
-      if (phase === "admit") {
+      if (step.actor !== undefined) {
+        const n = addresses.indexOf(step.actor);
+        requireThat(run.addresses && n >= 0 && (phase === "admit" || phase === "step"),"Unknown caller action");
+        sample(callers[n].history[offsets[n]].input);
+        advance(step.actor,tasks[n][offsets[n]++]);
+        if (phase === "admit") {
+          requireThat(same(tickets.slice(0,-1),before) && tickets.length === before.length+1 &&
+            tickets.at(-1).batch === null && tickets.at(-1).route[0] === ids[n],"Wrong caller admission");
+        } else requireThat(same(tickets,before),"Unexpected change during caller action");
+      } else if (phase === "admit") {
         const n = admitted++;
-        requireThat(w === 0 && n < run.size,"Out of order admission");
+        requireThat(!run.addresses && w === 0 && n < run.size,"Out of order admission");
         const stop = callers[n].checkpoints.findIndex(c=>c.local.length > 0);
         requireThat(stop >= 0,"Missing local admission");
         while (offsets[n] <= stop) {
@@ -79,7 +90,7 @@ export function matchLinked(task,worker,g,run) {
       } else if (phase === "flush") {
         sample(observed.history[0].input);
         const init = observed.history[0].input.init;
-        requireThat(!w && admitted === run.size && same(tickets,before.map(t=>({...t,batch:init.batch}))) &&
+        requireThat(!w && before.length === run.size && same(tickets,before.map(t=>({...t,batch:init.batch}))) &&
           same(tickets,run.assigned) && same(init.head,tickets[0].subject) &&
           same(init.tail,option(tickets[1]?.subject)),"Wrong assignment or worker input");
         advance(undefined,batch[w++]);
@@ -96,7 +107,7 @@ export function matchLinked(task,worker,g,run) {
         const input = callers[n]?.history[offsets[n]]?.input;
         requireThat(input && same(input.route,head.route) && same(input.event.payload,step.resumed.delivered) &&
           input.atMs === observed.history[w]?.input.atMs,"Missing atomic caller resume");
-        advance(n+1,batch[w++],tasks[n][offsets[n]++]);
+        advance(addresses[n],batch[w++],tasks[n][offsets[n]++]);
         publications++;
       } else {
         requireThat(same(tickets,before),"Unexpected queue change during "+phase);
@@ -113,7 +124,7 @@ export function matchLinked(task,worker,g,run) {
         requireThat(same(tickets.filter(t=>t.route[0] === id).map(withoutBatch),expected),
           "Queue and caller history disagree");
       }
-      const order = pending(tickets).map(t=>ids.indexOf(t.route[0])+1);
+      const order = pending(tickets).map(t=>addresses[ids.indexOf(t.route[0])]);
       for (const v of positions.keys()) {
         const s = g.states[v];
         if (!same(s.queue,order) || s.assigned !== assigned(tickets).length ||

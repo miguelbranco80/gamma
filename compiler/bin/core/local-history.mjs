@@ -23,7 +23,7 @@ export function callerRecorder() {
     const issued = current.commands.length-(checkpoints.at(-1)?.commands.length ?? 0);
     const {event,entered} = init ? {entered:true} : runner.callerSteps[observed++];
     requireThat(observed === runner.callerSteps.length,"Unobserved caller decision");
-    const input = init ? {init} : route ? {event,route} : {event,adapter:true};
+    const input = init ? {init} : route ? {event,route} : event.attemptId ? {event,adapter:true} : {event};
     history.push({input:{atMs,...input},state:current.current.state.tag,issued,entered});
     checkpoints.push(current);
   }

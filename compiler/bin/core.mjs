@@ -105,6 +105,11 @@ function showJoint(lines,joint) {
     });
     lines.push("      Queue ["+loop[0].queue.join(", ")+"] · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
   }
+  for (const c of joint.cycles) {
+    const detail = c.status === "replayed" ? c.count+" turns replayed · "+c.waiting+" waiting after reopen" :
+      c.status === "prefix" ? "prefix replayed" : c.status+" · "+c.reason;
+    lines.push("    Shared decision replay · "+c.claims.join(", ")+" · "+detail);
+  }
 }
 
 function summary(report,out) {

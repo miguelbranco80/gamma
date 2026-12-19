@@ -3,12 +3,13 @@ import { test } from "node:test";
 import { copyFileSync,readFileSync } from "node:fs";
 import { dirname,join } from "node:path";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
-import { response } from "../../compiler/bin/core/fair.mjs";
+import { response,validateCycle } from "../../compiler/bin/core/fair.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { exercise } from "../../compiler/bin/core/pair-search.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { renderLinked } from "../../compiler/bin/core/linked-tla.mjs";
 import { checkModel,interpret } from "../../compiler/bin/core/temporal.mjs";
+import { jointCycles,jointPath,compareJoint } from "../../compiler/bin/core/joint-cycles.mjs";
 import { matchLinked } from "../../compiler/bin/core/joint-history.mjs";
 import { linked } from "../../compiler/bin/core/linked.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
@@ -192,5 +193,74 @@ test("TLC must agree on both endpoints, every store transition and conditional p
       assert.throws(()=>checkModel({...g,claims:[g.claims[0]]},
         code.replace("n == Head(queue)","n == queue[Len(queue)]")),/Incomplete temporal run|different state/);
     }
+  }
+});
+
+// Exercise specific valid loops even when TLC selects a different counterexample.
+function waiting(g,late) {
+  let [v] = g.starts;
+  const trace = [];
+  function take(actor,k,event,reply=false) {
+    const action = g.labels.find(l=>l?.actor === actor && l.action === k).name;
+    const table = (actor ? g.task : g.writer).g.table;
+    const e = g.edges[v].find(e=>e.action === action && !e.decline && !!e.resume === reply &&
+      (!event || table.moves[e.row-1].event === event));
+    assert.ok(e,"Unavailable action "+k+" on "+actor);
+    trace.push({vertex:v,next:action});
+    v = e.to;
+  }
+  function settle(actor,slot,event,answer) {
+    take(actor,"Claim");
+    take(actor,"Handoff("+slot+")");
+    take(actor,"Settle("+slot+")",event,answer);
+  }
+  function post(n) {
+    take(n,"Start");
+    settle(n,1,"Approvals.check::Granted");
+    settle(n,2,"Bank.post::Posted");
+  }
+  post(1);
+  if (!late) post(2);
+  take(0,"Flush");
+  settle(0,1,"Storage.write::Submitted");
+  if (late) post(2);
+  else settle(0,2,"Storage.watch::Confirmed",true);
+  take(0,"Claim");
+  const loop = trace.length;
+  take(0,"Handoff(2)");
+  take(0,"Settle(2)","Storage.watch::TimedOut");
+  take(0,"Claim");
+  assert.equal(v,trace[loop].vertex);
+  return {trace,loop,key:"drain"};
+}
+
+test("repeat three turns with a late admission and with one caller already answered",async t=>{
+  const {g,a,b} = await programs();
+  await bind(gamma,a);
+  await bind(gamma,b);
+  const p = g.claims.find(c=>c.key === "drain");
+  for (const late of [false,true]) {
+    const {dir} = fixture(t,"");
+    const r = waiting(g,late);
+    validateCycle(g,p,r.trace.map(e=>e.vertex),r.loop,r.trace.map(e=>e.next));
+    const plan = jointPath(a,b,g,r);
+    const [row] = await jointCycles(a,b,g,[r],dir);
+    assert.equal(row.status,"replayed",row.reason);
+    assert.deepEqual([row.period,row.count,row.published,row.waiting],[1,3,late ? 0 : 1,late ? 2 : 1]);
+    assert.equal(row.correspondence.status,"matched");
+    const run = JSON.parse(readFileSync(join(dir,row.file)));
+    assert.ok(run.reopened);
+    assert.deepEqual(run.observed.history.slice(-3).map(h=>h.input.event.kind),
+      Array(3).fill("Storage.watch::TimedOut"));
+    const [one,two] = run.queue.at(-1).tickets;
+    assert.equal(!!one.answer,!late);
+    assert.equal(two.batch === null,late);
+    assert.deepEqual(run.waiting,late ? [one.route[0],two.route[0]] : [two.route[0]]);
+    compareJoint(a,b,g,plan,run);
+    // Both caller histories individually still fit. Change only the
+    // interleaving of their commitments in the shared history.
+    run.queue[1].actor = 2;
+    assert.throws(()=>compareJoint(a,b,g,plan,run),/Different actor/);
+    assert.equal(matchLinked(a,b,g,run).status,"mismatch");
   }
 });

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { schedule } from "./schedule.mjs";
 import { checkModel } from "./temporal.mjs";
+import { jointCycles } from "./joint-cycles.mjs";
 import { matchLinked } from "./joint-history.mjs";
 import { linked } from "./linked.mjs";
 import { renderLinked } from "./linked-tla.mjs";
@@ -24,6 +25,7 @@ export async function jointReview(task,worker,root,options) {
     limits:["No free local answer. The caller's fair declaration is excluded.",
       "Reply rejection may recur. Payloads, receipt availability and individual delivery truth require separate evidence.",
       "Abstract guards can admit a publication even if no real receipt exists."],
+    cycles:await jointCycles(task,worker,g,checked.results,out),
     histories:worker.jointRuns.map(({trace,run})=>({trace,...matchLinked(task,worker,g,run)})),
     ...checked};
 }

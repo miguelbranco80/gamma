@@ -57,8 +57,11 @@ export function correspondenceFailures(model,prefix="") {
 
 function gate(units,names,joint) {
   const failures = [];
-  for (const h of joint?.histories ?? []) if (h.status !== "matched")
-    failures.push({id:"joint/run-"+h.trace,reason:h.reason+" at cut "+h.cut});
+  function checkJoint(key,h) {
+    if (h && h.status !== "matched") failures.push({id:"joint/"+key,reason:h.reason+" at cut "+h.cut});
+  }
+  for (const h of joint?.histories ?? []) checkJoint("run-"+h.trace,h);
+  for (const c of joint?.cycles ?? []) checkJoint("cycle-"+c.index,c.correspondence);
   const selected = requirements(units,names,joint);
   for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
     if (combined && !joint) {
