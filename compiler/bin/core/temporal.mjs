@@ -71,7 +71,7 @@ export function checkModel(g,source,out) {
       requireThat(version && version === banner && existsSync(join(dir,"Graph.dot")),
         "Missing TLC graph or tool change. "+log.slice(-360));
       const dot = readFileSync(join(dir,"Graph.dot"),"utf8");
-      // Retain one labelled graph. Compare every run as sets, independent
+      // Retain one labelled graph. Compare every run as multisets, independent
       // of the traversal order and the fingerprint printed by TLC.
       graph ??= archive("Graph.dot",dot);
       results.push({...interpret(g,property,log,run.status,dot),input,output});

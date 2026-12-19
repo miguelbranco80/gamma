@@ -138,7 +138,9 @@ export function linked(caller,worker) {
       if (added.has(id)) {
         // Two terminal worker rows may release the very same batch.
         // Keep the alternatives for concrete history correspondence.
-        if (step.row) (added.get(id).alternatives ??= []).push(step);
+        const prior = added.get(id);
+        prior.multiplicity = (prior.multiplicity ?? 1)+1;
+        if (step.row) (prior.alternatives ??= []).push(step);
         return;
       }
       const edge = {action,to,...step};

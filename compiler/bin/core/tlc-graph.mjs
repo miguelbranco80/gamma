@@ -40,13 +40,26 @@ export function compareGraph(g,dot) {
   }
   requireThat(nodes.size === g.states.length && new Set(nodes.values()).size === nodes.size &&
     same(starts,g.starts),"Different reachable or initial states");
-  const expected = new Set(g.edges.flatMap((edges,i)=>edges.map(e=>[i,e.to,e.action].join("/"))));
+  // One labelled edge can have several derivations. For example,
+  // different worker rows can both be declined without changing the
+  // queue. Check the exact multiplicities emitted by TLC, including
+  // a second occurrence of an otherwise identical publication.
+  const expected = new Map();
+  for (const [i,edges] of g.edges.entries()) for (const e of edges) {
+    const key = [i,e.to,e.action].join("/");
+    requireThat(!expected.has(key),"Repeated edge without a multiplicity "+key);
+    expected.set(key,e.multiplicity ?? 1);
+  }
+  const edges = expected.size;
   for (const [src,dest,name] of arcs) {
     const edge = [nodes.get(src),nodes.get(dest),name].join("/");
-    requireThat(expected.delete(edge),"Unexpected TLC action "+edge);
+    const remaining = expected.get(edge);
+    requireThat(remaining,"Unexpected TLC action "+edge);
+    if (remaining === 1) expected.delete(edge);
+    else expected.set(edge,remaining-1);
   }
-  requireThat(!expected.size,"Missing TLC action "+expected.values().next().value);
-  return {initial:starts.size,nodes:nodes.size,edges:arcs.length};
+  requireThat(!expected.size,"Missing TLC action "+expected.keys().next().value);
+  return {initial:starts.size,nodes:nodes.size,edges,...(edges !== arcs.length && {derivations:arcs.length})};
 }
 
 function action(text) {

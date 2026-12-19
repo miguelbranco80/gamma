@@ -265,3 +265,33 @@ test("repeat three turns with a late admission and with one caller already answe
     assert.equal(matchLinked(a,b,g,run).status,"mismatch");
   }
 });
+
+test("a projected publication and a veto keep every derivation in the TLC graph",async t=>{
+  // Distinguish earlier observations which disappear when a batch
+  // retires. Multiple decisions can then have one visible destination.
+  const changed = edit(t,writer,"contract {",`contract {
+  witness uncertain: seen(Storage.write::UncertainCrash)
+  invariant no_timeout: always !(seen(Storage.watch::TimedOut))`);
+  const {g} = await programs(task,changed);
+  const edges = g.edges.flat(), multiple = edges.filter(e=>e.multiplicity > 1);
+  assert.ok(multiple.some(e=>e.decline));
+  assert.ok(multiple.some(e=>e.resume && e.alternatives.length === e.multiplicity-1));
+  const {dir} = fixture(t,"");
+  const [p] = g.claims;
+  const [q] = checkModel({...g,claims:[p]},renderLinked(g),dir).results;
+  assert.deepEqual(q.graph,{initial:1,nodes:g.states.length,edges:g.count,
+    derivations:edges.reduce((n,e)=>n+(e.multiplicity ?? 1),0)});
+  const log = readFileSync(join(dir,q.output.file),"utf8");
+  const lines = readFileSync(join(dir,"Graph.dot"),"utf8").split("\n");
+  const seen = new Set();
+  const repeat = lines.findIndex(line=>{
+    if (!line.includes(" -> ")) return false;
+    const key = line.split('",')[0];
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+  assert.ok(repeat >= 0);
+  assert.throws(()=>interpret(g,p,log,0,lines.toSpliced(repeat,1).join("\n")),/Missing TLC action/);
+  assert.throws(()=>interpret(g,p,log,0,lines.toSpliced(repeat,0,lines[repeat]).join("\n")),/Unexpected TLC action/);
+});
