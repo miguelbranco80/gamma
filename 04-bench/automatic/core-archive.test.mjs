@@ -110,12 +110,17 @@ test("the original caller and the observed receipt both have to match",async t=>
   assert.equal(report.profile.lean,true);
   assert.deepEqual(proof.queues.map(q=>[q.trace,q.published]),[[0,2],[1,0]]);
   assert.equal(report.subjects[0].traces[1].target,"ticket/Storage.watch/repeat");
-  assert.deepEqual(proof.queues.flatMap(q=>q.theorems),proof.theorems.slice(-6).map(t=>t.name));
+  const queueTheorems = proof.queues.flatMap(q=>q.theorems);
+  assert.equal(queueTheorems.length,6);
+  assert.deepEqual(proof.requests.laws,["empty","select","retire","issue"].map(k=>"Gamma.Requests."+k));
+  assert.deepEqual(proof.theorems.slice(6).map(t=>t.name),[...queueTheorems,...proof.requests.laws]);
   assert.equal(proof.digest,hash(readFileSync(join(out,proof.file))));
   assert.equal(proof.output.digest,hash(readFileSync(join(out,proof.output.file))));
   const change = checked(t,out);
   change((_,r)=>r.subjects[1].input.modules.reverse(),/modules/);
   change((_,r)=>r.kernel.queues[0].published++,/published/);
+  change((_,r)=>r.kernel.requests.admissions[0].width++,/width/);
+  change((_,r)=>r.kernel.requests.laws.pop(),/laws.length/);
   change((_,r)=>r.kernel.theorems.pop(),/theorems.length/);
   for (const file of [proof.file,proof.output.file]) change((dir,r)=>{
     appendFileSync(join(dir,file),"-- altered\n");
