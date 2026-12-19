@@ -966,3 +966,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 894. [Replace the middle in stages](2026-12-19-replace-the-middle-in-stages.md) Keep independent tests and local checks. Retire duplicated semantics only after the replacement meets the same obligations.
 895. [Where to start counting](2026-12-19-where-to-start-counting.md) An observer that partitions requests by their outgoing key can miss a change to the key itself.
 896. [A verdict without its reason](2026-12-19-a-verdict-without-its-reason.md) The same deferred input test passed locally after a hosted run lost the diagnostic behind an unverified result.
+897. [Admission before induction](2026-12-19-admission-before-induction.md) The same compiler export now carries the boundary rules and the checks on each path.

@@ -683,6 +683,7 @@ const checks = {
   },
 
   inference() {
+    gate("Shared verification core", process.execPath, "--test", "04-bench/automatic/core-*.test.mjs");
     gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",
       "04-bench/automatic/exchange-reply-prefixes.test.mjs", "04-bench/automatic/exchange-routes.test.mjs", "04-bench/automatic/token-writes.test.mjs", "04-bench/automatic/token-pairs.test.mjs", "04-bench/automatic/request-comparisons.test.mjs", "04-bench/automatic/request-conditions.test.mjs", "04-bench/automatic/request-values.test.mjs", "04-bench/automatic/approval-amount.test.mjs", "04-bench/automatic/accepted-input.test.mjs", "04-bench/automatic/exchange-terms.test.mjs", "04-bench/automatic/exchange-variations.test.mjs", "04-bench/automatic/earlier-retries.test.mjs", "04-bench/automatic/after-input.test.mjs", "04-bench/automatic/record-agreement.test.mjs", "04-bench/automatic/request-records.test.mjs", "04-bench/automatic/input-ranges.test.mjs", "04-bench/automatic/launch-intervals.test.mjs", "04-bench/automatic/launch-fields.test.mjs", "04-bench/automatic/record-flow.test.mjs", "04-bench/automatic/exchanges.test.mjs",
       "04-bench/automatic/writer-exchanges.test.mjs", "04-bench/automatic/reply-data.test.mjs", "04-bench/automatic/reply-fields.test.mjs", "04-bench/automatic/lost-replies.test.mjs");

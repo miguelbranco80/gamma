@@ -1,0 +1,142 @@
+// One attempted reaction at a time. Guards for a successful step must
+// never leak into the question "could evaluation fail at this site?".
+import { checkEffects } from "../model/decision-coverage.mjs";
+import { and, or, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
+import { relationCandidates } from "../model/induction.mjs";
+import { requireThat } from "../model/load.mjs";
+
+export const not = x => "(not " + x + ")";
+export const eq = (a,b) => "(= " + a + " " + b + ")";
+export const implies = (a,b) => "(=> " + a + " " + b + ")";
+export const choose = (c,a,b) => c === "true" ? a : c === "false" ? b : `(ite ${c} ${a} ${b})`;
+export const fields = s => ({ ...s.shape, ...s.slots });
+export const sort = t => t === "Bool" ? "Bool" : "Int"; // includes abstract text identities
+
+export function attempts(plan) {
+  checkEffects(plan);
+  const nodes = [], edges = [], sites = [];
+  const states = new Map(plan.states.map(s => [s.tag, s]));
+  requireThat(states.size === plan.states.length && states.size <= 96, "Invalid state inventory");
+  for (const [index, h] of plan.handlers.entries()) {
+    requireThat(index === 0 ? h.from === null : states.has(h.from), "Unknown source state");
+    requireThat(Array.isArray(h.admission) && h.admission.every(g =>
+      typeof g.path === "string" && (g.test === null || typeof g.test === "string")), "Missing admission rules");
+    // Every concrete attempt satisfies this domain. An omitted validator
+    // widens the search. A model is never evidence that the input works.
+    const domain = and([h.domain, ...h.admission.map(g => g.test ?? "true")]);
+    const node = { index, h, domain, edges: [] };
+    nodes.push(node);
+    const prefixes = h.sites.map(() => new Set());
+    for (const r of h.routes) {
+      requireThat(states.has(r.to) && Array.isArray(r.evaluations), "Missing exit or evaluation inventory");
+      let last = -1;
+      const done = [];
+      for (const i of r.evaluations) {
+        requireThat(Number.isInteger(i) && last < i && i < h.sites.length, "Invalid evaluation index");
+        last = i;
+        const site = h.sites[i];
+        prefixes[i].add(and(done));
+        // Unknown safety leaves both success and failure possible.
+        if (site.safe !== null) done.push(implies(site.when, site.safe));
+      }
+      const guard = and([domain, r.when, ...done]);
+      const edge = { node, h, r, guard, id: "edge" + edges.length };
+      edges.push(edge);
+      node.edges.push(edge);
+    }
+    for (const [i, site] of h.sites.entries()) {
+      requireThat(prefixes[i].size > 0, "Lost an evaluation on every exit");
+      // Within a compound expression the scalar plan may list a record
+      // validator before its members. Use the entry and evaluation guard
+      // alone for safety. Prefix success is useful to prioritize replay.
+      sites.push({ node, site, id: `eval/${index}/${i}`, index: i,
+        at: and([domain, site.when]), prefix: or([...prefixes[i]]) });
+    }
+  }
+  requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
+  return { plan, nodes, edges, sites, states };
+}
+
+// A conditional field need only agree when every enclosing constructor
+// is present. Register a Boolean predicate in the same candidate pool as
+// scalar relations. Evaluate it afresh on both sides of each edge.
+export function active(vars, field) {
+  const tests = [];
+  for (const part of field.matchAll(/\.(#Some|#Ok|#Err|#as_\w+)(?=\.|$)/g)) {
+    const arm = part[1];
+    const tag = arm === "#Some" ? "#isSome" : arm.startsWith("#as_") ? "#is_" + arm.slice(4) : "#isOk";
+    const bit = vars[field.slice(0,part.index) + "." + tag];
+    requireThat(bit, "Unrepresented tag of " + field);
+    tests.push(arm === "#Err" ? not(bit) : bit);
+  }
+  return and(tests);
+}
+
+function hypotheses(plan, state, observer) {
+  const values = [...new Set([0,1,...plan.constants.slice(0,16).flatMap(n => [n,n-1,n+1])])]
+    .filter(Number.isSafeInteger);
+  const guesses = relationCandidates(plan.context,state.shape,[],values);
+  for (const [a,t] of Object.entries(fields(state))) {
+    if (numeric(t)) {
+      guesses.push({ a,op:"!=",b:0 });
+      if (a.includes("#")) for (const b of values) for (const op of ["<=",">="])
+        guesses.push({ name: `when present ${a} ${op} ${b}`,
+          test: vars => implies(active(vars,a), holds(vars,{a,op,b})) });
+    }
+    if (tagSlot(a) && a.indexOf("#") === a.lastIndexOf("#"))
+      for (const b of [true,false]) guesses.push({ a,op:"==",b });
+  }
+  return guesses.concat(observer.facts?.(state) ?? []);
+}
+
+// A passive observer has typed registers, an initial value, a total update
+// on each successful edge, and optional hypotheses. Missing program values
+// become fresh unknowns. No register or question can disable an edge.
+export function product(graph, observer = {}) {
+  const { plan } = graph;
+  let header = plan.smt, next = 0;
+  function fresh(type) {
+    const name = "aux" + next++;
+    header += `(declare-const ${name} ${sort(type)})\n`;
+    return name;
+  }
+  const before = {}, initial = {};
+  for (const [k, reg] of Object.entries(observer.registers ?? {})) {
+    requireThat(k.startsWith("@"), "Observer field collides with a program field");
+    before[k] = fresh(reg.type);
+    initial[k] = reg.initial ?? before[k];
+  }
+  const states = new Map(), derived = new Map();
+  for (const s of plan.states) {
+    const tests = new Map();
+    const facts = hypotheses(plan,s,observer).map(f => {
+      if (!f.test) return f;
+      const a = "?" + f.name;
+      requireThat(!tests.has(a), "Duplicate predicate " + a);
+      tests.set(a, f.test);
+      return { a, op: "==", b: true };
+    });
+    derived.set(s.tag,tests);
+    states.set(s.tag, { tag: s.tag, excluded: true, facts });
+  }
+  function extend(tag, vars) {
+    for (const [name,test] of derived.get(tag) ?? []) vars[name] = test(vars);
+    return vars;
+  }
+  const inputs = new Map(graph.nodes.map(n =>
+    [n, extend(n.h.from, { ...n.h.vars, ...(n.h.from === null ? initial : before) })]));
+  const steps = graph.edges.map(edge => {
+    const { h,r } = edge, pre = inputs.get(edge.node);
+    const post = {};
+    for (const [k,t] of Object.entries(fields(graph.states.get(r.to)))) post[k] = r.updates[k] ?? fresh(t);
+    for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
+    for (const k of Object.keys(before)) post[k] = pre[k];
+    const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh) ?? {};
+    for (const [k,value] of Object.entries(updates)) {
+      requireThat(Object.hasOwn(before,k) && typeof value === "string", "Invalid observer update " + k);
+      post[k] = value;
+    }
+    return { ...edge, pre, post: extend(r.to,post), observations };
+  });
+  return { graph, header, states, inputs, steps, registers: Object.keys(before) };
+}

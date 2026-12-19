@@ -6455,3 +6455,19 @@ First result at `cc56aa9f`, before changing the checker. Each column shows the p
 | `batch - 4008` | Finish | bounded | bounded | bounded | bounded |
 
 All twelve late executions with a zero divisor failed in the runner. Three checks proved no exit and three more found a failing execution. Six showed only a bounded pass with an open calculation. The source path search had a 30-day horizon. The schedule search could jump to a later timer but could not generate the legal input without the extra comparison. The unused comparison could also replace an exit proof with a single failure in the report. See the [design discussion](../../03-designs/verification-evidence.md).
+
+## The shared verification core
+
+Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
+
+```sh
+npm ci
+npm run build:compiler
+node --test 04-bench/automatic/core-*.test.mjs
+```
+
+The [fixed inputs](core-cases.mjs) come from the [adoption criteria](../../03-designs/verification-core/adoption.md#first-cut-with-no-new-language-features). The [boundary test](core-domain.test.mjs) inspects validation and branch membership. The [proof test](core-proof.test.mjs) runs four spellings of six integer loops and four spellings of five kiln decisions. It also reruns exported queries, corrupts an invariant and removes a calculation.
+
+The [graph](../../compiler/bin/core/graph.mjs) keeps all reaction exits. A successful step must pass its known checks. At a calculation the proof allows extra prefixes, including ones on which earlier work could have failed. This makes proving safety harder. An abstract counterexample requires execution. A second pass [checks the invariant](../../compiler/bin/core/proof.mjs) on every edge before it can answer [any question](../../compiler/bin/core/questions.mjs). The queries for launch, initial commit, calculation and possible departure have separate results.
+
+An excluded departure says every successful reaction from this state stays in it. It says nothing about whether the state was reached. A possible departure is even weaker evidence for eventual progress. It could be available forever and never happen.
