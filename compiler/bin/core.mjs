@@ -136,6 +136,8 @@ function summary(report,out) {
     const logs = report.kernel.outbox;
     if (logs) lines.push("    SQLite replay · "+logs.attempts+" request histories across "+logs.histories.length+
       " runs · stale replies excluded in the worker model");
+    if (report.kernel.wakes) lines.push("    Scheduler · earliest eligible work on "+
+      report.kernel.wakes.cuts+" fixed snapshots · "+report.kernel.wakes.projections+" distinct proofs");
     if (report.kernel.requests)
       lines.push("    Live requests · abstract list and stored prefix · selection, retirement and issue");
     if (queues.length) lines.push("    "+queues.length+(queues.length === 1 ? " queue history · " : " queue histories · ")+

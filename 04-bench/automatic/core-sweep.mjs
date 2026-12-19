@@ -47,7 +47,7 @@ if (audit) schedule.audit = totals();
 if (audit && link) schedule.linkedAudit = totals();
 if (joint) schedule.joint = {pairs:0,properties:{},cycles:{},matched:0,decisions:0,commits:0,work:0};
 function totals() {
-  return {programs:0,checked:0,settlements:0,calls:0,attained:{commands:0,settlements:0,calls:0}};
+  return {programs:0,checked:0,settlements:0,calls:0,wakes:{programs:0,histories:0,cuts:0},attained:{commands:0,settlements:0,calls:0}};
 }
 
 // Freeze the denominator before asking for proofs. A kernel failure
@@ -58,7 +58,7 @@ function inventory(file,u,subject,group) {
   const required = rows.map(b=>[b.operation,b.limit]);
   const expected = rows.filter(b=>b.kind === "send").map(b=>
     [b.operation,b.limit,modes.find(o=>o.operation === b.operation)?.mode]);
-  const digest = u.temporal.projection.digest;
+  const digest = u.temporal.projection.digest, samples = u.wakes ?? [];
   function check(next) {
     const proved = next.kernel?.bounds.filter(b=>b.subject === subject) ?? [];
     const possible = next.kernel?.workers?.filter(w=>w.subject === subject) ?? [];
@@ -69,7 +69,17 @@ function inventory(file,u,subject,group) {
     if (!next.completed || !worker || next.failures.length || !same(u.input,next.subjects[subject]?.input) ||
         !same(required,proved.map(b=>[b.operation,b.limit])) ||
         !proved.every(b=>b.table === digest && audited(b.theorem))) return false;
-    group.programs++;
+    const wakes = next.kernel.wakes;
+    const results = wakes?.histories.filter(h=>h.subject === subject) ?? [];
+    if (!same(samples,next.subjects[subject].wakes ?? []) ||
+        !same(samples.map(s=>[s.trace,s.cuts,s.digest]),results.map(h=>[h.trace,h.proofs.length,h.digest])) ||
+        !results.every(h=>h.proofs.every(audited)) || samples.length && !wakes.laws.every(audited)) return false;
+    if (samples.length) {
+      group.wakes.programs++;
+      group.wakes.histories += samples.length;
+      group.wakes.cuts += samples.reduce((n,s)=>n+s.cuts,0);
+    }
+    if (required.length) group.programs++;
     group.checked += proved.length;
     group.settlements += possible.length;
     group.calls += possible.filter(w=>w.calls).length;
@@ -82,7 +92,7 @@ function inventory(file,u,subject,group) {
     }
     return true;
   }
-  return {file,subject,count:required.length,check};
+  return {file,subject,count:required.length+samples.length,check};
 }
 
 const measured = ({operation,status,limit,observed,worker})=>({operation,status,limit,observed,worker});
@@ -158,7 +168,7 @@ for (const file of files) {
         for (const c of checks) if (c.count) {
           if (c.check(next)) summary.schedule.lean = next.kernel.digest;
           else {
-            summary.failures.push({id:"audit",file:c.file,reason:"Could not reproduce all bounds in Lean",failures:next.failures});
+            summary.failures.push({id:"audit",file:c.file,reason:"Could not reproduce all bounds and wake snapshots in Lean",failures:next.failures});
             process.exitCode = 1;
           }
         }

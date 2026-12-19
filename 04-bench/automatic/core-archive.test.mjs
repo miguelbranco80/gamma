@@ -122,8 +122,12 @@ test("the original caller and the observed receipt both have to match",async t=>
   const expected = Array.from({length:proof.outbox.projections},(_,i)=>
     ["Attempt"+i+".observed","Attempt"+i+".counted"]).flat();
   assert.deepEqual([...new Set(observed.flatMap(r=>r.theorems))],expected);
+  const wakeLaws = ["one","combine","scan","correct"].map(n=>"Gamma.Wake."+n);
+  const wakes = Array.from({length:proof.wakes.projections},(_,i)=>"Wake"+i);
+  assert.deepEqual(proof.wakes.laws,wakeLaws);
+  assert.deepEqual([...new Set(proof.wakes.histories.flatMap(h=>h.proofs))],wakes);
   assert.deepEqual(proof.theorems.slice(6).map(t=>t.name),
-    [...queueTheorems,...proof.requests.laws,...workerLaws,...outbox,...expected]);
+    [...queueTheorems,...proof.requests.laws,...workerLaws,...outbox,...expected,...wakeLaws,...wakes]);
   assert.equal(proof.digest,hash(readFileSync(join(out,proof.file))));
   assert.equal(proof.output.digest,hash(readFileSync(join(out,proof.output.file))));
   const change = checked(t,out);
@@ -135,6 +139,8 @@ test("the original caller and the observed receipt both have to match",async t=>
   change((_,r)=>r.subjects[0].publications[0].interrupted="edited",/interrupted/);
   change((_,r)=>r.kernel.requests.admissions[0].width++,/width/);
   change((_,r)=>r.kernel.requests.laws.pop(),/laws.length/);
+  change((_,r)=>r.kernel.wakes.histories[0].proofs.shift(),/proofs.length/);
+  change((_,r)=>r.kernel.wakes.histories[1].digest="different",/digest/);
   change((_,r)=>r.kernel.outbox.histories.pop(),/histories.length/);
   change((_,r)=>r.kernel.outbox.histories[0].records[0].attemptId++,/attemptId/);
   change((_,r)=>r.kernel.outbox.histories[0].records[0].theorems.reverse(),/theorems/);

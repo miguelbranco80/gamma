@@ -124,6 +124,8 @@ The [worker counting proof](../../compiler/bin/core/Claims.lean) now shares the 
 
 [Generation exclusion](../../compiler/bin/core/Outbox.lean) fixes one instance, attempt and operation. After a reset to generation *g*, any later accepted reply must have generation greater than *g*. A retired row stays retired. The [simulation](../../journal/2026-12-19-keeping-the-generation-in-the-proof.md) maps a log of individual changes to the worker counts, including a skipped handoff. [Generated instances](../../compiler/bin/core/generations.mjs) check each observed row from issue through reopen and instantiate the simulation with the recorded handoff count. The statement permits any read reset. It leaves lease eligibility and concrete key selection to separate checks.
 
+[Wake.lean](../../compiler/bin/core/Wake.lean) proves that scanning any finite list of fixed work returns a correct wake time. It defines eligibility independently of the minimum calculation. The [bridge](../../compiler/bin/core/wake-law.mjs) requires the reported answer to agree on the observed list, including the current boot and the exact held generation. A timer name chosen at a tie and the priority of ready jobs are separate executable checks. Transaction ordering, future observations and the fairness of the polling host still need their own arguments.
+
 ## How I would establish it
 
 1. **Make the contract executable at small sizes.** Use a TLA+ runtime model with a small nondeterministic decision interface, independent of Payout and Writer. Check cancellation and generation races, two-item FIFO replay, repeated crash cuts, post-commit callback failures and nested rollback. Include counterexamples for changed rules. This first result is bounded.

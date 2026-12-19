@@ -1248,6 +1248,10 @@ The [scheduler check](bin/core/eligibility.mjs) runs on the fresh SQLite histori
 
 See `subjects[i].wakes` for counts per history. In a saved replay, `wakes` records the inputs and observed answers. The same row can be eligible at several cuts. These counts measure observations. An external input can still win a race against a due alarm. No check here requires the host to run on time.
 
+With `--lean`, the [fixed snapshot theorem](bin/core/Wake.lean) asks when **any** work can run with the same rows, boot and reservations. For an arbitrary list of work and signed integer times, `ready` needs an eligible row now. A later deadline must enable some row then and none earlier. A blocked snapshot stays blocked however far the clock alone advances. Changing any reservation, row or boot requires a new observation.
+
+[Generated proofs](bin/core/wake-law.mjs) use the observed time and answer. `kernel.wakes.histories` lists the checked theorem for each cut in order. Reasons and tie breaking stay in the executable comparison. A [timer without any remote commands](../04-bench/automatic/core-cli.test.mjs) can exercise this law under `--temporal --lean` even with no finite command counts. A linked check still requires an actual publication. The theorem relies on Lean's propositional extensionality through its signed integer order lemmas.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).

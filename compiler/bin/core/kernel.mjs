@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { hash,requireThat } from "../model/load.mjs";
 import { queueInstance } from "./queue.mjs";
 import { generationInstances } from "./generations.mjs";
+import { wakeInstances } from "./wake-law.mjs";
 import { checkBounds,countInstance,deliveryInstance } from "./counts.mjs";
 
 export const protocol = readFileSync(new URL("./Protocol.lean",import.meta.url),"utf8");
@@ -87,6 +88,11 @@ export const generationLaws = {
   names:["excludesOld","final","path","simulation","write"].map(k=>"Gamma.Outbox."+k)
 };
 
+export const wakeLaws = {
+  source:readFileSync(new URL("./Wake.lean",import.meta.url),"utf8"),
+  names:["one","combine","scan","correct"].map(k=>"Gamma.Wake."+k)
+};
+
 // Only instantiate with fresh evidence. A transaction law by itself
 // cannot count as a successful check of a particular application.
 export function checkProtocol(units,out,joint) {
@@ -127,7 +133,8 @@ export function checkProtocol(units,out,joint) {
       }
     }
   }
-  requireThat(instances.length,"No application evidence to check in Lean");
+  const wakes = wakeInstances(units);
+  requireThat(instances.length || wakes.cuts,"No application evidence to check in Lean");
   // Include the abstract simulation when we use stored subjects.
   // It cannot replace the required application instances above.
   const admissions = units.flatMap((u,subject)=>(u.report.delivery ?? []).filter(e=>e.width)
@@ -138,7 +145,11 @@ export function checkProtocol(units,out,joint) {
     if (!workers.length) instances.push(workerClaims);
     instances.push(generationLaws,...logs.instances);
   }
+  if (wakes.cuts) instances.push(wakeLaws,...wakes.instances);
   return {...checkKernel(instances,out),queues,bounds,
+    ...(wakes.cuts && {wakes:{model:hash(wakeLaws.source),laws:wakeLaws.names,
+      cuts:wakes.cuts,projections:wakes.instances.length,histories:wakes.histories,
+      scope:"Fixed rows, boot and held generations. Earliest work as time advances. Reason and tie order checked separately."}}),
     ...(logs.attempts && {outbox:{model:hash(generationLaws.source),laws:generationLaws.names,
       attempts:logs.attempts,projections:logs.instances.length,histories:logs.histories,
       scope:"One immutable request per projection. Observed SQLite changes, adapter entries and committed replies. Eligibility for recovery remains a premise."}}),

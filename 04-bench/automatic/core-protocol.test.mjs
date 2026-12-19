@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { generationInstance } from "../../compiler/bin/core/generations.mjs";
-import { audited,checkKernel,generationLaws,requestLaws,workerClaims } from "../../compiler/bin/core/kernel.mjs";
+import { wakeInstance } from "../../compiler/bin/core/wake-law.mjs";
+import { audited,checkKernel,generationLaws,requestLaws,wakeLaws,workerClaims } from "../../compiler/bin/core/kernel.mjs";
 
 // Equal subjects, different routes. Both are in one batch. An aborted
 // transaction precedes the first successful answer.
@@ -110,4 +111,36 @@ test("the proof of a reclaimed read depends on both generations and the reopened
     assert.throws(()=>verify(x),/Lean rejected the evidence/);
   }
   assert.throws(()=>verify({...observation,reply:"1"}),/natural number/);
+});
+
+test("the advised instant is the earliest eligible work with boot and reservations fixed",()=>{
+  const observations = [
+    {at:-8,commands:[{status:"Pending"}],timers:[],wake:{kind:"RunnableNow"}},
+    {at:0,commands:[{status:"Dispatched",attemptId:1,claimGen:2,local:true,lease:3}],
+      timers:[{status:"Active",due:4}],reservations:[[1,1]],wake:{kind:"DueAt",dueAtMs:3}},
+    {at:5,commands:[{status:"Dispatched",attemptId:2,claimGen:1,local:true,lease:5}],
+      timers:[{status:"Cancelled",due:3}],reservations:[[2,1]],wake:{kind:"Blocked"}},
+    {at:1,commands:[{status:"Dispatched",attemptId:1,claimGen:1,local:false,lease:9}],
+      timers:[],reservations:[],wake:{kind:"RunnableNow"}}
+  ];
+  const {theorems} = checkKernel([wakeLaws,...observations.map((c,i)=>wakeInstance(i,c))]);
+  assert.deepEqual(theorems.slice(-8).map(t=>t.name),[...wakeLaws.names,"Wake0","Wake1","Wake2","Wake3"]);
+  assert.deepEqual(theorems.at(-1).axioms,["propext"]);
+  for (const [i,edit] of [
+    [0,c=>c.wake.kind="Blocked"],
+    [1,c=>c.wake.dueAtMs--],
+    [1,c=>c.wake.dueAtMs++],
+    [1,c=>c.reservations[0][1]++],
+    [2,c=>c.timers[0].status="Active"],
+    [2,c=>c.reservations=[]],
+    [3,c=>c.commands[0].local=true]
+  ]) {
+    const cut = structuredClone(observations[i]);
+    edit(cut);
+    assert.throws(()=>checkKernel([wakeLaws,wakeInstance(0,cut)]),/Lean rejected the evidence/);
+  }
+  assert.throws(()=>wakeInstance(0,{...observations[1],at:"0"}),/Invalid scheduler instant/);
+  const source = wakeLaws.source.replace("if !here then some now","if !here then some d");
+  assert.notEqual(source,wakeLaws.source);
+  assert.throws(()=>checkKernel([{...wakeLaws,source}]),/Lean rejected the evidence/);
 });

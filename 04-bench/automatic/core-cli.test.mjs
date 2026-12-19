@@ -40,6 +40,12 @@ function checkRequests(r) {
     }
   }
   assert.equal(total,outbox.attempts);
+  const wakes = r.kernel.wakes;
+  assert.ok(wakes.laws.every(n=>known.has(n)) && wakes.projections > 0);
+  assert.equal(wakes.cuts,wakes.histories.reduce((n,h)=>n+h.proofs.length,0));
+  assert.deepEqual(wakes.histories.map(h=>[h.subject,h.trace,h.digest,h.proofs.length]),
+    r.subjects.flatMap((u,i)=>u.wakes.map(h=>[i,h.trace,h.digest,h.cuts])));
+  assert.ok(wakes.histories.every(h=>h.proofs.every(n=>known.has(n))));
   return outbox.histories;
 }
 
@@ -287,4 +293,25 @@ machine Lookup(id: String) uses Archive {
   const checked = run(file,[...args,"--lean"],1);
   assert.equal(checked.subjects[0].temporal.bounds[0].worker.calls.count,1);
   assert.deepEqual(checked.failures,[{id:"calls/Archive.read/1",reason:"Recovery can hand off a read again"}]);
+});
+
+test("a timer with no outbox still has a deadline to verify",t=>{
+  const {file} = fixture(t,`module Bell
+version 1
+states v1 { Sleeping terminal Awake }
+machine Bell() {
+  init() => { enter Sleeping }
+  state Sleeping after 7ms => Ring {
+    on Ring => enter Awake
+  }
+}`);
+  const r = run(file,["--temporal","--lean","--require","start"]);
+  assert.equal(r.status,"met");
+  assert.deepEqual(r.kernel.bounds,[]);
+  assert.equal(r.kernel.outbox,undefined);
+  assert.equal(r.kernel.wakes.projections,3);
+  const rows = r.subjects[0].wakes;
+  assert.ok(rows.some(w=>w.counts.DueAt));
+  assert.ok(rows.some(w=>w.timers && w.counts.RunnableNow && w.counts.Blocked));
+  assert.equal(r.kernel.wakes.cuts,rows.reduce((n,w)=>n+w.cuts,0));
 });
