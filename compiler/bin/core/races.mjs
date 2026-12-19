@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
+import { workerLog } from "./transport.mjs";
 import { budget,recorder,replay,snapshot } from "./replay.mjs";
 import { observePublications } from "./evidence.mjs";
 import { matchHistory } from "./history.mjs";
@@ -78,7 +79,9 @@ export async function alarmFirst(p,observed,timer) {
   const inputs = observed.history.map(h=>h.input);
   const caller = inputs.at(-1), atMs = caller.atMs;
   try {
+    let transport;
     const other = await scriptedRun({...p,machine:recorded.machine},async run=>{
+      transport = run;
       for (const input of inputs.slice(0,-1)) await run.step(input);
       requireThat(same(capture(run.store),observed.prior),"Different durable prefix");
       const alarm = {atMs,event:{timerId:timer.timerId,kind:timer.name,payload:{at:timer.due}}};
@@ -96,10 +99,11 @@ export async function alarmFirst(p,observed,timer) {
     try {
       requireThat(same(capture(db),other.end) && same(snapshot(db),checkpoints.at(-1)),
         "Alarm outcome changed on reopen");
+      transport = workerLog(db,transport);
     } finally { db.close(); }
     const {trace,...info} = other;
     const run = alarmHistory(observed,timer,recorded,trace,checkpoints);
-    return {...info,run,reopened:true};
+    return {...info,run:{...run,transport},reopened:true};
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 

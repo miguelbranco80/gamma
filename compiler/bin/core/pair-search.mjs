@@ -16,6 +16,7 @@ import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
 import { reaction } from "./queue.mjs";
 import { callerRecorder } from "./local-history.mjs";
+import { workerLog } from "./transport.mjs";
 
 function sample(model,goal,bindings,stats,route,through) {
   // This particular scenario drives one request at a time, without
@@ -213,7 +214,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       if (onCommit) await onCommit(runner,{batch,claim:s.claims[0],reply:script.reply,now});
       if (plan) await inputs(i+1);
     }
-    const prior = runner.checkpoint();
+    const prior = runner.checkpoint(), transport = runner.transport;
     runner.close();
     runner = undefined;
     runner = paired({...options,bootId:"again",prior});
@@ -221,12 +222,13 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     log.queue.push({phase:"reopen",tickets:current.tickets});
     const {published,waiting} = prefix(current);
     log.callers = recorder.reopen(runner);
+    for (const r of log.callers) r.transport = workerLog(runner.store,transport,r.id);
     if (plan) log.addresses = log.callers.map(r=>callers.find(c=>c.id === r.id).address);
     const {tickets,headSeq,...end} = checkpoints.at(-1);
     const final = prefix(current).assigned;
     requireThat(tickets === final.length && headSeq === (final[0]?.seq ?? null),"Different assignment on reopen");
     requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
-    log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
+    log.observed = {history,checkpoints,transport:workerLog(runner.store,transport,batch),commands:end.commands,state:end.current.state,
       reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
     Object.assign(log,{reopened:true,published,waiting});
   } catch (e) {

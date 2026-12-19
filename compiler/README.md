@@ -1189,6 +1189,8 @@ With `--temporal --lean`, inspect `kernel.workers`. The [worker theorem](bin/cor
 | Payout `Bank.bank_lookup` | ≤ 5 | ≤ 5 | Open. A read can be reclaimed. |
 | Writer `Storage.write` | ≤ 1 per batch | ≤ 1 | ≤ 1 |
 
+For a [reopened execution](bin/core/transport.mjs), compare `worker.claims`, `worker.calls` and `worker.settlements` on each remote row of `subjects[i].temporal.bounds`. A claim reserves work in SQLite. A call enters the adapter. A settlement retires the request with an answer. These are independent maxima. Follow each `trace` to find the actual history. A failed transaction can leave the earlier handoff visible.
+
 The proof assumes the recorded decision table and the worker's transitions on a continuous SQLite history. The [checker](bin/core/kernel.mjs) compares the read or write mode on the executable layout, source plan and table. Named lanes count separately. The bound stops at the adapter entrance. One call can still make several transport requests or produce no effect. A local ticket uses the [queue law](#transaction-laws) instead.
 
 ### Rechecking saved evidence

@@ -11,6 +11,7 @@ import { same, requireThat } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { fault, valid, rebootInputs } from "../model/source-inputs.mjs";
 import { search } from "./search.mjs";
+import { workerLog } from "./transport.mjs";
 
 export const budget = { steps:24, queries:6, decisions:160, replays:8 };
 const id = "sample";
@@ -108,13 +109,14 @@ async function confirm(p,path,{capture,cuts,until}) {
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
     afterCommit:store=>checkpoints.push(snapshot(store)) };
   const history = [], commands = [];
-  let recorded, end, expected, observed, followUp, prior;
+  let recorded, end, expected, observed, followUp, prior, transport;
   const captureDecision = recorder(p.machine);
   const {machine,actual,entries} = captureDecision;
   const startMs = path[0].input.atMs;
   try {
     try {
       await scriptedRun({ ...p,machine },async run => {
+        transport = run;
         for (let cursor=0;cursor<path.length;) {
           const item = path[cursor];
           const { input,error,rule } = item;
@@ -190,7 +192,10 @@ async function confirm(p,path,{capture,cuts,until}) {
     const store = new SqliteGammaStore({ dbPath:witness.dbPath,bootId:"check",nowMs:()=>history.at(-1).input.atMs });
     try {
       requireThat(same(snapshot(store),end),"History changed on reopen");
-      if (cuts) recorded.reopenedWake = store.deriveWake(id);
+      if (cuts) {
+        recorded.reopenedWake = store.deriveWake(id);
+        recorded.transport = workerLog(store,transport,id);
+      }
     }
     finally { store.close(); }
     const result = observed ?? end;

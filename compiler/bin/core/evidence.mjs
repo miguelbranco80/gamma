@@ -6,6 +6,7 @@ import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { samplePath } from "./counts.mjs";
 import { product } from "./graph.mjs";
+import { account } from "./transport.mjs";
 import { policy } from "./policy.mjs";
 import { target } from "./routes.mjs";
 import { afterPump,firstPublication,position } from "./history.mjs";
@@ -73,7 +74,7 @@ function record(unit,out,result) {
 }
 
 function observeRun(unit,r,ref,publicationsOnly=false) {
-  if (r.reopened && r.checkpoints?.length) recordCounts(unit,r.checkpoints.at(-1),ref);
+  if (r.reopened && r.checkpoints?.length) recordCounts(unit,r,ref);
   for (const [i,q] of unit.qs.entries()) {
     if (publicationsOnly && !issue(q) && !["witness","invariant"].includes(q.kind)) continue;
     const row = unit.report.questions[i];
@@ -209,9 +210,12 @@ export async function demonstratePair(task,worker,out,required=new Set()) {
 // Keep the largest sample per operation, never a sum across histories
 // or across two callers. A run for another question can be the best
 // example, including a replay after the final table has been checked.
-function recordCounts(unit,end,ref) {
+function recordCounts(unit,run,ref) {
+  const end = run.checkpoints.at(-1);
   const trace = ref.caller ? ref.trace+"/caller-"+ref.caller : ref.trace;
-  const {max} = unit.countEvidence ??= {first:trace,max:new Map()};
+  const {max,samples} = unit.countEvidence ??= {first:trace,max:new Map(),samples:[]};
+  requireThat(run.transport,"Missing reopened worker observations");
+  samples.push({trace,operations:account(run,unit.p.layout)});
   const totals = new Map();
   const add = key=>totals.set(key,(totals.get(key) ?? 0)+1);
   end.commands.forEach(c=>add("send/"+c.kind));
@@ -222,12 +226,26 @@ function recordCounts(unit,end,ref) {
 
 export function compareCounts(unit,rows) {
   if (!unit.countEvidence) return;
-  const {first,max} = unit.countEvidence;
+  const {first,max,samples} = unit.countEvidence;
   const keys = new Set();
   for (const r of rows) {
     const key = r.kind+"/"+r.operation;
     keys.add(key);
     r.observed = max.get(key) ?? {trace:first,count:0};
+    if (r.kind === "send") {
+      r.worker = {};
+      for (const field of ["claims","settlements","calls"]) {
+        let best = {count:0,trace:first};
+        for (const {trace,operations} of samples) {
+          const n = operations.find(o=>o.operation === r.operation)?.[field] ?? 0;
+          if (n > best.count) best = {count:n,trace};
+        }
+        r.worker[field] = best;
+        const read = unit.p.layout.operations[r.operation]?.mode === "read";
+        if (!read || field === "settlements") requireThat(r.limit === undefined || best.count <= r.limit,
+          "Worker exceeded the projected "+field+" bound for "+r.operation);
+      }
+    }
     requireThat(r.limit === undefined || r.observed.count <= r.limit,"SQLite exceeded projected bound for "+r.operation);
   }
   for (const key of max.keys()) requireThat(keys.has(key),"Missing projected operation "+key);

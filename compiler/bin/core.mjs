@@ -203,6 +203,8 @@ function summary(report,out) {
         const worker = report.kernel?.workers?.find(w=>w.subject === report.subjects.indexOf(u) && w.operation === r.operation);
         if (worker) lines.push("        Worker · ≤ "+worker.limit+" settlements · "+
           (worker.calls ? "≤ "+worker.limit+" adapter calls" : "read adapter calls open"));
+        if (r.worker) lines.push("        Largest samples · "+r.worker.claims.count+" claimed · "+
+          r.worker.calls.count+" handed off · "+r.worker.settlements.count+" settled");
       }
       const {nodes,edges} = results[0].graph;
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",

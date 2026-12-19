@@ -6,7 +6,8 @@ import { cycles } from "../../compiler/bin/core/cycles.mjs";
 import { validateCycle } from "../../compiler/bin/core/fair.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
-import { matchHistory } from "../../compiler/bin/core/history.mjs";
+import { afterPump,matchHistory } from "../../compiler/bin/core/history.mjs";
+import { account } from "../../compiler/bin/core/transport.mjs";
 import { correspondenceFailures,review } from "../../compiler/bin/core/review.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { target } from "../../compiler/bin/core/routes.mjs";
@@ -46,8 +47,10 @@ test("stop after a complete pump and recheck the requested observation on the re
 });
 
 test("three distinct immediate expirations each commit once in the correct pump",async()=>{
-  const {run} = await orders();
+  const {u,run} = await orders();
   const cuts = run.checkpoints;
+  assert.deepEqual(account(afterPump(run),u.p.layout),
+    [{operation:"BoxOffice.hold",mode:"write",issued:4,claims:4,calls:0,settlements:4}]);
   assert.deepEqual(cuts.map(c=>c.current.version),[1,2,3,4,5,6,7,8,9]);
   assert.deepEqual(cuts.map(c=>c.pendingIds),[[],[1],[],[2],[],[3],[],[4],[]]);
   assert.deepEqual(run.history.filter(h=>h.automatic).map(h=>[h.input.atMs,h.input.event.attemptId]),

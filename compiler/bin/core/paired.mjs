@@ -7,7 +7,15 @@ import { prefix,publication,snapshot } from "./tickets.mjs";
 
 export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exclusiveRecovery}) {
   const image = ()=>snapshot(dbPath);
-  const store = new SqliteGammaStore({dbPath,bootId,nowMs,exclusiveRecovery});
+  const reservations = [];
+  class Measured extends SqliteGammaStore {
+    claimPendingOutbox(...args) {
+      const rows = super.claimPendingOutbox(...args);
+      reservations.push(...structuredClone(rows));
+      return rows;
+    }
+  }
+  const store = new Measured({dbPath,bootId,nowMs,exclusiveRecovery});
   const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];
   function observe(machine) {
     return { ...machine, step(...args) {
@@ -81,5 +89,5 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
     }
     return result;
   }
-  return {store,callers,batches,claims,callerSteps,checkpoint,step,flush:queue.flush,close:()=>store.close()};
+  return {store,callers,batches,claims,transport:{claims:reservations,calls:claims},callerSteps,checkpoint,step,flush:queue.flush,close:()=>store.close()};
 }

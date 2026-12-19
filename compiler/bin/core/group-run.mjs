@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat,same } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
+import { workerLog } from "./transport.mjs";
 import { snapshot } from "./replay.mjs";
 
 function read(db) {
@@ -90,7 +91,9 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     if (aborted && decisions.length === last-first+1) throw injected;
     return r;
   }};
+  let transport;
   async function run(script) {
+    transport = script;
     reader = new DatabaseSync(dbPath,{readOnly:true});
     const messages = ()=>pending.map(p=>p.event);
     for (let i=0;i<inputs.length;i++) {
@@ -153,7 +156,10 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     const reopened = new SqliteGammaStore({dbPath,bootId:"again",nowMs:()=>inputs.at(-1).atMs});
     try {
       requireThat(same(read(reopened.db),end),"Different transaction after reopen");
-      if (!abort) reopenedWake = reopened.deriveWake("sample");
+      if (!abort) {
+        reopenedWake = reopened.deriveWake("sample");
+        transport = workerLog(reopened,transport);
+      }
     }
     finally { reopened.close(); }
     const evidence = {end,reopened:true,aborted:abort,groups};
@@ -161,7 +167,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     const history = direct.history.map((h,i)=>arrivals.has(i) ? {...h,queued:arrivals.get(i).map(m=>m.event)} :
       ref.guide[i].queuedAt !== undefined ? {...h,replay:true} : h);
     const final = checkpoints.at(-1);
-    return {...evidence,steps,run:{history,checkpoints,commands:final.commands,state:final.current.state,
+    return {...evidence,steps,run:{history,checkpoints,transport,commands:final.commands,state:final.current.state,
       pending:final.pending,timers:final.timers,remainingInbox:inbox(end),wake,reopenedWake,reboots:witness.reboots,
       result:"committed",reopened:true}};
   } finally {
