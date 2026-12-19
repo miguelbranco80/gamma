@@ -13,10 +13,10 @@ const compiler = resolve(root,"compiler/bin/gamma");
 const tracked = execFileSync("git",["ls-files","-z","04-bench/*.gamma"],{cwd:root,encoding:"utf8"});
 const files = tracked.split("\0").filter(f=>f && /^\s*(machine|task)\s+/m.test(readFileSync(resolve(root,f),"utf8")));
 const args = process.argv.slice(2);
-const link = args.includes("--link-callers"),audit = args.includes("--audit-bounds");
-if (new Set(args).size !== args.length || args.some(a=>!["--link-callers","--temporal","--monotone-time","--audit-bounds"].includes(a)) ||
-    (args.includes("--monotone-time") || audit) && !args.includes("--temporal"))
-  throw Error("Use core-sweep.mjs [--link-callers] [--temporal [--monotone-time] [--audit-bounds]]");
+const link = args.includes("--link-callers"),audit = args.includes("--audit-bounds"),joint = args.includes("--joint");
+if (new Set(args).size !== args.length || args.some(a=>!["--link-callers","--temporal","--monotone-time","--audit-bounds","--joint"].includes(a)) ||
+    joint && !link || (args.includes("--monotone-time") || audit || joint) && !args.includes("--temporal"))
+  throw Error("Use core-sweep.mjs [--link-callers] [--temporal [--monotone-time] [--audit-bounds] [--joint (requires --link-callers)]]");
 
 // Link a caller only if exactly one tracked worker implements that
 // operation and the complete wire interface, including refinements.
@@ -43,14 +43,34 @@ const counts = {}, results = [];
 const schedule = {programs:0,clock:options.monotone ? "monotone" : "default",matched:0,commits:0,
   properties:{},cycles:{},races:{},refined:0,commands:{bounded:0,attained:0,cycle:0}};
 if (audit) schedule.audit = {programs:0,checked:0};
+if (joint) schedule.joint = {pairs:0,properties:{},cycles:{},matched:0,decisions:0,commits:0};
 function add(group,status) { group[status] = 1+(group[status] ?? 0); }
 for (const file of files) {
   const peer = peers.get(file);
-  const opts = {...options,peer:peer && resolve(root,peer)};
+  const opts = {...options,peer:peer && resolve(root,peer),joint:joint && !!peer};
   const report = await review(compiler,resolve(root,file),opts);
   const [u] = report.subjects;
   const summary = {file,peer,status:report.status,failures:report.failures,sites:u?.sites,
     program:u?.program,inventory:u?.inventory,complete:!!u && complete(u),traces:u?.traces?.length ?? 0,rows:[]};
+  if (opts.joint && !report.joint) {
+    summary.failures.push({id:"joint",reason:"Missing joint schedule"});
+    process.exitCode = 1;
+  }
+  if (report.joint) {
+    const {results,cycles,histories} = report.joint, group = schedule.joint;
+    group.pairs++;
+    for (const q of results) add(group.properties,q.status);
+    for (const c of cycles) add(group.cycles,c.status);
+    const matched = [...histories,...cycles.map(c=>c.correspondence)].filter(h=>h?.status === "matched");
+    group.matched += matched.length;
+    for (const h of matched) {
+      group.decisions += h.decisions;
+      group.commits += h.commits.length;
+    }
+    summary.joint = {graph:results[0].graph,matched:matched.length,
+      properties:results.map(({key,status,active})=>({key,status,active})),
+      cycles:cycles.map(({claims,status,reason,waiting,published})=>({claims,status,reason,waiting,published}))};
+  }
   if (u?.temporal) {
     const {results,cycles,races,histories,prior,bounds} = u.temporal;
     const matched = histories.filter(h=>h.status === "matched");
