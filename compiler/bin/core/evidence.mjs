@@ -109,7 +109,8 @@ export function observePair(task,worker,run,trace) {
 }
 
 export async function bind(compiler,unit) {
-  unit.p = await executable(compiler,unit.file,unit.model.graph.plan);
+  const graph = unit.model?.graph ?? unit.input.graph;
+  unit.p = await executable(compiler,unit.file,graph.plan);
   unit.report.compiled = unit.p.info.digest;
 }
 

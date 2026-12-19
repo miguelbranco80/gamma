@@ -6,6 +6,7 @@ import { archiveProgram,checkInputs,profile } from "./identity.mjs";
 import { jointReview } from "./joint.mjs";
 import { temporal } from "./temporal.mjs";
 import { checkProtocol } from "./kernel.mjs";
+import { previousProgram,upgrade } from "./upgrade.mjs";
 
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 
@@ -59,7 +60,7 @@ export function correspondenceFailures(model,prefix="") {
   return failures;
 }
 
-function gate(units,names,joint) {
+function gate(units,names,joint,release) {
   const failures = [];
   function checkJoint(key,h) {
     if (h && h.status !== "matched") failures.push({id:"joint/"+key,reason:h.reason+" at cut "+h.cut});
@@ -68,6 +69,12 @@ function gate(units,names,joint) {
   for (const c of joint?.cycles ?? []) checkJoint("cycle-"+c.index,c.correspondence);
   const selected = requirements(units,names,joint);
   for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
+    if (name.startsWith("upgrade/")) {
+      const q = release?.checks.find(r=>r.id === name);
+      if (q?.status !== "proved") failures.push({id:name,reason:!release ? "Requires --upgrade-from" :
+        q?.reason ?? (release.schema.status !== "compatible" ? "Incompatible schemas" : "Missing upgrade requirement")});
+      continue;
+    }
     if (combined && !joint) {
       failures.push({id:name,reason:"Requires --joint with --peer and --temporal"});
       continue;
@@ -115,7 +122,7 @@ function gate(units,names,joint) {
 }
 
 const scope = [
-  "Fresh instances. Universal results range over the checked scalar projection of attempted decisions.",
+  "Program proofs start fresh. Universal results range over the checked scalar projection of attempted decisions.",
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
   "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
@@ -147,6 +154,12 @@ export async function review(compiler,file,options={}) {
     for (const u of units) certify(u,u.out);
     stage = "binding";
     for (const u of units) await bind(compiler,u);
+    let old;
+    if (options.upgradeFrom) {
+      stage = "upgrade";
+      old = await previousProgram(compiler,options.upgradeFrom,out);
+      report.upgrade = upgrade(compiler,old,units[0],units[1]);
+    }
     stage = "replay";
     if (options.temporal) for (const u of units) u.histories = [];
     const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
@@ -187,9 +200,9 @@ export async function review(compiler,file,options={}) {
       report.kernel = checkProtocol(units,out,report.joint);
     }
     stage = "inputs";
-    checkInputs(compiler,units,options,report.profile);
+    checkInputs(compiler,old ? [...units,old] : units,options,report.profile);
     stage = "gate";
-    Object.assign(report,gate(units,required,report.joint));
+    Object.assign(report,gate(units,required,report.joint,report.upgrade));
     report.completed = true;
   } catch (e) {
     const reason = (e.stderr?.toString().trim() || e.message).slice(0,600);

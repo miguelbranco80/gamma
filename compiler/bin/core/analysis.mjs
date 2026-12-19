@@ -75,12 +75,16 @@ export function prepare(unit,peer) {
   unit.observer = observer;
 }
 
-export function certify(unit,out) {
-  const {input,report,observer} = unit;
+export function validateSource({input,report},out) {
   report.tool = z3("",["--version"]);
   qualify(input,out);
   const {plan} = input.graph;
   report.correspondence = {guards:plan.guards,assignments:plan.assignments,replies:plan.localReplyValues};
+}
+
+export function certify(unit,out) {
+  const {input,report,observer} = unit;
+  validateSource(unit,out);
   const initial = prove(input.graph,observer,out);
   const qs = inventory(initial.model,observer);
   requireThat(same(qs.map(describe),report.questions.map(({status,reason,...d})=>d)),"Changed question inventory");

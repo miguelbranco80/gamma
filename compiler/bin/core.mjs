@@ -10,7 +10,7 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--lean","--temporal","--joint","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
+    requireThat(["--core","--json","--lean","--temporal","--joint","--monotone-time","--fifo","--peer","--upgrade-from","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
@@ -26,6 +26,7 @@ function parse(args) {
       opts.fifo = Number(value);
     } else if (arg === "--require") opts.required.push(value);
     else if (arg === "--fixed-window") opts.fixed.push(value);
+    else if (arg === "--upgrade-from") opts.upgradeFrom = value;
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
@@ -249,10 +250,21 @@ function summary(report,out) {
     if (!complete(u)) lines.push("    Source correspondence is incomplete");
     if (u.replayGap) lines.push("    "+u.replayGap);
   }
+  if (report.upgrade) {
+    const {previous,versions,checks,admission} = report.upgrade;
+    lines.push("","  Upgrade from "+previous.file+" · v"+versions.join(" → v"));
+    for (const q of checks)
+      lines.push("    "+q.status.toUpperCase()+"  "+q.id+(q.reason ? " · "+q.reason : ""));
+    for (const q of admission?.checks ?? [])
+      lines.push("      "+q.id+" · "+(q.basis ?? q.reason));
+    for (const {name,id} of admission?.removed ?? [])
+      lines.push("      Earlier guard name missing · "+id+" · "+name);
+    lines.push("    Decision equality excludes enforcement. Acceptance covers earlier proposals under the stated peer.");
+  }
   if (report.joint) showJoint(lines,report.joint);
   lines.push("");
   if (report.required.length) lines.push("Requested · "+report.required.join(", "));
-  lines.push("Fresh instances only. Model results apply to the stated schedule. External effects need separate evidence.");
+  lines.push("Program proofs start fresh. Model results apply to the stated schedule. External effects need separate evidence.");
   if (report.recheck) lines.push("The original evidence directory was read only.");
   else if (!out) lines.push("Use --json for every question or --out NEW_DIR for evidence.");
   else if (report.subjects.length) lines.push("Evidence in "+join(out,"report.json"));

@@ -1115,6 +1115,30 @@ Use `--out NEW_DIR` to keep `report.json`, the portable `program.ts`, the SMT qu
 
 Two occurrences of the same text construction denote the same result when their inputs agree. A [saved join](../04-bench/automatic/core-text.test.mjs) can establish an exchange rule on a later retry. The proof still reports a separate size condition at the first construction. Reordering or regrouping pieces can leave equality open.
 
+### Checking an earlier release
+
+Which pending requests would the new code refuse? Give `--upgrade-from` the source that produced them. Only the first endpoint changes. Supply a fixed `--peer` for a local protocol.
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma verify "$app/payout-v2.gamma" --core \
+  --peer "$app/writer.gamma" --upgrade-from "$app/payout.gamma" \
+  --require upgrade/schema --require upgrade/frames \
+  --require upgrade/decisions --require upgrade/acceptance
+```
+
+| Question | What success establishes |
+| --- | --- |
+| `upgrade/schema` | `gamma compat` accepts the two declarations. The remaining checks need this first. |
+| `upgrade/frames` | The migration preserves the old tags, terminal status and typed payloads under the field correspondence checked by `gamma refine`. |
+| `upgrade/decisions` | The two programs starting fresh make equal decisions and expose equal views under the assumptions of `refine --decisions-only`. This excludes enforcement. |
+| `upgrade/acceptance` | On retained routes with candidate guards, the new rules accept earlier work under the reported premises. The checker can use earlier proposals and the supplied worker's answers. |
+| `upgrade/wire` | The same inclusion follows from the typed guard implications alone, without a proof about the programs producing those values. |
+
+Here `upgrade/wire` stays open. Another posting can fit the receipt type. The [acceptance proof](bin/core/acceptance.mjs) first checks the earlier sender against the new request rules. Only then can it rely on the linked Writer's answer for that original ticket. Both acceptance checks need a nonempty inventory of guarded retained routes. The report lists missing guard names separately. A looser rule can preserve acceptance while losing a protection.
+
+Use `--out NEW_DIR` to save the previous build and proof inputs under `upgrade/`. Recheck with the same options and `--recheck DIR`. Both source trees, including imported helpers, matter. These checks alone say nothing about opening a live database, completing requests or observing a bank transfer.
+
 ### Transaction laws
 
 The [Lean model](bin/core/Protocol.lean) treats a commit as a sequence of decisions and a rollback as an unchanged observation. The flattening theorem transfers a step invariant across any finite history of such groups. A separate queue invariant states that admitted tickets equal the published prefix followed by the still waiting suffix. Active tickets must be a bounded prefix of that suffix. Published answers retain the original route and value and pass a parameterized acceptance rule. The theorem covers arbitrarily many groups even when two subjects have identical values. It assumes durable route freshness and atomic updates. It establishes no deadline for an answer and cannot establish whether the acceptance rule is trustworthy.
