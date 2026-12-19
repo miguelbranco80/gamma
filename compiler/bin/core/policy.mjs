@@ -16,11 +16,12 @@ const truth = b => b ? "true" : "false";
 
 function* parts(t) {
   yield t;
-  if (t[0] === "not" || Object.hasOwn(binary,t[0])) yield* parts(t[1]);
-  if (Object.hasOwn(binary,t[0])) yield* parts(t[2]);
+  const pair = t[0] === "leads" || Object.hasOwn(binary,t[0]);
+  if (t[0] === "not" || pair) yield* parts(t[1]);
+  if (pair) yield* parts(t[2]);
 }
 
-function translate(plan, state, vars, [op,a,b,c]) {
+export function translate(plan, state, vars, [op,a,b,c]) {
   const visit = t => translate(plan,state,vars,t);
   if (op === "not") {
     const term = visit(a);
@@ -97,7 +98,7 @@ export function policy(graph,items) {
     // Check both possibilities from scratch. Unsupported atoms can never
     // yield a surviving hypothesis.
     for (const [name,t] of terms) {
-      if (["terminal","state","view","unsupported"].includes(t[0])) continue;
+      if (["terminal","state","view","unsupported","leads"].includes(t[0])) continue;
       for (const positive of [true,false]) guesses.push({ name:(positive ? "" : "!")+name,
         test:vars => {
           const expr = translate(plan,s,vars,t);

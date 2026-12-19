@@ -48,7 +48,7 @@ pub(super) fn term(f: &Formula) -> String {
         Implies(a, b, _) => binary("implies", a, b),
         LinearLive(_) => r#"["linear"]"#.to_owned(),
         Holds(tag, field, _) => format!(r#"["holds",{},{}]"#, string(tag), string(field)),
-        LeadsTo(..) => r#"["unsupported"]"#.to_owned(),
+        LeadsTo(a, b, _) => binary("leads", a, b),
     }
 }
 

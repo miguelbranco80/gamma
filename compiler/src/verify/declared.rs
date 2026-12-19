@@ -111,6 +111,19 @@ mod tests {
     }
 
     #[test]
+    fn keep_both_sides_of_temporal_claims_in_core_plans() {
+        let p = Parser::parse_source(
+            "module Flow\nversion 1\ncontract { liveness done: always ((in A || in B) ~> is_terminal) }",
+        )
+        .unwrap();
+        let encoded = terms(p.contract.as_ref());
+        assert!(encoded.contains(
+            r#""term":["leads",["or",["state","A"],["state","B"]],["terminal"]]"#
+        ));
+        assert!(!inventory(p.contract.as_ref()).contains(r#""term""#));
+    }
+
+    #[test]
     fn keep_grouping_limits_qualified_names_and_literal_types() {
         let examples = [
             "((in A || in B) && !linear_live) ~> is_terminal",
