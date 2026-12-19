@@ -9,7 +9,7 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--temporal","--monotone-time","--peer","--policy","--require","--fixed-window","--out"].includes(arg),
+    requireThat(["--core","--json","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
@@ -18,12 +18,16 @@ function parse(args) {
     if (arg === "--monotone-time") { opts.monotone = true; continue; }
     const value = args[++i];
     requireThat(value && !value.startsWith("--"),"Missing value for "+arg);
-    if (arg === "--require") opts.required.push(value);
+    if (arg === "--fifo") {
+      requireThat(/^[1-4]$/.test(value),"--fifo expects an integer from 1 to 4");
+      opts.fifo = Number(value);
+    } else if (arg === "--require") opts.required.push(value);
     else if (arg === "--fixed-window") opts.fixed.push(value);
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
+  requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
   return opts;
 }
 
@@ -50,6 +54,23 @@ function showRaces(lines,rows) {
   }
   lines.push("    Timer order · "+replayed.length+"/"+rows.length+" samples replayed both ways in SQLite");
   for (const [text,offsets] of groups) lines.push("      "+text+" ("+[...offsets].join(", ")+")");
+}
+
+function showGroups(lines,rows) {
+  if (!rows.length) return;
+  const observed = rows.filter(r=>r.status === "replayed");
+  lines.push("    SQLite FIFO · "+observed.length+"/"+rows.length+
+    " paths checked for order, visibility, rollback and reopen");
+  const reported = new Set();
+  for (const g of observed) for (const d of g.differences) {
+    if (reported.has(d.key)) continue;
+    reported.add(d.key);
+    const outcome = d.unansweredCommit ? "unanswered in the committed history" :
+      "unanswered between decisions";
+    lines.push("      "+d.key+" · "+outcome+" · group "+g.index+" ended in "+g.end,
+      "        Queued "+g.events.join(" → ")+". "+g.release+" ran "+g.states.join(" → ")+
+      " in one commit (revision "+g.before+" → "+g.after+").");
+  }
 }
 
 function summary(report,out) {
@@ -103,6 +124,8 @@ function summary(report,out) {
         lines.push("      "+operation+" may wait forever. Drain means leaving the local wait.");
         if (fair) lines.push("      Only "+prefix+"fair/ assumes weak fairness of the "+operation+" answer");
       } else if (u.role === "worker") lines.push("      Drain means answering the assigned batch.");
+      if (u.temporal.fifo) lines.push("      FIFO up to "+u.temporal.fifo+
+        " deferred callers. committed/ observes only complete transactions.");
       for (const pass of u.temporal.prior) {
         const split = pass.separation.find(s=>s.splits);
         lines.push("      Refined "+split.claim+" · proved a "+split.rows.length+"-decision path impossible · "+
@@ -114,6 +137,8 @@ function summary(report,out) {
           const loop = q.trace.slice(q.loop);
           const steps = loop.map((s,i)=>{
             if (/^(Caller|Alarm|Settle|Answer)/.test(s.next)) return loop[(i+1)%loop.length].event ?? s.next;
+            if (s.next.startsWith("Defer(")) return "queue "+loop[(i+1)%loop.length].inbox.at(-1);
+            if (s.next === "Replay") return "replay "+loop[(i+1)%loop.length].event;
             return s.next.replace(/\((\d+)\)/,(_,n)=>" "+u.temporal.operations[n-1]);
           });
           lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
@@ -125,13 +150,14 @@ function summary(report,out) {
       for (const c of u.temporal.cycles) {
         const note = c.divergence ? "differs at decision "+c.divergence.decision+" · "+c.divergence.field :
           c.status === "prefix" ? c.state+" · "+(c.blocked ?
-          "blocked before and after reopen" : "reached prefix only") : c.status === "replayed" ?
+          "blocked before and after reopen" : c.terminal ? "reached terminal" : "reached prefix only") : c.status === "replayed" ?
           c.count+" turns · "+c.decisions+" commits · "+c.elapsedMs+"ms · "+c.state+
           (c.waiting === undefined ? "" : " · "+c.waiting+" waiting")+
           (c.adapterUncertainty ? " · "+c.adapterUncertainty+" uncertain adapter replies" : "") :
           c.status+" · "+c.reason;
-        lines.push("      Decision replay · "+c.claims.join(", ")+" · "+note);
+        lines.push("      Decision replay · "+c.claims.join(", ")+" · "+note+(c.deferred ? " · "+c.deferred+" deferred · "+c.remaining+" left" : ""));
       }
+      showGroups(lines,u.temporal.transactions);
       showRaces(lines,u.temporal.races);
     }
     for (const t of u.traces ?? []) if (t.kind === "pair")

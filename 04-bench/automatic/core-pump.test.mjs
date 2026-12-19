@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
+import { cycles } from "../../compiler/bin/core/cycles.mjs";
+import { validateCycle } from "../../compiler/bin/core/fair.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { matchHistory } from "../../compiler/bin/core/history.mjs";
@@ -80,12 +82,53 @@ test("a history must map to a single compatible schedule including its automatic
   reject(noLate,run,4);
 });
 
+// TLC can choose any of several valid counterexamples. Exercise the
+// original two cycles explicitly, including their real scheduler edges.
+async function earlyLoop(file,expired) {
+  const unit = structural(gamma,file);
+  prepare(unit);
+  certify(unit);
+  await bind(gamma,unit);
+  const {table} = await finite(unit);
+  const g = schedule(table,{ordered:true});
+  const trace = [];
+  let [vertex] = g.starts;
+  function go(next,event) {
+    const matches = g.edges[vertex].filter(e=>{
+      if (next !== e.action) return false;
+      if (!event) return true;
+      const m = table.moves[g.states[e.to].last[0]-1];
+      return m.event === event && !m.marks.some(k=>k.startsWith("bad/"));
+    });
+    assert.equal(matches.length,1,next);
+    trace.push({vertex,next});
+    vertex = matches[0].to;
+  }
+  if (expired) go("Caller","Reserve");
+  go("Claim");
+  const loop = trace.length;
+  const slot = g.operations.indexOf("BoxOffice.hold")+1;
+  if (!expired) go("Handoff("+slot+")");
+  go("Settle("+slot+")",expired ? "BoxOffice.hold::Expired" : "BoxOffice.hold::Occupied");
+  go("Tick");
+  go("Alarm","TryAgain");
+  go("Claim");
+  assert.equal(trace[loop].vertex,vertex);
+  const p = {key:"termination",id:"termination",trace,loop};
+  validateCycle(g,p,trace.map(e=>e.vertex),loop,trace.map(e=>e.next));
+  const [cycle] = await cycles(unit,undefined,g,[p]);
+  return cycle;
+}
+
 test("loop search keeps the original disagreement and reports the alternative history",async()=>{
   for (const [name,decision,atMs] of [["browse",4,16],["ticket",7,12]]) {
     const file = join(import.meta.dirname,"handoff",name+".gamma");
     const report = await review(gamma,file,{temporal:true,monotone:true,required:["model/termination"]});
     assert.equal(report.status,"unverified");
-    const [cycle] = report.subjects[0].temporal.cycles;
+    const [actual] = report.subjects[0].temporal.cycles;
+    assert.ok(actual.claims.includes("termination"));
+    if (actual.correspondence) assert.equal(actual.correspondence.status,"matched");
+    const cycle = await earlyLoop(file,name === "browse");
     assert.equal(cycle.status,"diverged");
     assert.deepEqual(cycle.divergence,{field:"bad/issue/BoxOffice.hold/before",decision,atMs});
     assert.equal(cycle.correspondence.status,"matched");

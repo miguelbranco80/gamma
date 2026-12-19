@@ -116,3 +116,29 @@ contract {
   assert.match(broken.failures[0].reason,/Missing TLC/);
   assert.equal(broken.subjects[0].questions.find(q=>q.id === "start").status,"reached");
 });
+
+test("the same program has separate decision and committed response requirements",t=>{
+  const {file} = fixture(t,`module Oven
+version 1
+event { Pack }
+external Mixer { send readonly stir(timeout: Duration) -> Done | TimedOut }
+states v1 { Mixing Cooling terminal Packed }
+machine Oven() uses Mixer {
+  init() => { send Mixer.stir(timeout: 3s) enter Mixing }
+  state Mixing {
+    defer Pack
+    on Mixer.stir::{Done | TimedOut} => enter Cooling
+  }
+  state Cooling { on Pack => enter Packed }
+}
+contract { liveness cool: always (in Mixing ~> in Cooling) }`);
+  const flags = ["--temporal","--fifo","2","--require","model/Live_cool"];
+  const report = run(file,[...flags,"--require","model/committed/Live_cool"],1);
+  assert.deepEqual(report.failures,[{id:"model/committed/Live_cool",reason:"counterexample"}]);
+  const m = report.subjects[0].temporal;
+  assert.equal(m.fifo,2);
+  assert.ok(m.transactions.some(g=>g.terminal && g.differences[0]?.key === "Live_cool"));
+  assert.ok(m.cycles.some(c=>c.deferred > 0 && c.remaining === c.deferred-1 && c.terminal && c.correspondence.status === "matched"));
+  assert.match(run(file,["--fifo","0"],2).error,/integer/);
+  assert.match(run(file,["--fifo","2"],2).error,/needs --temporal/);
+});

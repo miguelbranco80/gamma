@@ -6515,3 +6515,25 @@ The [temporal controls](core-temporal.test.mjs) need JDK 21 and the [pinned TLC 
 [Loop controls](core-temporal.test.mjs) replay the decisions in each of three finite schedules through the real SQLite runner. They also [compare a loop with a hidden counter](../../journal/2026-12-19-how-many-turns.md) whose decisions cannot repeat indefinitely. Run `node --test 04-bench/automatic/core-temporal.test.mjs`.
 
 [Alarm and caller controls](core-races.test.mjs) solve for an input prefix from each competing decision and timer band. Both orders must start from matching SQLite rows and survive a fresh connection. In Payout, approval can queue a request at or just after the due time. In the camera workflow, changing a single comparison moves the successful shot from neither sampled time to exactly one of them. Run `node --test 04-bench/automatic/core-races.test.mjs` from the root.
+
+### Can a state disappear inside a commit?
+
+The [queue test](core-defer.test.mjs) runs on SQLite and TLC. Run `node --test 04-bench/automatic/core-defer.test.mjs` from the root. To try the Payout question directly, use a separate experimental policy. This example is expected to exit nonzero.
+
+```sh
+d=$(mktemp -d)
+cat > "$d/checks.policy" <<'EOF'
+contract {
+  liveness before_approval: always (pending(Checks.run_budget) ~>
+    (!pending(Checks.run_budget) && !pending(Checks.run_compliance) && !seen(Approve)))
+}
+EOF
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma --core \
+  --policy "$d/checks.policy" --temporal --monotone-time --fifo 2 \
+  --require model/Live_before_approval --require model/committed/Live_before_approval \
+  --out "$d/result"
+```
+
+After the budget request there must be a point with both checks finished and no approval yet handled. The ordinary decision response holds in this model. The committed response fails. In one [observed run](../../journal/2026-12-19-after-the-first-replay.md), the final passing check, a bad approval and a good approval advance the envelope from revision 2 to 5 in one transaction. The separate reader misses the entire wait. Inspect `subjects[0].temporal.transactions` in the report. Each successful sample has a corresponding interruption and reopen check.
+
+With a queue bound of two and nondecreasing time, the seven benchmark programs declaring caller deferrals yielded 29 matched transactions. Two bike transfer paths and one equipment loan path lacked concrete inputs. Six additional field recall paths exceeded the twelve-sample budget. These experiments preserve the exact queued payloads in SQLite. The graph carries their kinds and positions until replay. No run determines an upper bound for a deployed inbox.

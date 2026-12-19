@@ -987,3 +987,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 915. [What did the caller actually ask for?](2026-12-19-a-local-answer-has-a-subject.md) A correct receipt can describe a mistakenly queued request. A second search also needs to satisfy the original admission conditions.
 916. [Which end promised an answer?](2026-12-19-which-end-promised-an-answer.md) A local caller can depend on a fair answer even when its own worker admits indefinite delay.
 917. [When does the outside world see WaitingApproval?](2026-12-19-between-decisions-and-commits.md) TLC and the graph check disagree with treating every successful decision as a separate commit.
+918. [What survives a failure in the last replay?](2026-12-19-after-the-first-replay.md) The payment group rolls back all three decisions. A successful terminal replay in another program preserves the unused tail.

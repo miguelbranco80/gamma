@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { exercise } from "./pair-search.mjs";
+import { deliverEarly } from "./group-run.mjs";
 import { budget,replay } from "./replay.mjs";
 import { difference,reading,matchHistory } from "./history.mjs";
 import { agrees,target,turns } from "./routes.mjs";
@@ -20,7 +21,7 @@ export function compareCuts(unit,g,guide,run) {
   }
 }
 
-async function attempt(unit,peer,g,guide,filter) {
+async function attempt(unit,peer,g,guide,filter,posted) {
   const goal = target(unit.model,guide), route = {guide,filter};
   if (unit.report.role === "worker") {
     const size = g.cells[g.table.moves[guide[0].row-1].to].tickets;
@@ -36,14 +37,21 @@ async function attempt(unit,peer,g,guide,filter) {
   };
   const result = await replay(unit.p,unit.model,goal,accept,{...budget,...route,cuts:true});
   requireThat(result.observed,difference || result.gaps.join(", ") || "No sampled execution");
-  return result;
+  const replayed = guide.flatMap((d,i)=>d.queuedAt !== undefined ? [i] : []);
+  if (!replayed.length) return result;
+  const first = replayed[0]-1, size = replayed.length;
+  requireThat(replayed.at(-1) === first+size,"Several deferred groups on one cycle");
+  const transaction = await deliverEarly(unit.p,{first,size,guide,posted,run:result.observed});
+  compareCuts(unit,g,guide,transaction.run);
+  const {run,...details} = transaction;
+  return {...result,observed:run,transaction:details};
 }
 
 // A model may choose an infeasible observation of a perfectly real
 // decision. Keep the original result unresolved and independently check
 // where an execution of the same events differs on the full graph.
 async function nearby(unit,g,guide) {
-  if (unit.report.role !== "standalone") return;
+  if (unit.report.role !== "standalone" || guide.some(d=>d.queuedAt !== undefined)) return;
   const result = await replay(unit.p,unit.model,target(unit.model,guide),run=>agrees(guide,run),
     {...budget,guide,cuts:true});
   const run = result.observed;
@@ -74,14 +82,19 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
       row.reason = "missing executable or caller";
       continue;
     }
-    if (result.trace.some(s=>/^(Defer|Ignore|Replay)/.test(s.next))) {
-      row.reason = "requires replay of a deferred transaction";
+    if (result.trace.some(s=>s.next === "Ignore")) {
+      row.reason = "ignored input in deferred transaction";
       continue;
     }
     if (unit.report.role === "task") { row.reason = "a local return needs its linked worker"; continue; }
     if (result.trace.some(s=>s.next === "Regress")) { row.reason = "requires clock regression"; continue; }
     if (count*result.trace.length > 8192) { row.reason = "model path budget"; continue; }
-    const {guide,prefix,period} = turns(g,result,count);
+    const {guide,posted,prefix,period} = turns(g,result,count);
+    if (posted.some(p=>p.handled === undefined) && (!posted.some(p=>p.handled !== undefined) ||
+        !g.cells[g.states[result.trace.at(-1).vertex].pc].terminal)) {
+      row.reason = "unconsumed input at a nonterminal frontier";
+      continue;
+    }
     const idle = !period && result.trace.slice(result.loop).every(s=>s.next === "Next");
     if (!period && (!idle || unit.report.role !== "standalone")) {
       row.reason = "no repeated decisions";
@@ -90,7 +103,7 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     if (guide.length > budget.steps) { row.reason = "decision budget"; continue; }
     Object.assign(row,{prefix,period,count:idle ? 0 : count});
     let evidence;
-    try { evidence = await attempt(unit,peer,g,guide,filter); }
+    try { evidence = await attempt(unit,peer,g,guide,filter,posted); }
     catch (e) {
       Object.assign(row,{status:"unresolved",reason:e.message.slice(0,240)});
       evidence = await nearby(unit,g,guide);
@@ -101,12 +114,14 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     const {history,state,reboots,wake,reopenedWake} = evidence.observed;
     if (idle) {
       row.wake = {initial:wake,afterReopen:reopenedWake};
+      row.terminal = unit.p.machine.terminalTags.has(state.tag);
       row.blocked = wake.kind === "Blocked" && same(wake,reopenedWake) &&
         !unit.p.machine.terminalTags.has(state.tag) &&
         !evidence.observed.pending.length && !evidence.observed.timers.some(t=>t.status === "Active");
     }
     Object.assign(row,{status:row.divergence ? "diverged" : idle ? "prefix" : "replayed",
       scope:"committed decisions with synthetic replies",
+      ...(evidence.transaction && {deferred:posted.length,remaining:evidence.observed.remainingInbox.length}),
       decisions:history.length,elapsedMs:history.at(-1).input.atMs-history[0].input.atMs,
       state:state.tag,waiting:evidence.waiting?.length,reboots:reboots?.length ?? 0,
       adapterUncertainty:history.filter(h=>h.input.adapter && h.input.event.kind.endsWith("::UncertainCrash")).length});
