@@ -1160,6 +1160,8 @@ compiler/bin/gamma verify "$app/writer.gamma" --core --peer "$app/payout-v2.gamm
   --lean --require batch/cursor --out writer-core
 ```
 
+When a delivery rule uses a stored request, `--lean` also includes the [request laws](bin/core/Requests.lean). For a live list of any length and any prefix width, each real selection has a symbolic representative. Removing that position shifts the later rows. A new issue appends at the current length. `kernel.requests` identifies the affected reply tags, retained widths and theorem names. Lean checks the abstract representation. The [array comparison](../04-bench/automatic/core-delivery.test.mjs) separately checks the emitted solver formulas on small lists.
+
 Run `node --test 04-bench/automatic/core-protocol.test.mjs 04-bench/automatic/core-transactions.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
 
 ### Counting commands on a decision table

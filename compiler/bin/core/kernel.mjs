@@ -71,6 +71,11 @@ export function transportMode(unit,operation) {
   return mode;
 }
 
+export const requestLaws = {
+  source:readFileSync(new URL("./Requests.lean",import.meta.url),"utf8"),
+  names:["empty","select","retire","issue"].map(k=>"Gamma.Requests."+k)
+};
+
 export const workerClaims = {
   source:readFileSync(new URL("./Claims.lean",import.meta.url),"utf8"),
   names:["retirements","handoffs","direct","triggered","noCall","repeatRead"].map(k=>"Worker."+k)
@@ -117,7 +122,15 @@ export function checkProtocol(units,out,joint) {
     }
   }
   requireThat(instances.length,"No application evidence to check in Lean");
-  return {...checkKernel(instances,out),queues,bounds,...(workers.length && {workers,
+  // Include the abstract simulation when we use stored subjects.
+  // It cannot replace the required application instances above.
+  const admissions = units.flatMap((u,subject)=>(u.report.delivery ?? []).filter(e=>e.width)
+    .map(e=>({subject,event:e.event,width:e.width})));
+  if (admissions.length) instances.push(requestLaws);
+  return {...checkKernel(instances,out),queues,bounds,
+    ...(admissions.length && {requests:{admissions,model:hash(requestLaws.source),laws:requestLaws.names,
+      scope:"Abstract live list and stored prefix. Scalar induction and executable correspondence checked separately."}}),
+    ...(workers.length && {workers,
     workerModel:hash(workerClaims.source),
     workerScope:"One instance and route, one continuous SQLite history, projected worker steps. Adapter calls exclude transport retries and external effects."})};
 }

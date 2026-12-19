@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audited,checkKernel } from "../../compiler/bin/core/kernel.mjs";
+import { audited,checkKernel,requestLaws } from "../../compiler/bin/core/kernel.mjs";
 
 // Equal subjects, different routes. Both are in one batch. An aborted
 // transaction precedes the first successful answer.
@@ -57,5 +57,22 @@ test("a duplicated route, wrong resume, changed value, rejected evidence and ret
   ]) {
     assert.equal(sample.split(old).length,2);
     assert.throws(()=>prove(sample.replace(old,next)),/Lean rejected the evidence\. error:/);
+  }
+});
+
+test("the finite prefix covers every real choice including when a hidden row moves into view",()=>{
+  const {theorems} = checkKernel([requestLaws]);
+  const proved = theorems.slice(-4);
+  assert.deepEqual(proved.map(t=>t.name),requestLaws.names);
+  assert.deepEqual(proved.slice(0,2).map(t=>t.axioms),[[],[]]);
+  for (const [before,after] of [
+    ["if i < w then cell i else unknown","if i ≤ w then cell i else unknown"],
+    ["if i ≤ j then read w cell u (j+1)","if i < j then read w cell u (j+1)"],
+    ["if j = xs.length then x else cell j","if j = 0 then x else cell j"],
+    ["flag → good ∧ P x","flag → good"]
+  ]) {
+    const source = requestLaws.source.replace(before,after);
+    assert.notEqual(source,requestLaws.source);
+    assert.throws(()=>checkKernel([{...requestLaws,source}]),/Lean rejected the evidence/);
   }
 });

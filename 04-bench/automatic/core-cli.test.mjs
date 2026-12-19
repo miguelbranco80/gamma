@@ -106,6 +106,9 @@ test("only explicit model requirements accept a finite response",()=>{
     "--require","calls/Storage.write/1","--require","peer/calls/Bank.post/1",
     "--require","settlements/Storage.write/1","--require","peer/settlements/Bank.post/1",
     "--require","ticket/Storage.watch/repeat","--require","ticket/Storage.watch/sent.item.payment.operation"]);
+  assert.deepEqual(ok.kernel.requests.admissions,[{subject:1,event:"Ledger.record::Recorded",width:1}]);
+  assert.equal(ok.kernel.requests.laws.length,4);
+  for (const name of ok.kernel.requests.laws) assert.ok(ok.kernel.theorems.some(t=>t.name === name));
   assert.deepEqual(ok.kernel.bounds.map(b=>[b.subject,b.operation,b.limit]),[
     [0,"Storage.write",1],[1,"Bank.post",1],[1,"Ledger.record",1]
   ]);
