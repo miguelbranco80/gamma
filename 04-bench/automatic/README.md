@@ -6460,6 +6460,8 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
 
+The [program tests](core-programs.test.mjs) remove Payout's whole contract and omit the policy. The command analysis can request its own refinement even if the first progress counterexample concerns a different loop. The checker then derives five for payment requests, checks all rows in Lean and reaches five in SQLite. A one-line reset breaks that requirement. Inspect `schedule.commands` and `results[].schedule.bounds` in the sweep for aggregate and individual results.
+
 The [count controls](core-counts.test.mjs) compare [weighted paths](../../compiler/bin/core/counts.mjs) with independent enumeration on all 19,683 directed three-cell graphs whose edges are absent, free or cost one. A positive cycle must have a prefix from launch and a return path. Finite answers need an attaining path and an upper bound checked at every edge. Mutating an initial send, an unreachable component or a rank must break the Lean proof. Run `node --test 04-bench/automatic/core-counts.test.mjs` with Node 24 and Lean 4.22.0.
 
 The [protocol controls](core-protocol.test.mjs) check the [transaction and queue theorems](../../compiler/bin/core/Protocol.lean). Two tickets have equal payloads and different routes. Five altered proofs must fail on separate premises covering uniqueness, ownership, receipt, acceptance and the new queue head.

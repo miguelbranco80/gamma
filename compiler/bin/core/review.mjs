@@ -11,6 +11,11 @@ const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 function resolve(units,name) {
   const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
   const unit = units[Number(peer)];
+  const peak = /^peak\/([^/]+)\/(0|[1-9]\d*)$/.exec(key);
+  if (unit && peak && Number.isSafeInteger(Number(peak[2]))) {
+    const rows = unit.report.temporal?.bounds.filter(r=>r.operation === peak[1]) ?? [];
+    return {name,unit,peak:Number(peak[2]),rows};
+  }
   if (unit && key.startsWith("model/")) {
     const rows = unit.report.temporal?.results.filter(q=>q.key === key.slice(6)) ?? [];
     return {name,unit,model:true,rows};
@@ -50,13 +55,21 @@ export function correspondenceFailures(model,prefix="") {
 function gate(units,names) {
   const failures = [];
   const selected = requirements(units,names);
-  for (const {name,rows,group,model,unit} of selected) {
-    if (model && !unit.report.temporal) {
+  for (const {name,rows,group,model,peak,unit} of selected) {
+    if ((model || peak !== undefined) && !unit.report.temporal) {
       failures.push({id:name,reason:"Requires --temporal"});
       continue;
     }
     if (!rows.length || !group && rows.length !== 1) failures.push({id:name,reason:"Missing or ambiguous requirement"});
     for (const q of rows) {
+      if (peak !== undefined) {
+        if (q.observed?.count > peak)
+          failures.push({id:name,reason:"Recorded "+q.observed.count+" commands in run "+q.observed.trace});
+        else if (q.status !== "bounded") failures.push({id:name,reason:"Command loop in the decision table"});
+        else if (q.limit !== peak) failures.push({id:name,reason:"Table upper bound is "+q.limit});
+        else if (q.observed?.count !== peak) failures.push({id:name,reason:"No matching SQLite count"});
+        continue;
+      }
       if (model) {
         if (q.status !== "holds" || !q.active) failures.push({id:name,reason:q.status});
         continue;

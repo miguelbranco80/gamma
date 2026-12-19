@@ -2,7 +2,12 @@
 // the symbolic result, a bounded search and a concrete finding distinct.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hash,same } from "../model/load.mjs";
+import { hash,requireThat,same } from "../model/load.mjs";
+import { rowFilter } from "./finite.mjs";
+import { samplePath } from "./counts.mjs";
+import { product } from "./graph.mjs";
+import { policy } from "./policy.mjs";
+import { target } from "./routes.mjs";
 import { issueObservation } from "./observe.mjs";
 import { exercise } from "./pair-search.mjs";
 import { budget,executable,observation,replay } from "./replay.mjs";
@@ -161,4 +166,62 @@ export async function demonstratePair(task,worker,out) {
       }
     }
   }
+}
+
+// A maximum in the projection is an upper bound. Look for the same
+// number in the durable rows of a single reopened instance. A search
+// miss leaves the lower and upper bounds separate.
+export async function measure(unit,table,rows) {
+  function observe({trace,run}) {
+    const end = run.checkpoints?.at(-1);
+    if (!end || !run.reopened) return;
+    for (const r of rows) {
+      const entries = r.kind === "post" ? end.local : end.commands;
+      const count = entries.filter(c=>(r.kind === "post" ? c.operation : c.kind) === r.operation).length;
+      requireThat(r.limit === undefined || count <= r.limit,"SQLite exceeded projected bound for "+r.operation);
+      if (!r.observed || r.observed.count < count) r.observed = {trace,count};
+    }
+  }
+  function keepTrial(r,result,info) {
+    const {stats,gaps,query} = result;
+    const trial = {...info,stats,gaps,query};
+    (r.trials ??= []).push(trial);
+    if (result.observed) {
+      record(unit,unit.out,result);
+      const last = unit.histories.at(-1);
+      trial.trace = last.trace;
+      observe(last);
+    }
+  }
+  unit.histories.forEach(observe);
+  if (unit.report.role !== "standalone") return;
+  const filter = rowFilter(unit,table);
+  let trials = 0;
+  const finiteFirst = r=>Number(r.status === "cycle");
+  for (const r of rows.toSorted((a,b)=>finiteFirst(a)-finiteFirst(b))) {
+    if (r.status === "bounded" && (!r.limit || r.observed?.count === r.limit)) continue;
+    const {rows:path,count} = samplePath(r,budget.steps);
+    if (!count || path.length > budget.steps || trials++ >= 8) {
+      r.gap = "count replay budget";
+      continue;
+    }
+    const guide = path.map(row=>({row,edge:table.moves[row-1].edge}));
+    const result = await replay(unit.p,unit.model,target(unit.model,guide),()=>true,{...budget,guide,filter,cuts:true});
+    keepTrial(r,result,{kind:"path",count});
+    if (r.status === "bounded" && r.observed?.count !== r.limit)
+      keepTrial(r,await reachCount(unit,r),{kind:"total"});
+  }
+}
+
+// One optimal abstract path can be impossible while another reaches
+// exactly that cost. Ask the existing history observer to find any such
+// path. This new target never participates in computing the upper bound.
+function reachCount({p,model:{graph}},{operation,limit}) {
+  const monitor = policy(graph,[{kind:"witness",name:"count",term:["sent",operation,"==",limit]}]);
+  const model = product(graph,monitor);
+  const [q] = monitor.questions(model);
+  requireThat(!q.unsupported,"Unsupported count observer");
+  q.cases = q.cases.filter(c=>c.step.r.sends.some(s=>s.operation === operation));
+  const matches = run=>run.result === "failed" || run.commands.filter(c=>c.kind === operation).length === limit;
+  return replay(p,model,q,matches,{...budget,cuts:true});
 }

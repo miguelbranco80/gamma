@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import { runTlc,tlcSummary } from "../../tlc.mjs";
 import { hash,requireThat } from "../model/load.mjs";
 import { finite } from "./finite.mjs";
+import { commandBounds } from "./counts.mjs";
+import { measure } from "./evidence.mjs";
 import { response } from "./fair.mjs";
 import { transactions } from "./groups.mjs";
 import { races } from "./races.mjs";
 import { cycles } from "./cycles.mjs";
-import { propose,refinement,replayScope,separateGuide } from "./separate.mjs";
+import { propose,refinement,replayScope } from "./separate.mjs";
 import { matchHistory } from "./history.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
@@ -93,7 +95,7 @@ async function checkRound(unit,options,root,directory,prior,separator) {
   const tlc = checkModel(graph,render(table,scoped),out);
   const projection = {digest,proof,states:table.states.length,rows:table.moves.length,
     overflowAfter:table.shape.counts,unsupported:table.shape.gaps};
-  return {graph,out,report:{directory,projection,comparison,replay,...tlc}};
+  return {graph,out,report:{directory,projection,comparison,replay,bounds:commandBounds(table),...tlc}};
 }
 
 export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
@@ -103,26 +105,21 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
   let round = await checkRound(unit,options,root,".");
   for (let i=1;i<=3;i++) {
     const {graph,out,report} = round;
-    const attempts = propose(unit,graph,report.results,out);
-    report.separation = attempts;
-    if (fifo && !attempts.some(a=>a.splits)) {
+    if (fifo) {
       const rows = report.transactions = await transactions(unit,graph,out);
-      // Never use a difference in an actual execution to justify
-      // trying a replacement model. Keep that difference for the gate.
+      // A different proof target must never hide a disagreement with
+      // the runner by refining this table before preserving the evidence.
       if (rows.some(r=>r.status === "mismatch" || r.correspondence && r.correspondence.status !== "matched")) break;
-      for (const row of rows) {
-        if (row.status !== "unresolved" || row.guide.length > 24) continue;
-        const record = separateGuide(unit,graph.table,row.guide,out,"queue-"+row.index);
-        attempts.push({claim:"group-"+row.index,count:1,...record});
-        if (record.splits || attempts.length >= 8) break;
-      }
     }
-    const separator = attempts.find(a=>a.splits);
+    report.separation = propose(unit,graph,report,out,prior);
+    const separator = report.separation.find(a=>a.splits);
     if (!separator) break;
     prior.push(report);
     round = await checkRound(unit,options,root,"pass-"+i,graph,separator);
   }
   const {graph,out,report} = round;
+  unit.countTable = graph.table;
+  if (unit.histories) await measure(unit,graph.table,report.bounds);
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
     local:graph.table.shape.local,fifo,

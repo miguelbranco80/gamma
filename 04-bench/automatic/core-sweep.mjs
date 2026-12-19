@@ -40,7 +40,7 @@ if (link) {
 const options = {temporal:args.includes("--temporal"),monotone:args.includes("--monotone-time")};
 const counts = {}, results = [];
 const schedule = {programs:0,clock:options.monotone ? "monotone" : "default",matched:0,commits:0,
-  properties:{},cycles:{},races:{},refined:0};
+  properties:{},cycles:{},races:{},refined:0,commands:{bounded:0,attained:0,cycle:0}};
 function add(group,status) { group[status] = 1+(group[status] ?? 0); }
 for (const file of files) {
   const peer = peers.get(file);
@@ -49,7 +49,7 @@ for (const file of files) {
   const summary = {file,peer,status:report.status,failures:report.failures,sites:u?.sites,
     program:u?.program,inventory:u?.inventory,complete:!!u && complete(u),traces:u?.traces?.length ?? 0,rows:[]};
   if (u?.temporal) {
-    const {results,cycles,races,histories,prior} = u.temporal;
+    const {results,cycles,races,histories,prior,bounds} = u.temporal;
     const matched = histories.filter(h=>h.status === "matched");
     const commits = matched.reduce((n,h)=>n+h.decisions,0);
     schedule.programs++;
@@ -59,7 +59,12 @@ for (const file of files) {
     for (const q of results) add(schedule.properties,q.status);
     for (const c of cycles) add(schedule.cycles,c.status);
     for (const r of races) add(schedule.races,r.status);
-    summary.schedule = {properties:results.map(({key,status,active})=>({key,status,active})),
+    for (const b of bounds) {
+      add(schedule.commands,b.status);
+      if (b.status === "bounded" && b.observed?.count === b.limit) schedule.commands.attained++;
+    }
+    summary.schedule = {bounds:bounds.map(({operation,status,limit,observed})=>({operation,status,limit,observed})),
+      properties:results.map(({key,status,active})=>({key,status,active})),
       cycles:cycles.map(({claims,status,reason,divergence})=>({claims,status,reason,divergence})),
       races:races.map(({from,caller,offsetMs,status})=>({from,caller,offsetMs,status})),
       graph:results[0].graph,matched:matched.length,commits,refinements:prior.length};

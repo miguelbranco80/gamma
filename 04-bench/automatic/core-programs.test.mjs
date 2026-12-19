@@ -49,3 +49,41 @@ test("tasks without local endpoints use their own decision graph",async()=>{
   assert.equal(pair.status,"unverified");
   assert.match(pair.failures[0].reason,/local worker/);
 });
+
+test("remove the entire Payout contract and still discover, attain and defend the command ceiling",async t=>{
+  const file = path("exp2-payout/payout.gamma");
+  const before = readFileSync(file,"utf8").split("\ncontract {");
+  assert.equal(before.length,2);
+  const raw = before[0];
+  const op = "Bank.bank_payout", key = "peak/"+op+"/5";
+  async function check(source,lean) {
+    const tmp = fixture(t,source);
+    copyFileSync(path("exp2-payout/approval.gamma"),join(tmp.dir,"approval.gamma"));
+    const out = join(tmp.dir,"results");
+    const report = await review(gamma,tmp.file,{out,lean,temporal:true,monotone:true,required:[key]});
+    const [u] = report.subjects;
+    assert.ok(report.completed,JSON.stringify(report.failures));
+    assert.deepEqual(u.declarations,[]);
+    const row = u.temporal.bounds.find(b=>b.operation === op);
+    const trace = u.traces[row.observed.trace];
+    const run = JSON.parse(readFileSync(join(out,trace.file))).observed;
+    assert.ok(run.reopened);
+    const actual = run.checkpoints.at(-1).commands.filter(c=>c.kind===op);
+    assert.equal(actual.length,row.observed.count);
+    assert.equal(new Set(actual.map(c=>c.attemptId)).size,actual.length);
+    return {row,report,u};
+  }
+  const {row,report,u} = await check(raw,true);
+  assert.equal(report.status,"met");
+  assert.equal(row.limit,5);
+  assert.equal(row.observed.count,5);
+  assert.ok(report.kernel.bounds.some(b=>b.operation === op && b.limit === 5));
+  const prior = u.temporal.prior;
+  assert.equal(prior[0].bounds.find(b=>b.operation === op).status,"cycle");
+  assert.ok(prior.some(p=>p.separation.some(s=>s.claim.startsWith("count/") && s.proof && s.splits)));
+  const broken = await check(raw.replace("p.attempts + 1","1"),false);
+  assert.equal(broken.row.status,"cycle");
+  assert.ok(broken.row.observed.count > 5);
+  assert.equal(broken.report.status,"unverified");
+  assert.ok(broken.report.failures.some(f=>f.id===key && f.reason.includes("Recorded ")));
+});

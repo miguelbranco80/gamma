@@ -43,7 +43,7 @@ invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
 witness fifth_payment_request: sent(Bank.bank_payout) == 5
 ```
 
-The second line is important. A program that never sends any money meets the first requirement. When the policy is absent, Gamma can still try to derive a bound for every operation. It must label the result as a property of this implementation. The number five becomes a release requirement only if something independent requires it.
+The second line is important. A program that never sends any money meets the first requirement. When the policy is absent, Gamma can still try to derive a bound for every operation. It must label the result as a property of this implementation. The number five becomes a release requirement only if something independent requires it. The [implemented command count check](../../compiler/README.md#counting-commands-on-a-decision-table) can derive this ceiling and replay its maximum even when the entire contract is removed.
 
 ## 2. Which work is the verifier counting?
 

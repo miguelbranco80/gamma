@@ -7,6 +7,7 @@ import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hash,requireThat } from "../model/load.mjs";
 import { queueInstance } from "./queue.mjs";
+import { checkBounds,countInstance } from "./counts.mjs";
 
 export const protocol = readFileSync(new URL("./Protocol.lean",import.meta.url),"utf8");
 const lemmas = ["Gamma.flatten","Gamma.invariant","Gamma.Queue.history","Gamma.Queue.once",
@@ -60,7 +61,7 @@ export function checkKernel(instances=[],out) {
 // Only instantiate with fresh evidence. A transaction law by itself
 // cannot count as a successful check of a particular application.
 export function checkProtocol(units,out) {
-  const instances = [],queues = [];
+  const instances = [],queues = [],bounds = [];
   for (const [subject,u] of units.entries()) if (u.queueRuns) {
     const traces = u.report.traces.filter(t=>t.kind === "pair" && t.reopened);
     requireThat(traces.length === u.queueRuns.length,"Missing local observations");
@@ -74,6 +75,16 @@ export function checkProtocol(units,out) {
     }
     requireThat(queues.some(q=>q.published),"No reopened queue with an observed publication");
   }
+  for (const [subject,u] of units.entries()) if (u.report.temporal) {
+    const {projection,bounds:rows} = u.report.temporal;
+    requireThat(hash(JSON.stringify(u.countTable)) === projection.digest,"Changed table before Lean check");
+    checkBounds(u.countTable,rows);
+    for (const r of rows) if (r.status === "bounded") {
+      const instance = countInstance(bounds.length,u.countTable,r);
+      instances.push(instance);
+      bounds.push({subject,table:projection.digest,operation:r.operation,limit:r.limit,theorem:instance.names[0]});
+    }
+  }
   requireThat(instances.length,"No application evidence to check in Lean");
-  return {...checkKernel(instances,out),queues};
+  return {...checkKernel(instances,out),queues,bounds};
 }

@@ -157,3 +157,11 @@ end ${ns}
 `;
   return {names:[ns+".maximum"],source};
 }
+
+// Repeat a charged region only to look for a contradiction or to
+// propose a concrete sample. Finitely many turns cannot prove a loop.
+export function samplePath(r,length) {
+  if (r.status === "bounded") return {rows:r.path,count:1};
+  const count = Math.min(12,Math.max(0,Math.floor((length-r.prefix.length)/r.loop.length)));
+  return {rows:r.prefix.concat(Array(count).fill(r.loop).flat()),count};
+}

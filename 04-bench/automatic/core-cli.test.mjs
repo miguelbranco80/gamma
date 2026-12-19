@@ -19,7 +19,8 @@ function run(file,args=[],status=0,command=gamma,env=process.env) {
 test("the public profile proves the ceiling and independently reaches a fifth request",()=>{
   const dir = join(import.meta.dirname,"../exp2-payout");
   const r = run(join(dir,"payout.gamma"),["--policy",join(dir,"payout.policy"),"--require","Inv_payment_limit",
-    "--require","Reach_fifth_payment_request","--fixed-window","Bank.bank_payout=6d","--temporal","--monotone-time"]);
+    "--require","Reach_fifth_payment_request","--fixed-window","Bank.bank_payout=6d","--temporal","--monotone-time",
+    "--lean","--require","peak/Bank.bank_payout/5"]);
   assert.equal(r.status,"met");
   const [u] = r.subjects;
   assert.equal(u.questions.filter(q=>q.kind==="invariant" && q.status==="proved").length,12);
@@ -30,6 +31,10 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   const observed = u.traces[fifth.executions[0].trace];
   assert.equal(observed.counts["Bank.bank_payout"],5);
   assert.ok(observed.reopened);
+  const bound = r.kernel.bounds.find(b=>b.operation === "Bank.bank_payout");
+  assert.equal(bound.limit,5);
+  assert.equal(bound.table,u.temporal.projection.digest);
+  assert.ok(r.kernel.theorems.some(t=>t.name === bound.theorem));
   assert.ok(r.required.includes("issue/Bank.bank_payout/window"));
   const approvals = u.temporal.races.filter(r=>r.caller === "Approve");
   assert.deepEqual(approvals.map(r=>r.offsetMs),[0,1]);
@@ -73,6 +78,8 @@ test("reject incompatible profile options, unsupported claims and bad windows",t
   const {file} = fixture(t,rack(counts[1],...sound[0]));
   for (const flag of ["--automatic","--outcomes","--core","--require"])
     assert.equal(run(file,[flag],2).status,"unverified");
+  assert.match(run(file,["--lean"],2).error,/--peer or --temporal/);
+  assert.match(run(file,["--require","peak/A.run/2"],1).failures[0].reason,/Requires --temporal/);
   assert.equal(run(file,["--require","Outcome_Foo"],1).status,"unverified");
   assert.equal(run(file,["--fixed-window","nonsense"],1).status,"unverified");
   assert.equal(run(file,["--fixed-window","Other.send=3s"],1).status,"unverified");
@@ -81,7 +88,12 @@ test("reject incompatible profile options, unsupported claims and bad windows",t
 test("only explicit model requirements accept a finite response",()=>{
   const base = ["--peer",peer,"--temporal"];
   const name = "model/Live_find_receipt";
-  const ok = run(worker,[...base,"--require",name]);
+  const ok = run(worker,[...base,"--require",name,"--lean","--require","peak/Storage.write/1",
+    "--require","peer/peak/Bank.post/1","--require","peer/peak/Ledger.record/1"]);
+  assert.deepEqual(ok.kernel.bounds.map(b=>[b.subject,b.operation,b.limit]),[
+    [0,"Storage.write",1],[1,"Bank.post",1],[1,"Ledger.record",1]
+  ]);
+  assert.ok(ok.subjects[0].temporal.bounds.some(b=>b.operation==="Storage.watch" && b.status==="cycle"));
   assert.equal(ok.status,"met");
   const [u] = ok.subjects;
   assert.equal(u.temporal.results.find(c=>c.key === "Live_find_receipt").status,"holds");

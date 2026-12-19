@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { and } from "../model/induction-logic.mjs";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
+import { samplePath } from "./counts.mjs";
 import { eq,not } from "./graph.mjs";
 import { pathClauses,suggest } from "./horn.mjs";
 import { decode,instantiate } from "./predicates.mjs";
@@ -147,8 +148,8 @@ export function separateGuide(unit,table,guide,out,name) {
   return separate(unit,table,guide.map(d=>d.row),out,name,replays);
 }
 
-export function propose(unit,g,results,out) {
-  const checked = new Set(), attempts = [];
+export function propose(unit,g,{results,transactions=[],bounds},out,prior) {
+  const checked = new Set(), attempts = [], candidates = [];
   for (const result of results) {
     if (!result.trace || result.trace.length > 8192) continue;
     const {prefix,period} = turns(g,result,1);
@@ -157,12 +158,27 @@ export function propose(unit,g,results,out) {
     // is impossible. Search for a contradiction beyond the replay.
     const count = period ? Math.min(12,Math.floor((24-prefix)/period),Math.floor(8192/result.trace.length)) : 1;
     const {guide} = turns(g,result,count);
+    candidates.push({claim:result.key,count,guide});
+  }
+  for (const r of transactions) if (r.status === "unresolved" && r.guide.length <= 24)
+    candidates.push({claim:"group-"+r.index,count:1,guide:r.guide});
+  for (const r of bounds) if (r.status === "cycle") {
+    const {rows,count} = samplePath(r,24);
+    if (count) candidates.push({claim:"count/"+r.operation,count,guide:rows.map(row=>({row}))});
+  }
+  // One unresolved response can have many distinct infeasible paths.
+  // Let other questions try a split before giving it another round.
+  const used = new Map();
+  for (const pass of prior) for (const a of pass.separation)
+    if (a.splits) used.set(a.claim,(used.get(a.claim) ?? 0)+1);
+  candidates.sort((a,b)=>(used.get(a.claim) ?? 0)-(used.get(b.claim) ?? 0));
+  for (const {claim,count,guide} of candidates) {
     const key = JSON.stringify(guide.map(r=>[r.row,r.queuedAt !== undefined]));
     if (checked.has(key)) continue;
     checked.add(key);
     const record = separateGuide(unit,g.table,guide,out,"separation-"+attempts.length);
-    attempts.push({claim:result.key,count,...record});
-    if (record.splits || attempts.length >= 4) break;
+    attempts.push({claim,count,...record});
+    if (record.splits || attempts.length >= 8) break;
   }
   return attempts;
 }

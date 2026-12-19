@@ -28,7 +28,7 @@ function parse(args) {
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
-  requireThat(!opts.lean || opts.peer,"--lean needs --peer");
+  requireThat(!opts.lean || opts.peer || opts.temporal,"--lean needs --peer or --temporal");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
   requireThat(!opts.recheck || !opts.out,"Choose one of --out and --recheck");
@@ -89,8 +89,9 @@ function summary(report,out) {
   for (const f of report.failures.slice(0,8)) lines.push("  "+(f.question ?? f.id)+" · "+f.reason);
   if (report.failures.length > 8) lines.push("  "+(report.failures.length-8)+" more failures in the report");
   if (report.kernel) {
-    const {queues,theorems} = report.kernel;
+    const {queues,bounds,theorems} = report.kernel;
     lines.push("  Lean · "+theorems.length+" audited theorems");
+    if (bounds.length) lines.push("    "+bounds.length+" upper bounds on command counts in the decision tables");
     if (queues.length) lines.push("    "+queues.length+(queues.length === 1 ? " queue history · " : " queue histories · ")+
       queues.reduce((n,q)=>n+q.published,0)+" published · "+queues.reduce((n,q)=>n+q.rollbacks,0)+
       " rolled back · assumes the evidence callback");
@@ -131,7 +132,13 @@ function summary(report,out) {
     const temporal = rows.filter(q=>q.kind === "liveness");
     if (temporal.length) lines.push("    Open beyond a model · "+temporal.map(q=>q.label).join(", "));
     if (u.temporal) {
-      const {results,time} = u.temporal;
+      const {results,time,bounds} = u.temporal;
+      if (bounds.length) lines.push("    Commands per instance · decision table and reopened SQLite samples");
+      for (const r of bounds) {
+        const note = r.status === "cycle" ? "loop in model" : "at most "+r.limit;
+        const sample = r.observed ? " · saw "+r.observed.count+" in run "+r.observed.trace : "";
+        lines.push("      "+r.operation+" · "+note+sample);
+      }
       const {nodes,edges} = results[0].graph;
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",
         "      Assumes eventual host stability and weak fairness of clock and worker actions");
