@@ -24,8 +24,26 @@ async function orders() {
   const accept = r=>r.history.length === guide.length && r.result === "committed";
   const r = await replay(u.p,u.model,target(u.model,guide),accept,{...budget,guide,cuts:true});
   assert.ok(r.observed?.reopened,r.gaps.join(", "));
-  return {u,run:r.observed};
+  return {u,run:r.observed,guide};
 }
+
+test("stop after a complete pump and recheck the requested observation on the reopened prefix",async()=>{
+  const {u,guide} = await orders();
+  const count = r=>r.commands.filter(c=>c.kind === "BoxOffice.hold").length;
+  const goal = target(u.model,guide);
+  const limits = {...budget,guide,cuts:true,until:r=>count(r) >= 2};
+  const result = await replay(u.p,u.model,goal,r=>r.reopened && count(r) === 2,limits);
+  assert.ok(result.observed?.reopened,result.gaps.join(", "));
+  assert.deepEqual(result.stats.prefix,{planned:8,used:5});
+  const cuts = result.observed.checkpoints;
+  assert.equal(cuts.length,5);
+  assert.equal(cuts[3].current.state.tag,"Requesting");
+  assert.equal(cuts[4].current.state.tag,"Waiting");
+  assert.equal(result.observed.history[4].automatic,true);
+  const rejected = await replay(u.p,u.model,goal,r=>count(r) === 3,limits);
+  assert.equal(rejected.observed,undefined);
+  assert.ok(rejected.gaps.includes("observation did not match"));
+});
 
 test("three distinct immediate expirations each commit once in the correct pump",async()=>{
   const {run} = await orders();

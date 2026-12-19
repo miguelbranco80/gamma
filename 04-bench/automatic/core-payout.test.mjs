@@ -9,6 +9,7 @@ import { prove } from "../../compiler/bin/core/proof.mjs";
 import { questions, solve } from "../../compiler/bin/core/questions.mjs";
 import { budget, executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
 import { afterPump,firstPublication } from "../../compiler/bin/core/history.mjs";
+import { review } from "../../compiler/bin/core/review.mjs";
 import { fixture, gamma } from "./choice-cases.mjs";
 
 const app = join(import.meta.dirname,"../exp2-payout");
@@ -185,4 +186,22 @@ test("a proposal aimed at instruction three can demonstrate an earlier veto of i
   assert.equal(result.observed.commands.filter(c=>c.kind === op).length,1);
   assert.ok(result.observed.reopened);
   assert.ok(result.observed.history.at(-1).rolledBack);
+});
+
+test("an independent window check cannot obscure the first excessive payment",async t=>{
+  const file = edit(t,"p.attempts + 1","1");
+  const report = await review(gamma,file,{policy:owner,fixed:[op+"=6d"],
+    required:["Inv_payment_limit","Reach_fifth_payment_request"]});
+  assert.equal(report.status,"unverified");
+  const [u] = report.subjects;
+  const bad = u.questions.find(q=>q.label==="payment_limit");
+  assert.equal(bad.status,"refuted",JSON.stringify(bad.search));
+  const first = bad.executions[0];
+  assert.equal(first.atoms[0].observed,6);
+  assert.equal(first.event,"RetryNow");
+  assert.equal(first.state,"Paying");
+  const t5 = u.questions.find(q=>q.label==="fifth_payment_request").executions.find(x=>x.trace===first.trace);
+  assert.ok(t5.decision < first.decision);
+  assert.equal(u.traces[first.trace].counts[op],6);
+  assert.equal(u.traces[first.trace].reopened,true);
 });

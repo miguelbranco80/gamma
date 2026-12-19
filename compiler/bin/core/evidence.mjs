@@ -11,7 +11,7 @@ import { target } from "./routes.mjs";
 import { afterPump,firstPublication,position } from "./history.mjs";
 import { issueObservation } from "./observe.mjs";
 import { exercise } from "./pair-search.mjs";
-import { budget,executable,replay } from "./replay.mjs";
+import { budget,executable,observation,replay } from "./replay.mjs";
 
 function keep(report,out,record,summary) {
   const traces = report.traces ??= [];
@@ -108,7 +108,13 @@ export async function demonstrate(unit,out,required=new Set()) {
     // budget. An explicit requirement uses the full replay budget.
     const extra = !required.has(q.id) && (issue(q) || q.kind === "exit");
     const limits = extra ? {...budget,steps:10,queries:2} : budget;
-    const result = await replay(p,model,q,r=>!!observed(unit,q,afterPump(r)),{...limits,cuts:true});
+    const accept = r=>!!observed(unit,q,afterPump(r));
+    const until = r=>{
+      if (q.kind === "invariant" || q.kind === "witness")
+        return observation(p,q,r)?.holds === (q.quantifier === "some");
+      return !!observed(unit,q,r);
+    };
+    const result = await replay(p,model,q,accept,{...limits,cuts:true,until});
     row.search = {limits,stats:result.stats,gaps:result.gaps,query:result.query};
     if (result.observed) record(unit,out,result);
   }

@@ -996,3 +996,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 924. [A correct queue can return a false receipt](2026-12-19-whose-receipt-was-it.md) Check the recorded route and the authority for its value separately.
 925. [Count what crosses a region](2026-12-19-count-what-crosses-a-region.md) A bound can fall out of the decision table without a user-supplied counter invariant.
 926. [Take away the entire Payout contract](2026-12-19-take-away-the-entire-contract.md) Derive five requests and reach five in SQLite, then detect a reset without an owner invariant.
+927. [The twenty-fourth event](2026-12-19-the-twenty-fourth-event.md) Keep the sixth committed payment when a later suggestion cannot run.

@@ -83,7 +83,7 @@ export function snapshot(store,id = "sample") {
     pending:active.map(r=>r.kind),pendingIds:active.map(r=>r.attempt_id),timers};
 }
 
-async function confirm(p,path,{capture,cuts}) {
+async function confirm(p,path,{capture,cuts,until}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
   const checkpoints = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
@@ -133,7 +133,9 @@ async function confirm(p,path,{capture,cuts}) {
           end = snapshot(run.store);
           const {steps,delivered} = result;
           requireThat(steps.length && steps.length === actual.length &&
-            steps.slice(1).every(s=>s.phase === "Step"),"Unmodeled steps in one transaction");
+            steps.slice(1).every(s=>s.phase === "Step"),
+            "Runner diverged at decision "+(cursor+1)+" ("+event+"). Got "+actual.length+
+            " decisions and "+steps.length+" trace events"+(steps.length ? " "+steps.map(s=>s.phase+"/"+s.event).join(", ") : ""));
           // One pump may commit several transactions. Check actual
           // arguments and durable observations at each cut. A deferred
           // replay in the very same transaction has no intermediate cut.
@@ -163,6 +165,11 @@ async function confirm(p,path,{capture,cuts}) {
               ...(cuts && {entered:entries[j]}),...(j && {automatic:true})});
             cursor++;
           }
+          // A later, speculative input cannot invalidate an earlier
+          // witness. Stop only between complete pumps. The caller still
+          // has to identify the finding independently after reopening.
+          if (cursor < path.length && until?.({result:"committed",history,
+            state:end.current.state,commands:end.commands,pending:end.pending})) break;
         }
         recorded = { result:"committed",...(cuts && {wake:run.wake()}) };
       },{ id,startMs,witness });
@@ -215,7 +222,8 @@ export async function replay(p,model,question,accept,limits = budget) {
         try { observed = await confirm(p,path,limits); }
         catch (e) { gaps.add(e.message.slice(0,200)); continue; }
         if (accept(observed)) {
-          if (path.length < proposal.steps.length) stats.prefix = {planned:proposal.steps.length,used:path.length};
+          if (observed.history.length < proposal.steps.length)
+            stats.prefix = {planned:proposal.steps.length,used:observed.history.length};
           return { observed, query:proposal.digest,stats,gaps:[...gaps] };
         }
         gaps.add("observation did not match");
