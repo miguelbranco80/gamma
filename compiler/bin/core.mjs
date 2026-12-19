@@ -147,7 +147,8 @@ function summary(report,out) {
         lines.push("      Decision "+decision+(automatic ? " (automatic)" : "")+" · "+steps.join(" → "));
         if (q.kind === "stable" && finding.firstDecision) {
           const tickets = finding.remaining ? " · remaining tickets "+finding.remaining.join(" → ") : "";
-          lines.push("      Inferred across one instance · compared with decision "+finding.firstDecision+tickets);
+          const scope = q.scope === "ticket" ? "while the same ticket is first" : "across one instance";
+          lines.push("      Inferred "+scope+" · compared with decision "+finding.firstDecision+tickets);
         }
         const totals = new Map(atoms.filter(a=>a.term[0] === "sent").map(a=>[a.term[1],a.observed]));
         if (totals.size) lines.push("      Committed by then · "+[...totals].map(([k,n])=>k+" × "+n).join(", "));
@@ -176,6 +177,15 @@ function summary(report,out) {
     }
     for (const q of rows.filter(q=>["invariant","witness","before","window","batch","copy"].includes(q.kind) &&
         ["possible","open","excluded"].includes(q.status))) lines.push("    "+result(q));
+    for (const q of rows.filter(q=>q.scope === "ticket" && q.kind === "repeat")) {
+      const fields = rows.filter(f=>f.scope === q.scope && f.operation === q.operation && f.kind === "stable");
+      const repeated = q.status === "reached" ? "repeated in run "+q.executions[0].trace :
+        q.status === "excluded" ? "repetition excluded" : "repetition "+q.status;
+      let summary = q.operation+" while the same ticket is first · "+repeated;
+      if (q.status !== "excluded" && fields.length)
+        summary += " · "+fields.filter(f=>f.status === "proved").length+"/"+fields.length+" fields proved stable";
+      lines.push("    "+summary);
+    }
     for (const e of u.delivery ?? [])
       lines.push("    Checked on delivery of "+e.event+" · "+e.rules.join(", ")+" · sender compliance open");
     const temporal = rows.filter(q=>q.kind === "liveness");

@@ -1069,7 +1069,8 @@ app=04-bench/exp4-payments
 compiler/bin/gamma verify "$app/writer.gamma" --core \
   --peer "$app/payout-v2.gamma" --require batch/subject --require batch/cursor \
   --require caller/Ledger.record/own_receipt --require batch/reply \
-  --require copy/Ledger.record/reply --require peer/copy/Ledger.record/return
+  --require copy/Ledger.record/reply --require peer/copy/Ledger.record/return \
+  --require ticket/Storage.watch/repeat --require ticket/Storage.watch/sent.item.posting
 ```
 
 **What would break if I changed this line?** In [Payout](../04-bench/exp2-payout/payout.gamma), change `p.attempts + 1` to `1`. The independent command count can now reach six. The fifth remains reachable. Remove the retry instead and the ceiling still holds, but the fifth request disappears. The [regression tests](../04-bench/automatic/core-payout.test.mjs) check both edits in SQLite.
@@ -1087,6 +1088,8 @@ The [inventory](bin/core/analysis.mjs) starts with all listed scalar evaluation 
 - `--json` gives all question IDs. Prefix an ID with `peer/` for the other program. The worker's `caller/` questions use the linked caller's predicates on the original subject. A worker launched by a direct test has no authority to invent a queue. Supply `--peer` to demonstrate a real assignment.
 
 A paired run reads [both sides](../04-bench/automatic/core-callers.test.mjs) at their own decision boundaries. Each caller has its own command totals. A refusal preserves earlier witnesses and cannot supply evidence for the rejected reply. In `executions` the run is filed under the worker. `caller` selects an individual task in that run. Inferred `issue/` field stability compares uses across **one instance**. A worker can have two different requests in one batch. The report shows the remaining ticket counts where that comparison changes. Changing fields across two requests can be intentional.
+
+For a local worker, `ticket/OP/repeat` asks for two issues while the same ticket is first in the assigned queue. `ticket/OP/sent.FIELD` asks whether a projected scalar field stays equal to its first value throughout that interval. Require both to check the equality and see an actual repetition. If a reply advances the queue and issues a command in one decision, the command belongs to the new interval. The [proof](bin/core/batch.mjs) follows the queue independently of saved state. The [replay](bin/core/pair-search.mjs) groups issued commands by the first remaining SQLite ticket. Commands outside an assignment have no ticket comparison. This says nothing about which remote record was updated.
 
 | Result | Reading |
 | --- | --- |

@@ -169,7 +169,8 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       const cut = snapshot(runner.store,batch);
       const issued = cut.commands.length-(checkpoints.at(-1)?.commands.length ?? 0);
       history.push({input:{atMs:now,...input},state:cut.current.state.tag,issued,entered});
-      checkpoints.push({...cut,tickets:prefix(image).assigned.length});
+      const {assigned} = prefix(image);
+      checkpoints.push({...cut,tickets:assigned.length,headSeq:assigned[0]?.seq ?? null});
     }
     observe({init:args},before,true);
     log.paths.push({id:batch,digest:path.digest});
@@ -214,7 +215,9 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     const {published,waiting} = prefix(current);
     log.callers = recorder.reopen(runner);
     if (plan) log.addresses = log.callers.map(r=>callers.find(c=>c.id === r.id).address);
-    const {tickets,...end} = checkpoints.at(-1);
+    const {tickets,headSeq,...end} = checkpoints.at(-1);
+    const final = prefix(current).assigned;
+    requireThat(tickets === final.length && headSeq === (final[0]?.seq ?? null),"Different assignment on reopen");
     requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
     log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
       reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};

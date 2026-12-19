@@ -108,9 +108,9 @@ test("the original caller and the observed receipt both have to match",async t=>
   assert.equal(report.status,"met",JSON.stringify(report.failures));
   const proof = report.kernel;
   assert.equal(report.profile.lean,true);
-  assert.equal(proof.queues.length,1);
-  assert.equal(proof.queues[0].published,2);
-  assert.deepEqual(proof.queues[0].theorems,proof.theorems.slice(-3).map(t=>t.name));
+  assert.deepEqual(proof.queues.map(q=>[q.trace,q.published]),[[0,2],[1,0]]);
+  assert.equal(report.subjects[0].traces[1].target,"ticket/Storage.watch/repeat");
+  assert.deepEqual(proof.queues.flatMap(q=>q.theorems),proof.theorems.slice(-6).map(t=>t.name));
   assert.equal(proof.digest,hash(readFileSync(join(out,proof.file))));
   assert.equal(proof.output.digest,hash(readFileSync(join(out,proof.output.file))));
   const change = checked(t,out);
@@ -183,7 +183,7 @@ test("the shared schedule is tied to the final tables in either role order",asyn
   assert.equal(report.joint.inputs.task,report.subjects[1].temporal.projection.digest);
   assert.equal(report.joint.inputs.worker,report.subjects[0].temporal.projection.digest);
   assert.deepEqual(report.joint.histories.map(h=>[h.status,h.publications,h.rollbacks]),
-    [["matched",0,1],["matched",2,0]]);
+    [["matched",0,1],["matched",2,0],["matched",0,0],["matched",0,0]]);
   const change = checked(t,out);
   change((_,r)=>r.joint.histories[0].rollbacks=0,/rollbacks/);
   change((_,r)=>r.joint.inputs.task=r.joint.inputs.worker,/joint.inputs.task/);

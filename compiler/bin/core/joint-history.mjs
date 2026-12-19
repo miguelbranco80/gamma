@@ -119,6 +119,8 @@ export function matchLinked(task,worker,g,run) {
         else requireThat(phase === "reopen" && cut === queue.length-1,"Unrecognized store cut");
       }
 
+      if (w) requireThat((assigned(tickets)[0]?.seq ?? null) === observed.checkpoints[w-1].headSeq,
+        "Different assigned head at worker decision");
       for (const [n,id] of ids.entries()) {
         const expected = callers[n].checkpoints[offsets[n]-1]?.local ?? [];
         requireThat(same(tickets.filter(t=>t.route[0] === id).map(withoutBatch),expected),

@@ -162,15 +162,22 @@ function pairedObservation(r,step,role) {
     !same(resumed.value?.value,proposal.value)) return {stage:"publication"};
 }
 
-export async function demonstratePair(task,worker,out) {
+export async function demonstratePair(task,worker,out,required=new Set()) {
   const targets = worker.qs.filter((q,i)=>worker.report.questions[i].status === "possible" &&
     q.quantifier === "every" && ["enforce","copy","batch"].includes(q.kind));
-  let finished = false;
-  for (const q of [undefined,...targets.slice(0,6),null]) {
+  // First establish assignment and try to complete the batch. Then
+  // try open comparisons on one head. A changed field can demonstrate
+  // repetition too, so try those comparisons before plain repetition.
+  const extra = worker.qs.filter((q,i)=>q.scope === "ticket" && worker.report.questions[i].status === "possible");
+  const rank = q=>Number(q.kind === "repeat")-2*Number(required.has(q.id));
+  extra.sort((a,b)=>rank(a)-rank(b));
+  let finished = false, trials = 0;
+  for (const q of [undefined,...targets.slice(0,6),null,...extra]) {
     const accepted = q === null;
-    if (accepted && finished) break;
+    if (accepted && finished) continue;
     if (q && worker.report.questions.find(r=>r.id === q.id).status !== "possible") continue;
-    const run = await exercise(task,worker,q,2,undefined,{accepted});
+    if (q?.scope === "ticket" && trials++ >= 6) break;
+    const run = await exercise(task,worker,q,2,undefined,{accepted:accepted || q?.scope === "ticket"});
     const trace = keep(worker.report,out,run,{kind:"pair",scope:run.scope,target:accepted ? "permitted path" : q?.id,
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
       error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});

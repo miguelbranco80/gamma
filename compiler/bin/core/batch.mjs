@@ -122,11 +122,21 @@ export function batch(graph,caller) {
   ].map(([key,label,quantifier="every"])=>({id:"batch/"+key,label,quantifier,kind:"batch",operation}));
   descriptions.push(...answer?.descriptions ?? [],...[...local,...queues.values()].flatMap(g=>g.descriptions));
 
+  function initial(h,pre) {
+    return h.from === null ? exchange.assigned(pre) :
+      Object.fromEntries(Object.keys(exchange.registers).map(k=>[k,pre[k]]));
+  }
+  // All issues in one atomic reply see the remaining prefix. Losing
+  // the head ends the previous comparison even on a step with no send.
+  function segment({h,r},pre) {
+    let q = initial(h,pre);
+    for (const when of r.localReplies) q = exchange.advance(q,when);
+    return {reset:or(r.localReplies),active:q[occupied]};
+  }
   function move({h,r},pre,fresh,post) {
     const observations = [];
     const record = (key,good,when="true")=>observations.push({id:"batch/"+key,good,when});
-    let prefix = h.from === null ? exchange.assigned(pre) :
-      Object.fromEntries(Object.keys(exchange.registers).map(k=>[k,pre[k]]));
+    let prefix = initial(h,pre);
     requireThat((r.localAnswers?.length ?? 0) === r.localReplies.length,"Missing local answer terms");
     let previous = "false";
     for (const [i,when] of r.localReplies.entries()) {
@@ -167,7 +177,7 @@ export function batch(graph,caller) {
     }
     return {updates:prefix,observations};
   }
-  return {registers:exchange.registers,facts:exchange.facts,move,
+  return {registers:exchange.registers,facts:exchange.facts,move,segment,
     questions:model=>collect(model,descriptions)};
 }
 

@@ -20,12 +20,15 @@ function monitors(input,peer) {
   const local = plan.replySchema.operations.some(o=>o.mode === "local");
   if (peer) requireThat(local && peer.graph.plan.exchanges.task !== plan.exchanges.task,
     "Expected one task and one worker for --peer");
-  if (local && !plan.exchanges.task) list.push(batch(graph,peer?.graph));
+  const queue = local && !plan.exchanges.task && batch(graph,peer?.graph);
+  if (queue) list.push(queue);
   const writes = new Map(windows.map(w=>[w.operation,w.duration]));
   const emitted = new Set(graph.edges.flatMap(e=>e.r.sends.map(s=>s.operation)));
   for (const {operation,mode} of plan.replySchema.operations)
     if (mode === "write" && emitted.has(operation) && !writes.has(operation)) writes.set(operation,undefined);
   for (const [op,ms] of writes) list.push(issues(graph,op,ms));
+  if (queue) for (const op of graph.world.remote) if (emitted.has(op))
+    list.push(issues(graph,op,undefined,queue.segment));
   return together(...list);
 }
 

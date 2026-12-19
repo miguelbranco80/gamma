@@ -132,7 +132,7 @@ test("Payout can leave Posting while the linked Writer keeps its original caller
   assert.equal(report.status,"unverified");
   assert.deepEqual(report.failures,required.slice(2).map(id=>({id,reason:"counterexample"})));
   const [caller,worker] = report.subjects.map(u=>u.temporal);
-  assert.deepEqual(caller.histories.map(r=>r.decisions),[4,4]);
+  assert.deepEqual(caller.histories.map(r=>r.decisions),[4,4,3,3]);
   assert.ok(worker.cycles.some(c=>c.claims.includes("drain") && c.status === "replayed" && c.waiting));
   assert.ok(!caller.results.some(q=>q.assumeAnswer));
 });
@@ -145,7 +145,7 @@ test("fairness is a second question after checking the open wait",async t=>{
   assert.equal(report.status,"met",JSON.stringify(report.failures));
   const [caller,worker] = report.subjects.map(u=>u.temporal);
   const samples = report.kernel.queues.filter(q=>Number.isInteger(q.trace));
-  assert.deepEqual(samples.map(q=>[q.subject,q.trace,q.published,q.rollbacks]),[[1,0,0,1],[1,1,2,0]]);
+  assert.deepEqual(samples.map(q=>[q.subject,q.trace,q.published,q.rollbacks]),[[1,0,0,1],[1,1,2,0],[1,2,0,0],[1,3,0,0]]);
   assert.deepEqual(report.kernel.queues.slice(samples.length).map(q=>[q.subject,q.trace,q.published]),
     worker.cycles.filter(c=>c.correspondence).map(c=>[1,"model/cycle-"+c.index,c.published]));
   const get = key=>caller.results.find(q=>q.key === key);
@@ -157,7 +157,7 @@ test("fairness is a second question after checking the open wait",async t=>{
   }
   assert.equal(get("fair/termination").status,"counterexample");
   assert.equal(worker.results.find(q=>q.key === "drain").status,"counterexample");
-  assert.equal(caller.histories.length,4);
+  assert.deepEqual(caller.histories.map(r=>r.decisions),[2,2,3,3,2,2,2,2]);
   assert.ok(caller.histories.every(h=>h.status === "matched"));
   const table = JSON.parse(readFileSync(join(out,"temporal/table.json")));
   const g = schedule(table);
@@ -189,8 +189,9 @@ test("ordinary linked replay checks the first publication of both parties withou
   const get = (i,id)=>r.subjects[i].questions.find(q=>q.id === "program/"+id);
   for (const [label,decision] of [["no_wait",3],["saw_wait",3],["received",4]]) {
     const q = get(0,label);
+    const runs = label === "received" ? [0] : [0,1];
     assert.deepEqual(q.executions.map(e=>[e.owner,e.caller,e.decision,e.trace]),
-      [["worker",1,decision,0],["worker",2,decision,0]]);
+      runs.flatMap(i=>[["worker",1,decision,i],["worker",2,decision,i]]));
   }
   assert.equal(get(0,"one_post").status,"proved");
   assert.equal(get(1,"first_watch").executions[0].decision,2);
@@ -210,12 +211,50 @@ test("a refused publication preserves earlier observations without supplying a r
   const hits = (i,id)=>r.subjects[i].questions.find(q=>q.id === "program/"+id).executions
     .map(({trace,caller})=>[trace,caller ?? "worker"]);
   assert.equal(r.subjects[1].traces[0].refused,"decision_matches");
-  assert.deepEqual(hits(0,"asked"),[[0,1],[0,2],[1,1],[1,2]]);
-  assert.deepEqual(hits(1,"looked"),[[0,"worker"],[1,"worker"]]);
+  assert.deepEqual(hits(0,"asked"),[[0,1],[0,2],[1,1],[1,2],[2,1],[2,2],[3,1],[3,2]]);
+  assert.deepEqual(hits(1,"looked"),[[0,"worker"],[1,"worker"],[3,"worker"]]);
   assert.deepEqual(hits(1,"found"),[[1,"worker"]]);
   assert.deepEqual(hits(0,"decided"),[[1,1],[1,2]]);
   const key = r.subjects[1].questions.find(q=>q.id === "issue/Repository.apply/sent.edit.operation");
   assert.equal(key.status,"refuted");
   assert.deepEqual(key.executions[0].remaining,[2,1]);
   assert.ok(key.executions[0].firstDecision < key.executions[0].decision);
+  const byTicket = field=>r.subjects[1].questions.find(q=>q.id === "ticket/Repository.apply/"+field);
+  assert.equal(byTicket("sent.edit.operation").status,"proved");
+  assert.equal(byTicket("repeat").status,"reached");
+  for (const field of ["sent.accept","sent.observed"]) {
+    const q = byTicket(field);
+    assert.equal(q.status,"refuted");
+    assert.deepEqual(q.executions[0].remaining,[2,2]);
+    assert.equal(q.executions[0].event,"Repository.current::Head");
+  }
+});
+
+test("a new head resets the comparison even when publication also issues a watch",async t=>{
+  // Keep the sender guard from deciding the answer in either program.
+  const base = edited(t,writer,"id == batch && item == first","item == first");
+  const mutant = edited(t,base,"} else {\n        send Storage.watch(batch,",
+    "} else {\n        send Storage.watch(s.head.posting,");
+  const required = ["ticket/Storage.watch/repeat","ticket/Storage.watch/sent.batch"];
+  const ok = await review(gamma,base,{peer:task,required});
+  assert.equal(ok.status,"met",JSON.stringify(ok.failures));
+  const [u] = ok.subjects;
+  assert.deepEqual(u.traces.map(r=>r.published),[2,0]);
+  const get = id=>u.questions.find(q=>q.id === id);
+  // The first execution watched two different tickets, only the second
+  // execution should establish a retry. Storage.write never repeats.
+  assert.deepEqual(get(required[0]).executions.map(e=>[e.trace,e.decision]),[[1,3]]);
+  assert.equal(get("ticket/Storage.write/repeat").status,"excluded");
+  assert.equal(get("ticket/Storage.write/sent.batch").status,"excluded");
+  const fields = u.questions.filter(q=>q.id.startsWith("ticket/Storage.watch/sent."));
+  assert.equal(fields.length,8);
+  assert.ok(fields.every(q=>q.status === "proved" && q.trigger === "sat"));
+
+  const r = await review(gamma,mutant,{peer:task,required});
+  const id = required[1];
+  assert.equal(r.status,"unverified");
+  assert.deepEqual(r.failures,[{id,question:id,reason:"refuted"}]);
+  const [e] = r.subjects[0].questions.find(q=>q.id === id).executions;
+  assert.deepEqual([e.trace,e.firstDecision,e.decision,e.remaining,e.stage],[1,2,3,[2,2],"publication"]);
+  assert.equal(e.event,"Storage.watch::Confirmed");
 });

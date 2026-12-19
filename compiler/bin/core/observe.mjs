@@ -42,19 +42,20 @@ export function collect(model,descriptions) {
 
 // Compare fields across issues, retaining the first command independently
 // of the machine's mutable data. A regularity alone is not an owner rule.
-export function issues(graph,operation,windowMs) {
+export function issues(graph,operation,windowMs,segment) {
   const sends = graph.edges.flatMap(e=>e.r.sends.filter(s=>s.operation === operation));
   requireThat(sends.length && graph.world.remote.has(operation),"No remote issues of " + operation);
   const shape = Object.assign({},...sends.map(s=>s.shape));
   if (sends.some(s=>"safeUntil" in s)) shape.safeUntil = "Instant";
   if (windowMs !== undefined) requireThat(Number.isSafeInteger(windowMs) && windowMs > 0 && shape.safeUntil,
     "Expected a positive window on an operation with a cutoff");
-  const id = key => "issue/" + operation + "/" + key;
+  const id = key => (segment ? "ticket/" : "issue/") + operation + "/" + key;
   const first = key => "@" + id(key), seen = first("seen");
   const registers = { [seen]:{type:"Bool",initial:"false"} };
   const descriptions = [];
   const ask = (key,label,kind,quantifier="every") => descriptions.push({
-    id:id(key), label, operation, kind, quantifier, field:key,
+    id:id(key), label:label+(segment ? " while the same ticket is first" : ""), operation, kind, quantifier, field:key,
+    ...(segment && {scope:"ticket"}),
     ...(key === "window" && { windowMs })
   });
   ask("repeat","can issue " + operation + " twice","repeat","some");
@@ -62,7 +63,7 @@ export function issues(graph,operation,windowMs) {
     registers[first(key)] = { type };
     ask(key,operation + " keeps " + key,"stable");
   }
-  if (shape.safeUntil) ask("before",operation + " issues before the original cutoff","before");
+  if (shape.safeUntil && !segment) ask("before",operation + " issues before the original cutoff","before");
   if (windowMs) ask("window",operation + " starts with the requested window","window");
 
   function facts(state) {
@@ -78,25 +79,29 @@ export function issues(graph,operation,windowMs) {
     }
     return guesses;
   }
-  function move({ h,r },pre,fresh) {
+  function move(edge,pre,fresh) {
+    const {h,r} = edge;
     const updates = {}, observations = [];
-    let prior = pre[seen];
+    const scope = segment?.(edge,pre);
+    let prior = scope ? and([pre[seen],not(scope.reset)]) : pre[seen];
+    if (scope) updates[seen] = prior;
     for (const s of r.sends) if (s.operation === operation) {
-      const retry = and([s.when,prior]);
+      const when = scope ? and([s.when,scope.active]) : s.when;
+      const retry = and([when,prior]);
       observations.push({ id:id("repeat"),when:retry,good:"true" });
       for (const [key,type] of Object.entries(shape)) {
         const k = first(key), old = updates[k] ?? pre[k];
         const value = key === "safeUntil" ? s.safeUntil : s.fields[key];
         observations.push({ id:id(key),when:retry,good:value ? eq(value,old) : null });
-        if (key === "safeUntil") {
+        if (key === "safeUntil" && !segment) {
           observations.push({ id:id("before"),when:s.when,
             good:value ? `(< ${h.vars.now} ${choose(prior,old,value)})` : null });
           if (windowMs) observations.push({ id:id("window"),when:and([s.when,not(prior)]),
             good:value ? eq(value,`(+ ${h.vars.now} ${windowMs})`) : null });
         }
-        updates[k] = choose(and([s.when,not(prior)]),value ?? fresh(type),old);
+        updates[k] = choose(and([when,not(prior)]),value ?? fresh(type),old);
       }
-      prior = choose(s.when,"true",prior);
+      prior = choose(when,"true",prior);
       updates[seen] = prior;
     }
     return { updates,observations };
@@ -112,16 +117,26 @@ function value(command,key) {
 // Use actual SQL commands for a publication. Proposals rejected by an
 // executable contract are distinct evidence, even for the same command.
 export function issueObservation(question,result) {
-  const records = [];
+  const groups = new Map();
   let offset = 0;
   for (const [i,step] of result.history.entries()) {
     const added = result.commands.slice(offset,offset+(step.issued ?? 0));
     offset += added.length;
-    for (const command of [...added,...(step.proposed ?? [])])
-      if (command.kind === question.operation)
-        records.push({command,decision:i+1,at:step.input.atMs,proposed:!!step.proposed});
+    const key = question.scope === "ticket" ? result.checkpoints[i].headSeq : 0;
+    if (key === null) continue;
+    requireThat(Number.isSafeInteger(key),"Missing ticket at issue");
+    for (const command of [...added,...(step.proposed ?? [])]) if (command.kind === question.operation) {
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({command,decision:i+1,at:step.input.atMs,proposed:!!step.proposed});
+    }
   }
-  if (!records.length) return;
+  for (const records of groups.values()) {
+    const finding = compareIssues(question,result,records);
+    if (finding) return finding;
+  }
+}
+
+function compareIssues(question,result,records) {
   const first = records[0], { field,kind } = question;
   const where = i => ({stage:records[i].proposed ? "proposal" : "publication",decision:records[i].decision,occurrence:i+1});
   if (kind === "repeat") return records.length >= 2 ? { holds:true,...where(1) } : undefined;

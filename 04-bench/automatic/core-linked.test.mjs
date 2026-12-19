@@ -134,6 +134,7 @@ test("an immediate second request reuses the caller address and goes to the back
   assert.equal(matchLinked(a,b,g,JSON.parse(JSON.stringify(run))).status,"matched");
   const changes = [
     r=>r.queue[2].tickets.reverse(),
+    r=>r.observed.checkpoints[2].headSeq++,
     r=>r.observed.history[0].input.init.head.posting += "!",
     r=>r.queue[3].tickets[1].batch = null,
     r=>r.queue[5].route = r.queue[5].tickets[1].route,

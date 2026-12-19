@@ -149,7 +149,8 @@ export async function review(compiler,file,options={}) {
     if (peer) {
       if (options.lean) byRole.worker.queueRuns = [];
       if (options.joint) byRole.worker.jointRuns = [];
-      await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
+      const ids = requirements(units,required).filter(r=>r.unit === byRole.worker).flatMap(r=>r.rows.map(q=>q.id));
+      await demonstratePair(byRole.task,byRole.worker,byRole.worker.out,new Set(ids));
     } else if (units[0].report.role === "standalone") {
       const ids = requirements(units,required).flatMap(r=>r.rows.map(q=>q.id));
       await demonstrate(units[0],out,new Set(ids));

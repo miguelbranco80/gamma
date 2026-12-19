@@ -89,7 +89,8 @@ test("only explicit model requirements accept a finite response",()=>{
   const base = ["--peer",peer,"--temporal"];
   const name = "model/Live_find_receipt";
   const ok = run(worker,[...base,"--require",name,"--lean","--require","peak/Storage.write/1",
-    "--require","peer/peak/Bank.post/1","--require","peer/peak/Ledger.record/1"]);
+    "--require","peer/peak/Bank.post/1","--require","peer/peak/Ledger.record/1",
+    "--require","ticket/Storage.watch/repeat","--require","ticket/Storage.watch/sent.item.payment.operation"]);
   assert.deepEqual(ok.kernel.bounds.map(b=>[b.subject,b.operation,b.limit]),[
     [0,"Storage.write",1],[1,"Bank.post",1],[1,"Ledger.record",1]
   ]);
@@ -187,14 +188,14 @@ test("joint claims require a shared schedule and distinguish conditional service
   assert.ok(r.completed);
   assert.equal(r.profile.schedule.joint,true);
   assert.equal(r.joint.operation,"Ledger.record");
-  assert.deepEqual(r.joint.histories.map(h=>[h.status,h.decisions,h.commits.length]),[["matched",12,10]]);
+  assert.deepEqual(r.joint.histories.map(h=>[h.status,h.decisions,h.commits.length]),[["matched",12,10],["matched",9,9]]);
   assert.deepEqual(r.failures,[{id:"joint/drain",reason:"counterexample"}]);
   assert.equal(r.joint.inputs.task,r.subjects[0].temporal.projection.digest);
   assert.equal(r.joint.inputs.worker,r.subjects[1].temporal.projection.digest);
   assert.equal(r.joint.results.find(q=>q.key === "service/drain").service,true);
   const paths = r.kernel.queues.map(q=>q.trace);
   const loops = (prefix,report)=>report.cycles.filter(c=>c.correspondence).map(c=>prefix+"/cycle-"+c.index);
-  assert.deepEqual(paths,[0,...loops("model",r.subjects[1].temporal),...loops("joint",r.joint)]);
+  assert.deepEqual(paths,[0,1,...loops("model",r.subjects[1].temporal),...loops("joint",r.joint)]);
   for (const q of r.kernel.queues) {
     assert.equal(q.theorems.length,3);
     assert.ok(q.theorems.every(name=>r.kernel.theorems.some(t=>t.name === name)));
