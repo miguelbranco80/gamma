@@ -7,7 +7,7 @@ import { hash, same } from "./load.mjs";
 // also detect edits *after* that walk, including to the field terms.
 // It cannot detect a wrong term already produced by the compiler.
 const effects=plan=>hash(JSON.stringify([plan.digest,plan.smt,plan.strings,plan.joins,plan.states,plan.handlers,plan.timers,plan.gaps,
-  plan.callers,plan.replySchema,plan.viewConstants,plan.resources]));
+  plan.callers,plan.replySchema,plan.viewConstants,plan.resources,...(plan.exchanges ? [plan.exchanges,plan.context] : [])]));
 
 export class CoverageError extends Error {}
 function check(condition,message) {

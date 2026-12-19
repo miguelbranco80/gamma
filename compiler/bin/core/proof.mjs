@@ -3,10 +3,11 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkEffects } from "../model/decision-coverage.mjs";
 import { proposeRelations } from "../model/induction.mjs";
 import { and, invariant } from "../model/induction-logic.mjs";
-import { hash, requireThat } from "../model/load.mjs";
-import { not, product } from "./graph.mjs";
+import { hash, requireThat, same } from "../model/load.mjs";
+import { attempts, not, product } from "./graph.mjs";
 
 export function z3(input, args = ["-in", "-smt2", "-T:8"]) {
   requireThat(!input || input.length <= 16 << 20, "Solver input budget exceeded");
@@ -34,10 +35,20 @@ export function queries(header, jobs, name, out) {
   return { answers, proof };
 }
 
+function checked(graph) {
+  checkEffects(graph.plan);
+  requireThat(graph.plan.guards && graph.plan.assignments && graph.plan.localReplyValues,
+    "Missing source correspondence checks");
+  const rebuilt = attempts(graph.plan);
+  for (const part of ["nodes","edges","sites","states"])
+    requireThat(same(graph[part],rebuilt[part]),"Changed attempt graph " + part);
+  return rebuilt;
+}
+
 export function verifyInvariants(graph, observer, proposed, out) {
   // Reconstruct each edge and check the full conjunction, including every
   // entry. An empty launch is a separate question, never a required sat.
-  const model = product(graph, observer);
+  const model = product(checked(graph), observer);
   requireThat(proposed.size === model.states.size, "Changed invariant inventory");
   for (const [tag, s] of model.states) {
     const p = proposed.get(tag);
@@ -58,7 +69,7 @@ export function verifyInvariants(graph, observer, proposed, out) {
 }
 
 export function prove(graph, observer, out) {
-  const search = product(graph, observer);
+  const search = product(checked(graph), observer);
   const stats = proposeRelations(search);
   const { model, proof } = verifyInvariants(graph, observer, search.states, out);
   return { model, stats, proof };

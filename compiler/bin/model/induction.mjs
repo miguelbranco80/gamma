@@ -47,9 +47,20 @@ export function inductionPlan(compiler, file, digest, options = {}) {
 // the root file after TLC could otherwise mix two different programs.
 export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,
     keepGuardSource=false,keepAssignmentSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
+  prepareSource(plan,digest,receipts);
+  return checkSource(plan,{receipts,events,views,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut});
+}
+
+// Structural inventory is available even if a solver needed for a
+// correspondence check is missing. Only the second stage enables proofs.
+export function prepareSource(plan,digest,receipts=false) {
   plan.digest = hash(plan.source);
   checkDecisions(plan,receipts);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
+  return plan;
+}
+
+export function checkSource(plan,{events,views,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut=guardOut}) {
   plan.guards = checkSourceGuards(plan,guardOut);
   plan.assignments = checkSourceAssignments(plan,guardOut);
   if (events) plan.localReplyValues = checkLocalReplies(plan,replyOut);

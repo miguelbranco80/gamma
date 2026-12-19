@@ -60,6 +60,8 @@ test("rebuild the induction and reject false hypotheses or lost sites", t => {
   const state = model.states.get("Loading");
   state.excluded = true;
   assert.throws(() => verifyInvariants(graph,undefined,model.states),/Uncertified induction/);
+  assert.throws(()=>prove({...graph,edges:graph.edges.slice(1)}),/Changed attempt graph/);
+  assert.throws(()=>prove({...graph,sites:graph.sites.slice(1)}),/Changed attempt graph/);
   plan.handlers.at(-1).sites.length = 0;
   assert.throws(() => attempts(plan),/changed effects/);
 });
