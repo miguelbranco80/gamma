@@ -265,6 +265,8 @@ struct Route {
     sends: Vec<String>,
     local_replies: Vec<String>,
     local_answers: Vec<String>,
+    // Handler-local evaluation indices on this prefix, including guarded work.
+    evaluations: Vec<usize>,
 }
 
 impl Plan<'_> {
@@ -540,7 +542,16 @@ impl Plan<'_> {
         d: &Decision,
         open: &mut bool,
     ) -> Check<()> {
+        let begin = self.sites.len();
         self.steps(&mut r, &d.steps, "true")?;
+        // A sibling may use the same line and even the same expression.
+        // Inherit the actual path, never infer membership from a label.
+        let events = matches!(self.projection, Projection::Events);
+        let record = |r: &mut Route, end| {
+            if events {
+                r.evaluations.extend(begin..end);
+            }
+        };
         match &d.exit {
             Exit::Commit {
                 target,
@@ -551,6 +562,10 @@ impl Plan<'_> {
                 ..
             } => {
                 self.evaluate_target(&r, target, payload, *timer);
+                record(&mut r, self.sites.len());
+                let path = if events {
+                    format!(r#","evaluations":{:?}"#, r.evaluations)
+                } else { String::new() };
                 let choices = self.receipt_variants(&r, target, payload)
                     .unwrap_or_else(|| vec![(and(&r.tests), *payload, String::new())]);
                 // Several receipt variants can represent one syntactic commit.
@@ -593,7 +608,7 @@ impl Plan<'_> {
                         format!(r#","localAnswers":[{}]"#, r.local_answers.join(","))
                     };
                     routes.push(format!(
-                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{observed}{variant}}}"#,
+                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{observed}{variant}{path}}}"#,
                         string(&target.tag),
                         string(&when),
                         terms(&updates),
@@ -604,6 +619,7 @@ impl Plan<'_> {
             }
             Exit::Branch { cond, yes, no } => {
                 self.evaluate_condition(&r, cond);
+                record(&mut r, self.sites.len());
                 let mut a = r.clone();
                 if let Some(v) = self.decision_test(&r.env, cond) {
                     // A successful decision used this Boolean. Do not
@@ -619,6 +635,7 @@ impl Plan<'_> {
             }
             Exit::Case { arms, scrutinee, .. } => {
                 self.evaluate_condition(&r, scrutinee);
+                record(&mut r, self.sites.len());
                 for arm in arms {
                     let mut branch = r.clone();
                     if let Some(test) = self.choose(&mut branch.env, scrutinee, arm.tag, arm.binding) {
@@ -646,6 +663,7 @@ struct Entry<'a> {
 impl Plan<'_> {
     fn handler(&mut self, context: &Shape, event: Option<Entry>, line: usize, d: &Decision) -> Check<()> {
         let mut inputs = context.clone();
+        let launch = event.is_none();
         let payload = event.as_ref().and_then(|e| e.payload);
         let caller = event.as_ref().is_some_and(|e| e.caller);
         let mut route = Route::default();
@@ -701,6 +719,11 @@ impl Plan<'_> {
                 valid = and(&tests);
             }
         }
+        let admission = if matches!(self.projection, Projection::Events) {
+            self.admission(&env, launch, if caller { payload } else { None })
+        } else {
+            String::new()
+        };
         let start = self.word_tests.len();
         // An unsupported decision may admit every exit in *this* handler.
         // Unrelated handlers, even on the same line, can still be exact.
@@ -710,7 +733,7 @@ impl Plan<'_> {
         domain.extend_from_slice(&self.word_tests[start..]);
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},{input_numbers}{guard}"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},{input_numbers}{guard}{admission}"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
             string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), object(self.names.iter()), ambient::reads(d)
         ));
         Ok(())

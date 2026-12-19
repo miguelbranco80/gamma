@@ -3,6 +3,7 @@
 //! field before anything observes it.
 use super::{aliases, evaluations::Target, expressions, variants, Env, Plan};
 use crate::ast::{Expr, ExternalOp, Program, ReplyVariant, TypeRef, VariantPayload};
+use crate::json::string;
 
 pub(super) fn local_types<'a>(p: &'a Program, key: &str) -> Option<(&'a TypeRef, &'a TypeRef)> {
     let (port, method) = key.split_once('.')?;
@@ -139,6 +140,57 @@ fn checked_result(p: &Program, expr: &Expr, target: &TypeRef) -> bool {
 }
 
 impl Plan<'_> {
+    // Necessary conditions for crossing the executable boundary. Context
+    // is immutable. Initializer arguments exist only at launch. Later
+    // caller events get new values, including on deferred delivery. Saved
+    // fields, timer firings and adapter replies supply no new refinements.
+    // The primitive domain and constructor bits live in the handler.
+    pub(super) fn admission(
+        &mut self,
+        env: &Env,
+        launch: bool,
+        caller: Option<&VariantPayload>,
+    ) -> String {
+        let p = self.p;
+        let m = p.machine.as_ref().unwrap();
+        let mut roots = m.params.iter().map(|f| (format!("start.{}", f.name), &f.ty))
+            .collect::<Vec<_>>();
+        if launch {
+            roots.extend(m.init.params.iter().map(|f| (format!("init.{}", f.name), &f.ty)));
+        }
+        match caller {
+            Some(VariantPayload::Single(t)) => roots.push(("input".into(), t)),
+            Some(VariantPayload::Fields(fs)) => {
+                roots.extend(fs.iter().map(|f| (format!("input.{}", f.name), &f.ty)));
+            }
+            _ => {}
+        }
+        let mut checks = vec![];
+        let mut budget = 256;
+        // Match launch::inputs, including checked arithmetic and helper
+        // calls inside validators. Keep their scope out of handler code.
+        let previous = std::mem::replace(&mut self.q.validators, true);
+        for (path, ty) in roots {
+            let mut rules = vec![];
+            if needed(p, ty, &path, &mut budget, &mut rules).is_none() {
+                checks.push(format!(r#"{{"path":{},"test":null}}"#, string(&path)));
+            }
+            for (key, rule) in rules {
+                let condition = variants::active(env, &key).and_then(|active| {
+                    let test = match rule {
+                        Rule::Scalar(name) => self.q.admitted(p, name, env.get(&key)?).ok()?,
+                        Rule::Record(row) => row.admission(&mut self.q, env, &key)?,
+                    };
+                    Some(string(&format!("(=> {active} {test})")))
+                });
+                let test = condition.as_deref().unwrap_or("null");
+                checks.push(format!(r#"{{"path":{},"test":{test}}}"#, string(&key)));
+            }
+        }
+        self.q.validators = previous;
+        format!(r#""admission":[{}],"#, checks.join(","))
+    }
+
     // Only protocol-validated inputs justify a parent predicate. Keep it
     // out of the primitive domain, guard every enclosing variant, and
     // overapproximate when a member or a predicate cannot be projected.
