@@ -79,7 +79,7 @@ Pick one complete path through the architecture. Extract a single checked input 
 | Writer with reversed order, mismatched receipt, substituted entry and retained cursor | Distinguish routing, attempted reply, veto, publication and progress. Correct recovery traces remain accepted |
 | Case outside the supported fragment or unavailable solver | Correct site and reason left open. No inherited green result |
 
-These are **targets**. The earlier measurements [for the kiln](../verification-evidence.md) and [for the integer study](../../journal/2026-12-19-a-fact-is-not-a-result.md) are the baseline. The [first implementation](../../compiler/README.md#the-verification-core) now runs these controls in the [automatic suite](../../04-bench/automatic/README.md#the-shared-verification-core). See [what the gate checks](../../journal/2026-12-19-what-the-core-gate-checks.md) for the exercised scope and open comparisons.
+These are **targets**. The earlier measurements [for the kiln](../verification-evidence.md) and [for the integer study](../../journal/2026-12-19-a-fact-is-not-a-result.md) are the baseline. The [first implementation](../../compiler/README.md#the-verification-core) now runs these controls in the [automatic suite](../../04-bench/automatic/README.md#the-shared-verification-core). The [first Horn experiment](../../journal/2026-12-19-what-survives-a-transfer.md) also found and rechecked relational invariants across programs. See [what the gate checks](../../journal/2026-12-19-what-the-core-gate-checks.md) for the exercised scope and open comparisons.
 
 ### Second cut, runtime and model correspondence
 

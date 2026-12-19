@@ -974,3 +974,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 902. [What the core gate checks](2026-12-19-what-the-core-gate-checks.md) An impossible input, a missing solver and a reached calculation failure now give three different reports.
 903. [The key has to fit once](2026-12-19-the-key-has-to-fit-once.md) Reconstructing a key in an exchange can be safe even though creating it at launch has a size condition.
 904. [What can enter a reply?](2026-12-19-what-can-enter-a-reply.md) Replaying typed replies across 72 programs separated 35 impossible failures from genuinely open calculations.
+905. [What survives a transfer?](2026-12-19-what-survives-a-transfer.md) Twenty-two calculations and one deadline gained proofs from inferred state relationships.

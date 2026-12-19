@@ -46,6 +46,8 @@ function summary(report,out) {
       if (t?.state) lines.push("      "+t.state+" · "+
         Object.entries(t.counts).map(([k,n])=>k+" × "+n).join(", "));
     }
+    const learned = u.discovery?.changes ?? [];
+    if (learned.length) lines.push("    Rechecked state relationships · "+learned.length+" stronger results");
     const calculations = rows.filter(q=>q.kind === "evaluation");
     if (calculations.length) {
       const count = status=>calculations.filter(q=>q.status === status).length;

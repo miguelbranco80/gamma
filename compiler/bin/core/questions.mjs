@@ -51,7 +51,7 @@ function interpret(row, trigger, answer) {
   return answer === "sat" ? "possible" : "open";
 }
 
-export function solve(model, inventory, out) {
+export function solve(model, inventory, out, prefix = "") {
   let header = model.header;
   for (const n of model.graph.nodes)
     header += `(define-fun pre${n.index} () Bool ${premise(model,n)})\n`;
@@ -68,7 +68,7 @@ export function solve(model, inventory, out) {
     work.push({ row, question, before, target, offset: jobs.length });
     jobs.push({ id: row.id + "/trigger", term: before }, { id: row.id + "/goal", term: target });
   }
-  const { proof, answers } = queries(header, jobs, "obligations", out);
+  const { proof, answers } = queries(header, jobs, prefix+"obligations", out);
   const ms = [...new Set(model.graph.plan.constants.filter(x => Number.isSafeInteger(x) &&
     x > 0 && x < Number.MAX_SAFE_INTEGER))].sort((a,b) => a - b).slice(0,32);
   const margins = [];
@@ -87,7 +87,7 @@ export function solve(model, inventory, out) {
     }
   }
   const proofs = { obligations: proof };
-  const clocks = queries(header,margins,"clock", margins.length ? out : undefined);
+  const clocks = queries(header,margins,prefix+"clock", margins.length ? out : undefined);
   if (margins.length) proofs.clock = clocks.proof;
   for (const item of work) {
     const { row, margin, question } = item;

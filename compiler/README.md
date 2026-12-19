@@ -1096,6 +1096,10 @@ The [inventory](bin/core/analysis.mjs) starts with all listed scalar evaluation 
 | `open` | Unsupported observation, missing tool or inconclusive query |
 | `conflict` | Executable evidence disagrees with the proof. Investigate before relying on either |
 
+For unresolved universal questions, the [Horn search](bin/core/horn.mjs) asks Z3 for relationships across arbitrary numbers of steps. Here `sat` supplies candidate predicates. The [decoder](bin/core/predicates.mjs) restricts them to the declared fields and typed expressions. The [second check](bin/core/strengthen.mjs) reconstructs the original graph and asks for counterexamples to entry and preservation. Every answer must be `unsat`. The same questions then run against the stronger invariant. Failed search, decoding, timeout or failed induction leaves the original answers available. Both passes use Z3 and the same source translation.
+
+In `--out`, `search-N.smt2` records speculative work. Run it with `z3 -model`. Discovery has a budget of four calls, each with a 1,500 ms solver timeout. The `stronger-` queries certify the result. In JSON, `discovery.attempts` includes proposed expressions and `discovery.changes` lists the changed questions. The [tests](../04-bench/automatic/core-horn.test.mjs) include false predicates at launch and after a transfer.
+
 [Replay](bin/core/replay.mjs) uses a bounded search. The [paired search](bin/core/pair-search.mjs) asks SQLite to start a worker from real callers and reuses the exact stored values. Its external service is synthetic and accepts evidence. The tests supply stronger service-specific checks. A missing path never establishes safety.
 
 Use `--out NEW_DIR` to keep `report.json`, the SMT queries with expected replies and the generated replay inputs. The directory must be new. For example, `z3 payout-core/induction.smt2` should return one `unsat` per transition. Check the query digest and all replies against the report. The [archive test](../04-bench/automatic/core-gate.test.mjs) does this mechanically. Archives can include program literals and synthetic payloads. Review before sharing.

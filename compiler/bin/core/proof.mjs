@@ -45,7 +45,7 @@ function checked(graph) {
   return rebuilt;
 }
 
-export function verifyInvariants(graph, observer, proposed, out) {
+export function verifyInvariants(graph, observer, proposed, out, prefix = "") {
   // Reconstruct each edge and check the full conjunction, including every
   // entry. An empty launch is a separate question, never a required sat.
   const model = product(checked(graph), observer);
@@ -62,7 +62,7 @@ export function verifyInvariants(graph, observer, proposed, out) {
     id: (h.from === null ? "entry/" : "preserve/") + id,
     term: and([invariant(model.states.get(h.from), pre), guard, not(invariant(model.states.get(r.to), post))])
   }));
-  const { answers, proof } = queries(model.header, checks, "induction", out);
+  const { answers, proof } = queries(model.header, checks, prefix+"induction", out);
   requireThat(answers.every(a => a === "unsat"), "Uncertified induction at " +
     checks[answers.findIndex(a => a !== "unsat")]?.id);
   return { model, proof };

@@ -5,6 +5,7 @@ import { hash,requireThat,same } from "../model/load.mjs";
 import { batch } from "./batch.mjs";
 import { copies } from "./copy.mjs";
 import { requests } from "./exchange.mjs";
+import { strengthen } from "./strengthen.mjs";
 import { product } from "./graph.mjs";
 import { inspect,qualify } from "./load.mjs";
 import { issues,together } from "./observe.mjs";
@@ -77,13 +78,17 @@ export function certify(unit,out) {
   qualify(input,out);
   const {plan} = input.graph;
   report.correspondence = {guards:plan.guards,assignments:plan.assignments,replies:plan.localReplyValues};
-  const {model,stats,proof} = prove(input.graph,observer,out);
-  const qs = inventory(model,observer);
+  const initial = prove(input.graph,observer,out);
+  const qs = inventory(initial.model,observer);
   requireThat(same(qs.map(describe),report.questions.map(({status,reason,...d})=>d)),"Changed question inventory");
-  const {rows,proofs} = solve(model,qs,out);
-  Object.assign(report,{questions:rows,stats,proofs:{induction:proof,...proofs},
+  const first = solve(initial.model,qs,out);
+  const next = strengthen(initial.model,observer,qs,first.rows,inventory,out);
+  const model = next.model ?? initial.model;
+  const proofs = {induction:initial.proof,...first.proofs};
+  for (const [key,proof] of Object.entries(next.proofs ?? {})) proofs["stronger-"+key] = proof;
+  Object.assign(report,{questions:next.rows ?? first.rows,stats:initial.stats,discovery:next.discovery,proofs,
     facts:[...model.states.values()].map(({tag,excluded,facts})=>({tag,excluded,facts:excluded ? [] : facts}))});
-  Object.assign(unit,{model,qs});
+  Object.assign(unit,{model,qs:next.qs ?? qs});
 }
 
 export function complete(report) {
