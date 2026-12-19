@@ -76,6 +76,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Does an upgrade preserve the promise?](changes.md) applies the same rules to two versions, an in-flight payment and a partially answered batch.
 
+- [What should CI tell a reviewer?](evidence.md) defines the evidence required to support each conclusion and the rules for combining results.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.
