@@ -73,6 +73,12 @@ Start with two `Recording` waits and an assigned batch `[Ann, Bob]`. Commit Ann'
 
 Keep the legacy `v1` view and the new `v2` view separate. An existing client can see `Pending` while a new client sees `Posted`. A rule equating all views would reject an intended change. An upgrade comparison that looked only at the newest view would miss a broken old client. The [two-version controls](../../04-bench/exp4-payments/README.md#two-client-versions) give concrete discriminators.
 
+### First implementation of the guard check
+
+The [acceptance check](../../compiler/bin/core/acceptance.mjs) now exercises one part of this obligation on compatible schemas. Could the new rules refuse typed work admitted by the old rules? The first proof ranges over the values on the wire. For requests it can also check every previous proposal against the candidate rules, leaving the old execution and its delivery assumptions intact. For local answers it can check all proposals from the supplied worker on the original queue head. The latter implication requires the request check, since the caller's new answer rule assumes the new request predicate.
+
+The [Payout tests](../../04-bench/automatic/core-acceptance.test.mjs) cover all five additions in v2. Four succeed using the old decisions. The fifth needs the linked Writer. The generated validators disagree on a typed answer with another posting. That answer is ruled out for the checked worker. A change to the previous sender can invalidate the prerequisite while the conditional implication still holds. No result here establishes admission of arbitrary stored rows, continued execution after migration or preservation of the intended fee.
+
 ## What can be automated in CI?
 
 Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.
