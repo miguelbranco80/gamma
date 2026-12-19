@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { copyFileSync,readFileSync } from "node:fs";
+import { dirname,join } from "node:path";
+import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
+import { response } from "../../compiler/bin/core/fair.mjs";
+import { bind } from "../../compiler/bin/core/evidence.mjs";
+import { exercise } from "../../compiler/bin/core/pair-search.mjs";
+import { finite } from "../../compiler/bin/core/finite.mjs";
+import { linked } from "../../compiler/bin/core/linked.mjs";
+import { schedule } from "../../compiler/bin/core/schedule.mjs";
+import { gamma,fixture } from "./choice-cases.mjs";
+
+const file = name=>join(import.meta.dirname,"..",name+".gamma");
+const task = file("exp4-payments/payout-v2"), writer = file("exp4-payments/writer");
+const publish = file("exp5-publish/publish"), indexer = file("exp5-publish/indexer");
+
+function edit(t,path,from,to) {
+  const text = readFileSync(path,"utf8");
+  assert.equal(text.split(from).length,2);
+  const tmp = fixture(t,text.replace(from,to));
+  copyFileSync(join(dirname(path),"protocol.gamma"),join(tmp.dir,"protocol.gamma"));
+  return tmp.file;
+}
+
+async function programs(caller=task,worker=writer) {
+  const a = structural(gamma,caller), b = structural(gamma,worker);
+  prepare(a,b);
+  prepare(b,a);
+  certify(a);
+  certify(b);
+  return {a,b,g:linked(schedule((await finite(a)).table),schedule((await finite(b)).table))};
+}
+
+const failed = (g,key)=>response(g,g.claims.find(p=>p.key === key)).counterexample;
+
+test("a caller only resumes with the oldest assigned publication, including after a restart",async()=>{
+  const {g} = await programs();
+  const seen = new Set();
+  for (const [i,s] of g.states.entries()) {
+    for (const e of g.edges[i]) {
+      const t = g.states[e.to];
+      if (e.action === "Crash" || e.action === "Reopen") {
+        assert.deepEqual([s.queue,s.assigned,s.turn],[t.queue,t.assigned,t.turn]);
+        if (s.assigned === 2) seen.add(e.action);
+      }
+      if (e.decline) {
+        assert.deepEqual({...s,declined:!s.declined},t);
+        seen.add("veto");
+      }
+      if (t.queue.length === 2 && s.assigned === 1 && s.queue.length === 1) {
+        assert.equal(t.assigned,1);
+        assert.equal(s.queue[0],t.queue[0]);
+        seen.add("late");
+      }
+      const resumed = [1,2].filter(n=>s.queue.includes(n) && !t.queue.includes(n));
+      if (t.turn === s.turn) {
+        assert.deepEqual(resumed,[]);
+        continue;
+      }
+      assert.ok(e.resume && e.row && s.assigned);
+      assert.equal(e.task,s.queue[0]);
+      assert.deepEqual(resumed,[e.task]);
+      assert.deepEqual(t.queue,s.queue.slice(1));
+      assert.equal(t.assigned,s.assigned-1);
+      const other = 2-e.task;
+      assert.equal(t.tasks[other],s.tasks[other]);
+      assert.equal(g.task.cells[t.tasks[e.task-1]].tag,"Returned");
+      seen.add(s.queue.join(""));
+    }
+  }
+  assert.deepEqual(seen,new Set(["Crash","Reopen","late","veto","1","2","12","21"]));
+  assert.equal(failed(g,"flush"),false);
+  assert.equal(failed(g,"drain"),true);
+  assert.equal(failed(g,"Live_resolve_post"),false);
+  assert.equal(failed(g,"service/drain"),false);
+});
+
+test("fair service cannot invent a worker reply",async t=>{
+  const broken = edit(t,writer,"if matches(s.head, receipt)","if s.head.posting != s.head.posting");
+  const {g} = await programs(task,broken);
+  assert.ok(!g.edges.flat().some(e=>e.resume));
+  assert.ok(g.states.some(s=>s.assigned === 2));
+  assert.equal(failed(g,"service/drain"),true);
+});
+
+test("fair local answers in a task do not carry over into its worker",async t=>{
+  const {g} = await programs(publish,indexer);
+  assert.equal(g.task.g.table.shape.local.fair,true);
+  assert.equal(failed(g,"flush"),false);
+  for (const name of ["drain","Live_finish_commit","service/drain","service/Live_finish_commit"])
+    assert.equal(failed(g,name),true);
+  const remove = edit(t,publish,"  fair Catalog.publish","");
+  const {g:without} = await programs(remove,indexer);
+  assert.deepEqual(g.states,without.states);
+  assert.deepEqual(g.edges,without.edges);
+  assert.deepEqual(g.claims,without.claims);
+});
+
+test("an immediate second request reuses the caller address and goes to the back",async t=>{
+  const path = file("exp4-payments/payout"), src = readFileSync(path,"utf8");
+  const wait = src.slice(src.indexOf("  let receipt:"),src.indexOf("  return Paid(receipt)"));
+  const twice = src.replace("  return Paid(receipt)",wait.replace("let receipt:","let finalReceipt:")
+    .replace("as Recording","as Again")+"  return Paid(finalReceipt)")
+    .replace("Recording => Legacy","Recording | Again => Legacy")
+    .replace("Looking => Current","Looking | Again => Current");
+  const tmp = fixture(t,twice);
+  copyFileSync(join(dirname(path),"protocol.gamma"),join(tmp.dir,"protocol.gamma"));
+  const {g,a,b} = await programs(tmp.file,writer);
+  const first = g.states.findIndex((s,i)=>s.assigned === 2 && s.queue[0] === 1 &&
+    s.tasks.every(id=>g.task.cells[id].tag === "Recording") && g.edges[i].some(e=>e.resume));
+  assert.ok(first >= 0);
+  const next = g.states[g.edges[first].find(e=>e.resume).to];
+  assert.equal(next.assigned,1);
+  assert.deepEqual(next.queue,[2,1]);
+  assert.equal(g.task.cells[next.tasks[0]].tag,"Again");
+  assert.notEqual(next.turn,g.states[first].turn);
+  assert.equal(failed(g,"service/drain"),false);
+
+  await bind(gamma,a);
+  await bind(gamma,b);
+  a.histories = [];
+  b.histories = [];
+  const run = await exercise(a,b);
+  assert.ok(run.reopened,run.gap);
+  assert.equal(run.published,2);
+  assert.deepEqual(run.callers.map(c=>c.state.tag),["Again","Again"]);
+  const answers = run.queue.filter(c=>c.phase === "publish");
+  const [p,q,r,s] = run.queue.at(-1).tickets;
+  assert.deepEqual(answers.map(a=>a.route),[p.route,q.route]);
+  assert.deepEqual([r.route[0],s.route[0]],[p.route[0],q.route[0]]);
+  assert.notEqual(p.route[1],r.route[1]);
+  assert.notEqual(q.route[1],s.route[1]);
+  assert.deepEqual(answers[0].tickets.filter(t=>!Object.hasOwn(t,"answer")).map(t=>t.route),[q.route,r.route]);
+});
