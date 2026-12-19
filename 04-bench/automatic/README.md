@@ -6465,7 +6465,10 @@ npm ci
 npm run build:compiler
 node --test 04-bench/automatic/core-*.test.mjs
 node 04-bench/automatic/core-sweep.mjs > /tmp/gamma-core-sweep.json
+node 04-bench/automatic/core-sweep.mjs --temporal --monotone-time > /tmp/gamma-schedules.json
 ```
+
+The second command needs [TLC](../../scripts/README.md#tools) and assumes nondecreasing samples. Omit `--monotone-time` for the default clock. Inspect `schedule` and the per-file failures even on a nonzero exit. At `c39944af`, 69 of 72 programs had schedules. The three callers waiting on local workers were unsupported. [History matching](../../journal/2026-12-19-following-one-history.md) accounted for 236 recorded traces with 633 commits. Of 82 temporal checks, 32 held on their model and 50 admitted a counterexample. Distinct loops can account for multiple checks. There were 31 finite repetitions, eight prefixes, two divergent replays, two unresolved and two skipped. These counts can vary with search budgets and the counterexamples TLC selects.
 
 The [sweep](core-sweep.mjs) enumerates tracked benchmark sources declaring a machine or task. It runs each alone, without companion policies, linked callers or release requirements. Compare the same file and question ID across reports. Look for missing sites, changed results and failed source checks before comparing totals. An unpaired worker can lack an executable start. An inferred pattern that a real trace contradicts can be useful information about the program. Neither constitutes a failed business rule on its own.
 
