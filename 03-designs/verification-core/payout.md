@@ -56,7 +56,7 @@ caller order → payment instruction → adapter handoff → arrival(s) → debi
 
 Each arrow needs a rule. The same instruction can expire before handoff. A transport can copy a request. A bank can deduplicate arrivals. A log message can be lost after commit. Counting any of these as a substitute for another would change the question.
 
-The independent observer is updated from the ordered command record, never by inspecting `p.attempts`. For private steps inside a group, use a tentative count and restore the previous committed count on rollback. Check the count after each publication. A history used for diagnostics can also show individual decisions within that publication.
+The independent observer is updated from the ordered command record, never by inspecting `p.attempts`. The [repetition check](../../compiler/bin/core/observe.mjs) now requires two committed attempt IDs. The same veto that blocks a second payment can still refute stability of the proposed key. For private steps inside a group, use a tentative count and restore the previous committed count on rollback. Check the count after each publication. A history used for diagnostics can also show individual decisions within that publication.
 
 ## 3. How the executable branch lowers
 

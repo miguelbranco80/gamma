@@ -84,7 +84,8 @@ test("the release gate independently pins command maxima on both sides of a loca
   assert.equal(calls.length,6);
   for (const [i,expected] of [
     [0,["peak/Bank.bank_payout/5","calls/Bank.bank_payout/5","settlements/Bank.bank_payout/5",
-      "settlements/Bank.bank_lookup/5"]],
+      "settlements/Bank.bank_lookup/5","issue/Bank.bank_payout/repeat","issue/Bank.bank_payout/sent.key",
+      "issue/Bank.bank_payout/sent.amount","send/Bank.bank_payout/authorized_payment"]],
     [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1","joint/flush","joint/Live_resolve_post",
       "calls/Storage.write/1","settlements/Storage.write/1","peer/calls/Bank.post/1","peer/settlements/Bank.post/1",
       "ticket/Storage.watch/repeat","ticket/Storage.watch/sent.batch",

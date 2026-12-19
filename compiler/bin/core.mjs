@@ -195,11 +195,14 @@ function summary(report,out) {
     }
     for (const q of rows.filter(q=>["invariant","witness","before","window","batch","copy"].includes(q.kind) &&
         ["possible","open","excluded"].includes(q.status))) lines.push("    "+result(q));
-    for (const q of rows.filter(q=>q.scope === "ticket" && q.kind === "repeat")) {
+    const scope = u === report.subjects[0] ? "" : "peer/";
+    for (const q of rows.filter(q=>q.kind === "repeat" &&
+        (q.scope === "ticket" || report.required.includes(scope+q.id)))) {
       const fields = rows.filter(f=>f.scope === q.scope && f.operation === q.operation && f.kind === "stable");
-      const repeated = q.status === "reached" ? "repeated in run "+q.executions[0].trace :
-        q.status === "excluded" ? "repetition excluded" : "repetition "+q.status;
-      let summary = q.operation+" while the same ticket is first · "+repeated;
+      const e = q.executions?.[0];
+      const repeated = q.status === "reached" ? "outbox attempts "+e.attempts.join(" and ")+" in run "+e.trace :
+        q.status === "excluded" ? "repetition excluded" : "no committed repetition demonstrated";
+      let summary = q.operation+(q.scope === "ticket" ? " while the same ticket is first" : "")+" · "+repeated;
       if (q.status !== "excluded" && fields.length)
         summary += " · "+fields.filter(f=>f.status === "proved").length+"/"+fields.length+" fields proved stable";
       lines.push("    "+summary);

@@ -205,3 +205,30 @@ test("an independent window check cannot obscure the first excessive payment",as
   assert.equal(u.traces[first.trace].counts[op],6);
   assert.equal(u.traces[first.trace].reopened,true);
 });
+
+test("a declined second attempt cannot meet a requirement to issue twice",async t=>{
+  const id = "issue/"+op+"/repeat", required = [id];
+  const query = r=>r.subjects[0].questions.find(q=>q.id === id);
+  const good = await review(gamma,payout,{required});
+  assert.equal(good.status,"met",JSON.stringify(good.failures));
+  const witness = query(good).executions[0];
+  assert.equal(query(good).boundary,"outbox");
+  assert.equal(witness.stage,"publication");
+  assert.ok(witness.attempts[0] < witness.attempts[1]);
+  assert.equal(good.subjects[0].traces[witness.trace].counts[op],2);
+
+  const changed = edit(t,"p.token, amount, p.key,","p.token, amount, req,");
+  const bad = await review(gamma,changed,{required});
+  assert.equal(bad.status,"unverified");
+  assert.equal(bad.failures[0].id,id);
+  assert.equal(query(bad).status,"possible");
+  assert.equal(query(bad).executions,undefined);
+  const u = bad.subjects[0], key = u.questions.find(q=>q.id === "issue/"+op+"/sent.key");
+  assert.equal(key.boundary,"attempt");
+  assert.equal(key.status,"refuted");
+  const failure = key.executions[0], veto = u.traces[failure.trace];
+  assert.equal(failure.stage,"proposal");
+  assert.equal(veto.rule,"authorized_payment");
+  assert.equal(veto.result,"refused");
+  assert.equal(veto.counts[op],1);
+});

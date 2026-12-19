@@ -247,6 +247,8 @@ test("a new head resets the comparison even when publication also issues a watch
   // The first execution watched two different tickets, only the second
   // execution should establish a retry. Storage.write never repeats.
   assert.deepEqual(get(required[0]).executions.map(e=>[e.trace,e.decision]),[[1,3]]);
+  assert.equal(get(required[0]).boundary,"outbox");
+  assert.deepEqual(get(required[0]).executions[0].attempts,[2,3]);
   assert.equal(get("ticket/Storage.write/repeat").status,"excluded");
   assert.equal(get("ticket/Storage.write/sent.batch").status,"excluded");
   const fields = u.questions.filter(q=>q.id.startsWith("ticket/Storage.watch/sent."));

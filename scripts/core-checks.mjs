@@ -9,6 +9,8 @@ const cases = [
     options:["--temporal","--lean","--policy","04-bench/exp2-payout/payout.policy",
       "--fixed-window","Bank.bank_payout=6d","--monotone-time"],
     required:["Inv_payment_limit","Reach_fifth_payment_request","peak/Bank.bank_payout/5",
+      "issue/Bank.bank_payout/repeat","issue/Bank.bank_payout/sent.key",
+      "issue/Bank.bank_payout/sent.amount","send/Bank.bank_payout/authorized_payment",
       "calls/Bank.bank_payout/5","settlements/Bank.bank_payout/5","settlements/Bank.bank_lookup/5",
       "model/Live_settling_eventually_finishes"]
   },

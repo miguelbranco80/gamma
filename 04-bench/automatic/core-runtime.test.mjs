@@ -121,3 +121,16 @@ test("an incorrect idle answer on a real launch blocks a requested check",async 
   assert.equal(r.status,"unverified");
   assert.match(r.failures[0].reason,/Different wake advice at step revision 1/);
 });
+
+test("two writes from one decision count as distinct only with two durable attempt IDs",async t=>{
+  const live = machine.replace("readonly ","").replace("Read | TimedOut","Read | TimedOut | UncertainCrash")
+    .replace("on Air.probe::Read","on Air.probe::{Read | UncertainCrash}");
+  const {file} = fixture(t,live), id = "issue/Air.probe/repeat";
+  const r = await review(gamma,file,{required:[id]});
+  assert.equal(r.status,"met",JSON.stringify(r.failures));
+  const [u] = r.subjects;
+  const e = u.questions.find(q=>q.id === id).executions[0];
+  assert.deepEqual([e.firstDecision,e.decision,e.stage],[1,1,"publication"]);
+  assert.deepEqual(e.attempts,[1,2]);
+  assert.equal(u.traces[e.trace].counts["Air.probe"],2);
+});

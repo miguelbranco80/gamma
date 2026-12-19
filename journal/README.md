@@ -1035,3 +1035,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 963. [Looking before the pump](2026-12-19-looking-before-the-pump.md) Separate a correct scheduling hint from the operation that actually wins.
 964. [Only the clock advances](2026-12-19-only-the-clock-advances.md) Prove the next eligible time for an arbitrary list of fixed work and check actual scheduler answers.
 965. [No scheduler before commit](2026-12-19-no-scheduler-before-commit.md) Preserve a rejected launch even when there is no durable instance to observe.
+966. [One payment, two proposals](2026-12-19-one-payment-two-proposals.md) Count distinct durable commands for an existence claim and keep rejected proposals for value checks.

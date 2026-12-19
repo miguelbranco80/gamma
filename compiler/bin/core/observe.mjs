@@ -55,6 +55,7 @@ export function issues(graph,operation,windowMs,segment) {
   const descriptions = [];
   const ask = (key,label,kind,quantifier="every") => descriptions.push({
     id:id(key), label:label+(segment ? " while the same ticket is first" : ""), operation, kind, quantifier, field:key,
+    boundary:quantifier === "some" ? "outbox" : "attempt",
     ...(segment && {scope:"ticket"}),
     ...(key === "window" && { windowMs })
   });
@@ -120,16 +121,26 @@ export function issueObservation(question,result) {
   const groups = new Map();
   let offset = 0;
   for (const [i,step] of result.history.entries()) {
-    const added = result.commands.slice(offset,offset+(step.issued ?? 0));
-    offset += added.length;
+    const n = step.issued ?? 0;
+    requireThat(Number.isSafeInteger(n) && n >= 0 && offset+n <= result.commands.length &&
+      (!step.rolledBack || !n) && (!step.proposed || step.rolledBack),"Different committed command history");
+    const added = result.commands.slice(offset,offset+n);
+    offset += n;
     const key = question.scope === "ticket" ? result.checkpoints[i].headSeq : 0;
     if (key === null) continue;
     requireThat(Number.isSafeInteger(key),"Missing ticket at issue");
-    for (const command of [...added,...(step.proposed ?? [])]) if (command.kind === question.operation) {
-      if (!groups.has(key)) groups.set(key,[]);
-      groups.get(key).push({command,decision:i+1,at:step.input.atMs,proposed:!!step.proposed});
+    function include(commands,proposed) {
+      for (const command of commands) if (command.kind === question.operation) {
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push({command,decision:i+1,at:step.input.atMs,proposed});
+      }
     }
+    include(added,false);
+    // A rule may reject a changed value before the insert. It must
+    // never supply a missing occurrence to an outbox witness.
+    if (question.boundary === "attempt") include(step.proposed ?? [],true);
   }
+  requireThat(offset === result.commands.length,"Unattributed committed command");
   for (const records of groups.values()) {
     const finding = compareIssues(question,result,records);
     if (finding) return finding;
@@ -143,7 +154,13 @@ function compareIssues(question,result,records) {
     return {stage:proposed ? "proposal" : result.history[decision]?.replay ? "decision inside commit" : "publication",
       decision,occurrence:i+1};
   };
-  if (kind === "repeat") return records.length >= 2 ? { holds:true,...where(1) } : undefined;
+  if (kind === "repeat") {
+    if (records.length < 2) return;
+    const attempts = records.slice(0,2).map(r=>r.command.attemptId);
+    requireThat(attempts.every(Number.isSafeInteger) && attempts[0] < attempts[1] &&
+      !first.proposed && !records[1].proposed,"Missing distinct outbox occurrences");
+    return {holds:true,...where(1),firstDecision:first.decision,attempts};
+  }
   if (kind === "window") return {
     holds:first.command.safeUntilMs === first.at + question.windowMs, ...where(0)
   };
