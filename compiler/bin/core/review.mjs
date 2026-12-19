@@ -36,6 +36,11 @@ export function correspondenceFailures(model,prefix="") {
       failures.push({id:prefix+"model/"+id,reason:record.reason+" at decision "+record.decision});
   }
   for (const h of model?.histories ?? []) check("run-"+h.trace,h);
+  for (const row of model?.transactions ?? []) {
+    const id = "group-"+row.index;
+    if (row.status === "mismatch") failures.push({id:prefix+"model/"+id,reason:row.reason});
+    check(id,row.correspondence);
+  }
   for (const c of model?.cycles ?? []) check("cycle-"+c.index,c.correspondence);
   return failures;
 }
@@ -123,8 +128,14 @@ export async function review(compiler,file,options={}) {
       stage = "temporal";
       if (units.some(u=>!complete(u.report))) throw Error("Incomplete source correspondence for temporal model");
       if (units[0].report.role === "task" && !peer) throw Error("Missing --peer with the local worker");
+      if (options.fifo) {
+        const {plan} = units[0].input.graph;
+        const {deferred} = plan.replySchema;
+        if (peer || !deferred.length || !deferred.every(([,event])=>plan.callers.includes(event)))
+          throw Error("FIFO requires a standalone program with deferred caller inputs");
+      }
       for (const [i,u] of units.entries())
-        u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i]});
+        u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo});
     }
     stage = "gate";
     Object.assign(report,gate(units,required));

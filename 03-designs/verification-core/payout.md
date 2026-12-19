@@ -182,3 +182,9 @@ PayoutFlow · proposed explanation for a fresh instance
 ```
 
 A reviewer should be able to expand each sentence into its premises, source lines, proof or trace and outstanding dependencies. The first sentence cannot be promoted into an answer to the last.
+
+## Observed between transactions
+
+The [executable test](../../04-bench/automatic/core-defer.test.mjs) generated both approvals. In the accepted order the last check and both replays advanced revision 2 to 5 in one commit. A separate connection saw the old version throughout. Reading after notifications saw the final version. One synthetic success then reached `Paid` at revision 6. A second run injected a failure before publishing the last replay. Reopening showed revision 2 and both approvals still queued, with no new bank request.
+
+The earlier attempt at using only the tag `WaitingApproval` as an observation missed a distinction. The first visit still has no handled approval. The second has already processed a bad one. Neither is an independently committed snapshot in that run. The [experiment](../../journal/2026-12-19-between-decisions-and-commits.md) keeps both points.

@@ -8,6 +8,7 @@ import { runTlc,tlcSummary } from "../../tlc.mjs";
 import { hash,requireThat } from "../model/load.mjs";
 import { finite } from "./finite.mjs";
 import { response } from "./fair.mjs";
+import { transactions } from "./groups.mjs";
 import { races } from "./races.mjs";
 import { cycles } from "./cycles.mjs";
 import { propose,refinement } from "./separate.mjs";
@@ -117,6 +118,7 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
     ...report,prior,histories:(unit.histories ?? []).map(({trace,run})=>({trace,...matchHistory(unit,graph,run)})),
+    transactions:await transactions(unit,graph,out),
     races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,report.results,out)
   };
 }

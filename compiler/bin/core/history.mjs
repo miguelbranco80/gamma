@@ -99,6 +99,7 @@ export function matchHistory(unit,g,run) {
   const history = committedHistory(run);
   if (!history.length) return {status:"empty",decisions:0};
   let positions = [];
+  const inbox = [];
   let checked = 0;
   for (const [n,h] of history.entries()) {
     const {input} = h, event = input.event;
@@ -107,6 +108,15 @@ export function matchHistory(unit,g,run) {
     const next = new Map(), rejected = new Set();
     const fail = reason=>({status:"mismatch",decision:n+1,event:x.event,reason});
     if (h.state !== x.tag || !n && !input.init || n && !event) return fail("inconsistent step");
+    for (const msg of h.queued ?? []) inbox.push(msg);
+    if (h.replay) {
+      if (!prev || input.atMs !== history[n-1].input.atMs) return fail("clock change inside replay");
+      const k = inbox.findIndex(msg=>!g.table.shape.deferred.some(([s,e])=>
+        s === prev.current.state.tag && e === msg.kind));
+      if (k < 0 || inbox[k].kind !== event.kind || !same(inbox[k].payload,event.payload))
+        return fail("changed queued input");
+      inbox.splice(k,1);
+    }
     if (prev && (cut.current.version !== prev.current.version+1 ||
       !same(cut.commands.slice(0,prev.commands.length),prev.commands))) return fail("changed committed prefix");
     if ((prev?.commands.length ?? 0)+h.issued !== cut.commands.length) return fail("issue delta");
@@ -133,6 +143,7 @@ export function matchHistory(unit,g,run) {
       timer.due !== event.payload.at || !band)) return fail("wrong alarm identity or deadline");
     function consider(vertex,p,retired) {
       const s = g.states[vertex], row = s.last[0];
+      if (!!s.provisional !== !!history[n+1]?.replay) { rejected.add("transaction boundary"); return; }
       const gap = difference(x,g,row);
       if (gap) { rejected.add(gap); return; }
       const ids = assign(g,s,x,cut,p?.ids,retired);
@@ -143,9 +154,16 @@ export function matchHistory(unit,g,run) {
     else for (const p of positions) {
       const slot = event.attemptId ? p.ids.indexOf(event.attemptId) : -1;
       if (event.attemptId && slot < 0) { rejected.add("unmatched attempt"); continue; }
-      const action = slot >= 0 ? "Settle("+(slot+1)+")" : event.timerId ? "Alarm" : input.route ? "Answer" : "Caller";
+      const action = h.replay ? "Replay" : slot >= 0 ? "Settle("+(slot+1)+")" : event.timerId ? "Alarm" : input.route ? "Answer" : "Caller";
       const recovery = !input.adapter && event.kind.endsWith("::UncertainCrash");
-      const queue = [p.vertex], seen = new Set(queue);
+      let start = p.vertex;
+      for (const msg of h.queued ?? []) {
+        const action = "Defer("+(g.kinds.indexOf(msg.kind)+1)+")";
+        start = g.edges[start].find(e=>e.action === action)?.to;
+        if (start === undefined) break;
+      }
+      if (start === undefined) { rejected.add("missing deferral"); continue; }
+      const queue = [start], seen = new Set(queue);
       for (const at of queue) {
         const s = g.states[at];
         if (++checked > 100000) return {status:"open",decision:n+1,reason:"matching budget"};
@@ -163,5 +181,7 @@ export function matchHistory(unit,g,run) {
     if (!next.size) return fail([...rejected].join(", ") || "no compatible scheduler transition");
     positions = [...next.values()];
   }
+  if (!same(inbox,run.remainingInbox ?? []) || inbox.length && !unit.p.machine.terminalTags.has(run.state.tag))
+    return {status:"mismatch",decision:history.length,reason:"different remaining queue"};
   return {status:"matched",decisions:history.length,rows:positions[0].rows,compatible:positions.length,checked};
 }

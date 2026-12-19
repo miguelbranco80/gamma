@@ -24,13 +24,27 @@ export function routes(g) {
   return {queue,path};
 }
 
-export function decisions(g,path) {
-  const result = [], live = g.operations.map(()=>null);
+export function decisions(g,path,posted=[]) {
+  const result = [], live = g.operations.map(()=>null), arrivals = [];
   let sent = 0;
   for (const {action,to,from} of path) {
+    if (action.startsWith("Defer(")) {
+      const n = g.states[to].inbox.at(-1);
+      const item = {at:result.length,kind:g.kinds[n-1]};
+      arrivals.push(item);
+      posted.push(item);
+    }
     if (!/^(Init|Alarm|Caller|Answer|Replay|Settle\(\d+\))$/.test(action)) continue;
     const [index,band] = g.states[to].last;
     const m = g.table.moves[index-1];
+    let queuedAt;
+    if (action === "Replay") {
+      const i = arrivals.findIndex(a=>a.kind === m.event);
+      requireThat(i >= 0,"Replay before deferral");
+      const [item] = arrivals.splice(i,1);
+      queuedAt = item.at;
+      item.handled = result.length;
+    }
     const timer = g.table.shape.timers.find(t=>t.state === m.origin);
     const issued = m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
     const op = m.event?.endsWith("::UncertainCrash") && m.event.split("::")[0];
@@ -53,7 +67,7 @@ export function decisions(g,path) {
     requireThat(g.states[to].work.every((w,i)=>Boolean(w) === (live[i] !== null)),
       "Mismatched command retirement");
     result.push({row:index,edge:m.edge,from:m.origin,event:m.event,to:m.destination,entered:m.entered,
-      ...(slot && {retired}),...(adapter && {adapter:true}),
+      ...(queuedAt !== undefined && {queuedAt}),...(slot && {retired}),...(adapter && {adapter:true}),
       issued,...(timer && g.cells[m.from].armed && {timer,band})});
   }
   return result;
@@ -105,6 +119,6 @@ export function turns(g,result,count) {
   for (let i=0;i<loop;i++) append(i);
   const prefix = decisions(g,path).length;
   for (let n=0;n<count;n++) for (let i=loop;i<trace.length;i++) append(i);
-  const guide = decisions(g,path);
-  return {guide,prefix,period:(guide.length-prefix)/count};
+  const posted = [], guide = decisions(g,path,posted);
+  return {guide,posted,prefix,period:(guide.length-prefix)/count};
 }

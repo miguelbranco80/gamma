@@ -29,12 +29,16 @@ export function schedule(table,{ordered=false,fifo=0}={}) {
     decisions[m.from].push({m,index:i+1});
   }
   const states = [], seen = new Map(), starts = new Set(), edges = [];
+  function headOf(s) {
+    const c = cells[s.pc];
+    return c.terminal ? -1 : s.inbox.findIndex(n=>!defers(c.tag,n));
+  }
   function intern(s) {
     const id = key(s);
     if (!seen.has(id)) {
       requireThat(states.length < 30000,"Schedule state budget exceeded");
       seen.set(id,states.length);
-      states.push(s);
+      states.push({...s,provisional:headOf(s) >= 0});
       edges.push([]);
     }
     return seen.get(id);
@@ -84,9 +88,8 @@ export function schedule(table,{ordered=false,fifo=0}={}) {
     // While a transaction is in progress, the oldest input which
     // this state can consume is the only possible next decision.
     // A stay preserves the skipped prefix. An entry scans it again.
-    const head = here.terminal ? -1 : s.inbox.findIndex(n=>!defers(here.tag,n));
+    const head = headOf(s);
     if (head >= 0) {
-      s.provisional = true;
       const inbox = s.inbox.toSpliced(head,1), n = s.inbox[head];
       if (!handles(here.tag,n)) add("Ignore",{inbox});
       else for (const choice of decisions[pc]) if (choice.m.event === kinds[n-1])

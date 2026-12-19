@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { join } from "node:path";
-import { writeFileSync } from "node:fs";
+import { readFileSync,writeFileSync } from "node:fs";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { response } from "../../compiler/bin/core/fair.mjs";
@@ -9,6 +9,10 @@ import { finite } from "../../compiler/bin/core/finite.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { checkModel } from "../../compiler/bin/core/temporal.mjs";
 import { properties,render } from "../../compiler/bin/core/tla.mjs";
+import { groups,reference,transactions,visibility } from "../../compiler/bin/core/groups.mjs";
+import { deliverEarly } from "../../compiler/bin/core/group-run.mjs";
+import { matchHistory } from "../../compiler/bin/core/history.mjs";
+import { correspondenceFailures } from "../../compiler/bin/core/review.mjs";
 import { fixture,gamma } from "./choice-cases.mjs";
 
 const path = name=>join(import.meta.dirname,"..",name+".gamma");
@@ -79,4 +83,85 @@ test("a point before handling approval can disappear between Payout commits",asy
   // A first invalid approval can stay in the same tag but has been handled.
   assert.ok(hidden.some(s=>s.inbox.length === 1 && !before(s)));
   assert.ok(hidden.filter(s=>s.inbox.length === 2).every(before));
+});
+
+test("invalid then valid approval publishes once and a late abort restores both inputs",async t=>{
+  const {dir} = fixture(t,"");
+  const policy = join(dir,"observe.policy");
+  writeFileSync(policy,rule);
+  const {u,g} = await load(payout,{policy});
+  const rows = await transactions(u,g,dir);
+  const row = rows.find(r=>r.size === 2 && r.end === "Paid");
+  assert.ok(row,JSON.stringify(rows));
+  assert.deepEqual(rows.map(r=>r.status),Array(4).fill("replayed"));
+  assert.equal(row.correspondence.status,"matched");
+  assert.deepEqual(row.states,["WaitingApproval","WaitingApproval","Paying"]);
+  assert.deepEqual([row.before,row.after,row.restored],[2,5,2]);
+  const visible = row.differences.find(d=>d.key === "Live_before_approval");
+  assert.equal(visible.unansweredCommit,1);
+  assert.deepEqual(visible.hidden,[{state:"WaitingApproval",revision:3,trigger:false,response:true}]);
+  assert.ok(rows.every(r=>r.differences.every(d=>d.key !== "Live_approval_eventually_finishes")));
+  const {committed:a,rollback:b} = JSON.parse(readFileSync(join(dir,row.file)));
+  assert.ok(a.reopened && b.reopened && b.aborted);
+  assert.deepEqual(b.prior,b.end);
+  assert.deepEqual(a.prior,b.prior);
+  assert.equal(b.end.inbox.length,2);
+  assert.equal(a.end.inbox.length,0);
+  assert.equal(a.observations,3);
+  assert.equal(b.observations,0);
+  assert.deepEqual(a.steps.map(s=>s.phase),["Step","Replay","Replay"]);
+  assert.equal(a.end.commands.filter(c=>c.kind === "Bank.bank_payout").length,1);
+  assert.ok(!b.end.commands.some(c=>c.kind === "Bank.bank_payout"));
+  const queued = a.prior.inbox.map(r=>JSON.parse(r.event_json));
+  assert.notDeepEqual(queued[0].payload,queued[1].payload);
+  assert.deepEqual(a.decisions.slice(1).map(d=>d.event),queued);
+  const start = a.run.history.find(h=>h.queued);
+  start.queued.reverse();
+  const changed = matchHistory(u,g,a.run);
+  assert.equal(changed.status,"mismatch");
+  assert.equal(changed.reason,"changed queued input");
+  assert.equal(correspondenceFailures({transactions:[{index:4,correspondence:changed}]})[0].id,"model/group-4");
+  assert.equal(correspondenceFailures({transactions:[{index:2,status:"mismatch",reason:"veto"}]})[0].reason,"veto");
+});
+
+test("mixed events, repeated entries and a different protocol use the same FIFO reader",async()=>{
+  const {g,u} = await load(editing);
+  const candidates = groups(g);
+  const observed = new Set();
+  for (const c of candidates.filter(c=>c.size === 2)) {
+    const ref = await reference(u,g,c);
+    assert.ok(ref.run,ref.reason);
+    const a = await deliverEarly(u.p,ref);
+    assert.equal(matchHistory(u,g,a.run).status,"matched");
+    assert.ok(!visibility(u,g,a.run).differences.length);
+    observed.add(a.decisions.slice(1).map(d=>d.event.kind).join(" "));
+    const partial = structuredClone(a.run);
+    partial.history[c.first+1].replay = false;
+    assert.equal(matchHistory(u,g,partial).reason,"transaction boundary");
+  }
+  assert.deepEqual(observed,new Set(["Seek Jog","Jog Seek","Seek Seek","Jog Jog"]));
+  const other = await load(path("exp9-field-recalls/main"));
+  const rows = await transactions(other.u,other.g,undefined,{limit:4});
+  assert.equal(rows.filter(r=>r.status === "replayed" && r.restored === 2).length,4);
+  assert.ok(rows.some(r=>r.status === "skipped" && r.reason === "transaction budget"));
+});
+
+test("a terminal stops the scan and preserves the untouched suffix on reopen",async()=>{
+  const {u,g} = await load(path("greenhouse/garden"));
+  const c = groups(g).find(c=>c.size === 1);
+  const ref = await reference(u,g,c);
+  assert.ok(ref.run,ref.reason);
+  const at = ref.guide[c.first+1].queuedAt;
+  const kind = ref.guide[c.first+1].event;
+  ref.posted = [{at,kind,handled:c.first+1},{at,kind}];
+  const a = await deliverEarly(u.p,ref);
+  assert.ok(a.reopened);
+  assert.equal(a.prior.inbox.length,2);
+  assert.equal(a.end.inbox.length,1);
+  assert.equal(a.run.remainingInbox.length,1);
+  assert.equal(matchHistory(u,g,a.run).status,"matched");
+  const terminal = g.states.filter(s=>s.inbox.length && g.cells[s.pc].terminal);
+  assert.ok(terminal.length && terminal.every(s=>!s.provisional));
+  a.run.remainingInbox = [];
+  assert.equal(matchHistory(u,g,a.run).reason,"different remaining queue");
 });
