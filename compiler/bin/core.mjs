@@ -108,6 +108,14 @@ function summary(report,out) {
           lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
         }
       }
+      for (const c of u.temporal.cycles) {
+        const note = c.status === "replayed" ?
+          c.count+" turns · "+c.decisions+" commits · "+c.elapsedMs+"ms · "+c.state+
+          (c.waiting === undefined ? "" : " · "+c.waiting+" waiting")+
+          (c.adapterUncertainty ? " · "+c.adapterUncertainty+" uncertain adapter replies" : "") :
+          c.status+" · "+c.reason;
+        lines.push("      Decision replay · "+c.claims.join(", ")+" · "+note);
+      }
       showRaces(lines,u.temporal.races);
     }
     for (const t of u.traces ?? []) if (t.kind === "pair")

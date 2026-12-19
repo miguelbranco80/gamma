@@ -5,6 +5,9 @@ import { readFileSync } from "node:fs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
+import { bind } from "../../compiler/bin/core/evidence.mjs";
+import { cycles,compareCuts } from "../../compiler/bin/core/cycles.mjs";
+import { turns } from "../../compiler/bin/core/routes.mjs";
 import { render } from "../../compiler/bin/core/tla.mjs";
 import { checkModel,interpret,temporal } from "../../compiler/bin/core/temporal.mjs";
 import { gamma,fixture } from "./choice-cases.mjs";
@@ -21,6 +24,7 @@ const cycle = p=>p.trace.slice(p.loop);
 
 test("Payout progress distinguishes possible regression from a steadily advancing clock",async()=>{
   const u = program(path("exp2-payout/payout.gamma"),null,{policy:path("exp2-payout/payout.policy")});
+  await bind(gamma,u);
   const normal = await temporal(u);
   const forward = await temporal(u,undefined,{ordered:true});
   assert.equal(forward.projection.digest,normal.projection.digest);
@@ -39,6 +43,12 @@ test("Payout progress distinguishes possible regression from a steadily advancin
     assert.ok(cycle(c).some(s=>s.state === "Draining" && /::(TimedOut|UncertainCrash)$/.test(s.event)));
   }
   assert.ok(u.report.questions.filter(q=>q.kind === "liveness").every(q=>q.status === "open"));
+  const drain = forward.cycles.find(x=>x.claims.includes("Live_draining_eventually_finishes"));
+  assert.equal(drain.status,"replayed",drain.reason);
+  assert.equal(drain.state,"Draining");
+  assert.equal(drain.count,3);
+  assert.equal(drain.reboots,0);
+  assert.equal(normal.cycles.find(x=>x.claims.includes("Live_approval_eventually_finishes")).status,"skipped");
 });
 
 test("the checked graph and temporal answers agree for two different local services",async t=>{
@@ -46,7 +56,10 @@ test("the checked graph and temporal answers agree for two different local servi
     ["exp5-publish/indexer","exp5-publish/publish","check_write"]]) {
     const u = program(path(file+".gamma"),path(peer+".gamma"));
     const {dir} = fixture(t,"");
-    const result = await temporal(u,dir);
+    const v = program(path(peer+".gamma"),path(file+".gamma"));
+    await bind(gamma,u);
+    await bind(gamma,v);
+    const result = await temporal(u,dir,{peer:v});
     const read = name=>readFileSync(join(dir,"temporal",name),"utf8");
     assert.equal(hash(read("table.json")),result.projection.digest);
     assert.equal(hash(read("Core.tla")),result.module.digest);
@@ -60,6 +73,25 @@ test("the checked graph and temporal answers agree for two different local servi
     const finish = claim(result,"termination");
     assert.equal(finish.status,"counterexample");
     assert.ok(cycle(finish).every(s=>s.online && s.tickets > 0));
+    const [repetition] = result.cycles;
+    assert.equal(repetition.status,"replayed",repetition.reason);
+    assert.equal(repetition.waiting,1);
+    assert.equal(repetition.count,3);
+    const archive = read(repetition.file);
+    assert.equal(hash(archive),repetition.digest);
+    const {guide,evidence} = JSON.parse(archive);
+    assert.deepEqual(guide,turns(scheduleGraph,finish,3).guide);
+    const run = evidence.observed;
+    assert.equal(run.reopened,true);
+    assert.equal(guide.length,repetition.period*3+repetition.prefix);
+    assert.equal(evidence.published,0);
+    compareCuts(u,scheduleGraph,guide,run);
+    run.checkpoints[1].tickets++;
+    assert.throws(()=>compareCuts(u,scheduleGraph,guide,run),/outstanding tickets at decision 2/);
+    run.checkpoints[1].tickets--;
+    run.checkpoints[0].pending = [];
+    assert.throws(()=>compareCuts(u,scheduleGraph,guide,run),/live requests at decision 1/);
+    assert.equal((await cycles(u,v,scheduleGraph,[finish],undefined,{limit:0}))[0].status,"skipped");
     const log = read(finish.output.file);
     assert.equal(hash(log),finish.output.digest);
     assert.throws(()=>interpret(scheduleGraph,finish,log.replace("complete state space","subset"),13,graph),/Incomplete/);
@@ -98,4 +130,27 @@ contract {
   const vacuous = claim(result,"Live_unreachable");
   assert.equal(vacuous.status,"vacuous");
   assert.equal(vacuous.active,0);
+});
+
+test("a hidden increasing counter makes a locally possible model cycle impossible to repeat",async t=>{
+  const u = program(fixture(t,`module Count
+version 1
+states v1 { Busy(Nat) terminal Finished }
+machine Count() {
+  init() => enter Busy(0)
+  state Busy(n) after 1s => Next {
+    on Next => if n < 2 { enter Busy(n + 1) } else { enter Finished }
+  }
+}
+contract {
+  liveness done: always (in Busy ~> in Finished)
+}`).file);
+  await bind(gamma,u);
+  const result = await temporal(u,undefined,{ordered:true});
+  assert.equal(claim(result,"Live_done").status,"counterexample");
+  const [loop] = result.cycles;
+  assert.equal(loop.count,3);
+  assert.equal(loop.period,1);
+  assert.equal(loop.status,"unresolved");
+  assert.ok(!loop.digest);
 });

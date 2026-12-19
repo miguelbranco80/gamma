@@ -110,7 +110,7 @@ export async function review(compiler,file,options={}) {
       stage = "temporal";
       if (units.some(u=>!complete(u.report))) throw Error("Incomplete source correspondence for temporal model");
       const primary = units[0];
-      primary.report.temporal = await temporal(primary,primary.out,{ordered:options.monotone});
+      primary.report.temporal = await temporal(primary,primary.out,{ordered:options.monotone,peer:units[1]});
     }
     stage = "gate";
     Object.assign(report,gate(units,required));

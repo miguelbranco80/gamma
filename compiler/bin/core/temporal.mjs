@@ -9,6 +9,7 @@ import { hash,requireThat } from "../model/load.mjs";
 import { finite } from "./finite.mjs";
 import { response } from "./fair.mjs";
 import { races } from "./races.mjs";
+import { cycles } from "./cycles.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
 import { compareGraph,counterexample } from "./tlc-graph.mjs";
@@ -74,7 +75,7 @@ export function checkModel(g,source,out) {
   }
 }
 
-export async function temporal(unit,parent,{ordered=false}={}) {
+export async function temporal(unit,parent,{ordered=false,peer}={}) {
   const out = parent && join(parent,"temporal");
   if (out) mkdirSync(out,{mode:0o700});
   const {table,proof,digest} = await finite(unit,out);
@@ -91,6 +92,6 @@ export async function temporal(unit,parent,{ordered=false}={}) {
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
     projection:{digest,proof,states:table.states.length,rows:table.moves.length,
       overflowAfter:table.shape.counts,unsupported:table.shape.gaps},
-    ...tlc,races:await races(unit,graph,out)
+    ...tlc,races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,tlc.results,out)
   };
 }

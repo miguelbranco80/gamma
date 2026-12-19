@@ -141,6 +141,8 @@ One distinction matters for authors. An executable `enforce` rule is part of the
 
 ## From a red model to a real history
 
+[The first implementation](../../journal/2026-12-19-how-many-turns.md) checks finite repetitions of the **decision sequence**. It measures the actual committed observations and reopens the store. Clock reversals and scheduler microsteps remain outside that replay claim.
+
 Save the path as an ordered list of inputs, branch outcomes, sampled times, IDs, claim generations, transaction groups, remote actions, callback outcomes, restarts and projected observations. Mark which values were observed, synthesized or unconstrained. Solve for a single concrete assignment through all states. The result must use the same request when a field is copied and fresh data when another caller is admitted.
 
 - **Feasible finite path.** Replay the generated program and runner, compare transaction boundaries and independently inspect the recipient when relevant. Report the first divergence even when the end state happens to agree.
