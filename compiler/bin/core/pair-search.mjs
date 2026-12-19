@@ -98,10 +98,11 @@ export async function exercise(task,worker,target,size=2) {
       for (const [i,step] of path.steps.entries()) {
         if (!i) continue;
         const script = {step};
+        const from = runner.callers.getState(id).state.tag;
         scripts.set(id,script);
         await runner.callers.pump(id);
         requireThat(script.used && runner.callers.getState(id).state.tag === step.to,"Different caller path");
-        log.steps.push({id,event:step.event,reply:script.reply});
+        log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
     }
     const batch = runner.flush();
@@ -125,7 +126,8 @@ export async function exercise(task,worker,target,size=2) {
       requireThat(script.used && s.decisions.length === 1,"Unobserved worker reaction");
       const proposal = s.decisions[0].result.transfers?.[0];
       const resumed = s.nested[0]?.state;
-      const record = {id:batch,event:step.event,reply:script.reply,proposal,
+      const record = {id:batch,role:"worker",from:s.before.owners.find(o=>o.id === batch).state.tag,
+        event:step.event,reply:script.reply,proposal,wait:s.published?.wait,
         published:s.published?.route,resumed,rolledBack:s.rolledBack,error:s.error,
         refusal:refusal({task:task.p,worker:worker.p},s.error)};
       if (proposal) record.original = same(proposal.subject,prefix(s.before).assigned[0]?.subject);

@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { review } from "../../compiler/bin/core/review.mjs";
+import { attach } from "../../compiler/bin/core/evidence.mjs";
+import { hash } from "../../compiler/bin/model/load.mjs";
+import { counts,rack,broken,sound,kiln } from "./core-cases.mjs";
+import { fixture,gamma } from "./choice-cases.mjs";
+
+test("requirements need an executable start, a covered question and its own result",async t=>{
+  const required = ["calculations"];
+  const {file,dir} = fixture(t,rack(counts[1],...sound[2]));
+  const out = join(dir,"proof");
+  const r = await review(gamma,file,{required,out});
+  assert.equal(r.status,"met",JSON.stringify(r.failures));
+  const disk = JSON.parse(readFileSync(join(out,"report.json")));
+  const [u] = disk.subjects;
+  assert.equal(u.compiled,u.program);
+  for (const proof of [...Object.values(u.proofs),...Object.values(u.correspondence).map(c=>c.proof).filter(Boolean)]) {
+    const input = readFileSync(join(out,proof.file),"utf8");
+    assert.equal(hash(input),proof.digest);
+    const z = spawnSync("z3",["-in","-smt2"],{input,encoding:"utf8"});
+    assert.equal(z.status,0,z.stdout);
+    assert.deepEqual(z.stdout.trim().split(/\s+/),proof.expected);
+  }
+  for (const row of u.traces) assert.equal(hash(readFileSync(join(out,row.file))),row.digest);
+  assert.equal((await review(gamma,file,{out})).status,"unverified");
+  assert.equal((await review(gamma,file,{required:["unknown"]})).status,"unverified");
+  const empty = fixture(t,rack("self > 1 && self <= 1",...sound[0]));
+  const e = await review(gamma,empty.file,{required});
+  assert.equal(e.status,"unverified");
+  assert.equal(e.subjects[0].questions.find(q=>q.id==="launch").status,"excluded");
+  assert.equal(e.failures[0].id,"start");
+});
+
+test("confirmed calculation failures block inspection, clock assumptions block unconditional gates",async t=>{
+  const {file} = fixture(t,rack(counts[2],...broken[1]));
+  const r = await review(gamma,file);
+  assert.equal(r.status,"unverified");
+  const row = r.subjects[0].questions.find(q=>q.event === "Show");
+  assert.equal(row.symbolic,"possible");
+  assert.equal(row.status,"refuted");
+  assert.equal(row.executions[0].error.name,"ArithmeticError");
+  const safe = fixture(t,kiln(1,"6",false));
+  const c = await review(gamma,safe.file,{required:["calculations"]});
+  assert.equal(c.status,"unverified");
+  assert.ok(c.failures.some(f=>f.reason === "conditional"));
+  const time = c.subjects[0].questions.find(q=>q.expression === "timer");
+  assert.equal(time.marginMs,31*86400000);
+  assert.equal((await review(gamma,safe.file,{required:["Live_finish"]})).status,"unverified");
+});
+
+test("evidence cannot overwrite a conflicting proof",()=>{
+  for (const [status,quantifier] of [["excluded","some"],["proved","every"]]) {
+    const row = {status,quantifier};
+    attach(row,{trace:3,stage:"publication"});
+    assert.equal(row.symbolic,status);
+    assert.equal(row.status,"conflict");
+    assert.equal(row.executions[0].trace,3);
+  }
+});

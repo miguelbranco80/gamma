@@ -1,0 +1,105 @@
+import { mkdirSync,writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { structural,prepare,certify,complete } from "./analysis.mjs";
+import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
+
+const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
+
+function resolve(units,name) {
+  const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
+  const unit = units[Number(peer)];
+  const rows = unit?.report.questions ?? [];
+  const type = /^(Inv|Reach|Live)_(.+)$/.exec(key);
+  let matches = rows.filter(q=>q.id === key);
+  if (type) matches = rows.filter(q=>q.kind === aliases[type[1]] && q.label === type[2]);
+  if (key === "calculations") matches = rows.filter(q=>q.kind === "evaluation");
+  return {name,unit,rows:matches,group:key === "calculations"};
+}
+
+function requirements(units,names) {
+  const explicit = new Set(names);
+  for (const {operation} of units[0].report.windows) {
+    for (const key of ["window","before","safeUntil"]) explicit.add("issue/"+operation+"/"+key);
+  }
+  return [...explicit].map(name=>resolve(units,name));
+}
+
+function gate(units,names) {
+  const failures = [];
+  const selected = requirements(units,names);
+  for (const {name,rows,group} of selected) {
+    if (!rows.length || !group && rows.length !== 1) failures.push({id:name,reason:"Missing or ambiguous requirement"});
+    for (const q of rows) {
+      if (q.quantifier === "some" ? q.status === "reached" :
+        q.status === "proved" && q.trigger === "sat" || group && q.status === "excluded") continue;
+      failures.push({id:name,question:q.id,reason:q.status === "proved" ? "Unknown trigger" : q.status});
+    }
+  }
+  for (const [i,{report:r}] of units.entries()) {
+    const prefix = i ? "peer/" : "";
+    if (selected.length && !complete(r))
+      failures.push({id:prefix+"source",reason:"Incomplete correspondence with source"});
+    const start = r.questions.find(q=>q.id === "start");
+    if ((selected.length && start?.status !== "reached") || start?.status === "excluded")
+      failures.push({id:prefix+"start",reason:"No demonstrated initial commit"});
+    for (const q of r.questions) {
+      if (q.status === "conflict" || q.status === "refuted" && ["evaluation","invariant"].includes(q.kind))
+        failures.push({id:prefix+q.id,reason:q.status});
+    }
+    for (const t of r.traces ?? []) if (t.result === "failed")
+      failures.push({id:prefix+"run-"+t.index,reason:t.error?.message ?? "Calculation failed"});
+  }
+  return {required:selected.map(x=>x.name),failures,
+    status:failures.length ? "unverified" : selected.length ? "met" : "analyzed"};
+}
+
+const scope = [
+  "Fresh instances. Universal results range over the checked scalar projection of attempted decisions.",
+  "Issue and reply checks include proposals that a later rule or transaction can veto.",
+  "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
+  "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
+  "No guarantee of eventual progress, migration, external effects or authority. Run the separate TLC and integration gates."
+];
+
+export async function review(compiler,file,options={}) {
+  const {peer,out,required=[]} = options;
+  const report = {schema:"gamma-core/1",scope,node:process.version,subjects:[],
+    required,failures:[],status:"unverified"};
+  let stage = "inventory",created = false;
+  try {
+    if (out) { mkdirSync(out,{mode:0o700}); created = true; }
+    const units = [structural(compiler,file,options)];
+    if (peer) units.push(structural(compiler,peer));
+    report.subjects.push(...units.map(u=>u.report));
+    for (const [i,u] of units.entries()) {
+      if (out) {
+        u.out = i ? join(out,"peer") : out;
+        if (i) mkdirSync(u.out,{mode:0o700});
+      }
+      prepare(u,units[1-i]);
+    }
+    stage = "certification";
+    for (const u of units) certify(u,u.out);
+    stage = "binding";
+    for (const u of units) await bind(compiler,u);
+    stage = "replay";
+    if (peer) {
+      const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
+      await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
+    } else if (units[0].report.role === "standalone") {
+      const ids = requirements(units,required).flatMap(r=>r.rows.map(q=>q.id));
+      await demonstrate(units[0],out,new Set(ids));
+    } else {
+      units[0].report.replayGap = "A local replay needs --peer with the other endpoint";
+    }
+    stage = "gate";
+    Object.assign(report,gate(units,required));
+  } catch (e) {
+    const reason = (e.stderr?.toString().trim() || e.message).slice(0,600);
+    report.failures.push({id:stage,reason});
+    for (const u of report.subjects) for (const q of u.questions)
+      if (q.reason === "Awaiting verification") q.reason = stage+" failed: "+reason;
+  }
+  if (created) writeFileSync(join(out,"report.json"),JSON.stringify(report,null,2)+"\n",{flag:"wx"});
+  return report;
+}

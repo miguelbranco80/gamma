@@ -1,0 +1,93 @@
+// One inventory for inspection, certification and replay. No fallback
+// proof engine can omit questions it does not know how to answer.
+import { basename } from "node:path";
+import { hash,requireThat,same } from "../model/load.mjs";
+import { batch } from "./batch.mjs";
+import { copies } from "./copy.mjs";
+import { requests } from "./exchange.mjs";
+import { product } from "./graph.mjs";
+import { inspect,qualify } from "./load.mjs";
+import { issues,together } from "./observe.mjs";
+import { policy } from "./policy.mjs";
+import { prove,z3 } from "./proof.mjs";
+import { describe,questions,solve } from "./questions.mjs";
+
+function monitors(input,peer) {
+  const {graph,windows,declarations} = input;
+  const {plan} = graph;
+  const list = [policy(graph,declarations),requests(graph),copies(graph)];
+  const local = plan.replySchema.operations.some(o=>o.mode === "local");
+  if (peer) requireThat(local && peer.graph.plan.exchanges.task !== plan.exchanges.task,
+    "Expected one task and one worker for --peer");
+  if (local && !plan.exchanges.task) list.push(batch(graph,peer?.graph));
+  const writes = new Map(windows.map(w=>[w.operation,w.duration]));
+  const emitted = new Set(graph.edges.flatMap(e=>e.r.sends.map(s=>s.operation)));
+  for (const {operation,mode} of plan.replySchema.operations)
+    if (mode === "write" && emitted.has(operation) && !writes.has(operation)) writes.set(operation,undefined);
+  for (const [op,ms] of writes) list.push(issues(graph,op,ms));
+  return together(...list);
+}
+
+function inventory(model,observer) {
+  const qs = observer.questions(model);
+  const {plan} = model.graph;
+  for (const e of plan.exchanges.entries) for (const name of e.names) {
+    const {operation,reply} = e;
+    if (qs.some(q=>q.kind === "enforce" && q.operation === operation && q.reply === reply &&
+      q.label === name && !q.id.startsWith("caller/"))) continue;
+    // A caller rule has a separate implication on worker proposals when
+    // linked. Here it describes the response of another participant.
+    qs.push({id:"exchange/"+operation+"/"+name,label:name,kind:"enforce",operation,reply,quantifier:"every",
+      cases:[],unsupported:e.reason ?? (reply ? "Requires the matching submitted request and environment reply" :
+        "No supported outbound observation for this rule")});
+  }
+  return questions(model,qs);
+}
+
+export function structural(compiler,file,{policy,fixed=[]}={}) {
+  const input = inspect(compiler,file,policy,fixed);
+  const {graph,declarations,windows,policyDigest} = input;
+  const {plan} = graph;
+  const {task} = plan.exchanges;
+  const local = plan.replySchema.operations.find(o=>o.mode === "local");
+  const role = local ? task ? "task" : "worker" : "standalone";
+  const report = {
+    file:basename(file),role,program:plan.digest,policy:policyDigest,effects:plan.checkedEffects,
+    declarations,windows,handlers:graph.nodes.length,transitions:graph.edges.length,sites:graph.sites.length,
+    gaps:plan.gaps,unsupportedInputs:graph.nodes.flatMap(n=>n.h.admission.filter(g=>g.test === null)
+      .map(g=>({handler:n.index,path:g.path}))),questions:[]
+  };
+  return {input,report,file};
+}
+
+// Prepare *all* sites and their identities even if Z3 cannot start.
+export function prepare(unit,peer) {
+  const observer = monitors(unit.input,peer?.input);
+  const qs = inventory(product(unit.input.graph,observer),observer);
+  const {report} = unit;
+  report.peer = peer?.report.program;
+  report.questions = qs.map(q=>({...describe(q),status:"open",reason:q.unsupported ?? "Awaiting verification"}));
+  report.inventory = hash(JSON.stringify(report.questions));
+  unit.observer = observer;
+}
+
+export function certify(unit,out) {
+  const {input,report,observer} = unit;
+  report.tool = z3("",["--version"]);
+  qualify(input,out);
+  const {plan} = input.graph;
+  report.correspondence = {guards:plan.guards,assignments:plan.assignments,replies:plan.localReplyValues};
+  const {model,stats,proof} = prove(input.graph,observer,out);
+  const qs = inventory(model,observer);
+  requireThat(same(qs.map(describe),report.questions.map(({status,reason,...d})=>d)),"Changed question inventory");
+  const {rows,proofs} = solve(model,qs,out);
+  Object.assign(report,{questions:rows,stats,proofs:{induction:proof,...proofs},
+    facts:[...model.states.values()].map(({tag,excluded,facts})=>({tag,excluded,facts:excluded ? [] : facts}))});
+  Object.assign(unit,{model,qs});
+}
+
+export function complete(report) {
+  const c = report.correspondence;
+  return !!c && c.guards.checked === c.guards.branches && [c.assignments,c.replies].every(a=>
+    a.open === 0 && a.unlisted === 0 && a.checked+a.inactive === a.fields);
+}

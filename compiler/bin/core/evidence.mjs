@@ -1,0 +1,155 @@
+// Interpret an execution without using what the solver predicted. Keep
+// the symbolic result, a bounded search and a concrete finding distinct.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { hash,same } from "../model/load.mjs";
+import { issueObservation } from "./observe.mjs";
+import { exercise } from "./pair-search.mjs";
+import { budget,executable,observation,replay } from "./replay.mjs";
+
+function keep(report,out,record,summary) {
+  const traces = report.traces ??= [];
+  const text = JSON.stringify(record,null,2)+"\n";
+  const trace = {index:traces.length,digest:hash(text),...summary};
+  if (out) {
+    trace.file = "run-"+trace.index+".json";
+    writeFileSync(join(out,trace.file),text,{flag:"wx"});
+  }
+  traces.push(trace);
+  return trace.index;
+}
+
+export function attach(row,finding) {
+  if (!finding) return;
+  const result = row.quantifier === "every" ? "refuted" : "reached";
+  const symbolic = row.symbolic ??= row.status;
+  row.status = symbolic === "excluded" || symbolic === "proved" && result === "refuted" ? "conflict" : result;
+  (row.executions ??= []).push(finding);
+}
+
+const issue = q=>["repeat","stable","window","before"].includes(q.kind);
+
+function observed(unit,q,r) {
+  const {history} = r;
+  const last = history.at(-1), from = history.at(-2)?.state ?? null;
+  if (q.kind === "admission") return {stage:"validated arguments"};
+  if (q.kind === "commit" && history[0]?.state) return {stage:"initial commit"};
+  if (q.kind === "exit" && history.some((h,i)=>i && history[i-1].state === q.from && h.state && h.state !== q.from))
+    return {stage:"committed departure"};
+  if (q.kind === "enforce" && r.rule?.name === q.label && r.rule.operation === q.operation &&
+      r.rule.line === q.line && r.result === "refused" && last.rolledBack) return {stage:"veto",rule:q.label};
+  if (q.kind === "evaluation" && r.result === "failed" && last.rolledBack &&
+      q.from === from && q.event === (last.input.event?.kind ?? null)) {
+    // An exception alone cannot identify a subexpression among siblings.
+    const count = q.point.node.h.sites.length;
+    return {stage:"rollback",error:r.error,attribution:count === 1 ? "site" : "handler"};
+  }
+  if (q.kind === "witness" || q.kind === "invariant") {
+    const answer = observation(unit.p,q,r);
+    if (answer?.holds === (q.quantifier === "some")) return {stage:"publication",...answer};
+  }
+  if (issue(q)) {
+    const answer = issueObservation(q,r);
+    if (answer?.holds === (q.quantifier === "some")) return answer;
+  }
+}
+
+function record(unit,out,result) {
+  const r = result.observed;
+  const events = r.history.map(h=>h.input.event?.kind ?? "init");
+  const counts = {};
+  for (const c of r.commands) counts[c.kind] = (counts[c.kind] ?? 0)+1;
+  const trace = keep(unit.report,out,result,{kind:"runner",events,counts,state:r.state?.tag,
+    result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
+    followUp:r.followUp?.state.tag});
+  for (const [i,q] of unit.qs.entries()) {
+    const row = unit.report.questions[i];
+    if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
+    let found;
+    try { found = observed(unit,q,r); }
+    catch (e) { (row.observationGaps ??= []).push(e.message); continue; }
+    if (!found) continue;
+    if (found.attribution === "handler") {
+      (row.relatedFailures ??= []).push({trace,...found});
+      continue;
+    }
+    // Preserve the stage and time. Actual payloads belong in the
+    // explicitly requested archive rather than the default review.
+    const {original,changed,...details} = found;
+    attach(row,{trace,...details});
+  }
+}
+
+export async function bind(compiler,unit) {
+  unit.p = await executable(compiler,unit.file,unit.model.graph.plan);
+  unit.report.compiled = unit.p.info.digest;
+}
+
+const priority = q=>["evaluation","invariant","enforce","witness","before","window","stable","commit","exit","repeat"]
+  .indexOf(q.kind);
+
+export async function demonstrate(unit,out,required=new Set()) {
+  const {qs,model,p,report} = unit;
+  const order = qs.map((q,i)=>({q,row:report.questions[i]})).filter(({q})=>priority(q) >= 0);
+  const score = ({q})=>priority(q)-(required.has(q.id) ? 20 : 0);
+  order.sort((a,b)=>score(a)-score(b));
+  let attempted = 0;
+  for (const {q,row} of order) {
+    if (row.status !== "possible") continue;
+    if (attempted++ >= 24) { row.search = {gaps:["campaign budget"]}; continue; }
+    // Automatic exploration of an inferred regularity gets a smaller
+    // budget. An explicit requirement uses the full replay budget.
+    const extra = !required.has(q.id) && (issue(q) || q.kind === "exit");
+    const limits = extra ? {...budget,steps:10,queries:2} : budget;
+    const result = await replay(p,model,q,r=>!!observed(unit,q,r),limits);
+    row.search = {limits,stats:result.stats,gaps:result.gaps,query:result.query};
+    if (result.observed) record(unit,out,result);
+  }
+}
+
+function pairedObservation(r,step,role) {
+  const {proposal,reply,published,resumed,refusal} = step;
+  if (r.kind === "enforce" && step.rolledBack && refusal && r.label === refusal.name &&
+      r.operation === refusal.operation && r.line === refusal.line) {
+    const owner = r.id.startsWith("caller/") ? "task" : role;
+    if (owner === refusal.owner) return {stage:"veto",rule:refusal.name};
+  }
+  if (r.kind === "exit" && !step.rolledBack) {
+    if (step.role === role && step.from === r.from && step.state !== r.from) return {stage:"committed departure"};
+    if (role === "task" && published && step.wait === r.from && resumed?.tag !== r.from)
+      return {stage:"published answer"};
+  }
+  if (role === "worker") {
+    if (r.id === "batch/reply" && proposal) return {stage:"proposal"};
+    if (r.id === "batch/subject" && step.original === false) return {stage:"proposal"};
+    if (r.id === "batch/cursor" && step.cursor === false) return {stage:"publication",remaining:step.remaining};
+    if (r.kind === "copy" && proposal && !same(proposal.value,reply.value))
+      return {stage:published ? "publication" : "proposal"};
+  } else if (r.kind === "copy" && published && resumed && !same(resumed.value,proposal.value) &&
+    !same(resumed.value?.value,proposal.value)) return {stage:"publication"};
+}
+
+export async function demonstratePair(task,worker,out) {
+  const targets = worker.qs.filter((q,i)=>worker.report.questions[i].status === "possible" &&
+    q.quantifier === "every" && ["enforce","copy","batch"].includes(q.kind));
+  for (const q of [undefined,...targets.slice(0,6)]) {
+    if (q && worker.report.questions.find(r=>r.id === q.id).status !== "possible") continue;
+    const run = await exercise(task,worker,q);
+    const trace = keep(worker.report,out,run,{kind:"pair",scope:run.scope,target:q?.id,
+      events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
+      error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
+    if (!run.reopened) continue;
+    for (const unit of [worker,task]) {
+      const {role,questions} = unit.report;
+      for (const row of questions) {
+        const ref = {trace,owner:"worker"};
+        if (row.id === "launch" || row.id === "start") attach(row,{...ref,stage:"assigned batch"});
+        if (row.unsupported && row.kind !== "enforce") continue;
+        for (const step of run.steps) {
+          const finding = pairedObservation(row,step,role);
+          if (finding) { attach(row,{...ref,...finding}); break; }
+        }
+      }
+    }
+  }
+}
