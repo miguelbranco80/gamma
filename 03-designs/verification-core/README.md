@@ -64,6 +64,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Which crashes can Gamma hide?](runtime.md) states the reusable runtime contract and the extra argument needed for progress.
 
+- [How does one algorithm cover different machines?](obligations.md) works through instance admission, induction, failure and replay on an integer loop.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.
