@@ -1,0 +1,63 @@
+// Abstraction of one fresh instance. Track the number of live requests
+// per operation. A handoff or reboot changes ownership, never this count.
+// On rollback the whole abstract state stutters. A stay consumes only
+// the input. An entry retires all prior work before new issues.
+import { and } from "../model/induction-logic.mjs";
+import { requireThat } from "../model/load.mjs";
+
+export const pending = op => "@pending/" + op;
+export function increment(r,op,old) {
+  const batch = r.sends.filter(s=>s.operation === op).map(s=>
+    s.when === "true" ? "1" : "(ite " + s.when + " 1 0)");
+  return batch.length ? "(+ " + old + " " + batch.join(" ") + ")" : old;
+}
+
+export function world(plan) {
+  const { operations,ignored,deferred } = plan.replySchema;
+  requireThat(Array.isArray(deferred),"Missing deferral inventory");
+  const remote = new Set(operations.filter(o=>["read","write"].includes(o.mode)).map(o=>o.operation));
+  const later = new Set(deferred.map(([,event])=>event));
+  // Ignoring an answer or cancelling a call can lower the real count.
+  // The upper bound remains sound for admission. Never advertise exact
+  // pending observations where this projection forgets a retirement.
+  const exact = !plan.handlers.some(h=>h.ambient.cancel !== null) &&
+    !ignored.length && ![...later].some(event=>event.includes("::"));
+  const replies = new Map();
+  for (const {operation:op,tags} of operations) {
+    if (!remote.has(op) || [...later].some(e=>e.startsWith(op+"::"))) continue;
+    for (const tag of tags) replies.set(op+"::"+tag,op);
+  }
+  const timers = new Map(plan.timers.map(t=>[t.state,t.event]));
+  const fired = h => timers.get(h.from) === h.event && !later.has(h.event) && !plan.callers.includes(h.event);
+  const registers = {};
+  for (const op of remote) registers[pending(op)] = { type:"Int",initial:"0" };
+  if (timers.size) registers["@armed"] = { type:"Bool",initial:"false" };
+
+  function enabled(h,pre) {
+    const tests = [];
+    if (replies.has(h.event)) tests.push("(> "+pre[pending(replies.get(h.event))]+" 0)");
+    if (fired(h)) tests.push(pre["@armed"]);
+    return and(tests);
+  }
+  function move({h,r},pre) {
+    const updates = {};
+    for (const op of remote) {
+      const old = pre[pending(op)];
+      const retained = r.entered ? "0" : replies.get(h.event) === op ? "(- "+old+" 1)" : old;
+      updates[pending(op)] = increment(r,op,retained);
+    }
+    if (timers.size) updates["@armed"] = r.entered ? String(timers.has(r.to)) :
+      fired(h) ? "false" : pre["@armed"];
+    return updates;
+  }
+  function facts() {
+    const guesses = [];
+    for (const op of remote) {
+      const a = pending(op);
+      guesses.push({a,op:">=",b:0},{a,op:"<=",b:1},{a,op:"==",b:0},{a,op:"==",b:1});
+    }
+    if (timers.size) for (const b of [true,false]) guesses.push({a:"@armed",op:"==",b});
+    return guesses;
+  }
+  return { registers,enabled,move,facts,exact,remote };
+}

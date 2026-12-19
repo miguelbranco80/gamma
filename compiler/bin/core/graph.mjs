@@ -4,6 +4,7 @@ import { checkEffects } from "../model/decision-coverage.mjs";
 import { and, or, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
 import { relationCandidates } from "../model/induction.mjs";
 import { requireThat } from "../model/load.mjs";
+import { world } from "./world.mjs";
 
 export const not = x => "(not " + x + ")";
 export const eq = (a,b) => "(= " + a + " " + b + ")";
@@ -54,7 +55,7 @@ export function attempts(plan) {
     }
   }
   requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
-  return { plan, nodes, edges, sites, states };
+  return { plan, nodes, edges, sites, states, world:world(plan) };
 }
 
 // A conditional field need only agree when every enclosing constructor
@@ -101,7 +102,10 @@ export function product(graph, observer = {}) {
     return name;
   }
   const before = {}, initial = {};
-  for (const [k, reg] of Object.entries(observer.registers ?? {})) {
+  const runtime = graph.world;
+  for (const k of Object.keys(observer.registers ?? {}))
+    requireThat(!Object.hasOwn(runtime.registers,k),"Observer overwrote a runtime register");
+  for (const [k, reg] of Object.entries({ ...runtime.registers,...observer.registers })) {
     requireThat(k.startsWith("@"), "Observer field collides with a program field");
     before[k] = fresh(reg.type);
     initial[k] = reg.initial ?? before[k];
@@ -109,7 +113,7 @@ export function product(graph, observer = {}) {
   const states = new Map(), derived = new Map();
   for (const s of plan.states) {
     const tests = new Map();
-    const facts = hypotheses(plan,s,observer).map(f => {
+    const facts = hypotheses(plan,s,observer).concat(runtime.facts(s)).map(f => {
       if (!f.test) return f;
       const a = "?" + f.name;
       requireThat(!tests.has(a), "Duplicate predicate " + a);
@@ -125,18 +129,20 @@ export function product(graph, observer = {}) {
   }
   const inputs = new Map(graph.nodes.map(n =>
     [n, extend(n.h.from, { ...n.h.vars, ...(n.h.from === null ? initial : before) })]));
+  const enabled = new Map(graph.nodes.map(n => [n, runtime.enabled(n.h,inputs.get(n))]));
   const steps = graph.edges.map(edge => {
     const { h,r } = edge, pre = inputs.get(edge.node);
     const post = {};
     for (const [k,t] of Object.entries(fields(graph.states.get(r.to)))) post[k] = r.updates[k] ?? fresh(t);
     for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
     for (const k of Object.keys(before)) post[k] = pre[k];
+    Object.assign(post, runtime.move(edge,pre));
     const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh) ?? {};
     for (const [k,value] of Object.entries(updates)) {
-      requireThat(Object.hasOwn(before,k) && typeof value === "string", "Invalid observer update " + k);
+      requireThat(Object.hasOwn(observer.registers,k) && typeof value === "string", "Invalid observer update " + k);
       post[k] = value;
     }
-    return { ...edge, pre, post: extend(r.to,post), observations };
+    return { ...edge, guard:and([enabled.get(edge.node),edge.guard]), pre, post: extend(r.to,post), observations };
   });
-  return { graph, header, states, inputs, steps, before, registers: Object.keys(before) };
+  return { graph, header, states, inputs, steps, enabled, before, registers: Object.keys(before) };
 }

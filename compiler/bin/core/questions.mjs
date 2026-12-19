@@ -21,7 +21,7 @@ export function questions(model, extra = []) {
     const { from,event } = node.h;
     const { kind,label,line,safe } = site;
     rows.push({ id, kind: "evaluation", expression: kind, from, event, label, line,
-      quantifier: "every", point, cases: [{ node, at, good: safe }] });
+      quantifier: "every", point, cases: [{ node, at:and([model.enabled.get(node),at]), good: safe }] });
   }
   for (const { tag, terminal } of graph.states.values()) if (!terminal) {
     const leave = steps.filter(s => s.h.from === tag && s.r.to !== tag);

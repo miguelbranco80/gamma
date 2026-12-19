@@ -120,7 +120,11 @@ pub(super) fn read(p: &Program, m: &MachineDecl) -> String {
         }
     }
     let mut ignored = vec![];
+    let mut deferred = vec![];
     for block in &m.handlers {
+        for (event, line) in &block.defers {
+            deferred.push(format!("[{},{},{line}]", string(&block.state_tag), string(event)));
+        }
         for (event, line) in &block.ignores {
             if event.contains("::") {
                 ignored.push(format!(
@@ -132,12 +136,13 @@ pub(super) fn read(p: &Program, m: &MachineDecl) -> String {
         }
     }
     format!(
-        r#"{{"task":{},"views":[{}],"types":[{}],"operations":[{}],"pending":[{}],"ignored":[{}]}}"#,
+        r#"{{"task":{},"views":[{}],"types":[{}],"operations":[{}],"pending":[{}],"ignored":[{}],"deferred":[{}]}}"#,
         m.is_task,
         views.join(","),
         types.join(","),
         operations.join(","),
         pending.join(","),
-        ignored.join(",")
+        ignored.join(","),
+        deferred.join(",")
     )
 }
