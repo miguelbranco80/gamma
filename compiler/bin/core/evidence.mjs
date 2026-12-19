@@ -42,9 +42,9 @@ export function attach(row,finding) {
 
 const issue = q=>["repeat","stable","window","before"].includes(q.kind);
 
-function observed(unit,q,r,fault) {
+function observed(unit,q,r) {
   const {history} = r;
-  const last = history.at(-1), from = history.at(-2)?.state ?? null;
+  const last = history.at(-1);
   if (q.kind === "admission") return {stage:"validated arguments"};
   if (q.kind === "commit" && history[0]?.state) return {stage:"initial commit",...position(history,0)};
   if (q.kind === "exit") {
@@ -54,17 +54,25 @@ function observed(unit,q,r,fault) {
   if (q.kind === "enforce" && r.rule?.name === q.label && r.rule.operation === q.operation &&
       r.rule.line === q.line && r.result === "refused" && last.rolledBack)
     return {stage:"veto",rule:q.label,...position(history,history.length-1)};
-  if (q.kind === "evaluation" && r.result === "failed" && last.rolledBack &&
-      q.from === from && q.event === (last.input.event?.kind ?? null)) {
-    if (!fault?.candidates.includes(q.id)) return;
-    return {stage:"rollback",...position(history,history.length-1),error:r.error,phase:fault.phase,
-      attribution:fault.site === q.id ? "site" : "handler"};
-  }
   if (q.kind === "witness" || q.kind === "invariant") return firstPublication(unit.p,q,r);
   if (issue(q)) {
     const answer = issueObservation(q,r);
     if (answer?.holds === (q.quantifier === "some")) return {...position(history,answer.decision-1),...answer};
   }
+}
+
+// A calculation belongs to the participant that evaluated it. Its
+// archive can live with the other participant's enclosing transaction.
+function diagnose(unit,out,name,attempt,error,ref) {
+  const {proof,...info} = locate(unit.model.graph,attempt,name,out);
+  if (proof) unit.report.proofs[name] = proof;
+  const finding = {...ref,stage:"rollback",error,phase:info.phase};
+  for (const row of unit.report.questions) {
+    if (row.kind !== "evaluation" || !info.candidates.includes(row.id)) continue;
+    if (info.site === row.id) attach(row,{...finding,attribution:"site"});
+    else (row.relatedFailures ??= []).push({...finding,attribution:"handler"});
+  }
+  return {...info,...(proof && {proof:name})};
 }
 
 export function record(unit,out,result) {
@@ -76,31 +84,26 @@ export function record(unit,out,result) {
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
     followUp:result.observed.followUp?.state.tag,migration:result.migration});
   if (unit.histories) unit.histories.push({trace,run:result.observed});
-  let fault;
   if (r.result === "failed") {
-    const name = "failure-"+trace;
-    const {proof,...info} = locate(unit.model.graph,r.history.at(-1).attempt,name,out);
-    if (proof) unit.report.proofs[name] = proof;
-    fault = unit.report.traces[trace].failure = {...info,...(proof && {proof:name})};
+    const last = r.history.at(-1);
+    requireThat(last.rolledBack && r.reopened,"Missing rollback evidence");
+    unit.report.traces[trace].failure = diagnose(unit,out,"failure-"+trace,last.attempt,r.error,
+      {trace,...position(r.history,r.history.length-1)});
   }
-  observeRun(unit,r,{trace},false,fault);
+  observeRun(unit,r,{trace});
   return trace;
 }
 
-function observeRun(unit,r,ref,publicationsOnly=false,fault) {
+function observeRun(unit,r,ref,publicationsOnly=false) {
   if (r.reopened && r.checkpoints?.length) recordCounts(unit,r,ref);
   for (const [i,q] of unit.qs.entries()) {
     if (publicationsOnly && !issue(q) && !["witness","invariant"].includes(q.kind)) continue;
     const row = unit.report.questions[i];
-    if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
+    if (q.unsupported || q.kind === "evaluation") continue;
     let found;
-    try { found = observed(unit,q,r,fault); }
+    try { found = observed(unit,q,r); }
     catch (e) { (row.observationGaps ??= []).push(e.message); continue; }
     if (!found) continue;
-    if (found.attribution === "handler") {
-      (row.relatedFailures ??= []).push({...ref,...found});
-      continue;
-    }
     // Preserve the stage and time. Actual payloads belong in the
     // explicitly requested archive rather than the default review.
     const {original,changed,...details} = found;
@@ -122,6 +125,20 @@ export function observePair(task,worker,run,trace) {
   observePublications(worker,run.observed,ref);
   for (const [i,r] of run.callers.entries())
     observePublications(task,r,{...ref,caller:run.addresses?.[i] ?? i+1});
+  const step = run.steps.at(-1);
+  if (step?.failed) {
+    const {owner,attempt,id} = step.failed;
+    const i = run.callers.findIndex(c=>c.id === id);
+    const unit = owner === "task" ? task : worker;
+    const endpoint = owner === "task" ? run.callers[i] : run.observed;
+    requireThat(step.rolledBack && endpoint?.reopened && endpoint.transport.id === id &&
+      !step.published && !step.refusal,"Missing endpoint rollback evidence");
+    const ref = {trace,owner:"worker",...(owner === "task" && {caller:run.addresses?.[i] ?? i+1}),
+      decision:endpoint.history.length+1,atMs:attempt.now,from:attempt.state.tag,event:attempt.event.kind};
+    const failures = unit.report.pairedFailures ??= [];
+    const info = diagnose(unit,unit.out,"paired-failure-"+failures.length,attempt,step.error,ref);
+    failures.push({...ref,...info,error:step.error});
+  }
 }
 
 export async function bind(compiler,unit) {
@@ -211,8 +228,10 @@ export async function demonstratePair(task,worker,out,required=new Set()) {
   const extra = worker.qs.filter((q,i)=>q.scope === "ticket" && worker.report.questions[i].status === "possible");
   const rank = q=>Number(q.kind === "repeat")-2*Number(required.has(q.id));
   extra.sort((a,b)=>rank(a)-rank(b));
+  const calculations = worker.qs.filter((q,i)=>q.kind === "evaluation" &&
+    worker.report.questions[i].status === "possible").sort((a,b)=>rank(a)-rank(b));
   let finished = false, trials = 0;
-  for (const q of [undefined,...targets.slice(0,6),null,...extra]) {
+  for (const q of [undefined,...targets.slice(0,6),null,...calculations.slice(0,6),...extra]) {
     const accepted = q === null;
     if (accepted && finished) continue;
     if (q && worker.report.questions.find(r=>r.id === q.id).status !== "possible") continue;
@@ -220,7 +239,8 @@ export async function demonstratePair(task,worker,out,required=new Set()) {
     const run = await exercise(task,worker,q,2,undefined,{accepted:accepted || q?.scope === "ticket"});
     const trace = keep(worker.report,out,run,{kind:"pair",scope:run.scope,target:accepted ? "permitted path" : q?.id,
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
-      error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
+      error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap,
+      failed:run.steps.at(-1)?.failed?.owner});
     if (!run.reopened) continue;
     observePair(task,worker,run,trace);
     worker.queueRuns?.push({trace,queue:run.queue});

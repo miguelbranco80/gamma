@@ -2,6 +2,8 @@
 // receipt authority are supplied explicitly by the scenario. We collect
 // evidence only in a fresh test store or its own reopened image.
 import { createRunner } from "../../../runtime/src/index.ts";
+import { fault } from "../model/source-inputs.mjs";
+import { recorder } from "./replay.mjs";
 import { measuredStore } from "../model/measured-store.mjs";
 import { outboxJournal } from "./outbox.mjs";
 import { requireThat,same } from "../model/load.mjs";
@@ -13,10 +15,12 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
   const Measured = measuredStore(reservations,outbox);
   const store = new Measured({dbPath,bootId,nowMs,exclusiveRecovery});
   const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];
-  function observe(machine) {
+  const sender = recorder(worker), receiver = recorder(task);
+  function observe(machine,capture) {
     return { ...machine, step(...args) {
       const [,event,,,context] = args;
-      const result = machine.step(...args);
+      capture.reset();
+      const result = capture.machine.step(...args);
       if (machine === worker) proposals.push(structuredClone({event,result}));
       if (machine === task) callerSteps.push(structuredClone({event,entered:!!result.entered}));
       if (machine === task && event.kind === task.local.reply)
@@ -24,7 +28,7 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
       return result;
     }};
   }
-  const client = observe(task), writer = observe(worker);
+  const client = observe(task,receiver), writer = observe(worker,sender);
   const adapter = {
     execSend(c) {
       outbox.invoke(c);
@@ -57,9 +61,20 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
   }
   async function step(batch) {
     const before = checkpoint(), counts = [proposals.length,proofs.length,resumes.length,claims.length];
-    let stats,error;
+    let stats,error,failed;
+    sender.reset();
+    receiver.reset();
     try { stats = await batches.pump(batch); }
-    catch (e) { error = {name:e.name,message:e.message}; }
+    catch (e) {
+      error = {name:e.name,message:e.message};
+      if (fault(e)) {
+        const caller = receiver.failure(e), writer = sender.failure(e);
+        // An invalid adapter value can fail before either endpoint
+        // executes. A nested throw belongs to the receiving caller.
+        if (caller.phase !== "delivery") failed = {owner:"task",attempt:caller};
+        else if (writer.phase !== "delivery") failed = {owner:"worker",attempt:writer};
+      }
+    }
     const after = checkpoint();
     const decisions = proposals.slice(counts[0]), evidence = proofs.slice(counts[1]), nested = resumes.slice(counts[2]);
     const transfers = decisions.flatMap(p=>p.result.transfers ?? []);
@@ -73,7 +88,8 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
       requireThat(same(before.tickets,nested[0].visible.tickets) && same(before.owners,nested[0].visible.owners),
         "Uncommitted caller or answer visible to another connection");
       result.published = publication(before,after,{transfer:transfers[0],accepted:evidence[0],resume:nested[0]});
-    } else if (error && decisions.length === 1) {
+    } else if (error && (decisions.length === 1 || !decisions.length && failed?.owner === "worker")) {
+      if (failed) result.failed = failed;
       requireThat(same(before,after),"Failed local transaction changed a caller, worker or ticket");
       // A claim is an earlier transaction. Its retirement must roll
       // back too. An already dispatched claim need not become pending.

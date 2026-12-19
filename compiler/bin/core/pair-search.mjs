@@ -30,6 +30,10 @@ function sample(model,goal,initial,stats,route,through) {
     !/::(TimedOut|UncertainCrash|Expired)$/.test(h.event));
   const limits = route ? {steps:24,queries:stats.queries+2,...route} :
     {steps:10,queries:stats.queries+4,shortest:true,allow,through};
+  if (!route && goal.point?.node.h.sites.length > 1) {
+    limits.isolate = true;
+    limits.queries++;
+  }
   const result = search(model,goal,limits,stats,initial).next().value;
   requireThat(result,"No bounded synchronous path to " + goal.id);
   return result;
@@ -183,7 +187,12 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       wake.sample(runner.store,batch,"before-pump");
       const s = await runner.step(batch);
       if (s.error && !s.rolledBack) throw Error(s.error.message);
-      requireThat(script.used && s.decisions.length === 1,"Unobserved worker reaction");
+      const event = s.decisions[0]?.event ?? s.failed?.attempt.event;
+      requireThat(script.used && event && s.decisions.length <= 1,"Unobserved worker reaction");
+      requireThat(event.kind === step.event && s.claims.length === 1 &&
+        s.claims[0].instanceId === batch && s.claims[0].attemptId === event.attemptId &&
+        s.claims[0].claimGen === event.claimGen,
+        "Different worker reply or generation");
       wake.sample(runner.store,batch,"step");
       if (s.published) wake.sample(runner.store,s.published.route[0],"step");
       log.queue.push(reaction(s));
@@ -195,12 +204,24 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
           (log.controls ??= []).push({cut:log.queue.length-1,...control});
         } catch (e) { throw new PublicationError(e.message,{cause:e}); }
       }
-      const proposal = s.decisions[0].result.transfers?.[0];
+      const proposal = s.decisions[0]?.result.transfers?.[0];
       const resumed = s.nested[0]?.state;
       const record = {id:batch,role:"worker",from:s.before.owners.find(o=>o.id === batch).state.tag,
         event:step.event,reply:script.reply,proposal,wait:s.published?.wait,
         published:s.published?.route,resumed,rolledBack:s.rolledBack,error:s.error,
         refusal:refusal({task:task.p,worker:worker.p},s.error)};
+      if (s.failed) {
+        const {owner,attempt} = s.failed;
+        const ticket = prefix(s.before).assigned[0];
+        const id = owner === "worker" ? batch : ticket.route[0];
+        const before = s.before.owners.find(o=>o.id === id);
+        requireThat(before && same(attempt.state,before.state) && same(attempt.start,before.context) &&
+          attempt.now === now,"Different endpoint arguments at rollback");
+        if (owner === "task") requireThat(attempt.event.kind === s.before.binding.reply &&
+          same(proposal?.subject,ticket.subject) && same(attempt.event.payload,proposal.value),
+          "Failed resumption did not receive the offered answer");
+        record.failed = {...s.failed,id,delivery:event};
+      }
       if (proposal) record.original = same(proposal.subject,prefix(s.before).assigned[0]?.subject);
       const remaining = prefix(s.after).assigned.map(t=>t.subject);
       const state = s.after.owners.find(o=>o.id === batch).state;
@@ -211,10 +232,6 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       if (s.error) break;
       if (s.published) recorder.commit(runner,s.published.route[0],now,{route:s.published.route});
       requireThat(s.decisions[0].result.nextState.tag === step.to,"Different worker path");
-      const {event} = s.decisions[0];
-      requireThat(event.kind === step.event && s.claims.length === 1 &&
-        s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
-        "Different worker reply or generation");
       observe({event,adapter:true},s.after,!!s.decisions[0].result.entered);
       if (onCommit) await onCommit(runner,{batch,claim:s.claims[0],reply:script.reply,now});
       if (plan) await inputs(i+1);

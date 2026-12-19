@@ -182,6 +182,9 @@ test("a trap in the resumed task rolls back the answer even after evidence passe
   const s = await p.step(id);
   assert.equal(s.evidence[0].ok,true);
   assert.match(s.error.message,/division by zero/);
+  assert.equal(s.failed.owner,"task");
+  assert.equal(s.failed.attempt.event.kind,"Ledger.record::Recorded");
+  assert.deepEqual(s.failed.attempt.event.payload,s.evidence[0].answer);
   assert.ok(s.rolledBack);
   assert.deepEqual(reopen().checkpoint(),s.before);
 });
@@ -257,4 +260,15 @@ test("the sampled queue law depends on acceptance and allows a dishonest oracle"
     samples.push(queueInstance(samples.length,cuts));
   }
   assert.equal(checkKernel(samples).theorems.at(-1).name,"Local1.separate");
+});
+
+test("an ill-typed storage reply fails before either participant evaluates a calculation",async t=>{
+  const {p,id,bank,reopen} = await setup(t);
+  await p.step(id);
+  bank.deliver = r=>({...r,entry:33});
+  const s = await p.step(id);
+  assert.equal(s.error.name,"ProtocolError");
+  assert.equal(s.decisions.length,0);
+  assert.equal(s.failed,undefined);
+  assert.deepEqual(reopen().checkpoint(),s.before);
 });

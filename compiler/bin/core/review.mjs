@@ -157,6 +157,9 @@ function gate(units,names,joint,release,kernel) {
       if (q.status === "conflict" || q.status === "refuted" && ["evaluation","invariant"].includes(q.kind))
         failures.push({id:prefix+q.id,reason:q.status});
     }
+    for (const failure of r.pairedFailures ?? [])
+      failures.push({id:(units[0].report.role === "worker" ? "" : "peer/")+"run-"+failure.trace,
+        reason:failure.error.message});
     for (const t of r.traces ?? []) if (t.result === "failed")
       failures.push({id:prefix+"run-"+t.index,reason:t.error?.message ?? "Calculation failed"});
   }

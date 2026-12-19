@@ -272,7 +272,8 @@ function summary(report,out) {
     }
     for (const t of u.traces ?? []) if (t.kind === "pair")
       lines.push("    Run "+t.index+" · "+(t.gap ?? (t.published+" published · "+t.waiting+" waiting"+
-        (t.refused ? " · stopped by "+t.refused : "")))+" · synthetic evidence");
+        (t.failed ? " · "+t.failed+" calculation failed" : t.refused ? " · stopped by "+t.refused : "")))+
+        " · synthetic evidence");
     if (!complete(u)) lines.push("    Source correspondence is incomplete");
     if (u.replayGap) lines.push("    "+u.replayGap);
   }
