@@ -7,7 +7,7 @@ import { active,choose,eq,fields,implies,not } from "./graph.mjs";
 import { declaration,guards,project } from "./exchange.mjs";
 import { collect } from "./observe.mjs";
 
-const occupied = "@batch/live", second = "@batch/second";
+export const occupied = "@batch/live", second = "@batch/second";
 const first = "@batch/head", next = "@batch/tail";
 const option = suffix => ".#Some"+suffix;
 const some = ".#isSome";

@@ -108,6 +108,8 @@ One way to build a conservative transition table is to include `a → b` wheneve
 R(w,a) ∧ Step(w,u,w') ∧ R(w',b)
 ```
 
+The [first implementation](../../compiler/bin/core/finite.mjs) uses [enumeration](../../compiler/bin/core/enumerate.mjs) followed by coverage and local feasibility checks over the serialized rows. The [controls](../../04-bench/automatic/core-finite.test.mjs) include Payout, Writer and the Git publisher. This validates a table of possible decisions for tracked observations, before any temporal interpretation.
+
 Use the shared domain and checked invariants. A solver timeout cannot justify removing the edge. Include it conservatively if all its possible effects are represented. Otherwise mark the projection incomplete. Prove the coverage condition separately for the table the backend actually emitted.
 
 | Relation to execution | What a completed check can support |
