@@ -113,4 +113,6 @@ A project can explicitly require bounded evidence for a particular risk. State t
 
 The top level should fit a code review. Group repeated consequences by the first failed obligation. Link to the relevant source and shortest discriminating input. Show unresolved work and the owner of each assumption. Offer a separate view for the full graph, generated TLA+, solver inputs, proof objects, model limits and executable traces. Do not include private request bodies or live credentials in review artifacts. Use reproducible synthetic inputs or an access-controlled reference where a real record is essential.
 
+A [hosted replay failure](../../journal/2026-12-19-a-verdict-without-its-reason.md) illustrates a specific requirement. An incomplete check must retain its last confirmed observation, failing stage and underlying diagnostic even when a test only asserts the overall verdict. Preserve the original failure separately from any successful rerun.
+
 The design goal is for a reviewer to understand **why this edit changed a guarantee**. Counting passed checks, tool invocations or inferred facts is a poor substitute.
