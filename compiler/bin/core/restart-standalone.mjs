@@ -199,7 +199,7 @@ async function explore(old,schedule) {
 
 // The candidate cannot choose the examples. Freeze the old program's
 // committed search and queue runs before copying any store.
-export async function liveStandalone(old,current,out,schedule) {
+export async function liveStandalone(old,current,out,schedule,inspect) {
   const queued = await explore(old,schedule);
   const ids = (old.report.traces ?? []).filter(t=>t.kind === "runner" &&
     t.reopened && t.result === "committed").map(t=>t.index).concat(queued);
@@ -214,6 +214,7 @@ export async function liveStandalone(old,current,out,schedule) {
       runs.push({trace,points:cuts.length,...checked});
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }
+  inspect(runs);
   const evidence = archiveRestarts(runs,
     "All committed standalone search runs from the earlier program. Identical suffixes without dispatched calls. "+
     "One fresh pump at restart and at the next recorded deadline where available. Synthetic adapters.",

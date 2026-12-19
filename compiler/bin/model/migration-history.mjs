@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { delta } from "./compare.mjs";
+import { migrateValue } from "./migration-value.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat, same } from "./load.mjs";
 import { migrationInputs } from "./migration-targets.mjs";
@@ -60,21 +60,11 @@ async function attempt(p,prefix,input,step,gaps) {
   } finally { run.close(); }
 }
 
-function effect([old,next],{ state,context }) {
-  try {
-    const after = next.machine.migrate(old.info.version,state,context);
-    next.machine.protocol.state(next.info.version,after);
-    return delta(state,after,"state");
-  } catch (e) {
-    if (!fault(e)) throw e;
-    return { error:e.name,message:e.message };
-  }
-}
-
 async function explore(dir,pair,report,gaps,proposal,seen) {
   const [old] = pair, { steps,target,digest } = proposal, { explored:x } = report;
   async function checkpoint(frame,prefix) {
-    const migration = effect(pair,frame);
+    const {change,error} = migrateValue(pair,frame,"state");
+    const migration = error ? {error:error.name,message:error.message} : change;
     if (!migration) { gaps.add("No migration difference on the reached payload"); return; }
     const id = JSON.stringify(prefix);
     if (seen.has(id)) return;

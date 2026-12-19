@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { recheck } from "../../compiler/bin/core/archive.mjs";
-import { commitCheck,commitFrames } from "../../compiler/bin/core/frames.mjs";
+import { commitCheck,commitFrames,recordFrames } from "../../compiler/bin/core/frames.mjs";
 import { review } from "../../compiler/bin/core/review.mjs";
 import { previousProgram } from "../../compiler/bin/core/upgrade.mjs";
 import { compile,hash } from "../../compiler/bin/model/load.mjs";
@@ -102,4 +102,46 @@ test("the old constructor can connect a saved optional field to its immutable in
     assert.equal(report.arms[0].symbolic.status,initial === "seed" ? "proved" : "possible");
     assert.deepEqual(report.arms[0].symbolic.unprojected,[]);
   }
+});
+
+test("a real private field change can leave every public restart unchanged",async t=>{
+  const {file,next} = signal(t,"Some(true)");
+  const current = next("None");
+  const out = join(current.dir,"archive");
+  const r = await review(gamma,current.file,{upgradeFrom:file,out,
+    required:["upgrade/commits","upgrade/continuation"]});
+  assert.equal(r.completed,true,JSON.stringify(r.failures));
+  assert.deepEqual(r.failures.map(f=>f.id),["upgrade/commits"]);
+  assert.ok(r.upgrade.restarts.samples.every(s=>s.cuts.every(c=>c.status === "matched")));
+  const {commits} = r.upgrade;
+  const [arm] = commits.arms;
+  const {control,candidate,owner,trace,change} = arm.execution;
+  const runs = JSON.parse(readFileSync(join(out,"upgrade","restarts.json")));
+  const {observations} = runs.find(run=>run.trace === trace);
+  assert.deepEqual(change,{path:"value.tag",before:"Some",after:"None"});
+  assert.deepEqual(observations[control].image.owners[owner].state.value,{tag:"Some",value:true});
+  assert.deepEqual(observations[candidate].image.owners[owner].state.value,{tag:"None"});
+  assert.deepEqual(observations[control].view,observations[candidate].view);
+
+  const machine = async f=>(await compile(gamma,f)).bindings.signalMachine;
+  const old = {machine:await machine(file)}, newer = {machine:await machine(current.file)};
+  const invented = ()=>({arms:[{tag:"Waiting",method:"calculation",status:"proved"}]});
+  assert.throws(()=>recordFrames(invented(),old,newer,runs),/contradicted/);
+  observations[candidate].image.owners[owner].state.value = {tag:"Some",value:false};
+  assert.throws(()=>recordFrames(invented(),old,newer,runs),/differs from generated result/);
+});
+
+test("a rejected conversion has a real old input and no invented new database image",async t=>{
+  const {file,next} = signal(t,"0","Int");
+  const current = next("1 / v");
+  const r = await review(gamma,current.file,{upgradeFrom:file,
+    required:["upgrade/commits","upgrade/continuation"]});
+  assert.deepEqual(r.failures.map(f=>f.id),["upgrade/commits","upgrade/continuation"]);
+  const [arm] = r.upgrade.commits.arms;
+  assert.equal(arm.status,"refuted");
+  assert.equal(arm.execution.phase,"migrate");
+  assert.equal(arm.execution.error.name,"ArithmeticError");
+  assert.ok(arm.execution.control);
+  assert.equal(arm.execution.candidate,undefined);
+  assert.match(r.failures[1].reason,/division by zero/);
 });

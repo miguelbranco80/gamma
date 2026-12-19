@@ -7,7 +7,7 @@ import { requireThat,same } from "../model/load.mjs";
 import { acceptance } from "./acceptance.mjs";
 import { complete,structural,prepare,certify,validateSource } from "./analysis.mjs";
 import { bind } from "./evidence.mjs";
-import { commitCheck,commitFrames } from "./frames.mjs";
+import { commitCheck,commitFrames,recordFrames } from "./frames.mjs";
 import { archiveProgram } from "./identity.mjs";
 import { livePair,sampleChecks } from "./upgrade-live.mjs";
 import { liveStandalone,standaloneChecks } from "./restart-standalone.mjs";
@@ -103,11 +103,11 @@ export async function upgrade(compiler,old,current,peer,schedule) {
   } else check("frames",paired && m.status === "proved" && m.tags.length,
     m?.reason ?? "No proof for the earlier schema");
 
-  if (paired) {
-    const {report} = commitFrames(compiler,old,current,plain,out);
-    result.commits = report;
-    result.checks.push(commitCheck(report));
-  }
+  const frames = paired && commitFrames(compiler,old,current,plain,out);
+  if (frames) result.commits = frames.report;
+  const inspect = runs=>{
+    if (frames) recordFrames(frames.report,old.p,current.p,runs);
+  };
 
   const a = result.admission = acceptance(old.input.graph,current.input.graph,peer?.input.graph,out);
   const first = a.checks.find(q=>q.status !== "proved");
@@ -116,14 +116,15 @@ export async function upgrade(compiler,old,current,peer,schedule) {
   check("wire",a.checks.length && !general,general ? general.id+" · typed inclusion "+general.wire : "No guarded retained routes");
   if (current.report.role === "standalone") {
     result.scope = "One standalone machine from earlier committed replays. No deployment or external outcome guarantee.";
-    result.restarts = await liveStandalone(old,current,out,schedule);
+    result.restarts = await liveStandalone(old,current,out,schedule,inspect);
     result.checks.push(...standaloneChecks(result.restarts));
-    return result;
+  } else {
+    const task = current.report.role === "task" ? current : peer;
+    const supported = peer && task.p.key && (old.report.role !== "task" || old.p.key);
+    result.restarts = supported ? await livePair(compiler,old,current,peer,out,inspect) :
+      {samples:[],reason:"Needs a keyed task and a linked worker"};
+    result.checks.push(...sampleChecks(result.restarts));
   }
-  const task = current.report.role === "task" ? current : peer;
-  const supported = peer && task.p.key && (old.report.role !== "task" || old.p.key);
-  result.restarts = supported ? await livePair(compiler,old,current,peer,out) :
-    {samples:[],reason:"Needs a keyed task and a linked worker"};
-  result.checks.push(...sampleChecks(result.restarts));
+  if (frames) result.checks.push(commitCheck(frames.report));
   return result;
 }

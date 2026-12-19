@@ -1,6 +1,7 @@
 // Search for a short observable change under identical, typed inputs.
 // No temporal abstraction or language equivalence claim is made here.
 import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
+import { delta } from "./migration-value.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { candidates, substitutions } from "./compare-probe.mjs";
 import { revisions, revisit } from "./compare-revisit.mjs";
@@ -10,6 +11,7 @@ import { compile, hash, requireThat } from "./load.mjs";
 import { hints } from "./sample-values.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
+export { delta };
 export const defaults = { depth: 6, limit: 100000, elapsedMs: 30 * 86400000, replay: 2, arguments: 12, payloads: 4, probes: 2, revisits: 32 };
 export const classes = ["init", "events", "replies", "recovery", "timers", "defer", "sends", "emits", "local", "views", "terminal"];
 
@@ -34,19 +36,6 @@ function surface({ machine, key, views }) {
     events: [...machine.inputs.events].sort(), replies: [...machine.inputs.replies].sort(),
     local: machine.local && { role: machine.local.role, reply: machine.local.reply }, views: Object.keys(views).sort(),
   };
-}
-
-export function delta(a, b, path = "") {
-  if (sameValue(a, b)) return;
-  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const child = Array.isArray(a) ? "[" + k + "]" : (path ? "." : "") + k;
-      const change = delta(Object.hasOwn(a, k) ? a[k] : undefined, Object.hasOwn(b, k) ? b[k] : undefined, path + child);
-      if (change) return change;
-    }
-  }
-  const missing = { absent: true };
-  return { path, before: a === undefined ? missing : a, after: b === undefined ? missing : b };
 }
 
 function coverage({ machine, layout, views, checks }) {

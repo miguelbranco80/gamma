@@ -4,9 +4,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { ArithmeticError, ProtocolError, RefinementError } from "../../runtime/src/index.ts";
+import { delta as difference, migrateValue } from "./model/migration-value.mjs";
 import { compile, hash, requireThat } from "./model/load.mjs";
-import { describe, sameValue } from "./model/compare-runtime.mjs";
+import { describe } from "./model/compare-runtime.mjs";
 import { examples, hints } from "./model/sample-values.mjs";
 import { advance } from "./model/decision-model.mjs";
 import { model, wire } from "./model/solver-values.mjs";
@@ -155,18 +155,6 @@ function solve(query, index) {
   return (item.assignment = model(query, values.slice(prefix.length)));
 }
 
-function difference(a, b, path = "") {
-  if (sameValue(a, b)) return;
-  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const suffix = Array.isArray(a) ? "[" + k + "]" : (path ? "." : "") + k;
-      const change = difference(Object.hasOwn(a, k) ? a[k] : undefined, Object.hasOwn(b, k) ? b[k] : undefined, path + suffix);
-      if (change) return change;
-    }
-  }
-  return { path, before: a === undefined ? { absent: true } : a, after: b === undefined ? { absent: true } : b };
-}
-
 // A model denotes a typed old record. Validate it against both actual
 // readers before invoking the generated migration. There is no history
 // here, so this evidence never constitutes a changed fresh decision.
@@ -188,23 +176,13 @@ function savedExample([before, after], item) {
   }
   const { context = {}, value } = wire(record(Object.entries(data).map(([path,x]) => [path.split("."),x])));
   const state = { tag, value };
-  const from = before.machine.version, to = after.machine.version;
-  for (const { machine } of [before, after]) {
-    machine.protocol.context(context);
-    machine.protocol.state(from, state);
-  }
-  const example = { input: { from, state, context }, replayed: true, reachability: "unknown" };
-  let result, phase = "migrate";
-  try {
-    result = after.machine.migrate(from, state, context);
-    phase = "validate";
-    after.machine.protocol.state(to, result);
-  } catch (error) {
-    if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
+  const input = { from: before.machine.version, state, context };
+  const example = { input, replayed: true, reachability: "unknown" };
+  const { change, phase, error } = migrateValue([before, after], input);
+  if (error) {
     requireThat(!item.bothDefined, "Generated migration failed on a defined solver result");
-    return { ...example, phase, error: { name: error.name, message: error.message } };
+    return { ...example, phase, error };
   }
-  const change = difference(state, result);
   requireThat(item.bothDefined && change, "Generated migration did not reproduce the scalar model");
   return { ...example, change };
 }

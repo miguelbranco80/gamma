@@ -109,7 +109,7 @@ async function sampled(before,after,task,worker,size,target) {
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 
-export async function livePair(compiler,old,current,peer,out) {
+export async function livePair(compiler,old,current,peer,out,inspect) {
   const first = await endpoint(compiler,old), second = await endpoint(compiler,current), fixed = await endpoint(compiler,peer);
   const before = servicePair(old.p,first,fixed), after = servicePair(old.p,second,fixed);
   // Both searches belong to the earlier pair. The candidate has no say
@@ -123,6 +123,7 @@ export async function livePair(compiler,old,current,peer,out) {
     const preferred = await sampled(before,after,task,worker,n,target);
     runs.push(target && !preferred.rows ? await sampled(before,after,task,worker,n) : preferred);
   }
+  inspect(runs);
   return archiveRestarts(runs,
     "Ordinary service startup, synthetic adapter answers, permissive evidence callback. One earlier run per batch size.",
     out,({after,suffix,status,published,assigned,waiting,error,reopened})=>

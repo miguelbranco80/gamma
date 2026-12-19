@@ -133,7 +133,7 @@ test("a changed Writer migration drops the second caller only while both tickets
     const candidate = source(t,app,prior.replace("version 1","version 2")
       .replace(schema,[schema,schema.replace("v1","v2"),migration].join("\n")));
     return review(gamma,candidate,{peer:file,upgradeFrom:writer,
-      required:["upgrade/frames","upgrade/decisions",...required]});
+      required:["upgrade/frames","upgrade/commits","upgrade/decisions",...required]});
   }
 
   const kept = await upgradeWriter("match s.tail { Some(saved) => Some(saved) None => None }");
@@ -144,7 +144,7 @@ test("a changed Writer migration drops the second caller only while both tickets
   const watching = r=>r.upgrade.commits.arms.find(a=>a.tag === "Watching");
   assert.equal(watching(kept).basis,"typed");
   const bad = await upgradeWriter("None");
-  assert.deepEqual(bad.failures.map(f=>f.id),["upgrade/frames","upgrade/continuation"]);
+  assert.deepEqual(bad.failures.map(f=>f.id),["upgrade/frames","upgrade/commits","upgrade/continuation"]);
   const {input,change,reachability} = frame(bad).example;
   assert.equal(watching(bad).symbolic.status,"possible");
   assert.equal(watching(bad).symbolic.coverage.length,6);
@@ -155,6 +155,13 @@ test("a changed Writer migration drops the second caller only while both tickets
   assert.deepEqual(change,{path:"value.tail.tag",before:"Some",after:"None"});
   const rows = inspected(bad);
   const lost = rows.find(c=>c.status === "changed");
+  const found = watching(bad).execution;
+  assert.equal(watching(bad).status,"refuted");
+  assert.equal(found.size,2);
+  assert.equal(found.after,lost.after);
+  assert.equal(found.after,8);
+  assert.deepEqual(found.change,{path:"value.tail.tag",before:"Some",after:"None"});
+  assert.ok(found.control && found.candidate && found.control !== found.candidate);
   assert.equal(lost.assigned,2);
   assert.equal(lost.published,0);
   assert.match(lost.error.reason,/completion disagrees with remaining calls/);
