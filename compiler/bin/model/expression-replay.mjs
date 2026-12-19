@@ -19,16 +19,26 @@ const kindOf = e => ({ name: e.name, message: e.message });
 
 async function confirm(p, path, expected) {
   let failure;
+  const trace=[];
   try {
     await scriptedRun(p, async run => {
       for (const [i, { input, next }] of path.entries()) {
         requireThat(valid(p, input), "Rejected inbound value");
+        // The model numbers *active* timers. The store uses durable ids,
+        // which can be different after a repeated entry.
+        const event=input.event;
+        const delivered=event?.timerId ? {...input,event:{...event,timerId:run.due(input)}} : input;
+        trace.push(delivered);
         let result;
-        try { result = await run.step(input); }
+        try { result = await run.step(delivered); }
         catch (e) {
           if (i === path.length - 1 && fault(e) && run.trace.length === i && same(expected,kindOf(e))) {
+            const calls=run.calls.map(({kind,attemptId,claimGen,atMs})=>({kind,attemptId,claimGen,atMs}));
+            if (event?.attemptId && !event.kind.endsWith("::Expired") &&
+                !calls.some(c=>c.attemptId===event.attemptId && c.claimGen===event.claimGen &&
+                  c.kind===event.kind.split("::")[0])) throw e;
             failure = { ...expected, step: i, event: input.event?.kind ?? "init", atMs: input.atMs,
-              from: run.trace.at(-1)?.state ?? null };
+              from: run.trace.at(-1)?.state ?? null,trace,...calls.length?{calls}:{} };
           }
           throw e;
         }
@@ -72,7 +82,7 @@ async function replay(p, proposal, result, gaps, words) {
         stats.replays++;
         const path = [...trace, { input }];
         const observed = await confirm(p, path, kindOf(e));
-        if (observed) return { ...observed, target, queryDigest: digest, replayed: true, trace: path.map(s => s.input) };
+        if (observed) return { ...observed, target, queryDigest: digest, replayed: true };
         gaps.add("unconfirmed"); continue;
       }
       if (next && index + 1 < steps.length && next.state.tag === step.to) {

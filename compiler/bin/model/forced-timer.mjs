@@ -1,7 +1,8 @@
 // Jump directly to the next due time on one quiet run. A day costs
-// the same as a millisecond. Never choose between competing requests,
-// synthesize caller values after launch or assume a write reached a peer.
+// the same as a millisecond. Preserve the simple path first. Save any
+// competing work for a bounded search with the remaining allowance.
 import {ContractError} from "../../../runtime/src/index.ts";
+import {mixedDeadlines} from "./competing-deadlines.mjs";
 import {advance,starts} from "./decision-model.mjs";
 import {fault,valid} from "./source-inputs.mjs";
 
@@ -30,7 +31,7 @@ export async function followDeadlines(plan,open,load,confirm,report,gaps) {
     (site.event?.endsWith("::TimedOut") || plan.timers.some(t=>t.state===site.from && t.event===site.event)));
   if (!goals.length) return;
   const p=await load();
-  const {bounds,explored}=report;
+  const {bounds,explored}=report,seeds=[];
   const stats=report.deadlines={starts:0,decisions:0,replays:0,guarded:0,
     scope:"No caller events after launch. A single timer at its due time or a single unanswered read at timeout. Uses remaining decision and replay slots, without a calendar horizon."};
   for (const start of starts([p],{arguments:bounds.values})) {
@@ -51,6 +52,8 @@ export async function followDeadlines(plan,open,load,confirm,report,gaps) {
         if (!frame || result.observation.done) break;
         path.push({input,next:frame.state.tag});
         input=next(frame);
+        if (!input && !frame.waiting && !frame.deferred.length && frame.pending.length &&
+            frame.timers.length+frame.pending.length>1) seeds.push({frame,path});
       } catch (error) {
         if (error instanceof ContractError) {stats.guarded++;break;}
         if (!fault(error)) throw error;
@@ -60,11 +63,12 @@ export async function followDeadlines(plan,open,load,confirm,report,gaps) {
         stats.replays++;
         const failure=await confirm(p,path,{name:error.name,message:error.message});
         if (failure) {
-          report.firstFailure={...failure,target,replayed:true,search:"deadlines",trace:path.map(s=>s.input)};
+          report.firstFailure={...failure,target,replayed:true,search:"deadlines"};
           return;
         }
         gaps.add("unconfirmed deadline");break;
       }
     }
   }
+  await mixedDeadlines(p,goals,seeds,confirm,report,gaps);
 }

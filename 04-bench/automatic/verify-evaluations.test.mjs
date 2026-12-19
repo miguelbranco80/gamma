@@ -129,7 +129,7 @@ test("an optional caller can stay silent while a later timer throws",t=>{
   assert.equal(repair.run(0,["--require","Live_finishes"]).evaluations.failure,undefined);
 });
 
-const market=`module Market
+const commonMarket=`module Market
 version 1
 external Stock { send readonly quote(timeout: Duration) -> Read | TimedOut }
 states v1 { Holding(Int) terminal Closed(Int) }
@@ -143,9 +143,13 @@ machine Market uses Stock {
     on Close => enter Closed(420 / n)
   }
 }`;
+// Retain a proof-only case. The ordinary value sampler cannot construct
+// this launch, but the independent proof can find and commit it.
+const market=commonMarket.replace("external Stock","type Batch = Int where self == 211 * 19\nexternal Stock")
+  .replace("machine Market uses","machine Market(units: Batch) uses");
 const mustLeave="contract { liveness finishes: always (in Holding ~> in Closed) }";
 
-test("a required exit has no successful decision even when competing work stops replay",t=>{
+test("a required exit has no successful decision even when sampling misses the launch",t=>{
   for (const policy of [false,true]) {
     const {run,dir,save}=verify(t,policy?market:market+"\n"+mustLeave);
     if (policy) save("owner.policy",mustLeave.replace("in Holding ~> in Closed","!is_terminal ~> is_terminal"));
@@ -179,4 +183,18 @@ test("a proof about one tag cannot defeat an unrelated promise or survive an act
   const strictOnly=verify(t,market).run(1,strict);
   assert.deepEqual(strictOnly.diagnostics.map(d=>d.code),["E0831"]);
   assert.equal(strictOnly.evaluations.blockedExit.state,"Holding");
+});
+
+test("a real late pump can preempt the quick escape and stop a liveness check",t=>{
+  for (const sample of [commonMarket,commonMarket.replace("stay Holding(n)","enter Closed(1)")]) {
+    const {run}=verify(t,sample+"\n"+mustLeave);
+    const r=run(1,["--require","Live_finishes"]);
+    assert.deepEqual(r.diagnostics.map(x=>x.code),["E0830"]);
+    assert.equal(r.controlStatus,"bounded");
+    assert.equal(r.evaluations.blockedExit,undefined);
+    const f=r.evaluations.failure;
+    assert.equal(f.replayed,true);
+    assert.deepEqual([f.search,f.schedule,f.calls],["competing","late",undefined]);
+    assert.deepEqual(f.trace.map(i=>[i.atMs,i.event?.kind]),[[0,undefined],[31*86400000,"Close"]]);
+  }
 });
