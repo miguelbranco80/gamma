@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { copyFileSync,readFileSync } from "node:fs";
 import { dirname,join } from "node:path";
 import { test } from "node:test";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { premise,queries } from "../../compiler/bin/core/proof.mjs";
 import { bind,demonstratePair } from "../../compiler/bin/core/evidence.mjs";
@@ -144,6 +145,8 @@ test("fairness is a second question after checking the open wait",async t=>{
   const report = await review(gamma,publish,{peer:indexer,temporal:true,lean:true,required,out});
   assert.equal(report.status,"met",JSON.stringify(report.failures));
   const [caller,worker] = report.subjects.map(u=>u.temporal);
+  const controls = report.subjects[1].publications.filter(c=>Number.isInteger(c.trace));
+  assert.deepEqual(controls.map(c=>[c.trace,c.cut]),[[1,6],[1,9]]);
   const samples = report.kernel.queues.filter(q=>Number.isInteger(q.trace));
   assert.deepEqual(samples.map(q=>[q.subject,q.trace,q.published,q.rollbacks]),[[1,0,0,1],[1,1,2,0],[1,2,0,0],[1,3,0,0]]);
   assert.deepEqual(report.kernel.queues.slice(samples.length).map(q=>[q.subject,q.trace,q.published]),
@@ -286,4 +289,30 @@ test("a model replay is also a concrete witness, a failed rule and a larger coun
   const peak = u.temporal.bounds.find(r=>r.operation === "Storage.watch");
   assert.deepEqual(peak.observed,{trace,count:count(observed.checkpoints.at(-1))});
   assert.ok(peak.observed.count >= 3);
+});
+
+test("an adapter that hears but ignores a veto fails the publication control",async t=>{
+  const store = SqliteGammaStore.prototype, link = store.linkWriter;
+  t.mock.method(store,"linkWriter",function(client,server,verify) {
+    return link.call(this,client,server,(s,r)=>verify(s,r) || true);
+  });
+  const report = await review(gamma,writer,{peer:task,required:["batch/cursor"]});
+  assert.equal(report.status,"unverified");
+  assert.match(report.failures[0].reason,/Missing rollback for refused publication/);
+});
+
+test("a leak after the second nested caller aborts cannot hide behind the first good answer",async t=>{
+  const store = SqliteGammaStore.prototype, dispatch = store.dispatchEvent;
+  t.mock.method(store,"dispatchEvent",function(...args) {
+    try { return dispatch.apply(this,args); }
+    catch (e) {
+      if (e.message === "interrupted caller publication")
+        this.db.exec("UPDATE outbox SET claim_gen = claim_gen + 1 WHERE EXISTS "+
+          "(SELECT 1 FROM local_calls WHERE answer_json IS NOT NULL)");
+      throw e;
+    }
+  });
+  const report = await review(gamma,indexer,{peer:publish,required:["batch/cursor"]});
+  assert.equal(report.status,"unverified");
+  assert.match(report.failures[0].reason,/Different durable state after interrupted publication/);
 });

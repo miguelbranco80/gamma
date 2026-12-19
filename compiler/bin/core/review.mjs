@@ -167,7 +167,7 @@ function gate(units,names,joint,release,kernel) {
 const scope = [
   "Program proofs start fresh. Universal results range over the checked scalar projection of attempted decisions.",
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
-  "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
+  "One or two local tickets. Linked replay uses synthetic replies. Publication controls check callback enforcement and rollback, assuming receipt truth.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
   "Each endpoint has its own model/. Only model/fair/ adds the declared weak fairness of local answers.",
   "A model/ result applies to its finite schedule. No guarantee of deployed progress, migration, external effects or authority."

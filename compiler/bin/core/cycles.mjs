@@ -7,6 +7,7 @@ import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { observePair,observePublications } from "./evidence.mjs";
 import { exercise } from "./pair-search.mjs";
+import { PublicationError } from "./publication.mjs";
 import { deliverEarly } from "./group-run.mjs";
 import { budget,replay } from "./replay.mjs";
 import { difference,reading,matchHistory } from "./history.mjs";
@@ -103,6 +104,7 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     let evidence;
     try { evidence = await attempt(unit,peer,g,guide,filter,posted); }
     catch (e) {
+      if (e instanceof PublicationError) throw e;
       Object.assign(row,{status:"unresolved",reason:e.message.slice(0,240)});
       evidence = await nearby(unit,g,guide);
       if (!evidence) continue;

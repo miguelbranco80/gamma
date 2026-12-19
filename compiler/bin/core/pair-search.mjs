@@ -2,6 +2,7 @@
 // invented queue or forced local return. The external service in these
 // runs is synthetic. This cannot attest that the evidence is true.
 import { mkdtempSync,rmSync } from "node:fs";
+import { backup } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
@@ -15,6 +16,8 @@ import { search } from "./search.mjs";
 import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
 import { reaction } from "./queue.mjs";
+import { saved } from "./saved.mjs";
+import { checkPublication,PublicationError } from "./publication.mjs";
 import { callerRecorder } from "./local-history.mjs";
 import { workerLog } from "./transport.mjs";
 
@@ -105,6 +108,8 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         script.reply = outcome(script.step,claim);
         if (script.reply.tag === "TimedOut") now += claim.timeoutMs;
         requireThat(Number.isSafeInteger(now),"Unsupported clock sample");
+        if (script.file) return backup(runner.store.db,script.file).then(()=>script.reply,
+          e=>{ script.captureError = e; return script.reply; });
         return script.reply;
       }
     };
@@ -185,11 +190,21 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     for (const [i,step] of path.steps.entries()) {
       if (!i) continue;
       const script = {step};
+      // Live upgrade probes capture their own sequence of checkpoints.
+      if (!onCommit) script.file = join(dir,"claimed-"+i+".db");
       scripts.set(batch,script);
       const s = await runner.step(batch);
       if (s.error && !s.rolledBack) throw Error(s.error.message);
       requireThat(script.used && s.decisions.length === 1,"Unobserved worker reaction");
       log.queue.push(reaction(s));
+      if (script.file && s.published) {
+        try {
+          requireThat(!script.captureError,"Missing publication backup");
+          const control = checkPublication({...options,file:script.file,now,
+            event:s.decisions[0].event,actual:saved(options.dbPath)});
+          (log.controls ??= []).push({cut:log.queue.length-1,...control});
+        } catch (e) { throw new PublicationError(e.message,{cause:e}); }
+      }
       const proposal = s.decisions[0].result.transfers?.[0];
       const resumed = s.nested[0]?.state;
       const record = {id:batch,role:"worker",from:s.before.owners.find(o=>o.id === batch).state.tag,
@@ -232,6 +247,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
     Object.assign(log,{reopened:true,published,waiting});
   } catch (e) {
+    if (e instanceof PublicationError) throw e;
     log.gap = e.message.slice(0,240);
   } finally {
     runner?.close();

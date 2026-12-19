@@ -163,6 +163,9 @@ function summary(report,out) {
       } else if (t?.state) lines.push("      "+t.state+" · "+
         Object.entries(t.counts).map(([k,n])=>k+" × "+n).join(", "));
     }
+    if (u.publications) lines.push("    SQLite · "+u.publications.length+
+      " publications checked with approval, duplicate reply, refusal and interrupted caller update"+
+      " · synthetic replies, receipt truth assumed");
     const learned = u.discovery?.changes ?? [];
     if (learned.length) lines.push("    Rechecked state relationships · "+learned.length+" stronger results");
     const calculations = rows.filter(q=>q.kind === "evaluation");

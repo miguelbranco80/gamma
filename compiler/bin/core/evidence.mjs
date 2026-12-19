@@ -14,6 +14,7 @@ import { policy } from "./policy.mjs";
 import { target } from "./routes.mjs";
 import { afterPump,firstPublication,position } from "./history.mjs";
 import { issueObservation } from "./observe.mjs";
+import { publicationChecks } from "./publication.mjs";
 import { exercise } from "./pair-search.mjs";
 import { budget,executable,observation,replay } from "./replay.mjs";
 
@@ -107,6 +108,7 @@ export function observePublications(unit,run,ref) {
 }
 
 export function observePair(task,worker,run,trace) {
+  (worker.report.publications ??= []).push(...publicationChecks(run,trace));
   const ref = {trace,owner:"worker"};
   observePublications(worker,run.observed,ref);
   for (const [i,r] of run.callers.entries())

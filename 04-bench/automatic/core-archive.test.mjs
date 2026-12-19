@@ -129,6 +129,8 @@ test("the original caller and the observed receipt both have to match",async t=>
   const change = checked(t,out);
   change((_,r)=>r.subjects[1].input.modules.reverse(),/modules/);
   change((_,r)=>r.kernel.queues[0].published++,/published/);
+  change((_,r)=>r.subjects[0].publications.pop(),/publications.length/);
+  change((_,r)=>r.subjects[0].publications[0].interrupted="edited",/interrupted/);
   change((_,r)=>r.kernel.requests.admissions[0].width++,/width/);
   change((_,r)=>r.kernel.requests.laws.pop(),/laws.length/);
   change((_,r)=>r.kernel.outbox.histories.pop(),/histories.length/);

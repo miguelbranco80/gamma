@@ -95,6 +95,13 @@ test("peer reports cover the worker and caller under different IDs",()=>{
   assert.equal(c.peer,w.program);
   assert.equal(w.traces[0].published,2);
   assert.equal(w.traces[0].waiting,0);
+  assert.deepEqual(w.publications.map(c=>[c.trace,c.cut]),[[0,5],[0,6]]);
+  assert.equal(new Set(w.publications.map(c=>c.route)).size,2);
+  for (const u of w.publications) {
+    assert.equal(u.refused,u.before);
+    assert.equal(u.interrupted,u.before);
+    assert.notEqual(u.accepted,u.before);
+  }
   assert.equal(w.questions.find(q=>q.id === "exit/Watching").status,"reached");
   assert.equal(c.questions.find(q=>q.id === "exit/Recording").status,"reached");
   assert.equal(run(worker,["--require","batch/reply"],1).status,"unverified");
@@ -249,6 +256,7 @@ test("joint claims require a shared schedule and distinguish conditional service
   const loops = (prefix,report)=>report.cycles.filter(c=>c.correspondence).map(c=>prefix+"/cycle-"+c.index);
   assert.deepEqual(paths,[0,1,...loops("model",r.subjects[1].temporal),...loops("joint",r.joint)]);
   for (const q of r.kernel.queues) {
+    assert.equal(r.subjects[1].publications.filter(c=>c.trace === q.trace).length,q.published);
     assert.equal(q.theorems.length,3);
     assert.ok(q.theorems.every(name=>r.kernel.theorems.some(t=>t.name === name)));
   }
