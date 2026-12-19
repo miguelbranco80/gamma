@@ -79,6 +79,10 @@ Keep the legacy `v1` view and the new `v2` view separate. An existing client can
 
 The [Payout tests](../../04-bench/automatic/core-acceptance.test.mjs) cover all five additions in v2. Four succeed using the old decisions. The fifth needs the linked Writer. The generated validators disagree on a typed answer with another posting. That answer is ruled out for the checked worker. A change to the previous sender can invalidate the prerequisite while the conditional implication still holds. No result here establishes admission of arbitrary stored rows, continued execution after migration or preservation of the intended fee.
 
+### What the restart comparison now exercises
+
+The [implementation](../../compiler/bin/core/upgrade-live.mjs) selects an earlier execution through a real assignment. For Payout and Writer the two sizes provide 16 upgrade points. The [tests](../../04-bench/automatic/core-upgrade-live.test.mjs) check the original and renamed values, each client's old views and the actual next receipt. Changing the saved posting to the permit changes the public view immediately after reopening. The same machinery also replays a worker migration on the Git publisher. Dropping the tail there fails before the first publication and passes after it. A proof of agreement for arbitrary earlier states and future schedules remains open.
+
 ## What can be automated in CI?
 
 Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.

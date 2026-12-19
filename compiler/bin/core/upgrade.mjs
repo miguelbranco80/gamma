@@ -8,6 +8,7 @@ import { acceptance } from "./acceptance.mjs";
 import { complete,structural,validateSource } from "./analysis.mjs";
 import { bind } from "./evidence.mjs";
 import { archiveProgram } from "./identity.mjs";
+import { livePair,sampleChecks } from "./upgrade-live.mjs";
 
 function run(compiler,args,codes) {
   const child = spawnSync(compiler,args,{encoding:"utf8",timeout:60000,maxBuffer:16<<20});
@@ -56,7 +57,7 @@ export async function previousProgram(compiler,file,root) {
   return u;
 }
 
-export function upgrade(compiler,old,current,peer) {
+export async function upgrade(compiler,old,current,peer) {
   const {out} = old;
   const {previous,candidate,...schema} = run(compiler,["compat",old.file,current.file,"--json"],
     {compatible:0,incompatible:1,unverified:2,invalid:1});
@@ -88,5 +89,10 @@ export function upgrade(compiler,old,current,peer) {
   const general = a.checks.find(q=>q.wire !== "proved");
   check("acceptance",a.checks.length && !first,first ? first.id+" · "+first.reason : "No guarded retained routes");
   check("wire",a.checks.length && !general,general ? general.id+" · typed inclusion "+general.wire : "No guarded retained routes");
+  const task = current.report.role === "task" ? current : peer;
+  const supported = peer && task.p.key && (old.report.role !== "task" || old.p.key);
+  result.restarts = supported ? await livePair(compiler,old,current,peer,out) :
+    {samples:[],reason:"Needs a keyed task and a linked worker"};
+  result.checks.push(...sampleChecks(result.restarts));
   return result;
 }

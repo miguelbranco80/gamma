@@ -71,7 +71,7 @@ function gate(units,names,joint,release) {
   for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
     if (name.startsWith("upgrade/")) {
       const q = release?.checks.find(r=>r.id === name);
-      if (q?.status !== "proved") failures.push({id:name,reason:!release ? "Requires --upgrade-from" :
+      if (q?.status !== (q?.kind === "sample" ? "matched" : "proved")) failures.push({id:name,reason:!release ? "Requires --upgrade-from" :
         q?.reason ?? (release.schema.status !== "compatible" ? "Incompatible schemas" : "Missing upgrade requirement")});
       continue;
     }
@@ -158,7 +158,7 @@ export async function review(compiler,file,options={}) {
     if (options.upgradeFrom) {
       stage = "upgrade";
       old = await previousProgram(compiler,options.upgradeFrom,out);
-      report.upgrade = upgrade(compiler,old,units[0],units[1]);
+      report.upgrade = await upgrade(compiler,old,units[0],units[1]);
     }
     stage = "replay";
     if (options.temporal) for (const u of units) u.histories = [];

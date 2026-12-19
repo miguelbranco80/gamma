@@ -254,7 +254,8 @@ function summary(report,out) {
     const {previous,versions,checks,admission} = report.upgrade;
     lines.push("","  Upgrade from "+previous.file+" · v"+versions.join(" → v"));
     for (const q of checks)
-      lines.push("    "+q.status.toUpperCase()+"  "+q.id+(q.reason ? " · "+q.reason : ""));
+      lines.push("    "+q.status.toUpperCase()+"  "+q.id+
+        (q.kind === "sample" ? " · "+q.count+" sampled restart"+(q.count === 1 ? "" : "s") : "")+(q.reason ? " · "+q.reason : ""));
     for (const q of admission?.checks ?? [])
       lines.push("      "+q.id+" · "+(q.basis ?? q.reason));
     for (const {name,id} of admission?.removed ?? [])

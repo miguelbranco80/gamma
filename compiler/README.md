@@ -1124,7 +1124,8 @@ app=04-bench/exp4-payments
 compiler/bin/gamma verify "$app/payout-v2.gamma" --core \
   --peer "$app/writer.gamma" --upgrade-from "$app/payout.gamma" \
   --require upgrade/schema --require upgrade/frames \
-  --require upgrade/decisions --require upgrade/acceptance
+  --require upgrade/decisions --require upgrade/acceptance \
+  --require upgrade/continuation --require upgrade/partial
 ```
 
 | Question | What success establishes |
@@ -1134,10 +1135,16 @@ compiler/bin/gamma verify "$app/payout-v2.gamma" --core \
 | `upgrade/decisions` | The two programs starting fresh make equal decisions and expose equal views under the assumptions of `refine --decisions-only`. This excludes enforcement. |
 | `upgrade/acceptance` | On retained routes with candidate guards, the new rules accept earlier work under the reported premises. The checker can use earlier proposals and the supplied worker's answers. |
 | `upgrade/wire` | The same inclusion follows from the typed guard implications alone, without a proof about the programs producing those values. |
+| `upgrade/continuation` | Every sampled restart matched for both one and two callers, with at least one real assignment for each size. |
+| `upgrade/partial` | At least one restart took place after only the first of two callers received an answer. Every such sample matched. |
 
 Here `upgrade/wire` stays open. Another posting can fit the receipt type. The [acceptance proof](bin/core/acceptance.mjs) first checks the earlier sender against the new request rules. Only then can it rely on the linked Writer's answer for that original ticket. Both acceptance checks need a nonempty inventory of guarded retained routes. The report lists missing guard names separately. A looser rule can preserve acceptance while losing a protection.
 
-Use `--out NEW_DIR` to save the previous build and proof inputs under `upgrade/`. Recheck with the same options and `--recheck DIR`. Both source trees, including imported helpers, matter. These checks alone say nothing about opening a live database, completing requests or observing a bank transfer.
+With a keyed task and a worker, the [restart comparison](bin/core/upgrade-live.mjs) takes SQLite backups after each action on the earlier program. It opens two copies through the generated service. The earlier build must reproduce the remaining execution, including the commands it actually claimed. The candidate receives that same sequence. Each step compares pending and retired work, old client views, contexts, terminal results, queue order and answers. Both services must open again at the end. Private payload preservation still needs `upgrade/frames`.
+
+In this example 16 restarts match across the two runs. Only one has the first receipt published and the second ticket still assigned. These results say `MATCHED` for synthetic replies and an accepting evidence callback. Other inputs, crashes inside a transaction and the truth of a receipt remain outside those samples.
+
+Use `--out NEW_DIR` to save the previous build, proof inputs and, when available, `restarts.json` under `upgrade/`. Recheck with the same options and `--recheck DIR`. Both source trees, including imported helpers, matter.
 
 ### Transaction laws
 

@@ -1008,3 +1008,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 936. [A recorded input can still be ignored](2026-12-19-recorded-without-being-handled.md) Check both timer orders against the decision graph and the owner rules.
 937. [Can a new guard refuse yesterday's ticket?](2026-12-19-a-guard-on-yesterdays-ticket.md) Prove the old send meets the request premise before relying on the answer proof.
 938. [A wrong posting that survives two green checks](2026-12-19-the-old-posting-at-release.md) Check saved fields, decisions and new rules independently on both builds.
+939. [When both callers still wait](2026-12-19-when-both-callers-still-wait.md) Dropping the second item can pass a restart after the first answer.
