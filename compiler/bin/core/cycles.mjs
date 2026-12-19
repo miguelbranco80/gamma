@@ -79,21 +79,31 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     if (result.trace.some(s=>s.next === "Regress")) { row.reason = "requires clock regression"; continue; }
     if (count*result.trace.length > 8192) { row.reason = "model path budget"; continue; }
     const {guide,prefix,period} = turns(g,result,count);
-    if (!period) { row.reason = "no repeated decisions"; continue; }
+    const idle = !period && result.trace.slice(result.loop).every(s=>s.next === "Next");
+    if (!period && (!idle || unit.report.role !== "standalone")) {
+      row.reason = "no repeated decisions";
+      continue;
+    }
     if (guide.length > budget.steps) { row.reason = "decision budget"; continue; }
-    Object.assign(row,{prefix,period,count});
+    Object.assign(row,{prefix,period,count:idle ? 0 : count});
     let evidence;
     try { evidence = await attempt(unit,peer,g,guide,filter); }
     catch (e) {
       Object.assign(row,{status:"unresolved",reason:e.message.slice(0,240)});
       continue;
     }
-    const {history,state,reboots} = evidence.observed;
-    Object.assign(row,{status:"replayed",scope:"committed decisions with synthetic replies",
+    const {history,state,reboots,wake,reopenedWake} = evidence.observed;
+    if (idle) {
+      row.wake = {initial:wake,afterReopen:reopenedWake};
+      row.blocked = wake.kind === "Blocked" && same(wake,reopenedWake) &&
+        !unit.p.machine.terminalTags.has(state.tag) &&
+        !evidence.observed.pending.length && !evidence.observed.timers.some(t=>t.status === "Active");
+    }
+    Object.assign(row,{status:idle ? "prefix" : "replayed",scope:"committed decisions with synthetic replies",
       decisions:history.length,elapsedMs:history.at(-1).input.atMs-history[0].input.atMs,
       state:state.tag,waiting:evidence.waiting?.length,reboots:reboots?.length ?? 0,
       adapterUncertainty:history.filter(h=>h.input.adapter && h.input.event.kind.endsWith("::UncertainCrash")).length});
-    const body = JSON.stringify({guide,prefix,period,count,evidence},null,2)+"\n";
+    const body = JSON.stringify({guide,prefix,period,count:row.count,evidence},null,2)+"\n";
     row.digest = hash(body);
     if (out) {
       row.file = "cycle-"+row.index+".json";

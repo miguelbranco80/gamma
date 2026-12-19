@@ -114,7 +114,8 @@ function summary(report,out) {
         }
       }
       for (const c of u.temporal.cycles) {
-        const note = c.status === "replayed" ?
+        const note = c.status === "prefix" ? c.state+" · "+(c.blocked ?
+          "blocked before and after reopen" : "reached prefix only") : c.status === "replayed" ?
           c.count+" turns · "+c.decisions+" commits · "+c.elapsedMs+"ms · "+c.state+
           (c.waiting === undefined ? "" : " · "+c.waiting+" waiting")+
           (c.adapterUncertainty ? " · "+c.adapterUncertainty+" uncertain adapter replies" : "") :

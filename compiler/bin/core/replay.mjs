@@ -77,9 +77,10 @@ export function snapshot(store,id = "sample") {
     FROM outbox WHERE instance_id=? ORDER BY attempt_id`).all(id);
   const timers = store.db.prepare(`SELECT timer_id AS timerId, name, due_at_ms AS due, status
     FROM timers WHERE instance_id=? ORDER BY timer_id`).all(id).map(r=>({...r}));
-  const pending = store.db.prepare(`SELECT kind FROM outbox WHERE instance_id=?
-    AND status IN ('Pending','Dispatched') ORDER BY attempt_id`).all(id).map(r=>r.kind);
-  return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), pending, timers };
+  const active = store.db.prepare(`SELECT attempt_id,kind FROM outbox WHERE instance_id=?
+    AND status IN ('Pending','Dispatched') ORDER BY attempt_id`).all(id);
+  return {current,commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })),
+    pending:active.map(r=>r.kind),pendingIds:active.map(r=>r.attempt_id),timers};
 }
 
 async function confirm(p,path,{capture,cuts}) {
@@ -87,13 +88,15 @@ async function confirm(p,path,{capture,cuts}) {
   const checkpoints = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
     afterCommit:store=>checkpoints.push(snapshot(store)) };
-  const history = [], commands = [];
+  const history = [], commands = [], actual = [], entries = [];
   let recorded, end, expected, proposed, observed, followUp, prior;
   // Observe the value returned by the unmodified generated decision.
   // The runner still validates and commits or rejects that very value.
   const wrap = method => (...args) => {
     const result = p.machine[method](...args);
     proposed = result.outboxCmds.map(command);
+    actual.push(method === "init" ? {init:args[0]} : {event:structuredClone(args[1])});
+    entries.push(method === "init" || !!result.entered);
     return result;
   };
   const machine = { ...p.machine, init:wrap("init"), step:wrap("step") };
@@ -101,14 +104,16 @@ async function confirm(p,path,{capture,cuts}) {
   try {
     try {
       await scriptedRun({ ...p,machine },async run => {
-        for (const item of path) {
-          const { input,frame,error,rule } = item;
+        for (let cursor=0;cursor<path.length;) {
+          const item = path[cursor];
+          const { input,error,rule } = item;
           const event = input.event?.kind ?? "init";
           const before = snapshot(run.store);
           if (capture && item === path.at(-1)) prior = capture(run.store);
           const index = checkpoints.length;
           let result;
           proposed = undefined;
+          actual.length = entries.length = 0;
           try {
             result = await run.step(input);
           } catch (e) {
@@ -125,32 +130,50 @@ async function confirm(p,path,{capture,cuts}) {
             throw e;
           }
           requireThat(!error,"Runner committed a rejected proposal");
-          const [step] = result.steps;
-          commands.push(...item.commands);
           end = snapshot(run.store);
-          // A single pump can commit a timer reaction, then a second
-          // transaction for immediate expiry. Observe the requested cut.
-          // A FIFO replay inside the same transaction has no such cut.
-          const cut = checkpoints[index];
-          const extra = result.steps.slice(1);
-          requireThat(step && !step.ignored && !step.deferred &&
-            step.event === event && step.atMs === input.atMs && same(cut?.current?.state,frame.state) &&
-            same(cut.commands,commands),"Different committed decision or command history");
-          if (extra.length) {
-            requireThat(item === path.at(-1) && extra.every(e => e.phase === "Step") &&
-              end.current.version > cut.current.version,"Unmodeled steps in one transaction");
-            observed = cut;
-            followUp = { trace:extra, state:end.current.state, commands:end.commands, pending:end.pending };
+          const {steps,delivered} = result;
+          requireThat(steps.length && steps.length === actual.length &&
+            steps.slice(1).every(s=>s.phase === "Step"),"Unmodeled steps in one transaction");
+          // One pump may commit several transactions. Check actual
+          // arguments and durable observations at each cut. A deferred
+          // replay in the very same transaction has no intermediate cut.
+          for (const [j,s] of steps.entries()) {
+            const cut = checkpoints[index+j];
+            const earlier = j ? checkpoints[index+j-1] : before;
+            requireThat(cut && (!earlier.current || cut.current.version > earlier.current.version),
+              "Missing outer commit");
+            const expectedItem = path[cursor];
+            if (!expectedItem) {
+              observed = checkpoints[index+j-1];
+              followUp = {trace:steps.slice(j),inputs:actual.slice(j),entered:entries.slice(j),state:end.current.state,
+                commands:end.commands,pending:end.pending};
+              break;
+            }
+            const {input:wanted,frame:next} = expectedItem;
+            const input = {atMs:s.atMs,...(j ? actual[j] : delivered)};
+            if (j) {
+              requireThat(!capture && same(input,wanted),"Different automatic input in pump");
+            }
+            requireThat(!expectedItem.error && next && !s.ignored && !s.deferred &&
+              s.event === (wanted.event?.kind ?? "init") && s.atMs === wanted.atMs &&
+              same(cut.current.state,next.state),"Different committed decision");
+            commands.push(...expectedItem.commands);
+            requireThat(same(cut.commands,commands),"Different command history");
+            history.push({input,state:s.state,issued:expectedItem.commands.length,
+              ...(cuts && {entered:entries[j]}),...(j && {automatic:true})});
+            cursor++;
           }
-          history.push({ input:{atMs:input.atMs,...result.delivered}, state:step.state, issued:item.commands.length });
         }
-        recorded = { result:"committed" };
+        recorded = { result:"committed",...(cuts && {wake:run.wake()}) };
       },{ id,startMs,witness });
     } catch (e) {
       if (!expected || !same(expected,failure(e))) throw e;
     }
     const store = new SqliteGammaStore({ dbPath:witness.dbPath,bootId:"check",nowMs:()=>history.at(-1).input.atMs });
-    try { requireThat(same(snapshot(store),end),"History changed on reopen"); }
+    try {
+      requireThat(same(snapshot(store),end),"History changed on reopen");
+      if (cuts) recorded.reopenedWake = store.deriveWake(id);
+    }
     finally { store.close(); }
     const result = observed ?? end;
     return { ...recorded, history, state:result.current?.state, pending:result.pending, commands:result.commands,

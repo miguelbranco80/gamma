@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { compareCuts } from "../../compiler/bin/core/cycles.mjs";
@@ -11,7 +12,6 @@ import { schedule,describeState } from "../../compiler/bin/core/schedule.mjs";
 import { checkModel,temporal } from "../../compiler/bin/core/temporal.mjs";
 import { render } from "../../compiler/bin/core/tla.mjs";
 import { fixture,gamma } from "./choice-cases.mjs";
-import { readFileSync } from "node:fs";
 
 const path = file=>join(import.meta.dirname,"..",file);
 async function program(file) {
@@ -73,6 +73,12 @@ test("refine a terminal stutter only when reaching the stuck state is impossible
   const changed = await temporal(await program(fixture(t,code).file));
   assert.equal(changed.results[0].status,"counterexample");
   assert.equal(changed.prior.length,0);
+  const [prefix] = changed.cycles;
+  assert.equal(prefix.status,"prefix");
+  assert.equal(prefix.count,0);
+  assert.equal(prefix.blocked,true);
+  assert.equal(prefix.decisions,3);
+  assert.equal(prefix.state,"Checking");
 });
 
 test("three writes of one kind can survive, be replaced and remain in a fair loop",async()=>{
