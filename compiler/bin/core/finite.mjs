@@ -35,6 +35,9 @@ function projection({model,qs,input},splits=[]) {
   const timers = plan.timers;
   requireThat(!timers.some(t=>plan.callers.includes(t.event) ||
     plan.replySchema.deferred.some(([,event])=>event === t.event)),"Ambiguous timer ingress");
+  const deferred = plan.replySchema.deferred;
+  const deferredEvents = new Set(deferred.map(([,event])=>event));
+  const handlers = plan.handlers.filter(h=>deferredEvents.has(h.event)).map(h=>[h.from,h.event]);
   const axes = new Map(), limits = new Map(), temporal = [], gaps = [];
   function axis(name,test) { axes.set(name,test); }
   const capacities = {};
@@ -75,7 +78,7 @@ function projection({model,qs,input},splits=[]) {
 
   const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
   const shape = {operations,capacities,timers,worker,...(local && {local}),temporal,gaps,vetoes,fields:[...axes.keys()],
-    counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred,...(splits.length && {splits})};
+    counts:Object.fromEntries(limits),deferred,...(deferred.length && {handlers}),...(splits.length && {splits})};
   function observe(tag,values) {
     const state = states.get(tag);
     return [...axes.values()].map(test=>test(state,values));

@@ -7,9 +7,9 @@ import { validateCycle } from "./fair.mjs";
 function identify(g,label) {
   const fields = {};
   const vars = label.trim().split("/\\").map(v=>v.trim()).filter(Boolean);
-  requireThat(vars.length === 5,"Incomplete TLC state");
+  requireThat(vars.length === 6,"Incomplete TLC state");
   for (const line of vars) {
-    const m = /^(pc|work|online|last|band) = (\d+|TRUE|FALSE|<<[\d,\s]*>>)$/.exec(line);
+    const m = /^(pc|work|online|last|band|inbox) = (\d+|TRUE|FALSE|<<[\d,\s]*>>)$/.exec(line);
     requireThat(m && !Object.hasOwn(fields,m[1]),"Unexpected TLC field");
     const value = m[2];
     fields[m[1]] = value.startsWith("<<") ? JSON.parse("["+value.slice(2,-2)+"]") :

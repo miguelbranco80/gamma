@@ -3,7 +3,8 @@
 // strongly connected region can visit all of its nodes and edges forever.
 import { requireThat } from "../model/load.mjs";
 
-const fair = (action,p)=>action === "Answer" ? !!p.assumeAnswer : !["Next","Crash","Caller","Regress"].includes(action);
+const fair = (action,p)=>action === "Answer" ? !!p.assumeAnswer :
+  !action.startsWith("Defer(") && !["Next","Crash","Caller","Regress","Replay","Ignore"].includes(action);
 function enabled(g,i,p) {
   return new Set(g.edges[i].flatMap(e=>e.to !== i && fair(e.action,p) ? [e.action] : []));
 }
@@ -58,6 +59,9 @@ function mayContinue(g,back,allowed,p) {
   const reach = new Set();
   for (const region of components(g,back,allowed)) {
     // Explicit stuttering provides a loop even for a singleton.
+    // A successful group must finish. Stuttering forever between
+    // decisions of one uncommitted transaction is not a history.
+    if (![...region].some(i=>!g.states[i].provisional)) continue;
     const must = required(g,region,p);
     for (const i of region) for (const {to,action} of g.edges[i])
       if (to !== i && region.has(to)) must.delete(action);
@@ -74,7 +78,8 @@ function tests(g,property) {
     return {trigger:pending,goal:i=>!pending(i)};
   }
   if (property.id === "termination") return {trigger:i=>g.starts.has(i),goal:i=>c(i).terminal};
-  return {trigger:i=>c(i).triggers.includes(property.id),goal:i=>c(i).responses.includes(property.id)};
+  const seen = i=>!property.committed || !g.states[i].provisional;
+  return {trigger:i=>seen(i) && c(i).triggers.includes(property.id),goal:i=>seen(i) && c(i).responses.includes(property.id)};
 }
 
 export function response(g,property) {
@@ -96,6 +101,7 @@ export function validateCycle(g,property,ids,loop,actions) {
     "Bad counterexample boundary");
   const suffix = ids.slice(loop);
   requireThat(suffix.every(i=>g.states[i].online),"Cycle violates stable-host premise");
+  requireThat(suffix.some(i=>!g.states[i].provisional),"Cycle never commits");
   const must = required(g,suffix,property);
   for (const [j,i] of ids.entries()) {
     const to = ids[j+1] ?? ids[loop];

@@ -14,15 +14,17 @@ Before == 0
 Due == 1
 After == 2
 
-VARIABLES pc, work, band, online, last
-vars == <<pc, work, band, online, last>>
+VARIABLES pc, work, band, online, last, inbox
+vars == <<pc, work, band, online, last, inbox>>
 Ops == DOMAIN Kind
 Slots(k) == {op \in Ops : Kind[op] = k}
 Rank(S, i) == Cardinality({j \in S : j < i})
 Now == Cells[pc]
 At(i) == {op \in Ops : work[op] = i}
 Boot == <<0, Before>>
-Normal == online /\ At(Abandoned) = {}
+Ready == {i \in DOMAIN inbox : inbox[i] \notin Now.defers}
+Committed == Now.done \/ Ready = {}
+Normal == Committed /\ online /\ At(Abandoned) = {}
 AlarmDue == Now.armed /\ band >= Due
 
 Init ==
@@ -31,48 +33,55 @@ Init ==
     /\ Now.waiting = Rows[i].posts
     /\ work = [op \in Ops |-> IF Rank(Slots(Kind[op]), op) < Cells[pc].live[Kind[op]]
                                THEN Pending ELSE Idle]
+    /\ inbox = <<>>
     /\ band = Before
     /\ online = TRUE
     /\ last = <<i, Before>>
 
 \* A timer is eligible at equality. A queued caller can precede a pump.
 Tick ==
+  /\ Committed
   /\ Now.armed /\ band < After /\ band' = band + 1
-  /\ last' = Boot /\ UNCHANGED <<pc, work, online>>
+  /\ last' = Boot /\ UNCHANGED <<pc, work, online, inbox>>
 
 Regress ==
+  /\ Committed
   /\ ~Ordered /\ Now.armed /\ band > Before /\ band' = band - 1
-  /\ last' = Boot /\ UNCHANGED <<pc, work, online>>
+  /\ last' = Boot /\ UNCHANGED <<pc, work, online, inbox>>
 
 Crash ==
+  /\ Committed
   /\ online /\ ~Now.done /\ online' = FALSE
   /\ work' = [op \in Ops |-> IF work[op] \in {Reserved, Handed}
                               THEN Abandoned ELSE work[op]]
-  /\ last' = Boot /\ UNCHANGED <<pc, band>>
+  /\ last' = Boot /\ UNCHANGED <<pc, band, inbox>>
 
 Reopen ==
+  /\ Committed
   /\ ~online /\ online' = TRUE
-  /\ last' = Boot /\ UNCHANGED <<pc, work, band>>
+  /\ last' = Boot /\ UNCHANGED <<pc, work, band, inbox>>
 
 \* Reads can be reclaimed. An abandoned write instead delivers uncertainty.
 Reclaim(op) ==
+  /\ Committed
   /\ online /\ work[op] = Abandoned /\ op \in Reads
   /\ work' = [work EXCEPT ![op] = Pending]
-  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online, inbox>>
 
 Claim ==
   /\ Normal /\ ~AlarmDue /\ At(Pending) # {}
   /\ work' = [op \in Ops |-> IF work[op] = Pending THEN Reserved ELSE work[op]]
-  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online, inbox>>
 
 Handoff(op) ==
+  /\ Committed
   /\ online /\ work[op] = Reserved
   /\ work' = [work EXCEPT ![op] = Handed]
-  /\ last' = Boot /\ UNCHANGED <<pc, band, online>>
+  /\ last' = Boot /\ UNCHANGED <<pc, band, online, inbox>>
 
 \* A successful decision publishes the new cell, fresh work and any ticket
 \* answer together. Ignored actions and rollback can leave the state fixed.
-Publish(i, retired) ==
+Apply(i, retired) ==
   LET r == Rows[i]
       retained == IF r.enter THEN {} ELSE Ops \ (At(Idle) \cup {retired})
       free(op) == Slots(Kind[op]) \ retained
@@ -87,7 +96,31 @@ Publish(i, retired) ==
     /\ last' = <<i, band>>
     /\ UNCHANGED online
 
+Publish(i, retired) == Apply(i, retired) /\ UNCHANGED inbox
+
+\* No host action can interleave with FIFO closure. Earlier entries
+\* still deferred in this cell keep their places for the next scan.
+Defer(k) ==
+  /\ online /\ Committed /\ k \in Now.defers /\ Len(inbox) < Capacity
+  /\ inbox' = Append(inbox, k) /\ last' = Boot
+  /\ UNCHANGED <<pc, work, band, online>>
+
+First == CHOOSE i \in Ready : \A j \in Ready : i <= j
+RemoveFirst ==
+  inbox' = SubSeq(inbox, 1, First-1) \o SubSeq(inbox, First+1, Len(inbox))
+
+Replay ==
+  /\ ~Committed /\ RemoveFirst
+  /\ \E i \in Choices[pc] :
+       /\ Rows[i].caller = inbox[First]
+       /\ Apply(i, 0)
+
+Ignore ==
+  /\ ~Committed /\ inbox[First] \notin Now.handles /\ RemoveFirst
+  /\ last' = Boot /\ UNCHANGED <<pc, work, band, online>>
+
 Caller ==
+  /\ Committed
   /\ online
   /\ \E i \in Choices[pc] :
        /\ ~Rows[i].timer /\ ~Rows[i].resumes /\ Rows[i].reply = 0 /\ Publish(i, 0)
@@ -95,6 +128,7 @@ Caller ==
 \* A local wait is durable. It needs no transport claim or lease. The
 \* ordinary schedule allows the worker to leave it waiting forever.
 Answer ==
+  /\ Committed
   /\ online /\ Now.waiting
   /\ \E i \in Choices[pc] : Rows[i].resumes /\ Publish(i, 0)
 
@@ -105,6 +139,7 @@ Alarm ==
 \* Choice of a service result is unconstrained. Recovery before handoff
 \* can also give UncertainCrash. No fairness requirement selects success.
 Settle(op) ==
+  /\ Committed
   /\ online
   /\ \E i \in Choices[pc] :
        LET r == Rows[i] IN
@@ -118,10 +153,13 @@ Settle(op) ==
 Next ==
   \/ Tick \/ Regress \/ Crash \/ Reopen \/ Caller \/ Alarm \/ Claim \/ Answer
   \/ \E op \in Ops : Reclaim(op) \/ Handoff(op) \/ Settle(op)
+  \/ \E k \in DOMAIN Deferred : Defer(k)
+  \/ Replay \/ Ignore
   \/ UNCHANGED vars
 
 Aligned ==
-  /\ pc \in DOMAIN Cells
+  /\ pc \in DOMAIN Cells /\ Len(inbox) <= Capacity
+  /\ (~Committed => online)
   /\ \A k \in DOMAIN Operations : Now.live[k] = Cardinality(Slots(k) \ At(Idle))
   /\ (band # Before => Now.armed)
   /\ (~online => At(Handed) = {} /\ At(Reserved) = {})
@@ -130,7 +168,8 @@ Fair ==
   /\ WF_vars(Tick) /\ WF_vars(Reopen) /\ WF_vars(Claim) /\ WF_vars(Alarm)
   /\ \A op \in Ops : WF_vars(Reclaim(op)) /\ WF_vars(Handoff(op)) /\ WF_vars(Settle(op))
 
-Spec == Init /\ [][Next]_vars /\ Fair
+\* Only completed transactions supply decision histories.
+Spec == Init /\ [][Next]_vars /\ Fair /\ []<>Committed
 WithAnswers == Spec /\ WF_vars(Answer)
 StableHost == <>[]online
 Terminates == StableHost => <>Now.done

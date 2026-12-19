@@ -155,7 +155,7 @@ export function matchHistory(unit,g,run) {
               (!recovery || abandonedAt(s,slot))) consider(e.to,p,slot);
             continue;
           }
-          if (/^(Alarm|Caller|Answer|Settle|Next)/.test(e.action) || e.action === "Crash" && !recovery) continue;
+          if (/^(Alarm|Caller|Answer|Settle|Next|Defer|Ignore|Replay)/.test(e.action) || e.action === "Crash" && !recovery) continue;
           if (!seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
         }
       }

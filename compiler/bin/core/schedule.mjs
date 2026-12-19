@@ -4,12 +4,16 @@
 import { requireThat,same } from "../model/load.mjs";
 import { cell } from "./finite.mjs";
 
-export const key = ({pc,work,band,online,last})=>JSON.stringify([pc,work,band,online,last]);
+export const key = ({pc,work,band,online,last,inbox=[]})=>JSON.stringify([pc,work,band,online,last,inbox]);
 const idle = 0, pending = 1, reserved = 2, sent = 3, abandoned = 4;
 export const abandonedAt = (s,i)=>s.work[i] === abandoned;
 
-export function schedule(table,{ordered=false}={}) {
+export function schedule(table,{ordered=false,fifo=0}={}) {
   const {shape,moves} = table;
+  requireThat(Number.isSafeInteger(fifo) && fifo >= 0 && fifo <= 4,"Invalid FIFO bound");
+  const kinds = [...new Set(shape.deferred.map(([,event])=>event))];
+  const defers = (tag,n)=>shape.deferred.some(([at,event])=>at === tag && kinds[n-1] === event);
+  const handles = (tag,n)=>shape.handlers?.some(([at,event])=>at === tag && kinds[n-1] === event);
   const cells = [null,...table.states.map((_,i)=>cell(table,i+1))];
   const slots = shape.operations.flatMap(o=>Array.from({length:shape.capacities[o.operation]},
     (_,i)=>({...o,ordinal:i+1})));
@@ -62,7 +66,7 @@ export function schedule(table,{ordered=false}={}) {
     const issued = m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
     requireThat(same(issued.sort(),fresh.sort()),"Wrong active calls at "+m.edge);
     return {pc:m.to,work,band:m.entered || !cells[m.to].armed ? 0 : s.band,
-      online:true,last:[index,s?.band ?? 0]};
+      online:true,last:[index,s?.band ?? 0],inbox:s?.inbox ?? []};
   }
   for (const init of decisions[0]) starts.add(intern(commit(null,init)));
   requireThat(starts.size,"Missing starting states");
@@ -77,12 +81,26 @@ export function schedule(table,{ordered=false}={}) {
       requireThat(++count < 300000,"Schedule edge budget exceeded");
     }
     add("Next",s); // explicit stuttering
+    // While a transaction is in progress, the oldest input which
+    // this state can consume is the only possible next decision.
+    // A stay preserves the skipped prefix. An entry scans it again.
+    const head = here.terminal ? -1 : s.inbox.findIndex(n=>!defers(here.tag,n));
+    if (head >= 0) {
+      s.provisional = true;
+      const inbox = s.inbox.toSpliced(head,1), n = s.inbox[head];
+      if (!handles(here.tag,n)) add("Ignore",{inbox});
+      else for (const choice of decisions[pc]) if (choice.m.event === kinds[n-1])
+        add("Replay",{...commit(s,choice),inbox});
+      continue;
+    }
     if (here.armed && band < 2) add("Tick",{band:band+1});
     if (!ordered && here.armed && band > 0) add("Regress",{band:band-1});
     if (!online) {
       add("Reopen",{online:true});
       continue;
     }
+    if (s.inbox.length < fifo) for (let n=1;n<=kinds.length;n++) if (defers(here.tag,n))
+      add(`Defer(${n})`,{inbox:[...s.inbox,n]});
     if (!here.terminal) add("Crash",{online:false,work:work.map(w=>[reserved,sent].includes(w) ? abandoned : w)});
     if (recovered && !due && work.includes(pending)) add("Claim",{work:work.map(w=>w === pending ? reserved : w)});
     for (const [i,w] of work.entries()) {
@@ -114,7 +132,7 @@ export function schedule(table,{ordered=false}={}) {
       add(action,commit(s,choice));
     }
   }
-  return {table,cells,operations,labels,states,seen,starts,edges,count,ordered};
+  return {table,cells,operations,labels,states,seen,starts,edges,count,ordered,fifo,kinds};
 }
 
 export function describeState(g,index) {
@@ -123,6 +141,7 @@ export function describeState(g,index) {
   const calls = Object.fromEntries(s.work.flatMap((w,i)=>w ?
     [[g.labels[i],["idle","pending","reserved","handed","abandoned"][w]]] : []));
   return {state:c.tag,calls,online:s.online,tickets:c.tickets,counts:c.counts,...(c.waiting && {waiting:g.table.shape.local.operation}),
+    ...(g.fifo && {inbox:s.inbox.map(n=>g.kinds[n-1]),committed:!s.provisional}),
     ...(c.armed && {timer:["before","due","after"][s.band]}),
     ...(m && {event:m.event ?? "init",line:m.line,edge:m.edge,at:s.last[1]})};
 }

@@ -986,3 +986,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 914. [Can the schedule explain an actual run?](2026-12-19-following-one-history.md) Matching a different path through the graph preserves a discrepancy with the chosen loop.
 915. [What did the caller actually ask for?](2026-12-19-a-local-answer-has-a-subject.md) A correct receipt can describe a mistakenly queued request. A second search also needs to satisfy the original admission conditions.
 916. [Which end promised an answer?](2026-12-19-which-end-promised-an-answer.md) A local caller can depend on a fair answer even when its own worker admits indefinite delay.
+917. [When does the outside world see WaitingApproval?](2026-12-19-between-decisions-and-commits.md) TLC and the graph check disagree with treating every successful decision as a separate commit.

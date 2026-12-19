@@ -18,16 +18,16 @@ import { compareGraph,counterexample } from "./tlc-graph.mjs";
 
 export function interpret(g,property,log,status,dot) {
   const result = tlcSummary(log,status);
-  const states = g.states.length;
   const count = log.match(/Checking temporal properties for the complete state space with ([\d,]+) total distinct states/);
   const complete = log.includes("Finished checking temporal properties") &&
-    log.includes("0 states left on queue.") && Number(count?.[1].replaceAll(",","")) === states;
+    log.includes("0 states left on queue.") && Number(count?.[1].replaceAll(",","")) === result.states;
   const violation = status === 13 && log.includes("Error: Temporal property "+property.name+" was violated.") &&
     log.includes("Error: The following behavior constitutes a counter-example:") &&
     (log.match(/^Error:/gm) ?? []).length === 2;
-  requireThat(complete && states === result.states && (result.success || violation),
+  requireThat(complete && (result.success || violation),
     "Incomplete temporal run for "+property.key+"\n"+log.slice(-420));
   const graph = compareGraph(g,dot);
+  requireThat(graph.nodes === result.states,"Different TLC state count");
   const r = response(g,property);
   requireThat(r.counterexample === violation,"Temporal verdict disagreement for "+property.key);
   const cycle = violation ? counterexample(g,property,log) : {};
@@ -47,7 +47,7 @@ export function checkModel(g,source,out) {
     const module = archive("Core.tla",source);
     writeFileSync(join(dir,module.file),source);
     let version,graph;
-    const results = [], tasks = properties(g.table);
+    const results = [], tasks = properties(g.table,g.fifo);
     requireThat(tasks.length <= 24,"Too many temporal claims");
     for (const property of tasks) {
       const label = (property.assumeAnswer ? "Fair_" : "")+property.name;
@@ -78,23 +78,24 @@ export function checkModel(g,source,out) {
   }
 }
 
-async function checkRound(unit,ordered,root,directory,prior,separator) {
+async function checkRound(unit,options,root,directory,prior,separator) {
   const out = root && join(root,directory);
   if (out) mkdirSync(out,{mode:0o700});
   const {table,proof,digest} = await finite(unit,out,{splits:separator?.splits});
   if (out) writeFileSync(join(out,"table.json"),JSON.stringify(table),{flag:"wx"});
   const comparison = prior && refinement(prior.table,table,separator.rows);
-  const graph = schedule(table,{ordered});
-  const tlc = checkModel(graph,render(table,{ordered}),out);
+  const graph = schedule(table,options);
+  const tlc = checkModel(graph,render(table,options),out);
   const projection = {digest,proof,states:table.states.length,rows:table.moves.length,
     overflowAfter:table.shape.counts,unsupported:table.shape.gaps};
   return {graph,out,report:{directory,projection,comparison,...tlc}};
 }
 
-export async function temporal(unit,parent,{ordered=false,peer}={}) {
+export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
   const root = parent && join(parent,"temporal");
   const prior = [];
-  let round = await checkRound(unit,ordered,root,".");
+  const options = {ordered,fifo};
+  let round = await checkRound(unit,options,root,".");
   for (let i=1;i<=3;i++) {
     const {graph,out,report} = round;
     const attempts = propose(unit,graph,report.results,out);
@@ -102,15 +103,16 @@ export async function temporal(unit,parent,{ordered=false,peer}={}) {
     const separator = attempts.find(a=>a.splits);
     if (!separator) break;
     prior.push(report);
-    round = await checkRound(unit,ordered,root,"pass-"+i,graph,separator);
+    round = await checkRound(unit,options,root,"pass-"+i,graph,separator);
   }
   const {graph,out,report} = round;
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
-    local:graph.table.shape.local,
+    local:graph.table.shape.local,fifo,
     time:ordered ? "monotone samples" : "clock may regress",operations:graph.labels,capacities:graph.table.shape.capacities,
     limits:["Certified slots for live requests. Payload correlation among siblings can be abstracted.",
-      "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",
+      fifo ? "Up to "+fifo+" queued caller inputs. Keep replay order and multiplicity. Payloads are abstracted until replay." :
+        "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",
       "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],

@@ -28,7 +28,7 @@ export function decisions(g,path) {
   const result = [], live = g.operations.map(()=>null);
   let sent = 0;
   for (const {action,to,from} of path) {
-    if (!/^(Init|Alarm|Caller|Answer|Settle\(\d+\))$/.test(action)) continue;
+    if (!/^(Init|Alarm|Caller|Answer|Replay|Settle\(\d+\))$/.test(action)) continue;
     const [index,band] = g.states[to].last;
     const m = g.table.moves[index-1];
     const timer = g.table.shape.timers.find(t=>t.state === m.origin);

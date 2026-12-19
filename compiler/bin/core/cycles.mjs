@@ -74,6 +74,10 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
       row.reason = "missing executable or caller";
       continue;
     }
+    if (result.trace.some(s=>/^(Defer|Ignore|Replay)/.test(s.next))) {
+      row.reason = "requires replay of a deferred transaction";
+      continue;
+    }
     if (unit.report.role === "task") { row.reason = "a local return needs its linked worker"; continue; }
     if (result.trace.some(s=>s.next === "Regress")) { row.reason = "requires clock regression"; continue; }
     if (count*result.trace.length > 8192) { row.reason = "model path budget"; continue; }
