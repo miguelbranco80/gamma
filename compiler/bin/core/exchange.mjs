@@ -2,6 +2,7 @@
 // predicate is a question. It never changes the decision's guard.
 import { and } from "../model/induction-logic.mjs";
 import { requireThat, wireKey } from "../model/load.mjs";
+import { present } from "./text.mjs";
 import { collect } from "./observe.mjs";
 
 export function project(values,source,target) {
@@ -54,7 +55,7 @@ export function guards(entry,scope="send") {
   function check(when,values,strings,fresh,available="true") {
     if (!p) return descriptions.map(d=>({id:d.id,when,good:null}));
     const bind = apply(p,values,strings,fresh);
-    const prior = reply ? [p.request] : [];
+    const prior = reply ? [present(p),p.request] : [present(p)];
     return p.rules.map(({safe,accepts},i)=>{
       const condition = and([when,bind(and(prior))]);
       const success = and([safe,accepts]);

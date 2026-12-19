@@ -24,6 +24,8 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   const [u] = r.subjects;
   assert.equal(u.questions.filter(q=>q.kind==="invariant" && q.status==="proved").length,12);
   assert.equal(u.questions.filter(q=>q.kind==="witness" && q.status==="reached").length,5);
+  assert.equal(u.questions.filter(q=>q.kind==="enforce" && q.status==="proved").length,6);
+  assert.ok(u.questions.some(q=>q.status==="conditional" && q.text));
   const fifth = u.questions.find(q=>q.label==="fifth_payment_request");
   const observed = u.traces[fifth.executions[0].trace];
   assert.equal(observed.counts["Bank.bank_payout"],5);

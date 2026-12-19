@@ -91,12 +91,12 @@ function unroll(model,question,length,dist,options,initial) {
   for (const [tag,state] of states) for (const [key,type] of Object.entries(fields(state)))
     slots.set(tag+"/"+key,{ id:"slot"+slots.size+"_", type:sort(type) });
   const slot = (tag,key,i) => slots.get(tag+"/"+key).id+i;
-  let body = "", variables = [];
+  let body = model.shared, variables = [];
   for (let i=0; i<=length; i++) {
     body += declare(control(i)) + declare(armed(i)) + declare(time(i));
     if (i === length) break;
     for (const {id,type} of slots.values()) body += declare(id+i,type);
-    body += at(header,i);
+    body += at(header.slice(model.shared.length),i);
   }
   const strings = [...plan.strings];
   body += constrain(nodes[0].h,initial,strings);

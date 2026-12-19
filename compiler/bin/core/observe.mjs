@@ -68,6 +68,7 @@ export function issues(graph,operation,windowMs) {
   function facts(state) {
     const guesses = [true,false].map(b=>({ a:seen,op:"==",b }));
     for (const [key,type] of Object.entries(shape)) {
+      if (type === "String") guesses.push(...graph.words.candidates(first(key),v=>v[seen]));
       for (const [field,t] of Object.entries({ ...graph.plan.context,...fields(state) })) {
         if (t !== type || field.includes("#")) continue;
         const a = first(key);

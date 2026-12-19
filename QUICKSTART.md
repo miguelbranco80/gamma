@@ -408,6 +408,8 @@ For an invariant called `limit` and a witness called `last_try` in an existing c
 gamma verify file.gamma --core --require Inv_limit --require Reach_last_try
 ```
 
+A stored key built with `"item/" + id` can prove the same comparison on a later send. The first construction still needs enough room for that prefix.
+
 Use `--core --json` to see the individual checks. `--core --require calculations` requires unconditional coverage of the listed calculation sites. For a local worker add `--peer caller.gamma`. Keep the ordinary `gamma verify` command for TLC.
 
 ---

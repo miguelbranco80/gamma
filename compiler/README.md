@@ -1100,6 +1100,8 @@ The [inventory](bin/core/analysis.mjs) starts with all listed scalar evaluation 
 
 Use `--out NEW_DIR` to keep `report.json`, the SMT queries with expected replies and the generated replay inputs. The directory must be new. For example, `z3 payout-core/induction.smt2` should return one `unsat` per transition. Check the query digest and all replies against the report. The [archive test](../04-bench/automatic/core-gate.test.mjs) does this mechanically. Archives can include program literals and synthetic payloads. Review before sharing.
 
+Two occurrences of the same text construction denote the same result when their inputs agree. A [saved join](../04-bench/automatic/core-text.test.mjs) can establish an exchange rule on a later retry. The proof still reports a separate size condition at the first construction. Reordering or regrouping pieces can leave equality open.
+
 The scope starts at fresh launch. Run the ordinary verifier separately for TLC, outcomes and Lean requirements. Keep migration checks, host contracts, recipient audits and recovery tests. See [the design and its controls](../03-designs/verification-core/README.md).
 
 ## Checking a contract

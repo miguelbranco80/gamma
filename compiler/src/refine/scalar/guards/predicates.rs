@@ -22,17 +22,19 @@ fn predicate(p: &Program, operation: &str, tag: Option<&str>) -> Check<String> {
         seen: BTreeSet::new(),
     }
     .admission(operation, tag, source)?;
-    ensure(
-        q.text_joins.is_empty(),
-        "String joins in exchange rules need a shared text interpretation",
-    )?;
+    let joins = q
+        .text_joins
+        .iter()
+        .map(|terms| format!("[{}]", json::strings(terms)))
+        .collect::<Vec<_>>()
+        .join(",");
     let bindings = q.bindings.ok_or("Lost exchange bindings")?;
     ensure(
         bindings.len() <= 2048,
         "Exchange expression budget exceeded",
     )?;
     Ok(format!(
-        r#"{{"inputs":[{}],"bindings":[{}],"strings":[{}],"request":{},"answer":{},"typed":{},"rules":[{}],"queue":{}}}"#,
+        r#"{{"inputs":[{}],"bindings":[{}],"strings":[{}],"joins":[{joins}],"request":{},"answer":{},"typed":{},"rules":[{}],"queue":{}}}"#,
         q.variables.join(","),
         bindings.join(","),
         json::strings(&q.strings),

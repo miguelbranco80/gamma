@@ -5,6 +5,7 @@ import { and, or, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
 import { relationCandidates } from "../model/induction.mjs";
 import { requireThat } from "../model/load.mjs";
 import { world } from "./world.mjs";
+import { declarations,words } from "./text.mjs";
 
 export const not = x => "(not " + x + ")";
 export const eq = (a,b) => "(= " + a + " " + b + ")";
@@ -55,7 +56,7 @@ export function attempts(plan) {
     }
   }
   requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
-  return { plan, nodes, edges, sites, states, world:world(plan) };
+  return { plan, nodes, edges, sites, states, world:world(plan), words:words(plan) };
 }
 
 // A conditional field need only agree when every enclosing constructor
@@ -95,7 +96,7 @@ function hypotheses(plan, state, observer) {
 // become fresh unknowns. No register or question can disable an edge.
 export function product(graph, observer = {}) {
   const { plan } = graph;
-  let header = plan.smt, next = 0;
+  let header = declarations + plan.smt + graph.words.definitions, next = 0;
   function fresh(type) {
     const name = "aux" + next++;
     header += `(declare-const ${name} ${sort(type)})\n`;
@@ -113,7 +114,7 @@ export function product(graph, observer = {}) {
   const states = new Map(), derived = new Map();
   for (const s of plan.states) {
     const tests = new Map();
-    const facts = hypotheses(plan,s,observer).concat(runtime.facts(s)).map(f => {
+    const facts = hypotheses(plan,s,observer).concat(runtime.facts(s),graph.words.facts(s)).map(f => {
       if (!f.test) return f;
       const a = "?" + f.name;
       requireThat(!tests.has(a), "Duplicate predicate " + a);
@@ -144,5 +145,5 @@ export function product(graph, observer = {}) {
     }
     return { ...edge, guard:and([enabled.get(edge.node),edge.guard]), pre, post: extend(r.to,post), observations };
   });
-  return { graph, header, states, inputs, steps, enabled, before, registers: Object.keys(before) };
+  return { graph, header, shared:declarations, states, inputs, steps, enabled, before, registers: Object.keys(before) };
 }
