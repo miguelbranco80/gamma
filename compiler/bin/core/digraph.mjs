@@ -7,8 +7,9 @@ export function reverse(edges) {
 // Kosaraju with explicit stacks so a long finite path cannot exhaust
 // the JS call stack. Yield the components of the induced
 // graph in topological order, from sources to sinks.
-export function* components(edges,back,allowed) {
-  const unseen = new Set(edges.keys().filter(allowed));
+export function* components(edges,back,allowed,subset=edges.keys()) {
+  const unseen = new Set();
+  for (const i of subset) if (allowed(i)) unseen.add(i);
   const order = [];
   for (const root of unseen) {
     const stack = [[root,0]];
