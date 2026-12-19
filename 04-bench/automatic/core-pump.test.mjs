@@ -11,7 +11,7 @@ import { account } from "../../compiler/bin/core/transport.mjs";
 import { correspondenceFailures,review } from "../../compiler/bin/core/review.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { target } from "../../compiler/bin/core/routes.mjs";
-import { replay,budget } from "../../compiler/bin/core/replay.mjs";
+import { replay,budget,matches } from "../../compiler/bin/core/replay.mjs";
 import { gamma } from "./choice-cases.mjs";
 
 async function orders() {
@@ -156,4 +156,46 @@ test("loop search keeps the original disagreement and reports the alternative hi
     assert.equal(cycle.correspondence.decisions,cycle.decisions+1);
     assert.ok(report.failures.some(f=>f.id === "model/termination" && f.reason === "counterexample"));
   }
+});
+
+test("the actual handoff order must fit the same Payout path, including work after the final decision",async()=>{
+  const app = join(import.meta.dirname,"../exp2-payout");
+  const u = structural(gamma,join(app,"payout.gamma"),{policy:join(app,"payout.policy"),
+    fixed:["Bank.bank_payout=6d"]});
+  prepare(u);
+  certify(u);
+  await bind(gamma,u);
+  const {table} = await finite(u), graph = schedule(table,{ordered:true});
+  const q = u.qs.find(x=>x.label === "fifth_payment_request");
+  const r = await replay(u.p,u.model,q,x=>matches(u.p,q,x),{...budget,cuts:true});
+  assert.ok(r.observed,r.gaps.join(", "));
+  const run = r.observed, {work,calls} = run.transport;
+  const ok = matchHistory(u,graph,run);
+  assert.equal(ok.status,"matched",ok.reason);
+  assert.deepEqual(calls.slice(0,2).map(c=>c.kind),["Checks.run_budget","Checks.run_compliance"]);
+  const [a,b] = calls.slice(0,2).map(c=>"Handoff("+(graph.operations.indexOf(c.kind)+1)+")");
+  assert.deepEqual(ok.work.slice(0,3).map(s=>s.action),["Claim",a,b]);
+  assert.equal(work[0].requests.length,2);
+  assert.equal(ok.work.filter(x=>x.action === "Reopen").length,run.reboots.length);
+  // Leave the reverse order available. Neither the set of calls nor
+  // the decisions alone distinguish that path from the real one.
+  const other = graph.edges.map(edges=>edges.some(e=>e.action === b) ? edges.filter(e=>e.action !== a) : edges);
+  const failure = matchHistory(u,{...graph,edges:other},run);
+  assert.equal(failure.status,"mismatch");
+  assert.equal(failure.decision,1);
+  assert.match(failure.reason,/Handoff/);
+  const split = structuredClone(run);
+  const claim = split.transport.work[0];
+  split.transport.work.splice(1,0,{...claim,requests:claim.requests.splice(1)});
+  assert.match(matchHistory(u,graph,split).reason,/Claim/);
+  const last = run.checkpoints.at(-1).current.version;
+  assert.equal(ok.work.at(-1).after,last);
+  assert.match(ok.work.at(-1).action,/Handoff/);
+  const inverted = structuredClone(run);
+  for (const list of [inverted.transport.work,inverted.transport.changes])
+    list.splice(-2,2,list.at(-1),list.at(-2));
+  const after = matchHistory(u,graph,inverted);
+  assert.equal(after.status,"mismatch");
+  assert.equal(after.decision,run.history.length);
+  assert.match(after.reason,/Handoff/);
 });

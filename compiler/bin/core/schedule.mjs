@@ -6,6 +6,7 @@ import { cell } from "./finite.mjs";
 
 export const key = ({pc,work,band,online,last,inbox=[]})=>JSON.stringify([pc,work,band,online,last,inbox]);
 const idle = 0, pending = 1, reserved = 2, sent = 3, abandoned = 4;
+export const pendingAt = (s,i)=>s.work[i] === pending;
 export const abandonedAt = (s,i)=>s.work[i] === abandoned;
 
 export function schedule(table,{ordered=false,fifo=0,freshOnly=[]}={}) {

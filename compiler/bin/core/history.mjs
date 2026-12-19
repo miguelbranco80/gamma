@@ -4,7 +4,8 @@
 import { requireThat,same } from "../model/load.mjs";
 import { observation } from "./replay.mjs";
 import { checkWait,waitObservation } from "./local-history.mjs";
-import { abandonedAt } from "./schedule.mjs";
+import { workByRevision } from "./outbox.mjs";
+import { abandonedAt,pendingAt } from "./schedule.mjs";
 
 const issued = m=>m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
 const sorted = values=>values.toSorted();
@@ -125,12 +126,69 @@ function assign(g,state,x,cut,prior,retired) {
   return ids;
 }
 
+// Only movement of the clock is invisible. A scheduler must account
+// for all reservations, adapter entries and restarts in the order seen.
+function *destinations(g,start,stats,action,band) {
+  const queue = [start], seen = new Set(queue);
+  for (const at of queue) {
+    if (++stats.checked > 100000) { stats.open = true; return; }
+    const s = g.states[at];
+    for (const e of g.edges[at]) {
+      if (e.action === action && (band === undefined || band === s.band)) yield {s,to:e.to};
+      if (["Tick","Regress"].includes(e.action) && !seen.has(e.to)) {
+        seen.add(e.to);
+        queue.push(e.to);
+      }
+    }
+  }
+}
+
+function observedBand(timer,atMs) {
+  if (atMs === undefined) return;
+  return !timer || atMs < timer.due ? 0 : atMs === timer.due ? 1 : 2;
+}
+
+function advanceWork(g,positions,item,timer,stats) {
+  const {type,requests,after,atMs} = item;
+  const actions = type === "Restart" ? ["Crash","Reopen"] : [type];
+  for (const label of actions) {
+    const next = new Map();
+    for (const p of positions) {
+      let action = label;
+      if (label === "Claim") {
+        const pending = p.ids.filter((id,i)=>pendingAt(g.states[p.vertex],i));
+        if (!same(sorted(pending),sorted(requests.map(c=>c.attemptId)))) continue;
+      } else if (label === "Handoff" || label === "Reclaim") {
+        const slot = p.ids.indexOf(requests[0].attemptId);
+        if (slot < 0) continue;
+        action += "("+(slot+1)+")";
+      }
+      for (const {to} of destinations(g,p.vertex,stats,action,observedBand(timer,atMs)))
+        next.set([to,...p.ids].join("/"),{...p,vertex:to,work:[...p.work,{after,action}]});
+    }
+    positions = [...next.values()];
+  }
+  return positions;
+}
+
 export function matchHistory(unit,g,run) {
   const history = committedHistory(run);
   if (!history.length) return {status:"empty",decisions:0};
   let positions = [];
   const inbox = [];
-  let checked = 0;
+  const stats = {checked:0};
+  let groups;
+  try { groups = workByRevision(run.transport); }
+  catch (e) { return {status:"mismatch",decision:1,reason:e.message}; }
+  function following(cut,decision) {
+    const v = cut.current.version;
+    for (const item of groups.get(v) ?? []) {
+      positions = advanceWork(g,positions,item,active(cut),stats);
+      if (stats.open) return {status:"open",decision,reason:"matching budget"};
+      if (!positions.length) return {status:"mismatch",decision,reason:"no matching "+item.type+" after revision "+v};
+    }
+    groups.delete(v);
+  }
   for (const [n,h] of history.entries()) {
     const {input} = h, event = input.event;
     const cut = run.checkpoints[n], prev = run.checkpoints[n-1];
@@ -161,6 +219,8 @@ export function matchHistory(unit,g,run) {
         Object.hasOwn(unit.p.machine.source.states[state].on,event.kind) ||
         !same(cut,{...prev,current:{...prev.current,version:prev.current.version+1}}))
         return fail("changed ignored input");
+      const problem = following(cut,n+1);
+      if (problem) return problem;
       continue;
     }
     if (g.table.shape.local) {
@@ -180,7 +240,7 @@ export function matchHistory(unit,g,run) {
       if (!plan || current.due !== input.atMs+plan.delayMs || current.name !== plan.event)
         return fail("wrong scheduled alarm");
     }
-    const band = !timer || input.atMs < timer.due ? 0 : input.atMs === timer.due ? 1 : 2;
+    const band = observedBand(timer,input.atMs);
     if (event?.timerId && (!timer || timer.timerId !== event.timerId || timer.name !== event.kind ||
       timer.due !== event.payload.at || !band)) return fail("wrong alarm identity or deadline");
     function consider(vertex,p,retired) {
@@ -190,7 +250,7 @@ export function matchHistory(unit,g,run) {
       if (gap) { rejected.add(gap); return; }
       const ids = assign(g,s,x,cut,p?.ids,retired);
       if (!ids) { rejected.add("attempt retirement"); return; }
-      next.set([vertex,...ids].join("/"),{vertex,ids,rows:[...(p?.rows ?? []),row]});
+      next.set([vertex,...ids].join("/"),{vertex,ids,rows:[...(p?.rows ?? []),row],work:p?.work ?? []});
     }
     if (!n) for (const v of g.starts) consider(v);
     else for (const p of positions) {
@@ -205,25 +265,19 @@ export function matchHistory(unit,g,run) {
         if (start === undefined) break;
       }
       if (start === undefined) { rejected.add("missing deferral"); continue; }
-      const queue = [start], seen = new Set(queue);
-      for (const at of queue) {
-        const s = g.states[at];
-        if (++checked > 100000) return {status:"open",decision:n+1,reason:"matching budget"};
-        for (const e of g.edges[at]) {
-          if (e.action === action) {
-            if (s.band === band && g.table.moves[g.states[e.to].last[0]-1].event === event.kind &&
-              (!recovery || abandonedAt(s,slot))) consider(e.to,p,slot);
-            continue;
-          }
-          if (/^(Alarm|Caller|Answer|Settle|Next|Defer|Ignore|Replay)/.test(e.action) || e.action === "Crash" && !recovery) continue;
-          if (!seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
-        }
-      }
+      for (const {s,to} of destinations(g,start,stats,action,band))
+        if (g.table.moves[g.states[to].last[0]-1].event === event.kind &&
+            (!recovery || abandonedAt(s,slot))) consider(to,p,slot);
+      if (stats.open) return {status:"open",decision:n+1,reason:"matching budget"};
     }
     if (!next.size) return fail([...rejected].join(", ") || "no compatible scheduler transition");
     positions = [...next.values()];
+    const problem = following(cut,n+1);
+    if (problem) return problem;
   }
+  if (groups.size) return {status:"mismatch",decision:history.length,reason:"unmatched worker revision"};
   if (!same(inbox,run.remainingInbox ?? []) || inbox.length && !unit.p.machine.terminalTags.has(run.state.tag))
     return {status:"mismatch",decision:history.length,reason:"different remaining queue"};
-  return {status:"matched",decisions:history.length,rows:positions[0].rows,compatible:positions.length,checked};
+  return {status:"matched",decisions:history.length,rows:positions[0].rows,work:positions[0].work,
+    compatible:positions.length,checked:stats.checked};
 }
