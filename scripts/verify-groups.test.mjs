@@ -84,7 +84,9 @@ test("the release gate independently pins command maxima on both sides of a loca
   assert.equal(calls.length,4);
   for (const [i,expected] of [
     [0,["peak/Bank.bank_payout/5"]],
-    [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1","joint/flush","joint/Live_resolve_post"]]
+    [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1","joint/flush","joint/Live_resolve_post",
+      "ticket/Storage.watch/repeat","ticket/Storage.watch/sent.batch",
+      "ticket/Storage.watch/sent.item.posting","ticket/Storage.watch/sent.item.payment.operation"]]
   ]) {
     const run = calls[i], check = calls[i+1];
     assert.equal(run.includes("--joint"),i === 2);
