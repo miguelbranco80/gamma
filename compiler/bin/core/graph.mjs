@@ -4,6 +4,7 @@ import { checkEffects } from "../model/decision-coverage.mjs";
 import { and, or, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
 import { relationCandidates } from "../model/induction.mjs";
 import { requireThat } from "../model/load.mjs";
+import { delivery } from "./delivery.mjs";
 import { world } from "./world.mjs";
 import { declarations,words } from "./text.mjs";
 
@@ -74,7 +75,7 @@ export function active(vars, field) {
   return and(tests);
 }
 
-function hypotheses(plan, state, observer) {
+function hypotheses(plan, state, observer, input) {
   const values = [...new Set([0,1,...plan.constants.slice(0,16).flatMap(n => [n,n-1,n+1])])]
     .filter(Number.isSafeInteger);
   const guesses = relationCandidates(plan.context,state.shape,[],values);
@@ -88,7 +89,7 @@ function hypotheses(plan, state, observer) {
     if (tagSlot(a) && a.indexOf("#") === a.lastIndexOf("#"))
       for (const b of [true,false]) guesses.push({ a,op:"==",b });
   }
-  return guesses.concat(observer.facts?.(state) ?? []);
+  return guesses.concat(observer.facts?.(state) ?? [],input.facts(state,values));
 }
 
 // A passive observer has typed registers, an initial value, a total update
@@ -103,10 +104,11 @@ export function product(graph, observer = {}) {
     return name;
   }
   const before = {}, initial = {}, registerTypes = {};
-  const runtime = graph.world;
+  const runtime = graph.world, input = delivery(graph);
+  const system = {...runtime.registers,...input.registers};
   for (const k of Object.keys(observer.registers ?? {}))
-    requireThat(!Object.hasOwn(runtime.registers,k),"Observer overwrote a runtime register");
-  for (const [k, reg] of Object.entries({ ...runtime.registers,...observer.registers })) {
+    requireThat(!Object.hasOwn(system,k),"Observer overwrote a runtime register");
+  for (const [k, reg] of Object.entries({ ...system,...observer.registers })) {
     requireThat(k.startsWith("@"), "Observer field collides with a program field");
     registerTypes[k] = reg.type;
     before[k] = fresh(reg.type);
@@ -115,7 +117,7 @@ export function product(graph, observer = {}) {
   const states = new Map(), derived = new Map();
   for (const s of plan.states) {
     const tests = new Map();
-    const facts = hypotheses(plan,s,observer).concat(runtime.facts(s),graph.words.facts(s)).map(f => {
+    const facts = hypotheses(plan,s,observer,input).concat(runtime.facts(s),graph.words.facts(s)).map(f => {
       if (!f.test) return f;
       const a = "?" + f.name;
       requireThat(!tests.has(a), "Duplicate predicate " + a);
@@ -131,14 +133,19 @@ export function product(graph, observer = {}) {
   }
   const inputs = new Map(graph.nodes.map(n =>
     [n, extend(n.h.from, { ...n.h.vars, ...(n.h.from === null ? initial : before) })]));
-  const enabled = new Map(graph.nodes.map(n => [n, runtime.enabled(n.h,inputs.get(n))]));
+  const enabled = new Map(graph.nodes.map(n => {
+    const pre = inputs.get(n);
+    const live = runtime.enabled(n.h,pre);
+    const accepted = input.accepted(n.h,pre,fresh);
+    return [n,accepted === "true" ? live : and([live,accepted])];
+  }));
   const steps = graph.edges.map(edge => {
     const { h,r } = edge, pre = inputs.get(edge.node);
     const post = {};
     for (const [k,t] of Object.entries(fields(graph.states.get(r.to)))) post[k] = r.updates[k] ?? fresh(t);
     for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
     for (const k of Object.keys(before)) post[k] = pre[k];
-    Object.assign(post, runtime.move(edge,pre));
+    Object.assign(post, runtime.move(edge,pre),input.move(edge,pre,fresh));
     const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh, Object.freeze({ ...post })) ?? {};
     for (const [k,value] of Object.entries(updates)) {
       requireThat(Object.hasOwn(observer.registers,k) && typeof value === "string", "Invalid observer update " + k);
@@ -146,5 +153,5 @@ export function product(graph, observer = {}) {
     }
     return { ...edge, guard:and([enabled.get(edge.node),edge.guard]), pre, post: extend(r.to,post), observations };
   });
-  return { graph, header, shared:declarations, states, inputs, steps, enabled, before, registerTypes, registers: Object.keys(before) };
+  return { graph, header, delivery:input.inputs, shared:declarations, states, inputs, steps, enabled, before, registerTypes, registers: Object.keys(before) };
 }

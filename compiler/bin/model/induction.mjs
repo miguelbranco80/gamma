@@ -115,7 +115,7 @@ function thresholds(plan) {
 
 // Generate candidates without deciding which fields represent counters,
 // limits, payment identities or people. Type bounds alone are omitted.
-function candidates(context, shape, operations, numbers) {
+function candidates(context, shape, operations, numbers, include = saved) {
   const out = [];
   const all = Object.entries({ ...context, ...shape });
   for (const { operation, trigger } of operations) {
@@ -127,7 +127,7 @@ function candidates(context, shape, operations, numbers) {
     }
   }
   for (const [i, [a, type]] of all.entries()) {
-    if (!saved(a)) continue;
+    if (!include(a)) continue;
     if (numeric(type)) {
       for (const n of numbers) {
         if (n > 0 || type !== "Nat") out.push({ a, op: ">=", b: n });

@@ -11,7 +11,10 @@ export function inspect(compiler,file,policy,fixed=[]) {
     ...fixed.flatMap(v=>["--fixed-window",v])];
   const source = execFileSync(compiler,args,{encoding:"utf8",timeout:20000,maxBuffer:16<<20,stdio:"pipe"});
   const { plan:raw,resources,items,exchanges,windows,policy:text,offset } = JSON.parse(source);
-  const plan = prepareSource({ ...raw,resources,exchanges });
+  // Keep the decision's existing IDs and share additional literals
+  // across every incoming and outgoing predicate in a decision.
+  const strings = [...new Set([...raw.strings,...exchanges.entries.flatMap(e=>e.predicate?.strings ?? [])])];
+  const plan = prepareSource({ ...raw,strings,resources,exchanges });
   const declarations = items.map(item => {
     const owner = offset > 0 && item.line > offset;
     return { ...item, origin:owner ? "policy" : "program",line:owner ? item.line - offset : item.line };

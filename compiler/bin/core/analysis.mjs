@@ -39,7 +39,7 @@ function inventory(model,observer) {
     // A caller rule has a separate implication on worker proposals when
     // linked. Here it describes the response of another participant.
     qs.push({id:"exchange/"+operation+"/"+name,label:name,kind:"enforce",operation,reply,quantifier:"every",
-      cases:[],unsupported:e.reason ?? (reply ? "Requires the matching submitted request and environment reply" :
+      cases:[],unsupported:e.reason ?? (reply ? "Checked on receipt. Sender compliance requires separate evidence" :
         "No supported outbound observation for this rule")});
   }
   return questions(model,qs);
@@ -86,7 +86,7 @@ export function certify(unit,out) {
   const model = next.model ?? initial.model;
   const proofs = {induction:initial.proof,...first.proofs};
   for (const [key,proof] of Object.entries(next.proofs ?? {})) proofs["stronger-"+key] = proof;
-  Object.assign(report,{questions:next.rows ?? first.rows,stats:initial.stats,discovery:next.discovery,proofs,
+  Object.assign(report,{questions:next.rows ?? first.rows,delivery:model.delivery,stats:initial.stats,discovery:next.discovery,proofs,
     facts:[...model.states.values()].map(({tag,excluded,facts})=>({tag,excluded,facts:excluded ? [] : facts}))});
   Object.assign(unit,{model,qs:next.qs ?? qs});
 }
