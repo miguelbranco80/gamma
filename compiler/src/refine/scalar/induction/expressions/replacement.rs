@@ -291,6 +291,6 @@ impl Query {
         };
         let first = selected(a, &shape, &before)?;
         let second = selected(b, &shape, &after)?;
-        q.finish(Subject::Migration(tag), vec![after.safe], &first, &second)
+        q.finish(Subject::Migration(tag, &shape), vec![after.safe], &first, &second)
     }
 }

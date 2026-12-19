@@ -93,7 +93,7 @@ export function commitFrames(compiler,old,current,comparison,out) {
       Object.assign(row,{status:"proved",basis:row.symbolic.status === "excluded" ? "unreachable" : "induction"});
     } else {
       row.reason = row.symbolic.reason ?? "The old invariant permits a change";
-      targets.push({row,model,question});
+      targets.push({row,model,question,migration:q});
     }
   }
   return {report,targets};

@@ -48,7 +48,14 @@ function shared(a, b, translate, gaps) {
   return h;
 }
 
-function difference(a, b, x, y, translate, gaps, views) {
+export function destinations(p) {
+  return new Map(p.states.map(s => {
+    const timers = p.timers.filter(t => t.state === s.tag).map(t => [t.event,t.delayMs]);
+    return [s.tag, { ...s,alarms:JSON.stringify(timers) }];
+  }));
+}
+
+export function difference(a, b, x, y, translate, gaps, {views=false,rename=old,includePrivate=true}={}) {
   // Only this search compares hidden slots, guarded by all enclosing
   // constructors below. Keep them out of unconditional scalar facts.
   const projected = s => ({ ...s.shape, ...s.slots });
@@ -63,7 +70,7 @@ function difference(a, b, x, y, translate, gaps, views) {
       if (k.includes("#")) {
         // Inactive payload variables are arbitrary on each side.
         // Ask separately about the tag and only compare live values.
-        diffs.push(and([old(activePayload(prev,[k],"true")),activePayload(next,[k],differs)]));
+        diffs.push(and([rename(activePayload(prev,[k],"true")),activePayload(next,[k],differs)]));
       } else diffs.push(differs);
     }
     return diffs;
@@ -92,16 +99,16 @@ function difference(a, b, x, y, translate, gaps, views) {
         if (x === null || y === null) gaps.add("unknown request timing");
         else if (x === undefined || y === undefined) {
           if (x !== y) changes.push("true");
-        } else changes.push(neq(old(x),y));
+        } else changes.push(neq(rename(x),y));
       }
-      effects.push(neq(old(p.when),q.when));
-      if (changes.length) effects.push(and([old(p.when),q.when,or(changes)]));
+      effects.push(neq(rename(p.when),q.when));
+      if (changes.length) effects.push(and([rename(p.when),q.when,or(changes)]));
     }
   }
   // Private state and route changes are only search hints. Two identical
   // views over different terminal tags need not be distinguishable.
-  const values = fields(a.updates,b.updates,projected(x),projected(y));
   const terminal = x.terminal || y.terminal;
+  const values = terminal || includePrivate ? fields(a.updates,b.updates,projected(x),projected(y)) : [];
   if (a.to !== b.to || a.entered !== b.entered || x.terminal !== y.terminal) values.push("true");
   if (!effects.length && !values.length) return;
   return { rank: effects.length ? 0 : terminal ? 1 : 2, test: or([...effects,...values]) };
@@ -110,11 +117,7 @@ function difference(a, b, x, y, translate, gaps, views) {
 export function product(a,b,explored,gaps,bounds,{views=false}={}) {
   const { strings, translate } = atoms(a.strings,b.strings,bounds.literals);
   const smt = b.smt + old(a.smt);
-  const states = p => new Map(p.states.map(s => {
-    const timers = p.timers.filter(t => t.state === s.tag).map(t => [t.event,t.delayMs]);
-    return [s.tag, { ...s,alarms:JSON.stringify(timers) }];
-  }));
-  const prev = states(a), next = states(b);
+  const prev = destinations(a), next = destinations(b);
   const handlers = [], targets = [], timers = [];
   const work = new Map([[null, [null,null]]]);
   const left = Map.groupBy(a.handlers, h => h.from), right = Map.groupBy(b.handlers, h => h.from);
@@ -129,7 +132,7 @@ export function product(a,b,explored,gaps,bounds,{views=false}={}) {
         if (explored.pairs >= bounds.pairs) { gaps.add("pairs"); break outer; }
         explored.pairs++;
         const when = and([old(u.when),v.when]), to = pair(u.to,v.to);
-        const d = difference(u,v,prev.get(u.to),next.get(v.to),translate,gaps,views);
+        const d = difference(u,v,prev.get(u.to),next.get(v.to),translate,gaps,{views});
         const updates = { ...v.updates,...side(u.updates) };
         size += when.length + h.domain.length + h.valid.length + (d?.test.length ?? 0) + JSON.stringify(updates).length;
         requireThat(size < bounds.bytes, "Source product too large");

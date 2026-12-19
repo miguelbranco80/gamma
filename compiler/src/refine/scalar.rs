@@ -33,7 +33,7 @@ enum Subject<'a> {
     Initial,
     Helper(&'a str),
     Order(&'a str),
-    Migration(&'a str),
+    Migration(&'a str, &'a BTreeMap<String, String>),
     Reaction { label: &'a str, reverse: bool },
 }
 
@@ -489,15 +489,28 @@ impl Query {
         // Search can ask the same question about the values an earlier
         // decision actually saves. Keep structured terms separate from the
         // proof script. Only an independently replayed history is evidence.
-        let prefix = if matches!(subject, Subject::Migration(_)) {
+        let prefix = if let Subject::Migration(_, layout) = subject {
+            // A continuation can use the very same masked destination
+            // terms. Only a successful migration has a next state.
+            ensure(layout.len() == b.len(), "Missing saved destination")?;
+            let fields = layout.keys().zip(b).map(|(name, value)| {
+                format!(
+                    r#"{{"name":{},"type":"{}","term":{}}}"#,
+                    json::string(name),
+                    value.kind.label(),
+                    json::string(&value.term)
+                )
+            }).collect::<Vec<_>>();
             let failure = format!(
                 "(and {} (not (and {} {})))",
                 and(&self.inputs), and(&safe), and(&equal)
             );
             format!(
-                r#","search":{{"definitions":{},"failure":{}}}"#,
+                r#","search":{{"definitions":{},"failure":{},"defined":{},"fields":[{}]}}"#,
                 json::string(&self.lines),
-                json::string(&failure)
+                json::string(&failure),
+                json::string(&and(&safe)),
+                fields.join(",")
             )
         } else {
             String::new()
@@ -506,7 +519,7 @@ impl Query {
             Subject::Initial => (r#""kind":"initial""#, "init"),
             Subject::Helper(name) => (r#""kind":"helper""#, name),
             Subject::Order(name) => (r#""kind":"order""#, name),
-            Subject::Migration(tag) => (r#""kind":"migration""#, tag),
+            Subject::Migration(tag, _) => (r#""kind":"migration""#, tag),
             Subject::Reaction { label, reverse: false } => (r#""kind":"reaction","reference":"before""#, label),
             Subject::Reaction { label, reverse: true } => (r#""kind":"reaction","reference":"after""#, label),
         };

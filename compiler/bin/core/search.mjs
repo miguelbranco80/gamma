@@ -140,6 +140,10 @@ function unroll(model,question,length,dist,options,initial) {
             `(> ${time(i)} ${deadline})` : eq(time(i),`(+ ${deadline} ${row.offset ?? 1})`));
         } else conditions.push(options.late ? `(<= ${due} ${time(i)})` : eq(time(i),due));
         if (timer && h.vars["input.at"]) conditions.push(eq(at(h.vars["input.at"],i),due));
+        // A relational suffix keeps both saved records, but a single
+        // caller, clock and external input drive the earlier runner.
+        for (const [key,v] of Object.entries(step?.parallel ?? {}))
+          conditions.push(eq(at(v,i),slot(h.from,key,i)));
         for (const [key,v] of Object.entries(h.vars)) {
           if (isSaved(key)) conditions.push(eq(at(v,i),slot(h.from,key,i)));
           if (isContext(key)) conditions.push(eq(at(v,i),at(start[key],0)));
@@ -194,7 +198,9 @@ function proposal(model, built) {
   const steps = selected.map(({node:{h},step},i) => {
     const fields = Object.fromEntries(Object.keys(h.vars).map(k=>[k,data[i+":"+k]]));
     const derived = assemble(model.graph.plan,h,fields);
-    return { from:h.from,event:h.event,to:step?.r.to,fields,derived,lateTimers:true };
+    const actual = step?.earlier;
+    return { from:actual ? actual.h.from : h.from,event:h.event,to:(actual ?? step)?.r.to,
+      fields,derived,lateTimers:true };
   });
   return { status:"sat", steps,digest };
 }

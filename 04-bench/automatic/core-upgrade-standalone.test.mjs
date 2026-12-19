@@ -158,7 +158,9 @@ test("a counter reset on the penultimate wait schedules another call three input
   const out = join(dir,"archive");
   const options = {upgradeFrom,required:["upgrade/schema","upgrade/decisions","upgrade/continuation","upgrade/recovery"]};
   const short = await review(gamma,file,options);
-  assert.equal(short.status,"met",JSON.stringify(short.failures));
+  assert.ok(short.completed,JSON.stringify(short.failures));
+  assert.deepEqual(short.failures.map(f=>f.id),["upgrade/continuation"]);
+  assert.match(short.failures[0].reason,/NeedsReconciliation → RetryWait.*Bank.bank_payout command 6/);
   const frame = short.upgrade.checks.find(q=>q.id === "upgrade/frames");
   assert.equal(frame.status,"refuted");
   const witness = short.upgrade.comparison.migration.obligations.find(q=>q.digest === frame.obligation);
@@ -169,7 +171,14 @@ test("a counter reset on the penultimate wait schedules another call three input
   assert.equal(wait.search.trace,wait.execution.trace);
   assert.ok(wait.search.stats.replays);
   assert.deepEqual(wait.execution.change,witness.example.change);
-  assert.equal(short.upgrade.previous.traces[wait.execution.trace].counts["Bank.bank_payout"],4);
+  assert.ok(wait.search.continuation.stats.replays);
+  const found = short.upgrade.restarts.samples.find(s=>s.trace === wait.search.trace);
+  const step = found.cuts.find(c=>c.after === wait.execution.after && c.mode === "continue");
+  assert.equal(step.status,"changed");
+  assert.equal(step.error.at-step.after,3);
+  assert.equal(short.upgrade.previous.traces[wait.execution.trace].counts["Bank.bank_payout"],5);
+  assert.equal(step.followUp.issues[0].operation,"Bank.bank_payout");
+  assert.equal(step.followUp.issues[0].number,6);
   assert.ok(Number.isSafeInteger(witness.example.input.state.value.token.epoch));
   const result = await review(gamma,file,{...options,out,temporal:true,monotone:true,fifo:2,
     required:[...options.required,"upgrade/deferred"]});

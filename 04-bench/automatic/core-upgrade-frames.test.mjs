@@ -174,3 +174,57 @@ test("a targeted launch is additive and binds the saved value to its real source
   const changed = await recheck(gamma,current.file,{...opts,recheck:out});
   assert.match(changed.failures[0].reason,/previous.*run-/);
 });
+
+const relay = `module Relay
+version 1
+event { Open(Int) Pick(Int) }
+states v1 { Held(String) Forwarded(String) terminal Finished(String) }
+machine Relay(id:String) {
+  init() => enter Held(if id == "first" { "second" } else { id })
+  state Held(code) {
+    ignore Pick
+    on Open(n) => if n == 4319 { enter Forwarded(code) } else { stay Held(code) }
+  }
+  state Forwarded(code) {
+    ignore Open
+    on Pick(n) => if n == 7011 { enter Finished(code) } else { stay Forwarded(code) }
+  }
+}`;
+
+function relayPair(t,source,change) {
+  const schema = source.match(/^states v1 .+$/m)[0];
+  const migrate = `migrate v1 -> v2 {
+    Held(code) => Held(${change})
+    Forwarded(code) => Forwarded(code)
+    Finished(code) => Finished(code)
+  }`;
+  const release = source.replace("version 1","version 2").replace(schema,
+    [schema,schema.replace("v1","v2"),migrate].join("\n"));
+  const {file,dir} = fixture(t,release);
+  return {file,dir,upgradeFrom:fixture(t,source).file};
+}
+
+test("the two releases carry different private strings through the same rare inputs",async t=>{
+  const {file,dir,upgradeFrom} = relayPair(t,relay,'if code == "north" { "second" } else { code }');
+  const out = join(dir,"archive");
+  const opts = {upgradeFrom,required:["upgrade/decisions","upgrade/commits","upgrade/continuation"]};
+  const r = await review(gamma,file,{...opts,out});
+  assert.deepEqual(r.failures.map(f=>f.id),["upgrade/commits","upgrade/continuation"]);
+  const {previous,commits} = r.upgrade;
+  const [arm] = commits.arms;
+  assert.ok(arm.search.continuation.stats.replays);
+  const trace = previous.traces[arm.search.trace];
+  const script = JSON.parse(readFileSync(join(out,"upgrade","previous",trace.file)));
+  assert.deepEqual(script.observed.history.map(h=>h.input.init ?? h.input.event),[
+    {id:"north"},{kind:"Open",payload:4319},{kind:"Pick",payload:7011}
+  ]);
+  const runs = JSON.parse(readFileSync(join(out,"upgrade","restarts.json")));
+  const run = runs.find(run=>run.trace === arm.search.trace);
+  const start = run.rows.find(row=>row.after === 1);
+  assert.equal(start.status,"changed");
+  assert.equal(start.error.at,3);
+  const values = sequence=>sequence.map(key=>run.observations[key].view.owners[0].result?.value);
+  assert.deepEqual(values(start.control),[undefined,undefined,"north"]);
+  assert.deepEqual(values(start.candidate),[undefined,undefined,"second"]);
+  assert.equal((await recheck(gamma,file,{...opts,recheck:out})).recheck.status,"reproduced");
+});
