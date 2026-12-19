@@ -1,7 +1,7 @@
 // Each cut supplies a complete SQLite backup and the actual inputs
 // following it. First show the earlier program can continue unchanged.
 // The candidate never selects a more convenient reply or a new prefix.
-import { copyFileSync } from "node:fs";
+import { copyFileSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { difference } from "./compare.mjs";
@@ -9,7 +9,7 @@ import { observable,saved } from "./saved.mjs";
 
 const digest = value=>hash(JSON.stringify(value));
 
-function unchanged(a,b,where) {
+export function unchanged(a,b,where) {
   requireThat(same(a,b),"Changed "+(difference(a,b,where) ?? where));
 }
 
@@ -71,23 +71,53 @@ async function resume(dir,cuts,index,branch,control) {
   }
 }
 
-export async function continuations(dir,cuts,earlier,candidate) {
-  requireThat(cuts.length,"Empty release history");
+// Keep the raw observations once across the forks. Only a successful
+// earlier control can turn a discrepancy into an observed change.
+export async function compareRestarts(plans,run) {
   const rows = [], observations = {};
   function index(read) {
     const id = digest(read);
     observations[id] = read;
     return id;
   }
-  for (const [i,{image}] of cuts.entries()) {
-    const control = await resume(dir,cuts,i,earlier);
-    const next = control.error ? undefined : await resume(dir,cuts,i,candidate,control);
+  for (const [i,plan] of plans.entries()) {
+    const control = await run(plan,i);
+    const next = control.error ? undefined : await run(plan,i,control);
     const error = control.error ?? next?.error;
-    const row = {after:i+1,suffix:cuts.length-i-1,status:control.error ? "open" : error ? "changed" : "matched",
-      before:digest(image),control:control.path.map(index),candidate:next?.path.map(index),
+    const row = {...plan.summary,status:control.error || next?.inconclusive ? "open" : error ? "changed" : "matched",
+      before:digest(plan.image),control:control.path.map(index),candidate:next?.path.map(index),
       reopened:!!(control.reopened && next?.reopened)};
     if (error) row.error = error;
     rows.push(row);
   }
-  return {history:cuts.map(({action,image})=>({action,image})),observations,rows};
+  return {observations,rows};
+}
+
+export async function continuations(dir,cuts,earlier,candidate) {
+  requireThat(cuts.length,"Empty release history");
+  const plans = cuts.map(({image},i)=>({image,summary:{after:i+1,suffix:cuts.length-i-1}}));
+  const checked = await compareRestarts(plans,(_,i,control)=>
+    resume(dir,cuts,i,control ? candidate : earlier,control));
+  return {history:cuts.map(({action,image})=>({action,image})),...checked};
+}
+
+export function archiveRestarts(runs,scope,out,summarize) {
+  const bytes = JSON.stringify(runs,null,2)+"\n";
+  if (out) writeFileSync(join(out,"restarts.json"),bytes,{flag:"wx"});
+  return {file:"restarts.json",digest:hash(bytes),scope,
+    samples:runs.map(({history,observations,rows,...r})=>({...r,
+      ...(rows && {cuts:rows.map(summarize)})}))};
+}
+
+// A missing prefix or a failure to reproduce the earlier program
+// never counts as agreement. Preserve an actual discrepancy even if
+// another point was inconclusive.
+export function sampledCheck(id,selected,missing,describe) {
+  const failed = selected.find(c=>c.status === "changed") ??
+    selected.find(c=>c.status !== "matched" || !c.reopened);
+  const status = failed?.status === "changed" ? "changed" :
+    failed || missing || !selected.length ? "open" : "matched";
+  const detail = failed ? describe(failed)+" · "+(failed.error?.reason ?? "Missing reopen") : missing;
+  return {id:"upgrade/"+id,kind:"sample",status,count:selected.length,
+    ...(status !== "matched" && {reason:detail ?? "No matching restart point"})};
 }

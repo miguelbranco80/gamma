@@ -1,10 +1,10 @@
 // One changing endpoint, a fixed local peer and the ordinary generated
 // startup transaction. No application adapters or live databases.
-import { mkdtempSync,rmSync,writeFileSync } from "node:fs";
+import { mkdtempSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and } from "../model/induction-logic.mjs";
-import { compile,hash,requireThat,same } from "../model/load.mjs";
+import { compile,requireThat,same } from "../model/load.mjs";
 import { batch } from "./batch.mjs";
 import { requests } from "./exchange.mjs";
 import { fields } from "./graph.mjs";
@@ -13,7 +13,7 @@ import { exercise } from "./pair-search.mjs";
 import { paired } from "./paired.mjs";
 import { prove } from "./proof.mjs";
 import { committed } from "./questions.mjs";
-import { continuations } from "./restart.mjs";
+import { archiveRestarts,continuations,sampledCheck } from "./restart.mjs";
 import { capture } from "./saved.mjs";
 import { prefix,snapshot } from "./tickets.mjs";
 
@@ -123,13 +123,10 @@ export async function livePair(compiler,old,current,peer,out) {
     const preferred = await sampled(before,after,task,worker,n,target);
     runs.push(target && !preferred.rows ? await sampled(before,after,task,worker,n) : preferred);
   }
-  const bytes = JSON.stringify(runs,null,2)+"\n";
-  if (out) writeFileSync(join(out,"restarts.json"),bytes,{flag:"wx"});
-  return {file:"restarts.json",digest:hash(bytes),
-    scope:"Ordinary service startup, synthetic adapter answers, permissive evidence callback. One earlier run per batch size.",
-    samples:runs.map(({history,observations,rows,...r})=>({...r,
-    ...(rows && {cuts:rows.map(({after,suffix,status,published,assigned,waiting,error,reopened})=>
-      ({after,suffix,status,published,assigned,waiting,error,reopened}))})}))};
+  return archiveRestarts(runs,
+    "Ordinary service startup, synthetic adapter answers, permissive evidence callback. One earlier run per batch size.",
+    out,({after,suffix,status,published,assigned,waiting,error,reopened})=>
+      ({after,suffix,status,published,assigned,waiting,error,reopened}));
 }
 
 // These requirements describe observed executions. A missing prefix or
@@ -146,15 +143,7 @@ export function sampleChecks(restarts) {
       return "Incomplete restart coverage for size "+n;
   }
   const half = rows.filter(c=>c.size === 2 && c.published === 1 && c.assigned === 1 && c.suffix);
-  function sample(id,selected,missing) {
-    const failed = selected.find(c=>c.status === "changed") ??
-      selected.find(c=>c.status !== "matched" || !c.reopened);
-    const status = failed?.status === "changed" ? "changed" :
-      failed || missing || !selected.length ? "open" : "matched";
-    const detail = failed ? "batch size "+failed.size+", after input "+failed.after+" · "+
-      (failed.error?.reason ?? "Missing reopen") : reason ?? missing;
-    return {id:"upgrade/"+id,kind:"sample",status,count:selected.length,
-      ...(status !== "matched" && {reason:detail ?? "No matching restart point"})};
-  }
+  const sample = (id,selected,gap)=>sampledCheck(id,selected,reason ?? gap,
+    c=>"batch size "+c.size+", after input "+c.after);
   return [sample("continuation",rows,missing(1) ?? missing(2)),sample("partial",half,missing(2))];
 }
