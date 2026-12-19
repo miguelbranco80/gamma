@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { review } from "../../compiler/bin/core/review.mjs";
-import { inspect } from "../../compiler/bin/core/load.mjs";
-import { queries } from "../../compiler/bin/core/proof.mjs";
+import { load } from "../../compiler/bin/core/load.mjs";
+import { prove,queries,verifyInvariants } from "../../compiler/bin/core/proof.mjs";
 import { product,eq,not } from "../../compiler/bin/core/graph.mjs";
 import { and,or } from "../../compiler/bin/model/induction-logic.mjs";
 import { ArithmeticError,ContractError,SqliteGammaStore,createRunner } from "../../runtime/src/index.ts";
@@ -149,7 +149,7 @@ test("compare every possible removal and replacement against array deletion",t=>
   const source = concurrent([1,2,3,4]).replace("enter Done(100 / n)",
     "{ send Service.echo(81, timeout: 1s) stay Ready }");
   const {file} = fixture(t,source);
-  const {header,steps,registers} = product(inspect(gamma,file).graph);
+  const {header,steps,registers} = product(load(gamma,file).graph);
   const slots = registers.filter(k=>k.startsWith("@request/"));
   const count = "@pending/Service.echo";
   assert.equal(slots.length,4);
@@ -180,4 +180,67 @@ test("compare every possible removal and replacement against array deletion",t=>
     }
   }
   assert.deepEqual(queries(header,jobs).answers,expected);
+});
+
+test("a fact common to every issue can justify calculation safety for an unbounded population",async t=>{
+  const program = `module Reply
+version 1
+type Positive = Int where self > 0
+event { Ask { number: Positive } }
+external Service { send readonly echo(number: Int, timeout: Duration) -> Read(Int) | TimedOut }
+states v1 { Ready terminal Done(Int) }
+machine Reply() uses Service {
+  init() => enter Ready
+  state Ready {
+    on Ask(a) => { send Service.echo(a.number, timeout: 1s) stay Ready }
+    on Service.echo::Read(n) => enter Done(100 / n)
+    on Service.echo::TimedOut => stay Ready
+  }
+}
+contract {
+  enforce repeat_number on Service.echo::Read(sent, answer) => answer == sent
+}`;
+  const {file} = fixture(t,program);
+  const check = code=>review(gamma,code,{required:["calculations"]});
+  const report = await check(file);
+  assert.equal(report.status,"met");
+  const [u] = report.subjects;
+  const fact = "@all/Service.echo/request.number != 0";
+  assert.ok(u.delivery[0].universalCandidates.includes(fact));
+  assert.ok(u.facts.find(s=>s.tag === "Ready").facts.some(q=>q.a === fact && q.b));
+  // The independently checked schedule must still refuse an unbounded
+  // population, even when the value proof succeeds.
+  const finite = await review(gamma,file,{temporal:true,required:["calculations"]});
+  assert.equal(finite.status,"unverified");
+  assert.ok(finite.failures.some(f=>f.id === "temporal" && f.reason.includes("concurrent operation")));
+  const {bindings:{replyMachine}} = await compile(gamma,file);
+  const store = new SqliteGammaStore({dbPath:":memory:",bootId:"b",nowMs:()=>0});
+  t.after(()=>store.close());
+  const r = createRunner(replyMachine,store,{});
+  r.create("2",{});
+  for (let number=1;number<=25;number++) r.dispatch("2",{kind:"Ask",payload:{number}});
+  const claims = store.claimPendingOutbox("2",0);
+  assert.equal(claims.length,25);
+  const last = claims.at(-1);
+  const answer = payload=>r.dispatch("2",{kind:"Service.echo::Read",claimGen:last.claimGen,
+    attemptId:last.attemptId,payload});
+  assert.throws(()=>answer(1),ContractError);
+  assert.equal(answer(25).state.value,4);
+  for (const edit of [program.replace("self > 0","self >= 0"),program.replace("answer == sent","answer <= sent")]) {
+    const candidate = fixture(t,edit);
+    const bad = await check(candidate.file);
+    assert.equal(bad.status,"unverified");
+    if (edit.includes("self >= 0")) {
+      // A guessed common fact must pass the same induction check.
+      const {graph} = load(gamma,candidate.file);
+      const states = structuredClone(prove(graph).model.states);
+      const ready = states.get("Ready").facts;
+      assert.ok(!ready.some(q=>q.a === fact));
+      ready.push({a:fact,op:"==",b:true});
+      assert.throws(()=>verifyInvariants(graph,{},states),/Uncertified induction/);
+    }
+    const site = bad.subjects[0].questions.find(q=>q.event === "Service.echo::Read");
+    assert.equal(site.status,"refuted");
+    assert.equal(site.executions[0].error.name,"ArithmeticError");
+  }
 });
