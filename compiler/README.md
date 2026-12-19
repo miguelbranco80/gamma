@@ -1106,6 +1106,26 @@ Use `--out NEW_DIR` to keep `report.json`, the portable `program.ts`, the SMT qu
 
 Two occurrences of the same text construction denote the same result when their inputs agree. A [saved join](../04-bench/automatic/core-text.test.mjs) can establish an exchange rule on a later retry. The proof still reports a separate size condition at the first construction. Reordering or regrouping pieces can leave equality open.
 
+### Rechecking saved evidence
+
+Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --core \
+  --policy "$app/payout.policy" --fixed-window Bank.bank_payout=6d \
+  --require Inv_payment_limit --require Reach_fifth_payment_request \
+  --recheck payout-core
+```
+
+The [checker](bin/core/archive.mjs) rebuilds in a temporary directory using the current checkout and tools. It reads the saved folder as data. It compares the file inventory, emitted code, solver inputs, proof results, recorded decisions, policy, model and report. Both sides of a local call and earlier refinement passes are included. With `--temporal` it reruns TLC and independently reads each original log against the reconstructed graph. Timestamps and process IDs can differ between runs. The saved log still has to match its recorded digest.
+
+- `reproduced` means the evidence check succeeded. An original failed requirement still exits nonzero.
+- `mismatch` fails the check. Look at the file or report field it names. A different tool version, search result or valid counterexample can require a fresh archive.
+- `incomplete` means the fresh run failed before the gate. A saved success cannot replace a missing solver.
+
+This is strict reproducibility under the recorded profile. It trusts the checker, projection and tools. The report digest identifies the supplied record. Reproduction alone cannot authenticate its publisher, prove that a particular binary was deployed or establish that the recipient performed an effect.
+
 ### Temporal checks in the core
 
 With [TLC installed](../scripts/README.md#tools), try one additional question. Can a worker reach its receipt-watching state and still wait forever?

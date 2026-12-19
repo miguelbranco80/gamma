@@ -142,3 +142,25 @@ contract { liveness cool: always (in Mixing ~> in Cooling) }`);
   assert.match(run(file,["--fifo","0"],2).error,/integer/);
   assert.match(run(file,["--fifo","2"],2).error,/needs --temporal/);
 });
+
+test("recheck keeps requirements outside the saved report and requires a fresh solver",t=>{
+  const {file,dir} = fixture(t,rack(counts[0],...sound[0]));
+  const out = join(dir,"archive");
+  const args = ["--require","calculations"];
+  const first = run(file,[...args,"--out",out]);
+  const second = run(file,["--recheck",out,...args]);
+  assert.equal(second.recheck.status,"reproduced");
+  assert.equal(second.status,"met");
+  assert.deepEqual(second.subjects,first.subjects);
+  const mismatch = run(file,["--recheck",out],1);
+  assert.equal(mismatch.failures[0].id,"recheck");
+  assert.equal(mismatch.recheck.status,"mismatch");
+  const blocked = run(file,["--recheck",out,"--out",out],2);
+  assert.match(blocked.error,/Choose one/);
+  symlinkSync(process.execPath,join(dir,"node"));
+  const binary = join(import.meta.dirname,"../../compiler/target/release/gamma");
+  const incomplete = run(file,[...args,"--recheck",out],1,binary,{...process.env,PATH:dir});
+  assert.equal(incomplete.recheck.status,"incomplete");
+  assert.equal(incomplete.failures[0].id,"certification");
+  assert.match(incomplete.failures[0].reason,/z3/);
+});

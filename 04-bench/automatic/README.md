@@ -6460,7 +6460,7 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
 
-The [evidence tests](core-archive.test.mjs) compare `program.ts` with a separate ordinary build. A comment in a transitive import changes its source identity while leaving the executable identity unchanged. The report retains the module names and digests. It omits source bodies and checkout paths.
+The [evidence tests](core-archive.test.mjs) compare `program.ts` with a separate ordinary build. A comment in a transitive import changes its source identity while leaving the executable identity unchanged. The report retains the module names and digests. It omits source bodies and checkout paths. [Rechecking](../../compiler/README.md#rechecking-saved-evidence) reruns the program and checks the entire evidence folder. Editing an obligation or a published receipt and its adjacent digest fails. The tests also cover missing questions, changed profiles, TLC traces and reproducible failures.
 
 ```sh
 npm ci
@@ -6470,7 +6470,7 @@ node 04-bench/automatic/core-sweep.mjs > /tmp/gamma-core-sweep.json
 node 04-bench/automatic/core-sweep.mjs --link-callers --temporal --monotone-time > /tmp/gamma-schedules.json
 ```
 
-The second command needs [TLC](../../scripts/README.md#tools) and assumes nondecreasing samples. Omit `--monotone-time` for the default clock. Inspect `schedule` and the per-file failures even on a nonzero exit. At `c39944af`, 69 of 72 programs had schedules. The three callers waiting on local workers were unsupported. [History matching](../../journal/2026-12-19-following-one-history.md) accounted for 236 recorded traces with 633 commits. Of 82 temporal checks, 32 held on their model and 50 admitted a counterexample. Distinct loops can account for multiple checks. There were 31 finite repetitions, eight prefixes, two divergent replays, two unresolved and two skipped. These counts can vary with search budgets and the counterexamples TLC selects.
+The full test suite and the last command need [TLC](../../scripts/README.md#tools). The last command assumes nondecreasing samples. Omit `--monotone-time` for the default clock. Inspect `schedule` and the per-file failures even on a nonzero exit. At `c39944af`, 69 of 72 programs had schedules. The three callers waiting on local workers were unsupported. [History matching](../../journal/2026-12-19-following-one-history.md) accounted for 236 recorded traces with 633 commits. Of 82 temporal checks, 32 held on their model and 50 admitted a counterexample. Distinct loops can account for multiple checks. There were 31 finite repetitions, eight prefixes, two divergent replays, two unresolved and two skipped. These counts can vary with search budgets and the counterexamples TLC selects.
 
 The [sweep](core-sweep.mjs) enumerates tracked benchmark sources declaring a machine or task. By default it runs each alone, without companion policies, linked callers or release requirements. `--link-callers` adds a worker if exactly one matches the operation, request, reply and answer type. Ambiguity fails the sweep. A worker run as primary still has no assumed caller. This keeps the per-program question inventory comparable across both runs.
 

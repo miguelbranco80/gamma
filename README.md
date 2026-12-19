@@ -192,6 +192,8 @@ compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.polic
   --require Inv_payment_limit --require Reach_fifth_payment_request
 ```
 
+For a reviewable CI run, add `--out payout-core`. To [reproduce it](compiler/README.md#rechecking-saved-evidence), rerun the same command with `--recheck payout-core` in its place.
+
 **What if you leave out the extra policy file?** Gamma can [rediscover the retry counter](journal/2026-12-19-payout-without-the-extra-policy.md) while checking the progress rule in Payout itself. Resetting that counter breaks the model check.
 
 **Can approval win after its timer is due?** [Run both orders](journal/2026-12-19-the-clock-and-the-pump.md) at 24 hours plus one millisecond. With the same SQLite history and the same approval, one order queues a payment. The other rejects it.

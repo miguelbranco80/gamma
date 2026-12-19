@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { requireThat } from "./model/load.mjs";
 import { complete } from "./core/analysis.mjs";
+import { recheck } from "./core/archive.mjs";
 import { review } from "./core/review.mjs";
 
 function parse(args) {
@@ -9,7 +10,7 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out"].includes(arg),
+    requireThat(["--core","--json","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
@@ -28,6 +29,7 @@ function parse(args) {
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
+  requireThat(!opts.recheck || !opts.out,"Choose one of --out and --recheck");
   return opts;
 }
 
@@ -76,6 +78,12 @@ function showGroups(lines,rows) {
 function summary(report,out) {
   const lines = ["Gamma verification core · "+report.status.toUpperCase()+
     (report.status === "met" ? " requested checks only" : "")];
+  if (report.recheck) {
+    const r = report.recheck;
+    lines.push(r.status === "reproduced" ?
+      "  Reproduced "+r.files+" evidence files · report "+r.digest.slice(0,16) :
+      "  Archive "+r.status+" · fresh results below");
+  }
   for (const f of report.failures.slice(0,8)) lines.push("  "+(f.question ?? f.id)+" · "+f.reason);
   if (report.failures.length > 8) lines.push("  "+(report.failures.length-8)+" more failures in the report");
   for (const u of report.subjects) {
@@ -169,7 +177,8 @@ function summary(report,out) {
   lines.push("");
   if (report.required.length) lines.push("Requested · "+report.required.join(", "));
   lines.push("Fresh instances only. Model results apply to the stated schedule. External effects need separate evidence.");
-  if (!out) lines.push("Use --json for every question or --out NEW_DIR for evidence.");
+  if (report.recheck) lines.push("The original evidence directory was read only.");
+  else if (!out) lines.push("Use --json for every question or --out NEW_DIR for evidence.");
   else if (report.subjects.length) lines.push("Evidence in "+join(out,"report.json"));
   return lines.join("\n");
 }
@@ -178,7 +187,7 @@ const [compiler,file,...args] = process.argv.slice(2);
 const json = args.includes("--json");
 try {
   const opts = parse(args);
-  const report = await review(compiler,file,opts);
+  const report = await (opts.recheck ? recheck : review)(compiler,file,opts);
   console.log(json ? JSON.stringify(report) : summary(report,opts.out));
   if (report.status === "unverified") process.exitCode = 1;
 } catch (error) {
