@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore,createRunner } from "../../runtime/src/index.ts";
+import { measuredStore } from "../../compiler/bin/model/measured-store.mjs";
 import { load } from "../../compiler/bin/core/load.mjs";
 import { executable,snapshot } from "../../compiler/bin/core/replay.mjs";
 import { generationInstances,receipt } from "../../compiler/bin/core/generations.mjs";
@@ -24,19 +25,12 @@ async function recover(t,event,expire=false,onCall) {
     replies.push(structuredClone(args[1]));
     return decision;
   }};
-  class Store extends SqliteGammaStore {
-    claimPendingOutbox(...args) {
-      const group = super.claimPendingOutbox(...args);
-      delivery.claims.push(...structuredClone(group));
-      return group;
-    }
-  }
+  const Store = measuredStore(delivery.claims,delivery.outbox);
   for (const bootId of ["one","two"]) {
     const store = new Store({dbPath,bootId,nowMs:()=>now});
     try {
-      delivery.outbox.attach(store);
       const runner = createRunner(machine,store,{execSend(c) {
-        delivery.outbox.invoke(c);
+        delivery.outbox.invoke(c,now);
         delivery.calls.push({...c,atMs:now});
         onCall?.(store,c,machine);
         if (bootId === "one") throw Error("lost transport");
@@ -49,9 +43,9 @@ async function recover(t,event,expire=false,onCall) {
         else await assert.rejects(runner.pump(id),/lost transport/);
       }
       if (bootId === "two" || expire) await runner.pump(id);
-    } finally { try { delivery.outbox.detach(); } finally { store.close(); } }
+    } finally { store.close(); }
   }
-  const reopened = new Store({dbPath,bootId:"three",nowMs:()=>now});
+  const reopened = new SqliteGammaStore({dbPath,bootId:"three",nowMs:()=>now});
   try {
     for (const event of replies) history.push({input:{event}});
     const transport = workerLog(reopened,delivery);
@@ -120,7 +114,14 @@ test("a stale read cannot retire a live replacement, even before the current rep
   assert.deepEqual(run.transport.changes.map(c=>c.status+c.claimGen),[
     "Pending0","Dispatched1","Invoked1","Pending1","Dispatched2","Invoked2","Settled2"
   ]);
+  assert.deepEqual(run.transport.work.map(w=>[w.after,w.type]),[
+    [2,"Claim"],[2,"Handoff"],[2,"Restart"],[2,"Reclaim"],[2,"Claim"],[2,"Handoff"]
+  ]);
   mutations(input,[
+    [r=>r.transport.work.shift(),/Worker order/],
+    [r=>r.transport.work.at(-1).after=3,/Worker order/],
+    [r=>r.transport.work.at(-1).atMs++,/handoff time/],
+    [r=>r.transport.work.pop(),/Missing observed worker/],
     [r=>r.transport.changes.splice(3,1),/Missing outbox change/],
     [r=>r.transport.changes[0].command.payload.seat="B",/initial outbox/],
     [r=>r.transport.changes[6].claimGen=1,/Generation changed/],

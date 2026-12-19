@@ -1,7 +1,8 @@
 // Execute checked programs through the real local port. Adapters and
 // receipt authority are supplied explicitly by the scenario. We collect
 // evidence only in a fresh test store or its own reopened image.
-import { createRunner,SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { createRunner } from "../../../runtime/src/index.ts";
+import { measuredStore } from "../model/measured-store.mjs";
 import { outboxJournal } from "./outbox.mjs";
 import { requireThat,same } from "../model/load.mjs";
 import { prefix,publication,snapshot } from "./tickets.mjs";
@@ -9,13 +10,7 @@ import { prefix,publication,snapshot } from "./tickets.mjs";
 export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exclusiveRecovery}) {
   const image = ()=>snapshot(dbPath);
   const reservations = [], outbox = outboxJournal();
-  class Measured extends SqliteGammaStore {
-    claimPendingOutbox(...args) {
-      const rows = super.claimPendingOutbox(...args);
-      reservations.push(...structuredClone(rows));
-      return rows;
-    }
-  }
+  const Measured = measuredStore(reservations,outbox);
   const store = new Measured({dbPath,bootId,nowMs,exclusiveRecovery});
   const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];
   function observe(machine) {
@@ -40,7 +35,6 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
   };
   let queue,previous;
   try {
-    outbox.attach(store);
     queue = store.linkWriter(client,writer,(subject,answer)=>{
       const record = structuredClone({subject,answer});
       proofs.push(record);
@@ -92,9 +86,6 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
     }
     return result;
   }
-  function close() {
-    try { outbox.detach(); } finally { store.close(); }
-  }
   return {store,callers,batches,claims,transport:{claims:reservations,calls:claims,outbox},
-    callerSteps,checkpoint,step,flush:queue.flush,close};
+    callerSteps,checkpoint,step,flush:queue.flush,close:()=>store.close()};
 }

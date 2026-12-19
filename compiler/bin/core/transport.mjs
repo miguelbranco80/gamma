@@ -7,7 +7,7 @@ export function workerLog(store,{claims,calls,outbox},id="sample") {
   const own = xs=>xs.filter(c=>c.instanceId === id);
   const rows = store.db.prepare("SELECT attempt_id AS attemptId, claim_gen AS claimGen, status "+
     "FROM outbox WHERE instance_id=? ORDER BY attempt_id").all(id).map(r=>({...r}));
-  return {id,rows,claims:own(claims),calls:own(calls),changes:outbox.forInstance(id)};
+  return {id,rows,claims:own(claims),calls:own(calls),...outbox.forInstance(id)};
 }
 
 // Relate a fresh instance's reopened rows to the earlier command

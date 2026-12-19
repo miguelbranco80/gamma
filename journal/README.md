@@ -1029,3 +1029,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 957. [What a final row leaves out](2026-12-19-same-rows-different-reservations.md) Compare the order of SQL changes with actual claims, handoffs and replies across boots.
 958. [Keeping the generation in the proof](2026-12-19-keeping-the-generation-in-the-proof.md) Prove stale-reply exclusion and recover the coarser worker counts by simulation.
 959. [One proof for many requests](2026-12-19-one-proof-for-many-requests.md) Preserve every measured SQLite request when sharing identical Lean instances.
+960. [Two orders, one decision sequence](2026-12-19-two-orders-one-decision-sequence.md) Record worker actions at the real enclosing revision before matching a temporal path.

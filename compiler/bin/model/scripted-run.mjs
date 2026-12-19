@@ -2,7 +2,8 @@
 // until the script supplies an answer. Only the pump may fire timers, claim
 // requests or deliver replies. No synthetic event bypasses store retirement.
 import { setImmediate } from "node:timers/promises";
-import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
+import { createRunner } from "../../../runtime/src/index.ts";
+import { measuredStore } from "./measured-store.mjs";
 import { requireThat } from "./load.mjs";
 
 export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness, pause, id = "sample" } = {}) {
@@ -11,10 +12,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   const trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
   // The runner can retire a claimed sibling before handing it off.
   // Retain the group as returned by SQLite, distinct from execSend.
-  class ObservedStore extends SqliteGammaStore {
-    close() {
-      try { outbox?.detach(); } finally { super.close(); }
-    }
+  class ObservedStore extends measuredStore(claims,outbox) {
     // A pump joins all its adapters before reporting even the first
     // error. A sibling can still be live when this transaction aborts.
     dispatchEvent(machine,instance,event) {
@@ -27,7 +25,6 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     claimPendingOutbox(...args) {
       witness?.beforeClaim?.();
       const group = super.claimPendingOutbox(...args);
-      claims.push(...structuredClone(group));
       // The generation and lease are already durable. A worker can be
       // descheduled before executeClaim samples its dispatch clock.
       if (pause && group.some(c => c.attemptId === pause.attemptId)) {
@@ -61,7 +58,6 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       },
       onTraceError(e) { error ??= e; },
     });
-    outbox?.attach(store);
     if (witness?.resume) before = store.getState(id).state.tag;
     if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
     runner = createRunner(machine, store, {
@@ -72,7 +68,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
         requireThat(Number.isSafeInteger(next),"Adapter clock overflow");
         const { promise, resolve, reject } = Promise.withResolvers();
         outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
-        outbox?.invoke(claim);
+        outbox?.invoke(claim,now);
         calls.push({ ...claim, atMs: now, ...(witness && {boot}) });
         // One atomic group can reach its adapters at different times.
         // Simulate bounded synchronous work before the callback returns.

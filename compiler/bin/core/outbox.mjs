@@ -7,21 +7,21 @@ const watch = `
   CREATE TEMP TABLE changes_outbox (
     instanceId TEXT, attemptId INTEGER, claimGen INTEGER, status TEXT,
     prevGen INTEGER, prevStatus TEXT, kind TEXT, payload TEXT,
-    readonly INTEGER, timeoutMs INTEGER, safeUntilMs INTEGER
+    readonly INTEGER, timeoutMs INTEGER, safeUntilMs INTEGER, revision INTEGER
   );
   CREATE TEMP TRIGGER issued AFTER INSERT ON main.outbox BEGIN
     INSERT INTO changes_outbox VALUES
       (NEW.instance_id, NEW.attempt_id, NEW.claim_gen, NEW.status, NULL, NULL,
-       NEW.kind, NEW.payload_json, NEW.readonly, NEW.timeout_ms, NEW.safe_until_ms);
+       NEW.kind, NEW.payload_json, NEW.readonly, NEW.timeout_ms, NEW.safe_until_ms, NULL);
   END;
   CREATE TEMP TRIGGER changed AFTER UPDATE ON main.outbox BEGIN
-    INSERT INTO changes_outbox (instanceId,attemptId,claimGen,status,prevGen,prevStatus)
+    INSERT INTO changes_outbox (instanceId,attemptId,claimGen,status,prevGen,prevStatus,revision)
     VALUES (OLD.instance_id, OLD.attempt_id, NEW.claim_gen,
       CASE WHEN NEW.instance_id IS OLD.instance_id AND NEW.attempt_id IS OLD.attempt_id
             AND NEW.kind IS OLD.kind AND NEW.payload_json IS OLD.payload_json
             AND NEW.readonly IS OLD.readonly AND NEW.timeout_ms IS OLD.timeout_ms
             AND NEW.safe_until_ms IS OLD.safe_until_ms THEN NEW.status ELSE 'Rewritten' END,
-      OLD.claim_gen, OLD.status);
+      OLD.claim_gen, OLD.status, (SELECT ver FROM envelopes WHERE id = OLD.instance_id));
   END;
   CREATE TEMP TRIGGER deleted AFTER DELETE ON main.outbox BEGIN
     INSERT INTO changes_outbox (instanceId,attemptId,claimGen,status)
@@ -29,8 +29,15 @@ const watch = `
   END;`;
 
 export function outboxJournal() {
-  const entries = [];
-  let db,cursor,read;
+  const entries = [], actions = [];
+  let db,cursor,read,revision,boots = 0;
+  function mark(instanceId,type,rows,atMs) {
+    requireThat(db && !db.isTransaction,"Worker action outside a committed revision");
+    const {after} = revision.get(instanceId);
+    const requests = rows.map(({attemptId,claimGen})=>({attemptId,claimGen}));
+    actions.push({instanceId,type,after,requests,...(atMs !== undefined && {atMs})});
+    return after;
+  }
   // Drain before a call, before an observation and before each close.
   // The adapter marks a point in that order without writing to SQLite.
   function drain() {
@@ -44,6 +51,7 @@ export function outboxJournal() {
         requireThat(readonly === 0 || readonly === 1,"Invalid outbox mode");
         item.command = {attemptId,kind,payload:JSON.parse(payload),readonly:!!readonly,timeoutMs,safeUntilMs};
       } else Object.assign(item,{prevGen,prevStatus});
+      if (status === "Dispatched" || status === "Pending" && prevStatus) item.after = row.revision;
       entries.push(item);
     }
   }
@@ -54,18 +62,61 @@ export function outboxJournal() {
       db.exec(watch);
       read = db.prepare("SELECT rowid AS seq, * FROM changes_outbox WHERE rowid > ? ORDER BY rowid");
       cursor = 0;
+      revision = db.prepare("SELECT ver AS after FROM envelopes WHERE id=?");
+      if (boots++) for (const {id} of db.prepare("SELECT id FROM envelopes ORDER BY id").all())
+        mark(id,"Restart",[]);
     },
-    invoke({instanceId,attemptId,claimGen}) {
+    claim(rows,atMs) { mark(rows[0].instanceId,"Claim",rows,atMs); },
+    reset(id,attemptId,claimGen,atMs) { mark(id,"Reclaim",[{attemptId,claimGen}],atMs); },
+    invoke({instanceId,attemptId,claimGen},atMs) {
       requireThat(db,"Handoff outside an observed boot");
       drain();
-      entries.push({instanceId,attemptId,claimGen,status:"Invoked"});
+      const after = mark(instanceId,"Handoff",[{attemptId,claimGen}],atMs);
+      entries.push({instanceId,attemptId,claimGen,status:"Invoked",after});
     },
-    detach() { drain(); db = read = undefined; },
+    detach() { drain(); db = read = revision = undefined; },
     forInstance(id) {
       drain();
-      return entries.filter(e=>e.instanceId === id);
+      const own = e=>e.instanceId === id;
+      return {changes:entries.filter(own),work:actions.filter(own)};
     }
   };
+}
+
+// Group worker calls at the saved revision they actually observed.
+// A reservation may contain multiple requests. Preserve that boundary
+// while comparing its members with the ordered, committed SQL changes.
+export function workByRevision({id,changes,work,calls}) {
+  requireThat(Array.isArray(work) && Array.isArray(changes),"Missing worker order");
+  const updates = changes.filter(e=>e.status === "Dispatched" || e.status === "Invoked" ||
+    e.status === "Pending" && !e.command);
+  let pos = 0, previous = 0, handed = 0, boot = 1;
+  const groups = new Map();
+  for (const item of work) {
+    const {instanceId,type,requests,after,atMs} = item;
+    requireThat(id === instanceId && Number.isSafeInteger(after) && after >= 1 && after >= previous &&
+      (atMs === undefined || Number.isSafeInteger(atMs) && atMs >= 0),"Invalid worker revision or time");
+    previous = after;
+    const size = requests.length;
+    requireThat(type === "Claim" ? size > 0 : type === "Restart" ? !size :
+      ["Reclaim","Handoff"].includes(type) && size === 1,"Invalid worker action");
+    if (type === "Restart") boot++;
+    if (type === "Handoff") {
+      const c = calls[handed++];
+      requireThat(c && c.atMs === atMs && (c.boot === undefined || c.boot === boot),
+        "Different handoff time or boot");
+    }
+    for (const r of requests) {
+      const expected = type === "Claim" ? "Dispatched" : type === "Reclaim" ? "Pending" : "Invoked";
+      const e = updates[pos++];
+      requireThat(e?.status === expected && e.after === after && e.attemptId === r.attemptId &&
+        e.claimGen === r.claimGen,"Worker order differs from observed changes");
+    }
+    if (!groups.has(after)) groups.set(after,[]);
+    groups.get(after).push(item);
+  }
+  requireThat(pos === updates.length && handed === calls.length,"Missing observed worker action");
+  return groups;
 }
 
 // Check each immutable request from issue to reopen. Compare against
@@ -114,6 +165,8 @@ export function checkOutbox({transport,history,checkpoints}) {
   }
   requireThat(issued === commands.length && reserved === claims.length &&
     invoked === calls.length && settled === replies.length,"Incomplete outbox history");
+  const groups = workByRevision(transport);
+  for (const v of groups.keys()) requireThat(v <= checkpoints.at(-1).current.version,"Worker after final cut");
   for (const row of rows) {
     const s = states.get(row.attemptId);
     requireThat(s?.g === row.claimGen && s.status === row.status,"Outbox history differs after reopen");
