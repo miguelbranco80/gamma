@@ -244,7 +244,7 @@ impl Plan<'_> {
         }
     }
 
-    pub(super) fn object(
+    fn object(
         &mut self,
         p: &Program,
         env: &Env,

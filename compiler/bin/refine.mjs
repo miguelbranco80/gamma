@@ -9,7 +9,7 @@ import { compile, hash, requireThat } from "./model/load.mjs";
 import { describe, sameValue } from "./model/compare-runtime.mjs";
 import { examples, hints } from "./model/sample-values.mjs";
 import { advance } from "./model/decision-model.mjs";
-import { model } from "./model/solver-values.mjs";
+import { model, wire } from "./model/solver-values.mjs";
 import { replayOrder } from "./model/order-replay.mjs";
 import { launchQueries } from "./model/refine-launch.mjs";
 import { inductionPlan } from "./model/induction.mjs";
@@ -185,7 +185,7 @@ function savedExample([before, after], item) {
       return [name,parts[0][1]];
     }));
   }
-  const { context = {}, value } = record(Object.entries(data).map(([path,x]) => [path.split("."),x]));
+  const { context = {}, value } = wire(record(Object.entries(data).map(([path,x]) => [path.split("."),x])));
   const state = { tag, value };
   const from = before.machine.version, to = after.machine.version;
   for (const { machine } of [before, after]) {

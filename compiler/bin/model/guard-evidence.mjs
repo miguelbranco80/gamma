@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { hash, requireThat, same } from "./load.mjs";
-import { model } from "./solver-values.mjs";
+import { model, wire } from "./solver-values.mjs";
 import { program } from "./upgrade-store.mjs";
 import { joinedWitness } from "./guard-joins.mjs";
 
@@ -63,16 +63,6 @@ function replay({ machine: { protocol } }, check, { context, request, result, qu
   const observed = result ? admission(() => protocol.exchange(cmd.kind, request, context, result, queue)) : sent;
   if (observed.accepted !== expected) throw new Disagreement("Solver and generated protocol disagree");
   return observed;
-}
-
-function wire(value) {
-  if (!value || typeof value !== "object") return value;
-  if (Object.hasOwn(value, "#isSome")) {
-    requireThat(typeof value["#isSome"] === "boolean" && Object.hasOwn(value, "#Some") &&
-      Object.keys(value).length === 2, "Incomplete optional exchange input");
-    return value["#isSome"] ? { tag: "Some", value: wire(value["#Some"]) } : { tag: "None" };
-  }
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wire(v)]));
 }
 
 export function exchange(previous, reply, values, source) {

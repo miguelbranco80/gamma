@@ -30,3 +30,23 @@ export function model(query, text) {
   requireThat(!rest && Object.keys(Object.fromEntries(pairs)).length === pairs.length, "Ambiguous model");
   return Object.fromEntries(pairs);
 }
+
+// Convert a complete, typed model to the values consumed by generated
+// protocols. A slot for an unselected arm is only a solver placeholder.
+export function wire(value) {
+  if (!value || typeof value !== "object") return value;
+  const keys = Object.keys(value);
+  if (Object.hasOwn(value, "#isSome")) {
+    requireThat(typeof value["#isSome"] === "boolean" && Object.hasOwn(value, "#Some") &&
+      keys.length === 2, "Incomplete optional input");
+    return value["#isSome"] ? { tag: "Some", value: wire(value["#Some"]) } : { tag: "None" };
+  }
+  if (Object.hasOwn(value, "#isOk")) {
+    requireThat(typeof value["#isOk"] === "boolean" && Object.hasOwn(value, "#Ok") &&
+      Object.hasOwn(value, "#Err") && keys.length === 3, "Incomplete result input");
+    const tag = value["#isOk"] ? "Ok" : "Err";
+    return { tag, value: wire(value["#" + tag]) };
+  }
+  requireThat(!keys.some(k => k.startsWith("#")), "Missing constructor in solver input");
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wire(v)]));
+}

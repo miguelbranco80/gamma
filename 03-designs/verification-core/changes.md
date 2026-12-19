@@ -71,6 +71,8 @@ The [existing tests](../../04-bench/exp2-payout/tests/torture-and-parity.test.ts
 
 Start with two `Recording` waits and an assigned batch `[Ann, Bob]`. Commit Ann's valid receipt and crash. The answer history now contains Ann, the queue head is Bob, and the outstanding read concerns Bob. Reopening with the [new caller](../../04-bench/exp4-payments/payout-v2.gamma) changes a saved `permit` field into `authorization`. The original posting must survive. Remapping Bob's checkpoint to `Looking` has the same general shape as resuming a wait yet loses the original local obligation.
 
+The [Writer control](../../04-bench/automatic/core-upgrade-live.test.mjs) changes the worker itself. Rebuilding the optional second entry by matching its tag preserves the whole value. Discarding it passes the restart after Ann's answer. One action earlier, the second ticket remains assigned when Writer tries to finish. The typed check finds a change for `Some` independently of which restart we choose.
+
 Keep the legacy `v1` view and the new `v2` view separate. An existing client can see `Pending` while a new client sees `Posted`. A rule equating all views would reject an intended change. An upgrade comparison that looked only at the newest view would miss a broken old client. The [two-version controls](../../04-bench/exp4-payments/README.md#two-client-versions) give concrete discriminators.
 
 ### First implementation of the guard check

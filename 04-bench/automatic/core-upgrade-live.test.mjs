@@ -120,3 +120,38 @@ test("no earlier answer or missing restart never supplies positive evidence",()=
   const blocked = {size:2,cuts:[{after:1,published:1,assigned:1,suffix:1,status:"matched",reopened:false}]};
   assert.deepEqual(sampleChecks({samples:[once,blocked]}).map(q=>q.status),["open","open"]);
 });
+
+test("a changed Writer migration drops the second caller only while both tickets are assigned",async t=>{
+  function upgradeWriter(tail) {
+    const prior = readFileSync(writer,"utf8");
+    const schema = prior.match(/^states v1 \{[^]*?^\}/m)[0];
+    const migration = `migrate v1 -> v2 {
+  Writing(s) => Writing(s)
+  Watching(s) => Watching { head: s.head, tail: ${tail} }
+  Complete => Complete
+}`;
+    const candidate = source(t,app,prior.replace("version 1","version 2")
+      .replace(schema,[schema,schema.replace("v1","v2"),migration].join("\n")));
+    return review(gamma,candidate,{peer:file,upgradeFrom:writer,
+      required:["upgrade/frames","upgrade/decisions",...required]});
+  }
+
+  const kept = await upgradeWriter("match s.tail { Some(saved) => Some(saved) None => None }");
+  assert.equal(kept.status,"met",JSON.stringify(kept.failures));
+  assert.ok(inspected(kept).every(c=>c.status === "matched"));
+  const frame = r=>r.upgrade.comparison.migration.obligations[0];
+  assert.equal(frame(kept).status,"proved");
+  const bad = await upgradeWriter("None");
+  assert.deepEqual(bad.failures.map(f=>f.id),["upgrade/frames","upgrade/continuation"]);
+  const {input,change,reachability} = frame(bad).example;
+  assert.equal(reachability,"unknown");
+  assert.equal(input.state.value.tail.tag,"Some");
+  assert.ok(input.state.value.tail.value.payment.net>0);
+  assert.deepEqual(change,{path:"value.tail.tag",before:"Some",after:"None"});
+  const rows = inspected(bad);
+  const lost = rows.find(c=>c.status === "changed");
+  assert.equal(lost.assigned,2);
+  assert.equal(lost.published,0);
+  assert.match(lost.error.reason,/completion disagrees with remaining calls/);
+  assert.ok(rows.some(c=>c.published === 1 && c.assigned === 1 && c.status === "matched"));
+});

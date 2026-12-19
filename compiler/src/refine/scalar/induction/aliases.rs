@@ -95,8 +95,21 @@ fn chain<'a>(p: &'a Program, name: &'a str) -> Option<Chain<'a, &'a str>> {
 pub(super) type Record<'a> = Chain<'a, &'a [FieldDecl]>;
 
 pub(super) fn record<'a>(p: &'a Program, name: &'a str) -> Option<Record<'a>> {
+    let Chain { base, predicates } = record_type(p, name)?;
+    let TypeDecl::Record { fields, .. } = base else {
+        return None;
+    };
+    Some(Chain {
+        base: fields,
+        predicates,
+    })
+}
+
+// Complete value comparisons need the declaration as well as its
+// members so ownership restrictions survive intervening aliases.
+pub(super) fn record_type<'a>(p: &'a Program, name: &'a str) -> Option<Chain<'a, &'a TypeDecl>> {
     follow(p, name, |owner, n| match super::declaration(owner, n)? {
-        TypeDecl::Record { name, fields, .. } if name == n => Some(fields.as_slice()),
+        decl @ TypeDecl::Record { name, .. } if name == n => Some(decl),
         _ => None,
     })
 }
@@ -153,7 +166,7 @@ pub(super) fn base<'a>(p: &'a Program, name: &'a str) -> &'a str {
     chain(p, name).map_or(name, |c| c.base)
 }
 
-pub(in crate::refine::scalar) fn kind(p: &Program, name: &str) -> Check<Kind> {
+pub(super) fn kind(p: &Program, name: &str) -> Check<Kind> {
     let c = chain(p, name).ok_or_else(|| format!("Unsupported scalar type {name}"))?;
     super::super::kind(p, c.base)
 }
@@ -165,7 +178,7 @@ pub(super) fn narrow(p: &Program, name: &str) -> bool {
 }
 
 impl Query {
-    pub(in crate::refine::scalar) fn admitted(&mut self, p: &Program, name: &str, v: &Value) -> Check<String> {
+    pub(super) fn admitted(&mut self, p: &Program, name: &str, v: &Value) -> Check<String> {
         if super::super::kind(p, name).is_ok() {
             return self.domain(p, name, v);
         }

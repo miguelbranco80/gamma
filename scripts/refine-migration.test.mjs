@@ -645,10 +645,10 @@ test("the same evaluator checks every field of an imported saved record and its 
     const [proof] = valid.obligations;
     assert.equal(proof.status,"proved");
     assert.deepEqual(proof.variables.map(v=>v.field),[
-      "context.source.first.rawValue","context.source.first.laneId",
-      "context.source.last.rawValue","context.source.last.laneId",
-      "value.pair.first.rawValue","value.pair.first.laneId",
-      "value.pair.last.rawValue","value.pair.last.laneId","value.length"
+      "context.source.first.laneId","context.source.first.rawValue",
+      "context.source.last.laneId","context.source.last.rawValue",
+      "value.length","value.pair.first.laneId","value.pair.first.rawValue",
+      "value.pair.last.laneId","value.pair.last.rawValue"
     ]);
   }
 
@@ -718,4 +718,58 @@ test("an independent saved context cannot be presumed equal to the record",solve
   assert.notEqual(change.before,change.after);
   assert.equal(input.state.value.pair.first.rawValue,change.before);
   assert.equal(input.context.source.first.rawValue,change.after);
+});
+
+const choices = `module Votes
+version 1
+type Level = Nat where self <= 3
+type Vote { level: Level }
+event { Close }
+states v1 { Open(Option<Result<Vote, Bool>>) terminal Closed }
+machine Votes(initial: Option<Result<Vote, Bool>>) {
+  init() => enter Open(initial)
+  state Open(s) { on Close => enter Closed }
+}`;
+const rebuild = `match v {
+  None => None
+  Some(r) => match r {
+    Ok(n) => Some(Ok(n with { level: n.level + 0 }))
+    Err(e) => Some(Err(e))
+  }
+}`;
+const voteMigration = body=>"Open(v) => Open("+body+") Closed => Closed";
+
+test("the complete optional result domain agrees with both readers and every generated migration",solver,async t=>{
+  const swapped = rebuild.replace("Some(Ok(n with { level: n.level + 0 }))","Some(Err(false))");
+  const empty = choices.replace("self <= 3","self < 0");
+  for (const [source,body,equal] of [
+    [choices,rebuild,true], [choices,swapped,false], [empty,swapped,true],
+    [empty,rebuild.replace("Some(Err(e))","None"),false],
+    [empty,rebuild.replace("None => None","None => Some(Err(false))"),false],
+    [choices,rebuild.replace("n.level + 0","n.level + 1"),false],
+  ]) {
+    const a = file(t,source), b = upgrade(t,source,voteMigration(body));
+    const proof = inspect(equal ? 0 : 2,"refine",a,b,required).migration;
+    const [check] = proof.obligations;
+    const {bindings:{votesMachine:old}} = await compile(gamma,a);
+    const {bindings:{votesMachine:next}} = await compile(gamma,b);
+    const some = (tag,value)=>({tag:"Some",value:{tag,value}});
+    const valid = [{tag:"None"},some("Err",false),some("Err",true)];
+    if (source === choices) for (let level=0;level<4;level++) valid.push(some("Ok",{level}));
+    const changes = [];
+    for (const initial of valid) for (const value of valid) {
+      const state = {tag:"Open",value}, context = {initial};
+      for (const m of [old,next]) {
+        m.protocol.state(1,state);
+        m.protocol.context(context);
+      }
+      const output = next.migrate(1,state,context);
+      if (isDeepStrictEqual(state,output)) next.protocol.state(2,output);
+      else changes.push({from:1,state,context});
+    }
+    assert.equal(valid.length**2,source === choices ? 49 : 9);
+    assert.equal(changes.length === 0,equal);
+    assert.equal(check.status,equal ? "proved" : "model");
+    if (!equal) assert.ok(changes.some(s=>isDeepStrictEqual(s,check.example.input)));
+  }
 });
