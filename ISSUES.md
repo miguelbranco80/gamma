@@ -91,6 +91,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Does a caller ever get its answer?** [Writer can start watching without a stored write](03-designs/verification-core/writer.md#6-why-progress-is-still-open). Its initial liveness clause then holds while the caller remains posted. Report the assumption needed for eventual evidence and separate it from fair scheduling of reads.
+
 - [ ] **Which history does a progress property observe?** In [Payout's deferred approvals](03-designs/verification-core/payout.md#5-what-tla-adds), the successful decisions include `WaitingApproval` but committed snapshots can jump from `Checking` to `Paying`. Preserve the distinction between handler visits, outer commits and published observations in temporal reports.
 
 - [ ] **Can proofs, models and replay use the same executable decisions?** The [verification core proposal](03-designs/verification-core/README.md) separates checked lowering, the runtime contract and independent observations. The [batch experiment](03-designs/verification-evidence.md#where-the-design-has-drifted) still has a proved input and a search that misses it. Compare coverage and evidence on unrelated programs before retiring existing checks.

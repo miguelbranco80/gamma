@@ -68,6 +68,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Payout from code to evidence](payout.md) derives the five-request limit and shows how a deferred approval, upgrade or late bank copy changes the question.
 
+- [Writer and two waiting callers](writer.md) follows the runnable ledger queue through partial confirmation, rollback and a missing write.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.

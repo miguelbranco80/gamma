@@ -958,3 +958,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 886. [A fact is not a result](2026-12-19-a-fact-is-not-a-result.md) An unpublished input experiment improved twelve constructed cases and changed none of 645 existing site outcomes.
 887. [The invisible approval state](2026-12-19-the-invisible-approval-state.md) A progress property can be true for handler visits and false for committed snapshots of the same execution.
 888. [Which Writer are we proving?](2026-12-19-which-writer-are-we-proving.md) The Pi session, an earlier experimental classifier and the runnable payments queue have different contracts.
+889. [The receipt that never existed](2026-12-19-the-receipt-that-never-existed.md) A worker can start watching on every legal path without ever finding the answer a task needs.
