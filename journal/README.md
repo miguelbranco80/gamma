@@ -960,3 +960,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 888. [Which Writer are we proving?](2026-12-19-which-writer-are-we-proving.md) The Pi session, an earlier experimental classifier and the runnable payments queue have different contracts.
 889. [The receipt that never existed](2026-12-19-the-receipt-that-never-existed.md) A worker can start watching on every legal path without ever finding the answer a task needs.
 890. [A receipt index can skip jobs](2026-12-19-the-receipt-index-is-not-the-job-index.md) Filtering writes changes the order a receipt indexes. Publication and failure still refer to the original jobs.
+891. [When fairness invents a receipt](2026-12-19-when-fairness-invents-a-receipt.md) Forgetting storage state can make a confirmation look continuously enabled.

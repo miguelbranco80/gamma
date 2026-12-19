@@ -72,6 +72,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Beyond two entries, Pi's Writer](pi-writer.md) separates the proof of a batch function from the ordering of callbacks, receipts and failure.
 
+- [From the same steps to readable TLA+](models.md) shows the approval race and the conditions for transferring safety, progress and examples.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.
