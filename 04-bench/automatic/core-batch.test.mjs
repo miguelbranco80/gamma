@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { copyFileSync,readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { copies } from "../../compiler/bin/core/copy.mjs";
 import { batch } from "../../compiler/bin/core/batch.mjs";
 import { load } from "../../compiler/bin/core/load.mjs";
 import { prove } from "../../compiler/bin/core/proof.mjs";
@@ -74,4 +75,25 @@ test("the Git publisher has a different protocol and the same prefix proof",()=>
     assert.equal(status(key),"proved",key);
   assert.equal(status("decision_matches"),"possible");
   assert.throws(()=>check(indexer,caller),/exchange|protocol/);
+});
+
+test("copying a whole receipt, satisfying the owner and trusting it are separate statements",t=>{
+  function copy(file) {
+    const g = load(gamma,file).graph, o = copies(g);
+    const {model} = prove(g,o);
+    const [row] = solve(model,o.questions(model)).rows;
+    return row.status;
+  }
+  const changed = 'Evidence { operation: receipt.operation, posting: receipt.posting, entry: "other" }';
+  const worker = edit(t,"reply Ledger.record(s.head, receipt)","reply Ledger.record(s.head, "+changed+")");
+  const task = edit(t,"return Paid(receipt)","return Paid("+changed+")",caller);
+  assert.equal(check(worker).status("own_receipt"),"proved");
+  assert.equal(copy(writer),"proved");
+  assert.equal(copy(caller),"proved");
+  assert.equal(copy(worker),"possible");
+  assert.equal(copy(task),"possible");
+  assert.equal(copy(edit(t,"return Paid(receipt)",
+    "return if gross == 1 { Cancelled } else { Paid(receipt) }",caller)),"possible");
+  // This task intentionally projects a revision rather than returning a receipt.
+  assert.equal(copy(join(git,"publish.gamma")),"open");
 });
