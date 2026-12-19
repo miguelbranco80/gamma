@@ -91,6 +91,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Which history does a progress property observe?** In [Payout's deferred approvals](03-designs/verification-core/payout.md#5-what-tla-adds), the successful decisions include `WaitingApproval` but committed snapshots can jump from `Checking` to `Paying`. Preserve the distinction between handler visits, outer commits and published observations in temporal reports.
+
 - [ ] **Can proofs, models and replay use the same executable decisions?** The [verification core proposal](03-designs/verification-core/README.md) separates checked lowering, the runtime contract and independent observations. The [batch experiment](03-designs/verification-evidence.md#where-the-design-has-drifted) still has a proved input and a search that misses it. Compare coverage and evidence on unrelated programs before retiring existing checks.
 
 - [ ] **Can a difference stay hidden until a later write?** The [paired proof](04-bench/automatic/README.md#can-a-quote-change-the-booking-without-changing-the-screen) can exclude selected differences through arbitrary numbers of matched successful decisions. The [review](04-bench/automatic/README.md#can-i-see-the-two-print-orders) selects scalar fields shared by request and reply. The search needs a read issued at launch and one subsequent decision. A [longer run](04-bench/automatic/reply-influence.test.mjs) shows that one intervening update can move an ignored field into a future write. Unequal event schedules, tasks and several writes on one exit remain open.

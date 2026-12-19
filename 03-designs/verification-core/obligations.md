@@ -43,7 +43,7 @@ If an unsupported guard can produce either Boolean, include both successors for 
 
 Take the product of the program and the selected observations. Use cut points at committed configurations and at private intermediate positions when a group contains replay or nested decisions. An intermediate point carries the original snapshot for rollback. Keep a partial evaluation site before a throw or a refusal. A finite set of control positions suffices for the initial fragment. Data and history summaries need not be finite.
 
-Notation for a question at point `p`:
+Use the following notation for a question at point `p`.
 
 ```text
 I_p(z)       proposed facts about configuration z at p

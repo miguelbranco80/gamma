@@ -956,3 +956,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 884. [A failed decision is an outcome](2026-12-19-a-failed-decision-is-an-outcome.md) The verifier needs the ordered calculations that lead to a transaction, including ones that stop it.
 885. [The outer commit is the boundary](2026-12-19-the-outer-commit-is-the-boundary.md) A handler can finish even though none of its proposed work survives.
 886. [A fact is not a result](2026-12-19-a-fact-is-not-a-result.md) An unpublished input experiment improved twelve constructed cases and changed none of 645 existing site outcomes.
+887. [The invisible approval state](2026-12-19-the-invisible-approval-state.md) A progress property can be true for handler visits and false for committed snapshots of the same execution.
