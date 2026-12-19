@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { copyFileSync,readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { batch } from "../../compiler/bin/core/batch.mjs";
+import { load } from "../../compiler/bin/core/load.mjs";
+import { prove } from "../../compiler/bin/core/proof.mjs";
+import { solve } from "../../compiler/bin/core/questions.mjs";
+import { search } from "../../compiler/bin/core/search.mjs";
+import { fixture,gamma } from "./choice-cases.mjs";
+
+const app = join(import.meta.dirname,"../exp4-payments"), git = join(import.meta.dirname,"../exp5-publish");
+const writer = join(app,"writer.gamma"), caller = join(app,"payout-v2.gamma");
+
+function edit(t,old,replacement,entry=writer) {
+  const source = readFileSync(entry,"utf8");
+  assert.equal(source.split(old).length,2);
+  const {file,dir} = fixture(t,source.replace(old,replacement));
+  copyFileSync(join(app,"protocol.gamma"),join(dir,"protocol.gamma"));
+  return file;
+}
+
+function check(w=writer,c=caller) {
+  const g = load(gamma,w).graph, peer = load(gamma,c).graph;
+  const o = batch(g,peer), {model} = prove(g,o);
+  const qs = o.questions(model), {rows} = solve(model,qs);
+  const paths = label=>search(model,qs.find(q=>q.label === label),
+    {steps:5,queries:4},{queries:0,inconclusive:0}).next().value?.steps;
+  return {paths,rows,status:name=>rows.find(q=>q.label === name || q.id === name)?.status};
+}
+
+test("the immutable prefix, worker cursor and caller's predicate agree on every proposal",() => {
+  const {rows} = check();
+  assert.equal(rows.length,8);
+  for (const r of rows) {
+    assert.equal(r.trigger,"sat",r.label);
+    assert.equal(r.status,r.quantifier === "every" ? "proved" : "possible",r.label);
+  }
+});
+
+test("weakening the comparison permits the right operation with the wrong posting",t => {
+  const {paths,status} = check(edit(t," && item.posting == receipt.posting",""));
+  assert.equal(status("batch/subject"),"proved");
+  assert.equal(status("own_receipt"),"possible");
+  const steps = paths("own_receipt"), init = steps[0].fields, input = steps.at(-1).fields;
+  assert.equal(steps.length,3);
+  assert.equal(init["init.head.payment.operation"],input["input.operation"]);
+  assert.notEqual(init["init.head.posting"],input["input.posting"]);
+});
+
+test("a changed caller rule changes the question even when the worker is byte identical",t=>{
+  const other = edit(t,"proof.posting == item.posting","proof.entry == item.posting",caller);
+  const {status} = check(writer,other);
+  assert.equal(status("own_receipt"),"possible");
+  assert.equal(status("batch/cursor"),"proved");
+});
+
+test("the old head is correct for the reply and wrong for the command in the very same decision",t=>{
+  const watch = check(edit(t,"Storage.watch(batch, next, timeout","Storage.watch(batch, s.head, timeout"));
+  assert.equal(watch.status("queued_item"),"possible");
+  for (const key of ["batch/cursor","batch/subject","own_receipt"]) assert.equal(watch.status(key),"proved");
+  assert.equal(watch.paths("queued_item")[0].fields["init.tail.#isSome"],true);
+  const keep = check(edit(t,"enter Watching { head: next, tail: None }","enter Watching { head: s.head, tail: None }"));
+  assert.equal(keep.status("batch/cursor"),"possible");
+  assert.equal(keep.status("batch/subject"),"possible");
+  const drop = check(edit(t,"Storage.write(batch, head, tail, timeout","Storage.write(batch, head, None, timeout"));
+  assert.equal(drop.status("queued_batch"),"possible");
+});
+
+test("the Git publisher has a different protocol and the same prefix proof",()=>{
+  const indexer = join(git,"indexer.gamma"), publisher = join(git,"publish.gamma");
+  const {status} = check(indexer,publisher);
+  for (const key of ["batch/subject","batch/cursor","batch/complete","compare_base","read_queued","find_queued"])
+    assert.equal(status(key),"proved",key);
+  assert.equal(status("decision_matches"),"possible");
+  assert.throws(()=>check(indexer,caller),/exchange|protocol/);
+});

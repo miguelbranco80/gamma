@@ -14,10 +14,10 @@ export function together(...observers) {
   return {
     registers,
     facts:s=>observers.flatMap(o=>o.facts(s)),
-    move(edge,pre,fresh) {
+    move(edge,pre,fresh,post) {
       const all = { updates:{}, observations:[] };
       for (const o of observers) {
-        const { updates,observations = [] } = o.move(edge,pre,fresh);
+        const { updates,observations = [] } = o.move(edge,pre,fresh,post);
         for (const [k,v] of Object.entries(updates)) {
           requireThat(Object.hasOwn(o.registers,k),"Observer wrote outside its registers");
           all.updates[k] = v;

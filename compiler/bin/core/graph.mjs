@@ -137,7 +137,7 @@ export function product(graph, observer = {}) {
     for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
     for (const k of Object.keys(before)) post[k] = pre[k];
     Object.assign(post, runtime.move(edge,pre));
-    const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh) ?? {};
+    const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh, Object.freeze({ ...post })) ?? {};
     for (const [k,value] of Object.entries(updates)) {
       requireThat(Object.hasOwn(observer.registers,k) && typeof value === "string", "Invalid observer update " + k);
       post[k] = value;
