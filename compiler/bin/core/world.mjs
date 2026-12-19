@@ -4,6 +4,7 @@
 // the input. An entry retires all prior work before new issues.
 import { and } from "../model/induction-logic.mjs";
 import { requireThat } from "../model/load.mjs";
+import { population } from "./population.mjs";
 
 export const pending = op => "@pending/" + op;
 export function increment(r,op,old) {
@@ -50,8 +51,9 @@ export function world(plan) {
       fired(h) ? "false" : pre["@armed"];
     return updates;
   }
-  function facts() {
-    const guesses = [];
+  const closure = exact ? population(plan,remote,replies) : undefined;
+  function facts(state) {
+    const guesses = closure?.fact(state.tag,pending) ?? [];
     for (const op of remote) {
       const a = pending(op);
       guesses.push({a,op:">=",b:0},{a,op:"<=",b:1},{a,op:"==",b:0},{a,op:"==",b:1});
@@ -59,5 +61,5 @@ export function world(plan) {
     if (timers.size) for (const b of [true,false]) guesses.push({a:"@armed",op:"==",b});
     return guesses;
   }
-  return { registers,enabled,move,facts,exact,remote };
+  return { registers,enabled,move,facts,exact,remote,capacities:closure?.capacities };
 }

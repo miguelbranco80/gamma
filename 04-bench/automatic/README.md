@@ -6499,6 +6499,8 @@ The [temporal controls](core-temporal.test.mjs) need JDK 21 and the [pinned TLC 
 
 [Automatic paired search](../../compiler/bin/core/pair-search.mjs) finds one or two callers, lets SQLite assign their actual values, and binds the next search to those values. The [controls](core-batch.test.mjs) check both a successful drain and refused or misdirected transfers against the reopened rows. This fast scenario supplies synchronous synthetic replies and permits evidence. It tests the generated decisions and queue. Keep the independent recipient controls above when assessing the truth of a receipt.
 
+[Outstanding work](core-population.test.mjs) checks that the child and its probe cannot be outstanding together, even though each is possible in `Running`. It checks the same property for Pi's replacement of a fast request while a slow sibling can still run. An unbounded stream of new calls gets no finite population certificate.
+
 [Whole program controls](core-programs.test.mjs) compare the embedded Payout settlement clause without a policy file, grain intake, their broken retry variants and three standalone tasks. Run `node --test 04-bench/automatic/core-programs.test.mjs`. See [the measured difference](../../journal/2026-12-19-payout-without-the-extra-policy.md).
 
 [Separating a path](core-separate.test.mjs) asks for conditions between decisions. The [temporal tests](core-temporal.test.mjs) corrupt one proof, delete a transition, exercise two counter limits and pass a Boolean between states. Both terminating and stuck versions run. See [the refinement experiment](../../journal/2026-12-19-when-a-loop-is-impossible.md).
