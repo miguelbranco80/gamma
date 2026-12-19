@@ -71,3 +71,42 @@ test("reject incompatible profile options, unsupported claims and bad windows",t
   assert.equal(run(file,["--fixed-window","nonsense"],1).status,"unverified");
   assert.equal(run(file,["--fixed-window","Other.send=3s"],1).status,"unverified");
 });
+
+test("only explicit model requirements accept a finite response",()=>{
+  const base = ["--peer",peer,"--temporal"];
+  const name = "model/Live_find_receipt";
+  const ok = run(worker,[...base,"--require",name]);
+  assert.equal(ok.status,"met");
+  const [u] = ok.subjects;
+  assert.equal(u.temporal.results.find(c=>c.key === "Live_find_receipt").status,"holds");
+  assert.equal(u.temporal.results.find(c=>c.key === "termination").status,"counterexample");
+  assert.equal(u.questions.find(q=>q.kind === "liveness").status,"open");
+  const missing = run(worker,["--peer",peer,"--require",name],1);
+  assert.ok(missing.failures.some(f=>f.reason === "Requires --temporal"));
+  const fail = run(worker,[...base,"--require","Live_find_receipt","--require","model/termination"],1);
+  assert.deepEqual(fail.failures.map(r=>r.reason),["open","counterexample"]);
+  assert.equal(run(worker,["--monotone-time"],2).status,"unverified");
+});
+
+test("the temporal gate cannot pass without TLC or through an empty trigger",t=>{
+  const {file,dir} = fixture(t,`module Quiet
+version 1
+event { Go }
+states v1 { Waiting Never terminal Done }
+machine Quiet() {
+  init() => enter Waiting
+  state Waiting { on Go => enter Done }
+  state Never { on Go => enter Done }
+}
+contract {
+  liveness finish: always (in Waiting ~> in Done)
+  liveness unreachable: always (in Never ~> in Done)
+}`);
+  const args = ["--temporal","--monotone-time","--require","model/Live_unreachable"];
+  const empty = run(file,args,1);
+  assert.equal(empty.failures[0].reason,"vacuous");
+  const broken = run(file,args,1,gamma,{...process.env,TLC_JAR:join(dir,"missing.jar")});
+  assert.equal(broken.failures[0].id,"temporal");
+  assert.match(broken.failures[0].reason,/Missing TLC/);
+  assert.equal(broken.subjects[0].questions.find(q=>q.id === "start").status,"reached");
+});

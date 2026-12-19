@@ -82,7 +82,7 @@ export async function temporal(unit,parent,{ordered=false}={}) {
   const tlc = checkModel(graph,render(table,{ordered}),out);
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
-    time:ordered ? "monotone samples" : "clock may regress",
+    time:ordered ? "monotone samples" : "clock may regress",operations:graph.operations,
     limits:["One live request per operation. A cell records possible decisions and admission, not concrete paths.",
       "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",
       "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",

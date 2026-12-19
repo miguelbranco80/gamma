@@ -9,11 +9,13 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--peer","--policy","--require","--fixed-window","--out"].includes(arg),
+    requireThat(["--core","--json","--temporal","--monotone-time","--peer","--policy","--require","--fixed-window","--out"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
     if (arg === "--core" || arg === "--json") continue;
+    if (arg === "--temporal") { opts.temporal = true; continue; }
+    if (arg === "--monotone-time") { opts.monotone = true; continue; }
     const value = args[++i];
     requireThat(value && !value.startsWith("--"),"Missing value for "+arg);
     if (arg === "--require") opts.required.push(value);
@@ -21,6 +23,7 @@ function parse(args) {
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
+  requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   return opts;
 }
 
@@ -62,13 +65,33 @@ function summary(report,out) {
       ["enforce","proved","exchange rules proved on proposals"],["batch","proved","queue checks proved"],
       ["copy","proved","whole-value copies proved"]
     ]) {
-      const group = rows.filter(q=>q.kind === kind && q.quantifier === (kind === "witness" ? "some" : "every"));
+      const group = rows.filter(q=>q.kind === kind && q.quantifier === (kind === "witness" ? "some" : "every") &&
+        !(kind === "enforce" && q.reply && q.id.startsWith("exchange/")));
       if (group.length) lines.push("    "+group.filter(q=>q.status === status).length+"/"+group.length+" "+title);
     }
     for (const q of rows.filter(q=>["invariant","witness","before","window","batch","copy"].includes(q.kind) &&
         ["possible","open","excluded"].includes(q.status))) lines.push("    "+result(q));
+    for (const e of u.delivery ?? [])
+      lines.push("    Checked on delivery of "+e.event+" · "+e.rules.join(", ")+" · sender compliance open");
     const temporal = rows.filter(q=>q.kind === "liveness");
-    if (temporal.length) lines.push("    Open temporal questions · "+temporal.map(q=>q.label).join(", "));
+    if (temporal.length) lines.push("    Open beyond a model · "+temporal.map(q=>q.label).join(", "));
+    if (u.temporal) {
+      const {results,time} = u.temporal;
+      const {nodes,edges} = results[0].graph;
+      lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",
+        "      Assumes eventual host stability and weak fairness of clock and worker actions");
+      for (const q of results) {
+        lines.push("      "+q.status.toUpperCase()+"  model/"+q.key+" · "+q.active+" trigger states");
+        if (q.trace) {
+          const loop = q.trace.slice(q.loop);
+          const steps = loop.map((s,i)=>{
+            if (/^(Caller|Alarm|Settle)/.test(s.next)) return loop[(i+1)%loop.length].event ?? s.next;
+            return s.next.replace(/\((\d+)\)/,(_,n)=>" "+u.temporal.operations[n-1]);
+          });
+          lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
+        }
+      }
+    }
     for (const t of u.traces ?? []) if (t.kind === "pair")
       lines.push("    Run "+t.index+" · "+(t.gap ?? (t.published+" published · "+t.waiting+" waiting"+
         (t.refused ? " · stopped by "+t.refused : "")))+" · synthetic evidence");
@@ -77,7 +100,7 @@ function summary(report,out) {
   }
   lines.push("");
   if (report.required.length) lines.push("Requested · "+report.required.join(", "));
-  lines.push("Fresh instances only. TLC, external effects and eventual progress need separate checks.");
+  lines.push("Fresh instances only. Model results apply to the stated schedule. External effects need separate evidence.");
   if (!out) lines.push("Use --json for every question or --out NEW_DIR for evidence.");
   else if (report.subjects.length) lines.push("Evidence in "+join(out,"report.json"));
   return lines.join("\n");

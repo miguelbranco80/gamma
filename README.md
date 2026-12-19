@@ -192,6 +192,8 @@ compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.polic
   --require Inv_payment_limit --require Reach_fifth_payment_request
 ```
 
+**Can a program pass its progress check and still wait forever?** [Writer](04-bench/exp4-payments/writer.gamma) promises to start watching for a receipt. It can do exactly that and spend the rest of its life watching. [Run both questions](compiler/README.md#temporal-checks-in-the-core) to see the fair cycle generated from the same decisions.
+
 Gamma also [derives the maximum without a policy](04-bench/automatic/bounds/README.md). Lean checks the result on the exported graph. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
 
 **How many times did the bank debit the account?** Counting requests can't answer that. The [recipient experiments](04-bench/exp8-outcomes/README.md) include one call that wrote twice and two calls that wrote once.

@@ -2,10 +2,16 @@ import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { structural,prepare,certify,complete } from "./analysis.mjs";
 import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
+import { temporal } from "./temporal.mjs";
 
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 
 function resolve(units,name) {
+  if (name.startsWith("model/")) {
+    const unit = units[0], key = name.slice(6);
+    const rows = unit.report.temporal?.results.filter(q=>q.key === key) ?? [];
+    return {name,unit,model:true,rows};
+  }
   const peer = name.startsWith("peer/"), key = peer ? name.slice(5) : name;
   const unit = units[Number(peer)];
   const rows = unit?.report.questions ?? [];
@@ -27,9 +33,17 @@ function requirements(units,names) {
 function gate(units,names) {
   const failures = [];
   const selected = requirements(units,names);
-  for (const {name,rows,group} of selected) {
+  for (const {name,rows,group,model,unit} of selected) {
+    if (model && !unit.report.temporal) {
+      failures.push({id:name,reason:"Requires --temporal"});
+      continue;
+    }
     if (!rows.length || !group && rows.length !== 1) failures.push({id:name,reason:"Missing or ambiguous requirement"});
     for (const q of rows) {
+      if (model) {
+        if (q.status !== "holds" || !q.active) failures.push({id:name,reason:q.status});
+        continue;
+      }
       if (q.quantifier === "some" ? q.status === "reached" :
         q.status === "proved" && q.trigger === "sat" || group && q.status === "excluded") continue;
       failures.push({id:name,question:q.id,reason:q.status === "proved" ? "Unknown trigger" : q.status});
@@ -58,7 +72,7 @@ const scope = [
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
   "Local batches have one or two tickets. Linked replay supplies synthetic replies and accepts evidence.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
-  "No guarantee of eventual progress, migration, external effects or authority. Run the separate TLC and integration gates."
+  "A model/ result applies to its finite schedule. No guarantee of deployed progress, migration, external effects or authority."
 ];
 
 export async function review(compiler,file,options={}) {
@@ -91,6 +105,12 @@ export async function review(compiler,file,options={}) {
       await demonstrate(units[0],out,new Set(ids));
     } else {
       units[0].report.replayGap = "A local replay needs --peer with the other endpoint";
+    }
+    if (options.temporal) {
+      stage = "temporal";
+      if (units.some(u=>!complete(u.report))) throw Error("Incomplete source correspondence for temporal model");
+      const primary = units[0];
+      primary.report.temporal = await temporal(primary,primary.out,{ordered:options.monotone});
     }
     stage = "gate";
     Object.assign(report,gate(units,required));

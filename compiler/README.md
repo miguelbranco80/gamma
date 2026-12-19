@@ -1106,7 +1106,33 @@ Use `--out NEW_DIR` to keep `report.json`, the SMT queries with expected replies
 
 Two occurrences of the same text construction denote the same result when their inputs agree. A [saved join](../04-bench/automatic/core-text.test.mjs) can establish an exchange rule on a later retry. The proof still reports a separate size condition at the first construction. Reordering or regrouping pieces can leave equality open.
 
-The scope starts at fresh launch. Run the ordinary verifier separately for TLC, outcomes and Lean requirements. Keep migration checks, host contracts, recipient audits and recovery tests. See [the design and its controls](../03-designs/verification-core/README.md).
+### Temporal checks in the core
+
+With [TLC installed](../scripts/README.md#tools), try one additional question. Can a worker reach its receipt-watching state and still wait forever?
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma verify "$app/writer.gamma" --core --peer "$app/payout-v2.gamma" \
+  --temporal --require model/Live_find_receipt --out writer-core
+```
+
+The finite model satisfies `Writing ~> Watching`. It also contains a fair cycle in `Watching` that times out forever. Require `model/termination` to fail CI on that second result. The [linked tests](../04-bench/automatic/core-transactions.test.mjs) independently exercise a write lost before handoff. One successful two-ticket execution does not rule out this cycle.
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.policy" \
+  --require Inv_payment_limit --require Reach_fifth_payment_request \
+  --temporal --monotone-time --require model/Live_settling_eventually_finishes
+```
+
+Try removing `--monotone-time`. With regressing time the model can keep moving back across a timer deadline. With nondecreasing samples, weak fairness for clock advance and worker actions and an eventually stable host, the modeled settlement response holds. The earlier cancellation phase can still receive unsuccessful answers forever. Monotone time is an explicit environmental assumption for all samples.
+
+- `--temporal` checks the primary machine. For a local pair, list the worker first. `model/Live_NAME` requires an activated response that holds on the finite graph. A plain `Live_NAME` remains open in this core. `model/termination` concerns all modeled starts. Unrequested model counterexamples remain visible.
+- The [projection](bin/core/finite.mjs) preserves joint combinations of facts on each decision. It checks each row and proves coverage back against the original obligations. It needs exact pending work and a proof of at most one live request per operation. Issue counts saturate above their highest tracked threshold, capped at eight plus an overflow class. A budget failure or missing tool leaves the check unverified.
+- Inspect `temporal/Core.tla`, `table.json`, `projection.smt2`, `Graph.dot` and the configuration and log for each property under `--out`. The [second scheduler](bin/core/schedule.mjs) checks all states, initial states and labelled transitions. A [graph algorithm](bin/core/fair.mjs) checks fair continuations, verdicts and counterexample loops. The [controls](../04-bench/automatic/core-temporal.test.mjs) mutate both an action and a fairness clause.
+- The model allows host inputs between decisions, abstracts deferred replay order and keeps separate timer bands. It can forget correlations between the clock, data and dispatch cutoffs. It covers successful publications and permits stuttering. A cycle is evidence about this model. A real incident needs an executable prefix and a separate argument for indefinite repetition.
+
+The scope starts at fresh launch. Run the ordinary verifier separately for its existing TLC, outcomes and Lean requirements. Keep migration checks, host contracts, recipient audits and recovery tests. See [the design and its controls](../03-designs/verification-core/README.md).
 
 ## Checking a contract
 
