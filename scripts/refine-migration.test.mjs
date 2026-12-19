@@ -139,15 +139,15 @@ test("all four same-typed source maps agree with the generated function, even wh
   }
 });
 
-test("changed tags, context reads, named record substitutions, literals and migration helpers fail closed", t => {
+test("changed tags, context substitutions, named record substitutions, literals and changed helper results fail closed", t => {
   const previous = file(t, v1);
   for (const candidate of [
     v2.replace("Complete(r) => Complete(r)", "Complete(r) => Refused(r)"),
     v2.replace("owner_id: s.owner_id", "owner_id: owner_id"),
     v2.replace("Packed(Entry { owner_id: s.owner_id", "Packed(Entry { owner_id: s.receipt_id"),
     v2.replace("Complete(r) => Complete(r)", 'Complete(r) => Complete("same")'),
-    ...["x", '"other"'].map(body => v2.replace("states v1", "fn remap(x: String) -> String { " + body + " }\nstates v1")
-      .replace("owner_id: s.owner_id", "owner_id: remap(s.owner_id)")),
+    v2.replace("states v1", 'fn remap(x: String) -> String { "other" }\nstates v1')
+      .replace("owner_id: s.owner_id", "owner_id: remap(s.owner_id)"),
   ]) {
     const result = inspect(2, "refine", previous, file(t, candidate), required);
     assert.deepEqual(result.proven, [fresh]);
@@ -673,4 +673,49 @@ test("the same evaluator checks every field of an imported saved record and its 
   const hidden = check(2,update(count+" + 0 / (s.pair.last.raw_value - 1617)")).obligations[0].example;
   assert.equal(hidden.input.state.value.pair.last.rawValue,1617);
   assert.match(hidden.error.message,/division by zero/);
+});
+
+test("identity needs a proof through the helper and its validators, even inside an imported module",solver,t=>{
+  const source = v2.replace("states v1","fn remap(x: String) -> String { x }\nstates v1")
+    .replace("owner_id: s.owner_id","owner_id: remap(s.owner_id)");
+  const same = inspect(0,"refine",file(t,v1),file(t,source),required);
+  assert.deepEqual(same.proven,[fresh,saved]);
+  assert.equal(same.migration.obligations[0].status,"proved");
+  const compare = (code,body,edit=library)=>{
+    const lib = edit+"\nfn keep(p: Pair) -> Pair { "+body+" }\n";
+    const paths = savedPair(scratch(t),"s with { pair: Sensor.keep(s.pair) }",lib);
+    return inspect(code,"refine",...paths,required).migration.obligations[0];
+  };
+  assert.equal(compare(0,"p").status,"proved");
+  const swapped = compare(2,"if p.first.raw_value == 21 { p with { last: p.first } } else { p }");
+  assert.equal(swapped.example.input.state.value.pair.first.rawValue,21);
+  assert.match(swapped.example.change.path,/^value\.pair\.last\./);
+  const unused = compare(2,"let x = 1 / (p.last.raw_value - 117) p");
+  assert.equal(unused.example.input.state.value.pair.last.rawValue,117);
+  assert.equal(unused.example.error.name,"ArithmeticError");
+
+  // The input validator runs even on an unused argument. The output
+  // validator runs even on a result discarded by the calling helper.
+  for (const [definition,body] of [
+    ["fn pass(x: Scale, item: Pair) -> Pair { item }","pass(p.last.raw_value + 1, p)"],
+    ["fn report(x: Scale) -> Scale { x + 1 }","let unused = report(p.last.raw_value) p"]
+  ]) {
+    const {example} = compare(2,body,library+"\n"+definition);
+    assert.equal(example.input.state.value.pair.last.rawValue,4096);
+    assert.equal(example.error.name,"RefinementError");
+    assert.equal(example.phase,"migrate");
+  }
+});
+
+test("an independent saved context cannot be presumed equal to the record",solver,t=>{
+  const lib = library.replace("type Scale = Int","type Raw = Int where self >= 0\ntype Scale = Raw");
+  const x = "s.pair.first.raw_value", other = "source.first.raw_value";
+  const checked = (code,term)=>inspect(code,"refine",...savedPair(scratch(t),update(term),lib),required).migration;
+  const good = checked(0,"("+x+" + "+other+") - "+other);
+  assert.equal(good.obligations[0].status,"proved");
+  const {change,input} = checked(2,other).obligations[0].example;
+  assert.equal(change.path,"value.pair.first.rawValue");
+  assert.notEqual(change.before,change.after);
+  assert.equal(input.state.value.pair.first.rawValue,change.before);
+  assert.equal(input.context.source.first.rawValue,change.after);
 });

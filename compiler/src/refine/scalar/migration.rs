@@ -1,6 +1,6 @@
 //! Check a computed arm on every typed old payload. The induction
 //! evaluator supplies terms, never invariants from a fresh execution.
-use super::{induction, kind, Env, Query, Subject};
+use super::{induction, induction::input_kind, Env, Query, Subject};
 use crate::{
     ast::*,
     codegen_ts::to_camel,
@@ -33,7 +33,7 @@ impl Layout {
         ensure(ty.args.is_empty(), "Generic saved input")?;
         let wire = path.split('.').map(to_camel).collect::<Vec<_>>().join(".");
         ensure(self.wires.insert(wire), "Duplicate saved field")?;
-        if kind(p, &ty.name).is_ok() {
+        if input_kind(p, &ty.name).is_ok() {
             self.leaves.push((path.to_string(), ty.name.clone()));
             return Ok(());
         }
@@ -83,21 +83,25 @@ pub(in crate::refine) fn query(
         VariantPayload::Unit => return Err("Expected a saved value".into()),
     }
 
-    let mut q = Query {
-        saved_payload: true,
-        ..Default::default()
-    };
+    let mut q = Query::default();
     let mut env = Env::new();
     let mut before = vec![];
     for (i, (path, ty)) in layout.leaves.iter().enumerate() {
         let wire = path.split('.').map(to_camel).collect::<Vec<_>>().join(".");
-        let x = q.variable(kind(a, ty)?, &wire);
-        let admitted = q.domain(a, ty, &x)?;
-        let accepted = q.domain(b, ty, &x)?;
+        let x = q.variable(input_kind(a, ty)?, &wire);
+        let admitted = q.admitted(a, ty, &x)?;
+        let accepted = q.admitted(b, ty, &x)?;
         q.inputs.push(admitted);
         q.domains.push(accepted);
-        if i >= start {
-            env.insert(format!("{binding}{}", &path["value".len()..]), x.clone());
+        // A context member and the saved value are separate inputs.
+        // Even identical source spellings establish no equation.
+        if i < start {
+            let name = path.strip_prefix("context.").ok_or("Invalid context path")?;
+            ensure(name.split('.').next() != Some(binding), "Shadowed context input")?;
+            env.insert(name.into(), x);
+        } else {
+            let suffix = path.strip_prefix("value").ok_or("Invalid state path")?;
+            env.insert(format!("{binding}{suffix}"), x.clone());
             before.push(x);
         }
     }
@@ -109,7 +113,7 @@ pub(in crate::refine) fn query(
         let x = fields
             .remove(path)
             .ok_or_else(|| format!("Missing field {path}"))?;
-        valid.push(q.domain(b, ty, &x)?);
+        valid.push(q.admitted(b, ty, &x)?);
         after.push(x);
     }
     ensure(fields.is_empty(), "Unexpected migration fields")?;

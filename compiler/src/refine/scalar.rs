@@ -117,8 +117,6 @@ struct Query {
     next: usize,
     visits: usize,
     numbers: std::collections::BTreeSet<i64>,
-    // Saved-state proofs admit neither helper execution nor context reads.
-    saved_payload: bool,
 }
 
 impl Query {
@@ -257,7 +255,6 @@ impl Query {
     fn expr(&mut self, p: &Program, env: &Env, e: &Expr, depth: usize) -> Check<Value> {
         self.visits += 1;
         ensure(depth < 48 && self.visits < 4096, "Scalar expression budget exhausted")?;
-        ensure(!self.saved_payload || !matches!(e, Expr::Call { .. }), "Helper call in computed migration")?;
         let d = depth + 1;
         match e {
             Expr::Ident { name, .. } => env

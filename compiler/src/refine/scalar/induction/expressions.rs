@@ -525,9 +525,6 @@ impl Plan<'_> {
                 args,
                 ..
             } => {
-                if self.q.saved_payload {
-                    return None;
-                }
                 // Resolve nested calls relative to their defining module.
                 // All arguments, including discarded ones, run in the caller.
                 let owner = match module {

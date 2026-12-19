@@ -3,6 +3,7 @@
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
 mod aliases;
+pub(super) use aliases::kind as input_kind;
 mod ambient;
 mod coverage;
 mod evaluations;

@@ -153,7 +153,7 @@ pub(super) fn base<'a>(p: &'a Program, name: &'a str) -> &'a str {
     chain(p, name).map_or(name, |c| c.base)
 }
 
-pub(super) fn kind(p: &Program, name: &str) -> Check<Kind> {
+pub(in crate::refine::scalar) fn kind(p: &Program, name: &str) -> Check<Kind> {
     let c = chain(p, name).ok_or_else(|| format!("Unsupported scalar type {name}"))?;
     super::super::kind(p, c.base)
 }
@@ -165,7 +165,7 @@ pub(super) fn narrow(p: &Program, name: &str) -> bool {
 }
 
 impl Query {
-    pub(super) fn admitted(&mut self, p: &Program, name: &str, v: &Value) -> Check<String> {
+    pub(in crate::refine::scalar) fn admitted(&mut self, p: &Program, name: &str, v: &Value) -> Check<String> {
         if super::super::kind(p, name).is_ok() {
             return self.domain(p, name, v);
         }
