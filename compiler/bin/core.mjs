@@ -68,7 +68,7 @@ function showGroups(lines,rows) {
     const outcome = d.unansweredCommit ? "unanswered in the committed history" :
       "unanswered between decisions";
     lines.push("      "+d.key+" · "+outcome+" · group "+g.index+" ended in "+g.end,
-      "        Queued "+g.events.join(" → ")+". "+g.release+" ran "+g.states.join(" → ")+
+      "        Queued "+g.arrivals.join(" → ")+". "+g.release+" ran "+g.states.join(" → ")+
       " in one commit (revision "+g.before+" → "+g.after+").");
   }
 }
@@ -155,7 +155,7 @@ function summary(report,out) {
           (c.waiting === undefined ? "" : " · "+c.waiting+" waiting")+
           (c.adapterUncertainty ? " · "+c.adapterUncertainty+" uncertain adapter replies" : "") :
           c.status+" · "+c.reason;
-        lines.push("      Decision replay · "+c.claims.join(", ")+" · "+note+(c.deferred ? " · "+c.deferred+" deferred · "+c.remaining+" left" : ""));
+        lines.push("      Decision replay · "+c.claims.join(", ")+" · "+note+(c.deferred ? " · "+c.deferred+" deferred in "+c.groups+" groups · "+c.remaining+" left" : ""));
       }
       showGroups(lines,u.temporal.transactions);
       showRaces(lines,u.temporal.races);

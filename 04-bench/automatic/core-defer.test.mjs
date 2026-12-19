@@ -104,18 +104,18 @@ test("invalid then valid approval publishes once and a late abort restores both 
   assert.ok(rows.every(r=>r.differences.every(d=>d.key !== "Live_approval_eventually_finishes")));
   const {committed:a,rollback:b} = JSON.parse(readFileSync(join(dir,row.file)));
   assert.ok(a.reopened && b.reopened && b.aborted);
-  assert.deepEqual(b.prior,b.end);
-  assert.deepEqual(a.prior,b.prior);
+  assert.deepEqual(b.groups[0].prior,b.end);
+  assert.deepEqual(a.groups[0].prior,b.groups[0].prior);
   assert.equal(b.end.inbox.length,2);
   assert.equal(a.end.inbox.length,0);
-  assert.equal(a.observations,3);
-  assert.equal(b.observations,0);
+  assert.equal(a.groups[0].observations,3);
+  assert.equal(b.groups[0].observations,0);
   assert.deepEqual(a.steps.map(s=>s.phase),["Step","Replay","Replay"]);
   assert.equal(a.end.commands.filter(c=>c.kind === "Bank.bank_payout").length,1);
   assert.ok(!b.end.commands.some(c=>c.kind === "Bank.bank_payout"));
-  const queued = a.prior.inbox.map(r=>JSON.parse(r.event_json));
+  const queued = a.groups[0].prior.inbox.map(r=>JSON.parse(r.event_json));
   assert.notDeepEqual(queued[0].payload,queued[1].payload);
-  assert.deepEqual(a.decisions.slice(1).map(d=>d.event),queued);
+  assert.deepEqual(a.groups[0].decisions.slice(1).map(d=>d.event),queued);
   const start = a.run.history.find(h=>h.queued);
   start.queued.reverse();
   const changed = matchHistory(u,g,a.run);
@@ -135,7 +135,7 @@ test("mixed events, repeated entries and a different protocol use the same FIFO 
     const a = await deliverEarly(u.p,ref);
     assert.equal(matchHistory(u,g,a.run).status,"matched");
     assert.ok(!visibility(u,g,a.run).differences.length);
-    observed.add(a.decisions.slice(1).map(d=>d.event.kind).join(" "));
+    observed.add(a.groups[0].decisions.slice(1).map(d=>d.event.kind).join(" "));
     const partial = structuredClone(a.run);
     partial.history[c.first+1].replay = false;
     assert.equal(matchHistory(u,g,partial).reason,"transaction boundary");
@@ -157,7 +157,7 @@ test("a terminal stops the scan and preserves the untouched suffix on reopen",as
   ref.posted = [{at,kind,handled:c.first+1},{at,kind}];
   const a = await deliverEarly(u.p,ref);
   assert.ok(a.reopened);
-  assert.equal(a.prior.inbox.length,2);
+  assert.equal(a.groups[0].prior.inbox.length,2);
   assert.equal(a.end.inbox.length,1);
   assert.equal(a.run.remainingInbox.length,1);
   assert.equal(matchHistory(u,g,a.run).status,"matched");
@@ -231,4 +231,69 @@ test("an infeasible return at full stock reveals a longer transaction after a lo
   assert.equal(row.before,4);
   assert.equal(row.after,6);
   assert.equal(row.end,"Closed");
+});
+
+test("a third rollback preserves the first two releases in the same recall history",async()=>{
+  const {u,g} = await load(path("exp9-field-recalls/main"));
+  const c = groups(g).find(c=>c.size === 1 && c.guide[c.first].event === "Crew.dispatch::Issued" &&
+    c.guide.at(-1).event === "Move");
+  const [start,notice,reply,move] = c.guide;
+  const guide = [start];
+  for (let n=0;n<3;n++) {
+    guide.push(notice,{...reply,retired:n},{...move,queuedAt:guide.length+1});
+  }
+  const ref = await reference(u,g,{...c,guide,posted:undefined,extended:guide});
+  assert.ok(ref.run,ref.reason);
+  const a = await deliverEarly(u.p,ref);
+  const b = await deliverEarly(u.p,ref,{abort:true});
+  assert.ok(a.reopened && b.reopened);
+  assert.equal(matchHistory(u,g,a.run).status,"matched");
+  assert.deepEqual(a.groups.map(x=>x.prior),b.groups.map(x=>x.prior));
+  assert.deepEqual(a.groups.map(x=>x.prior.state[0].ver),[2,5,8]);
+  assert.deepEqual(a.groups.map(x=>x.observations),[2,2,2]);
+  assert.deepEqual(b.groups.map(x=>x.observations),[2,2,0]);
+  assert.equal(a.end.state[0].ver,10);
+  assert.equal(a.end.inbox.length,0);
+  assert.deepEqual(b.end,b.groups[2].prior);
+  assert.equal(b.end.inbox.length,1);
+  assert.equal(a.end.consumed.filter(r=>r.event_id.startsWith("queued-")).length,3);
+  const lost = structuredClone(a.run);
+  delete lost.history[5].queued;
+  assert.equal(matchHistory(u,g,lost).status,"mismatch");
+});
+
+test("an older input can remain deferred while a later one releases it",async t=>{
+  const {file} = fixture(t,`module Mill
+version 1
+event { Unload Cut Start }
+states v1 { Off Ready Open terminal Empty }
+machine Mill() {
+  init() => enter Off
+  state Off {
+    defer Unload, Cut
+    on Start => enter Ready
+  }
+  state Ready {
+    defer Unload
+    ignore Start
+    on Cut => enter Open
+  }
+  state Open {
+    ignore Cut, Start
+    on Unload => enter Empty
+  }
+}`);
+  const {u,g} = await load(file);
+  const choices = groups(g).filter(c=>c.guide.at(-1).to === "Empty" && c.size === 2);
+  assert.equal(choices.length,2);
+  const c = choices.find(c=>c.posted[0].kind === "Unload");
+  assert.deepEqual(c.posted.map(p=>p.handled),[3,2]);
+  const ref = await reference(u,g,c);
+  assert.ok(ref.run,ref.reason);
+  const a = await deliverEarly(u.p,ref);
+  assert.deepEqual(a.groups[0].prior.inbox.map(row=>JSON.parse(row.event_json).kind),["Unload","Cut"]);
+  assert.deepEqual(a.steps.map(s=>s.event),["Start","Cut","Unload"]);
+  assert.equal(matchHistory(u,g,a.run).status,"matched");
+  const b = await deliverEarly(u.p,ref,{abort:true});
+  assert.deepEqual(b.end,a.groups[0].prior);
 });

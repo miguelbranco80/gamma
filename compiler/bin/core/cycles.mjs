@@ -37,11 +37,8 @@ async function attempt(unit,peer,g,guide,filter,posted) {
   };
   const result = await replay(unit.p,unit.model,goal,accept,{...budget,...route,cuts:true});
   requireThat(result.observed,difference || result.gaps.join(", ") || "No sampled execution");
-  const replayed = guide.flatMap((d,i)=>d.queuedAt !== undefined ? [i] : []);
-  if (!replayed.length) return result;
-  const first = replayed[0]-1, size = replayed.length;
-  requireThat(replayed.at(-1) === first+size,"Several deferred groups on one cycle");
-  const transaction = await deliverEarly(unit.p,{first,size,guide,posted,run:result.observed});
+  if (!posted.length) return result;
+  const transaction = await deliverEarly(unit.p,{guide,posted,run:result.observed});
   compareCuts(unit,g,guide,transaction.run);
   const {run,...details} = transaction;
   return {...result,observed:run,transaction:details};
@@ -121,7 +118,8 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     }
     Object.assign(row,{status:row.divergence ? "diverged" : idle ? "prefix" : "replayed",
       scope:"committed decisions with synthetic replies",
-      ...(evidence.transaction && {deferred:posted.length,remaining:evidence.observed.remainingInbox.length}),
+      ...(evidence.transaction && {deferred:posted.length,groups:evidence.transaction.groups.length,
+        remaining:evidence.observed.remainingInbox.length}),
       decisions:history.length,elapsedMs:history.at(-1).input.atMs-history[0].input.atMs,
       state:state.tag,waiting:evidence.waiting?.length,reboots:reboots?.length ?? 0,
       adapterUncertainty:history.filter(h=>h.input.adapter && h.input.event.kind.endsWith("::UncertainCrash")).length});

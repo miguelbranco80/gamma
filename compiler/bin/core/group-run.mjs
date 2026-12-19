@@ -1,6 +1,6 @@
-// Two ordinary executions of the same synthesized inputs. Deliver the
-// later caller inputs *before* the releasing decision, using the real
-// inbox. Another connection sees only the old or committed group.
+// Compare an ordinary schedule with the same inputs delivered early.
+// A group consists of the releasing decision and every nested replay.
+// All groups execute in order in the same store, with a second reader.
 import { mkdtempSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,80 +17,124 @@ function read(db) {
 }
 
 const queued = ({kind,payload})=>JSON.parse(JSON.stringify({kind,payload}));
+const inbox = image=>image.inbox.map(r=>JSON.parse(r.event_json));
+
+function plan({guide,posted},inputs) {
+  const batches = new Map(), arrivals = new Map();
+  const scheduled = [];
+  let first;
+  for (const [i,d] of guide.entries()) {
+    if (d.queuedAt === undefined) { first = i; continue; }
+    requireThat(d.queuedAt > 0 && d.queuedAt <= first,"Unexpected deferral point");
+    batches.set(first,i);
+    scheduled.push({kind:d.event,at:d.queuedAt,handled:i});
+  }
+  requireThat(batches.size && guide.length === inputs.length,"Missing deferred history");
+  const pending = new Set(scheduled.map(e=>e.handled));
+  for (const {at,kind,handled} of posted ?? scheduled.toSorted((a,b)=>a.at-b.at)) {
+    requireThat(at > 0 && at < inputs.length && guide[at].queuedAt === undefined,
+      "Deferral outside a transaction boundary");
+    if (handled !== undefined) requireThat(pending.delete(handled) && guide[handled].queuedAt === at,
+      "Different release position");
+    // A leftover has no solver input. Try a validated payload of the
+    // same kind or a unit event. The runner must actually accept it.
+    const sample = handled ?? scheduled.find(e=>e.kind === kind)?.handled;
+    const event = sample === undefined ? {kind} : queued(inputs[sample].event);
+    requireThat(event.kind === kind,"Different queued event");
+    if (!arrivals.has(at)) arrivals.set(at,[]);
+    arrivals.get(at).push({event,handled});
+  }
+  requireThat(!pending.size,"Missing queued input");
+  return {arrivals,batches};
+}
+
+function checkGroup(group,direct,result) {
+  const {first,last,decisions,aborted} = group;
+  const inputs = direct.history.map(h=>h.input);
+  requireThat(decisions.length === last-first+1 && (aborted || result.steps.length === decisions.length),
+    "Wrong transaction length");
+  for (const [i,d] of decisions.entries()) {
+    const before = direct.checkpoints[first+i-1], after = direct.checkpoints[first+i];
+    requireThat(same(d.state,before.current.state) && same(d.next,after.current.state) &&
+      d.now === inputs[first].atMs && same(queued(d.event),queued(inputs[first+i].event)) &&
+      d.entered === direct.history[first+i].entered,"Different reaction at offset "+i);
+    if (!aborted) requireThat(result.steps[i].phase === (i ? "Replay" : "Step") &&
+      result.steps[i].event === d.event.kind && !result.steps[i].deferred && !result.steps[i].ignored,
+      "Wrong trace at offset "+i);
+  }
+}
 
 export async function deliverEarly(p,ref,{abort=false}={}) {
-  const {first,size,run:direct} = ref;
-  const last = first+size;
-  const inputs = direct.history.map(h=>h.input);
-  const batch = inputs.slice(first+1,last+1).map(i=>queued(i.event));
-  const trigger = inputs[first], arrivals = new Map(), remainingInbox = [];
-  const posted = ref.posted ?? batch.map(({kind},i)=>({kind,at:ref.guide[first+1+i].queuedAt,handled:first+1+i}));
-  for (const {at,kind,handled} of posted) {
-    requireThat(at > 0 && at <= first,"Unexpected deferral point");
-    // A terminal entry stops replay. A leftover has no solver input.
-    // Try an already validated payload of that kind, or a unit event.
-    const msg = handled === undefined ? batch.find(e=>e.kind === kind) ?? {kind} : queued(inputs[handled].event);
-    requireThat(msg.kind === kind,"Different queued event");
-    if (handled === undefined) remainingInbox.push(msg);
-    if (!arrivals.has(at)) arrivals.set(at,[]);
-    arrivals.get(at).push(msg);
-  }
+  const direct = ref.run, inputs = direct.history.map(h=>h.input);
+  const {arrivals,batches} = plan(ref,inputs);
+  const lastRelease = [...batches.keys()].at(-1);
   const dir = mkdtempSync(join(tmpdir(),"gamma-replay-"));
   const dbPath = join(dir,"run.db");
   const injected = new Error("Stop before final deferred publication");
-  const outside = [], decisions = [], cuts = [], checkpoints = [];
-  let reader,writer,active = false,prior,end,result,wake,reopenedWake;
+  const checkpoints = [], groups = [], outside = [], steps = [];
+  let reader,writer,active,end,wake,reopenedWake,serial = 0;
+  let pending = [];
   const witness = {dbPath,states:[],reboots:[],afterCommit(){
     if (active) outside.push(read(reader));
   }};
   const machine = {...p.machine,step(...args) {
     if (!active) return p.machine.step(...args);
-    const i = decisions.length;
+    const {decisions,prior,first,last,aborted} = active;
     const [state,event,,now] = args;
     requireThat(same(read(reader),prior),"Provisional group visible to another reader");
-    if (i) cuts.push(snapshot(writer));
     const r = p.machine.step(...args);
+    // Defer again leaves this input in the queue for the next entry.
+    if (r.deferred) return r;
+    if (decisions.length) checkpoints.push(snapshot(writer));
     decisions.push(structuredClone({state,event,now,next:r.nextState,entered:!!r.entered}));
-    if (abort && i === size) throw injected;
+    if (aborted && decisions.length === last-first+1) throw injected;
     return r;
   }};
   async function run(script) {
     reader = new DatabaseSync(dbPath,{readOnly:true});
-    async function regular(i) {
-      const r = await script.step(inputs[i]);
-      requireThat(r.steps.length === 1 && !r.steps[0].ignored && !r.steps[0].deferred,"Different outer input");
-      const cut = snapshot(script.store);
-      requireThat(same(cut,direct.checkpoints[i]),"Different reference cut "+(i+1));
-      checkpoints.push(cut);
-    }
-    const pending = [];
-    for (let i=0;i<=first;i++) {
-      for (const event of arrivals.get(i) ?? []) {
-        pending.push(event);
-        const early = {atMs:inputs[i-1].atMs,event:{...event,eventId:"queued-"+pending.length}};
+    const messages = ()=>pending.map(p=>p.event);
+    for (let i=0;i<inputs.length;i++) {
+      for (const item of arrivals.get(i) ?? []) {
+        pending.push(item);
+        const early = {atMs:inputs[i-1].atMs,event:{...item.event,eventId:"queued-"+(++serial)}};
         const {steps} = await script.step(early);
         const image = read(reader);
         requireThat(steps.length === 1 && steps[0].deferred && same(snapshot(script.store),checkpoints.at(-1)) &&
           image.consumed.some(r=>r.event_id === early.event.eventId) &&
-          same(image.inbox.map(r=>JSON.parse(r.event_json)),pending),"Wrong deferred prefix");
+          same(inbox(image),messages()),"Wrong deferred prefix");
       }
-      if (i < first) await regular(i);
+      if (!batches.has(i)) {
+        const r = await script.step(inputs[i]);
+        requireThat(r.steps.length === 1 && !r.steps[0].ignored && !r.steps[0].deferred,"Different outer input");
+        const cut = snapshot(script.store);
+        requireThat(same(cut,direct.checkpoints[i]) && same(inbox(read(reader)),messages()),
+          "Different reference cut "+(i+1));
+        checkpoints.push(cut);
+        continue;
+      }
+      const first = i, last = batches.get(first);
+      const trigger = inputs[first];
+      if (trigger.event.attemptId) await script.claim([trigger.event]);
+      writer = script.store;
+      outside.length = 0;
+      active = {first,last,prior:read(reader),aborted:abort && first === lastRelease,decisions:[]};
+      const group = active;
+      groups.push(group);
+      let result;
+      try { result = await script.step(trigger); }
+      finally { active = undefined; }
+      checkGroup(group,direct,result);
+      pending = pending.filter(m=>m.handled === undefined || m.handled > last);
+      const visible = read(reader);
+      group.observations = outside.length;
+      requireThat(same(inbox(visible),messages()) && outside.length === last-first+1 &&
+        outside.every(image=>same(image,visible)),"A post-commit reader saw a partial transaction");
+      checkpoints.push(snapshot(writer));
+      requireThat(same(checkpoints.slice(first),direct.checkpoints.slice(first,last+1)),
+        "Different provisional or committed decisions");
+      steps.push(...result.steps);
+      i = last;
     }
-    writer = script.store;
-    if (trigger.event.attemptId) await script.claim([trigger.event]);
-    prior = read(reader);
-    active = true;
-    try { result = await script.step(trigger); }
-    finally { active = false; }
-    requireThat(!abort && result.steps.length === size+1 && outside.length === size+1,"Wrong transaction length");
-    const visible = read(reader);
-    requireThat(same(visible.inbox.map(r=>JSON.parse(r.event_json)),remainingInbox) &&
-      outside.every(image=>same(image,visible)),
-      "A post-commit reader saw a partial transaction");
-    cuts.push(snapshot(writer));
-    requireThat(same(cuts,direct.checkpoints.slice(first,last+1)),"Different provisional or committed decisions");
-    checkpoints.push(...cuts);
-    for (let i=last+1;i<inputs.length;i++) await regular(i);
     end = read(reader);
     wake = script.wake();
   }
@@ -99,31 +143,27 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     catch (e) {
       if (!abort || e !== injected) throw e;
       end = read(reader);
-      requireThat(!outside.length && same(prior,end),"Failed replay changed a durable row");
+      const group = groups.at(-1);
+      checkGroup(group,direct);
+      group.observations = outside.length;
+      requireThat(!outside.length && same(group.prior,end),"Failed replay changed a durable row");
     }
-    requireThat(decisions.length === size+1 && prior && end,"Missing decision observations");
-    for (const [i,d] of decisions.entries()) {
-      const before = direct.checkpoints[first+i-1], after = direct.checkpoints[first+i];
-      requireThat(same(d.state,before.current.state) && same(d.next,after.current.state) &&
-        d.now === trigger.atMs && same(queued(d.event),queued(inputs[first+i].event)) &&
-        d.entered === direct.history[first+i].entered,"Different reaction at offset "+i);
-      if (!abort) requireThat(result.steps[i].phase === (i ? "Replay" : "Step") &&
-        result.steps[i].event === d.event.kind && !result.steps[i].deferred && !result.steps[i].ignored,
-        "Wrong trace at offset "+i);
-    }
+    requireThat(groups.length === batches.size && end && (!abort || groups.at(-1).aborted && !wake),
+      "Missing deferred group");
     const reopened = new SqliteGammaStore({dbPath,bootId:"again",nowMs:()=>inputs.at(-1).atMs});
     try {
       requireThat(same(read(reopened.db),end),"Different transaction after reopen");
       if (!abort) reopenedWake = reopened.deriveWake("sample");
     }
     finally { reopened.close(); }
-    const evidence = {prior,end,decisions,reopened:true,aborted:abort,observations:outside.length};
+    const evidence = {end,reopened:true,aborted:abort,groups};
     if (abort) return evidence;
-    const history = direct.history.map((h,i)=>arrivals.has(i) ? {...h,queued:arrivals.get(i)} :
-      i > first && i <= last ? {...h,replay:true} : h);
+    const history = direct.history.map((h,i)=>arrivals.has(i) ? {...h,queued:arrivals.get(i).map(m=>m.event)} :
+      ref.guide[i].queuedAt !== undefined ? {...h,replay:true} : h);
     const final = checkpoints.at(-1);
-    return {...evidence,steps:result.steps,run:{history,checkpoints,commands:final.commands,state:final.current.state,
-      pending:final.pending,timers:final.timers,remainingInbox,wake,reopenedWake,reboots:witness.reboots,result:"committed",reopened:true}};
+    return {...evidence,steps,run:{history,checkpoints,commands:final.commands,state:final.current.state,
+      pending:final.pending,timers:final.timers,remainingInbox:inbox(end),wake,reopenedWake,reboots:witness.reboots,
+      result:"committed",reopened:true}};
   } finally {
     reader?.close();
     rmSync(dir,{recursive:true,force:true});

@@ -55,13 +55,14 @@ export function groups(g) {
       if (!g.states[e.to].provisional || !m?.entered) continue;
       for (const replays of close(g,e.to)) {
         if (replays.length !== s.inbox.length) continue;
-        const key = [c.tag,m.destination,...replays.map(e=>move(g,e.to).edge)].join("/");
+        const key = JSON.stringify([c.tag,m.destination,s.inbox,replays.map(e=>move(g,e.to).edge)]);
         if (found.has(key)) continue;
         const chain = [...prefix,{from,...e},...replays];
-        const guide = decisions(g,chain), first = guide.length-replays.length-1;
+        const posted = [];
+        const guide = decisions(g,chain,posted), first = guide.length-replays.length-1;
         const suffix = finish(g,chain.at(-1).to);
         const extended = suffix.length ? decisions(g,[...chain,...suffix]) : guide;
-        found.set(key,{first,size:replays.length,guide,extended});
+        found.set(key,{first,size:replays.length,guide,posted,extended});
         if (found.size >= 128) return [...found.values()];
       }
     }
@@ -79,7 +80,7 @@ export async function reference(unit,g,group) {
       const start = run.history[first].input.atMs;
       return run.history.slice(first+1,first+size+1).every(h=>h.input.atMs === start);
     },{...budget,guide:steps,filter,cuts:true});
-    if (result.observed) return {first,size,guide:steps,query:result.query,run:result.observed};
+    if (result.observed) return {first,size,guide:steps,posted:group.posted,query:result.query,run:result.observed};
     for (const gap of result.gaps) gaps.add(gap);
   }
   return {reason:[...gaps].join(", ") || "no sampled reference path"};
@@ -115,7 +116,7 @@ export async function transactions(unit,g,out,{limit=24}={}) {
   for (const [index,candidate] of groups(g).entries()) {
     const {first,size,guide} = candidate;
     const row = {index,size,from:guide[first].from,release:guide[first].event,
-      events:guide.slice(first+1).map(d=>d.event)};
+      arrivals:candidate.posted.map(p=>p.kind),events:guide.slice(first+1).map(d=>d.event)};
     rows.push(row);
     if (index >= limit || unit.report.role !== "standalone" || !unit.p) {
       row.status = "skipped";
@@ -131,7 +132,7 @@ export async function transactions(unit,g,out,{limit=24}={}) {
     try {
       const a = evidence.committed = await deliverEarly(unit.p,ref);
       const b = evidence.rollback = await deliverEarly(unit.p,ref,{abort:true});
-      requireThat(same(a.prior,b.prior),"Different inputs before rollback control");
+      requireThat(same(a.groups.map(g=>g.prior),b.groups.map(g=>g.prior)),"Different inputs before rollback control");
       const {run} = a;
       Object.assign(row,{status:"replayed",correspondence:matchHistory(unit,g,run),...visibility(unit,g,run),
         before:run.checkpoints[first-1].current.version,after:run.checkpoints[first+size].current.version,
