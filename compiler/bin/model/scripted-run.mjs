@@ -7,10 +7,14 @@ import { requireThat } from "./load.mjs";
 
 export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness, pause, id = "sample" } = {}) {
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
+  const outbox = witness?.outbox;
   const trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
   // The runner can retire a claimed sibling before handing it off.
   // Retain the group as returned by SQLite, distinct from execSend.
   class ObservedStore extends SqliteGammaStore {
+    close() {
+      try { outbox?.detach(); } finally { super.close(); }
+    }
     // A pump joins all its adapters before reporting even the first
     // error. A sibling can still be live when this transaction aborts.
     dispatchEvent(machine,instance,event) {
@@ -57,6 +61,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       },
       onTraceError(e) { error ??= e; },
     });
+    outbox?.attach(store);
     if (witness?.resume) before = store.getState(id).state.tag;
     if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
     runner = createRunner(machine, store, {
@@ -67,6 +72,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
         requireThat(Number.isSafeInteger(next),"Adapter clock overflow");
         const { promise, resolve, reject } = Promise.withResolvers();
         outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
+        outbox?.invoke(claim);
         calls.push({ ...claim, atMs: now, ...(witness && {boot}) });
         // One atomic group can reach its adapters at different times.
         // Simulate bounded synchronous work before the callback returns.
@@ -250,7 +256,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     // Real binding for prefixes that stop before local handoff. Never
     // manufacture a local answer or attest evidence on behalf of a peer.
     open();
-    return await script({ trace, calls, claims, emits, claim, pumpAt, due, fireForRefusal, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
+    return await script({ trace, calls, claims, outbox, emits, claim, pumpAt, due, fireForRefusal, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
   } finally {
     try { await finish(); } finally { store?.close(); }
   }

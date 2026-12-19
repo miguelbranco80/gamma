@@ -2,12 +2,13 @@
 // receipt authority are supplied explicitly by the scenario. We collect
 // evidence only in a fresh test store or its own reopened image.
 import { createRunner,SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { outboxJournal } from "./outbox.mjs";
 import { requireThat,same } from "../model/load.mjs";
 import { prefix,publication,snapshot } from "./tickets.mjs";
 
 export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exclusiveRecovery}) {
   const image = ()=>snapshot(dbPath);
-  const reservations = [];
+  const reservations = [], outbox = outboxJournal();
   class Measured extends SqliteGammaStore {
     claimPendingOutbox(...args) {
       const rows = super.claimPendingOutbox(...args);
@@ -31,6 +32,7 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
   const client = observe(task), writer = observe(worker);
   const adapter = {
     execSend(c) {
+      outbox.invoke(c);
       claims.push(structuredClone(c));
       return execute(c);
     },
@@ -38,6 +40,7 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
   };
   let queue,previous;
   try {
+    outbox.attach(store);
     queue = store.linkWriter(client,writer,(subject,answer)=>{
       const record = structuredClone({subject,answer});
       proofs.push(record);
@@ -89,5 +92,9 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exc
     }
     return result;
   }
-  return {store,callers,batches,claims,transport:{claims:reservations,calls:claims},callerSteps,checkpoint,step,flush:queue.flush,close:()=>store.close()};
+  function close() {
+    try { outbox.detach(); } finally { store.close(); }
+  }
+  return {store,callers,batches,claims,transport:{claims:reservations,calls:claims,outbox},
+    callerSteps,checkpoint,step,flush:queue.flush,close};
 }

@@ -1,12 +1,13 @@
 // Measure actual reservations and actual adapter entries independently
 // of decision outcomes. A failed reply can leave both observations.
 import { requireThat,same } from "../model/load.mjs";
+import { checkOutbox } from "./outbox.mjs";
 
-export function workerLog(store,{claims,calls},id="sample") {
+export function workerLog(store,{claims,calls,outbox},id="sample") {
   const own = xs=>xs.filter(c=>c.instanceId === id);
   const rows = store.db.prepare("SELECT attempt_id AS attemptId, claim_gen AS claimGen, status "+
     "FROM outbox WHERE instance_id=? ORDER BY attempt_id").all(id).map(r=>({...r}));
-  return {id,rows,claims:own(claims),calls:own(calls)};
+  return {id,rows,claims:own(claims),calls:own(calls),changes:outbox.forInstance(id)};
 }
 
 // Relate a fresh instance's reopened rows to the earlier command
@@ -75,5 +76,6 @@ export function account(run,layout) {
     requireThat(a.row.claimGen === a.gen && (a.row.status === "Settled") === !!a.settled,
       "Unaccounted claim or retirement");
   }
+  checkOutbox(run);
   return [...profiles.values()];
 }

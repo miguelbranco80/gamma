@@ -1026,3 +1026,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 954. [The private value at restart](2026-12-19-the-private-value-at-restart.md) The worker loses a ticket before a later decision reveals the problem.
 955. [Searching for the saved value](2026-12-19-searching-for-the-saved-value.md) Reuse the old program's failed implication as a search goal.
 956. [From a saved change to a sixth command](2026-12-19-from-a-saved-change-to-a-sixth-command.md) A single search finds both the earlier prefix and the later inputs exposing the change.
+957. [What a final row leaves out](2026-12-19-same-rows-different-reservations.md) Compare the order of SQL changes with actual claims, handoffs and replies across boots.

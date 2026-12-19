@@ -4,6 +4,7 @@
 // sequence. A pump may commit several decisions for one input.
 import { join } from "node:path";
 import { requireThat,same } from "../model/load.mjs";
+import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { committedHistory } from "./history.mjs";
 import { snapshot } from "./replay.mjs";
@@ -45,7 +46,7 @@ export async function checkpoints(dir,p,run) {
   requireThat(inputs[0]?.init,"Missing launch input");
   const {record,cuts} = capture(dir);
   const seen = [];
-  const witness = {dbPath:join(dir,"old.db"),states:[],reboots:[],
+  const witness = {outbox:outboxJournal(),dbPath:join(dir,"old.db"),states:[],reboots:[],
     afterCommit:store=>seen.push(snapshot(store))};
   await scriptedRun(p,async driver=>{
     let now = inputs[0].atMs;

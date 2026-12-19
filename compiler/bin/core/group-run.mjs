@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat,same } from "../model/load.mjs";
+import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { workerLog } from "./transport.mjs";
 import { snapshot } from "./replay.mjs";
@@ -75,7 +76,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
   const checkpoints = [], groups = [], outside = [], steps = [], actions = [];
   let reader,writer,active,end,wake,reopenedWake,serial = 0;
   let pending = [];
-  const witness = {dbPath,states:[],reboots:[],afterCommit(){
+  const witness = {outbox:outboxJournal(),dbPath,states:[],reboots:[],afterCommit(){
     if (active) outside.push(read(reader));
   }};
   const machine = {...p.machine,step(...args) {

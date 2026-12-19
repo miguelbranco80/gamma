@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { hash,requireThat,same } from "../model/load.mjs";
+import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { workerLog } from "./transport.mjs";
 import { budget,recorder,replay,snapshot } from "./replay.mjs";
@@ -74,7 +75,7 @@ function alarmHistory(observed,timer,recorded,trace,checkpoints) {
 export async function alarmFirst(p,observed,timer) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-alarm-"));
   const checkpoints = [], recorded = recorder(p.machine);
-  const witness = {dbPath:join(dir,"store.db"),states:[],reboots:[],
+  const witness = {outbox:outboxJournal(),dbPath:join(dir,"store.db"),states:[],reboots:[],
     afterCommit:store=>checkpoints.push(snapshot(store))};
   const inputs = observed.history.map(h=>h.input);
   const caller = inputs.at(-1), atMs = caller.atMs;
