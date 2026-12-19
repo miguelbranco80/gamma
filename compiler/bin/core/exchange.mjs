@@ -60,7 +60,10 @@ export function guards(entry,scope="send") {
       const condition = and([when,bind(and(prior))]);
       const success = and([safe,accepts]);
       prior.push(success);
-      return { id:descriptions[i].id,when:condition,good:and([available,bind(success)]) };
+      // A missing prerequisite can make every individual implication
+      // vacuous. A search for publication also needs the prerequisites.
+      const permit = i === p.rules.length-1 ? "(=> "+when+" "+and([available,bind(and(prior))])+")" : undefined;
+      return { id:descriptions[i].id,when:condition,good:and([available,bind(success)]),permit };
     });
   }
   return { descriptions,check };

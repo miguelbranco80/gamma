@@ -8,12 +8,13 @@ import { prefix,publication,snapshot } from "./tickets.mjs";
 export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior}) {
   const image = ()=>snapshot(dbPath);
   const store = new SqliteGammaStore({dbPath,bootId,nowMs});
-  const proposals = [],claims = [],proofs = [],resumes = [];
+  const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];
   function observe(machine) {
     return { ...machine, step(...args) {
       const [,event,,,context] = args;
       const result = machine.step(...args);
       if (machine === worker) proposals.push(structuredClone({event,result}));
+      if (machine === task) callerSteps.push(structuredClone({event,entered:!!result.entered}));
       if (machine === task && event.kind === task.local.reply)
         resumes.push({ ...structuredClone({event,context,state:result.nextState}),visible:image() });
       return result;
@@ -80,5 +81,5 @@ export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior}) {
     }
     return result;
   }
-  return {store,callers,batches,claims,checkpoint,step,flush:queue.flush,close:()=>store.close()};
+  return {store,callers,batches,claims,callerSteps,checkpoint,step,flush:queue.flush,close:()=>store.close()};
 }

@@ -984,3 +984,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 912. [Payout without the extra policy](2026-12-19-payout-without-the-extra-policy.md) From the machine and its progress clause alone the model can rediscover what makes the retries stop.
 913. [Which call is still live?](2026-12-19-which-call-is-still-live.md) Checking simultaneous request counts recovered two true exclusions and exposed two examples that need real sibling slots.
 914. [Can the schedule explain an actual run?](2026-12-19-following-one-history.md) Matching a different path through the graph preserves a discrepancy with the chosen loop.
+915. [What did the caller actually ask for?](2026-12-19-a-local-answer-has-a-subject.md) A correct receipt can describe a mistakenly queued request. A second search also needs to satisfy the original admission conditions.

@@ -133,14 +133,20 @@ function pairedObservation(r,step,role) {
 export async function demonstratePair(task,worker,out) {
   const targets = worker.qs.filter((q,i)=>worker.report.questions[i].status === "possible" &&
     q.quantifier === "every" && ["enforce","copy","batch"].includes(q.kind));
-  for (const q of [undefined,...targets.slice(0,6)]) {
+  let finished = false;
+  for (const q of [undefined,...targets.slice(0,6),null]) {
+    const accepted = q === null;
+    if (accepted && finished) break;
     if (q && worker.report.questions.find(r=>r.id === q.id).status !== "possible") continue;
-    const run = await exercise(task,worker,q);
-    const trace = keep(worker.report,out,run,{kind:"pair",scope:run.scope,target:q?.id,
+    const run = await exercise(task,worker,q,2,undefined,{accepted});
+    const trace = keep(worker.report,out,run,{kind:"pair",scope:run.scope,target:accepted ? "permitted path" : q?.id,
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
       error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
     if (!run.reopened) continue;
+    finished ||= run.published === run.size;
     if (worker.histories) worker.histories.push({trace,run:run.observed});
+    if (task.histories) for (const [i,caller] of run.callers.entries())
+      task.histories.push({trace:trace+"/caller-"+(i+1),run:caller});
     for (const unit of [worker,task]) {
       const {role,questions} = unit.report;
       for (const row of questions) {

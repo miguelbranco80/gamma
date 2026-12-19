@@ -7,20 +7,22 @@ import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
 import { requireThat,same,wireKey } from "../model/load.mjs";
 import { substitute } from "../model/source-inputs.mjs";
+import { and } from "../model/induction-logic.mjs";
 import { committed } from "./questions.mjs";
 import { savedPrefix } from "./batch.mjs";
 import { paired } from "./paired.mjs";
 import { search } from "./search.mjs";
 import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
+import { callerRecorder } from "./local-history.mjs";
 
-function sample(model,goal,bindings,stats,route) {
+function sample(model,goal,bindings,stats,route,through) {
   // This particular scenario drives one request at a time, without
   // inventing timer firings, transport crashes or concurrent requests.
   const allow = h=>!h.event || (h.event.includes("::") &&
     !/::(TimedOut|UncertainCrash|Expired)$/.test(h.event));
   const limits = route ? {steps:24,queries:stats.queries+2,...route} :
-    {steps:10,queries:stats.queries+4,shortest:true,allow};
+    {steps:10,queries:stats.queries+4,shortest:true,allow,through};
   const result = search(model,goal,limits,stats,bindings).next().value;
   requireThat(result,"No bounded synchronous path to " + goal.id);
   return result;
@@ -73,7 +75,13 @@ function refusal(pair,error) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export async function exercise(task,worker,target,size=2,route) {
+// In a second search after a veto, ask for a full route through the
+// supported executable guards. Every answer still goes to SQLite.
+function acceptedPath(step) {
+  return and(step.observations.flatMap(o=>o.permit ? [o.permit] : []));
+}
+
+export async function exercise(task,worker,target,size=2,route,{accepted=false}={}) {
   const stats = {queries:0,inconclusive:0};
   const tracking = !!route || !!worker.histories;
   const dir = mkdtempSync(join(tmpdir(),"gamma-prefix-"));
@@ -98,9 +106,11 @@ export async function exercise(task,worker,target,size=2,route) {
       }
     };
     runner = paired({...options,bootId:"first"});
+    const recorder = task.histories && callerRecorder();
     for (const {id,init,path} of callers) {
       log.paths.push({id,digest:path.digest,init});
       requireThat(runner.callers.create(id,init).accepted,"Rejected caller launch");
+      recorder?.commit(runner,id,now,{init});
       for (const [i,step] of path.steps.entries()) {
         if (!i) continue;
         const script = {step};
@@ -108,6 +118,7 @@ export async function exercise(task,worker,target,size=2,route) {
         scripts.set(id,script);
         await runner.callers.pump(id);
         requireThat(script.used && runner.callers.getState(id).state.tag === step.to,"Different caller path");
+        recorder?.commit(runner,id,now);
         log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
     }
@@ -124,7 +135,7 @@ export async function exercise(task,worker,target,size=2,route) {
     if (route) requireThat(route.guide.slice(1).every(s=>s.event.includes("::") &&
       !s.event.endsWith("::Expired") && (!s.event.endsWith("::UncertainCrash") || s.adapter)),
       "Paired replay needs a sequence of handoffs and adapter replies");
-    const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats,route);
+    const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats,route,accepted && acceptedPath);
     const history = [], checkpoints = [];
     function observe(input,image,entered) {
       const cut = snapshot(runner.store,batch);
@@ -155,6 +166,7 @@ export async function exercise(task,worker,target,size=2,route) {
       record.remaining = remaining.length;
       log.steps.push(record);
       if (s.error) break;
+      if (s.published) recorder?.commit(runner,s.published.route[0],now,{route:s.published.route});
       requireThat(s.decisions[0].result.nextState.tag === step.to,"Different worker path");
       if (tracking) {
         const {event} = s.decisions[0];
@@ -169,6 +181,7 @@ export async function exercise(task,worker,target,size=2,route) {
     runner = undefined;
     runner = paired({...options,bootId:"again",prior});
     const {published,waiting} = prefix(runner.checkpoint());
+    if (recorder) log.callers = recorder.reopen(runner);
     if (tracking) {
       const {tickets,...end} = checkpoints.at(-1);
       requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");

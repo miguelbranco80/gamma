@@ -121,6 +121,7 @@ function unroll(model,question,length,dist,options,initial) {
       if (!target && !(dist.get(step.r.to) < remaining)) continue;
       const conditions = [eq(control(i),tags.get(h.from)),eq(choice,a),at(test,i),eq(time(i),at(h.vars.now,i))];
       if (row && options.filter) conditions.push(at(options.filter(row),i));
+      if (step && options.through) conditions.push(at(options.through(step),i));
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
       if (i === 0) {
         conditions.push(options.anyStart ? "(>= time0 0)" : "(= time0 0)");
@@ -211,7 +212,7 @@ export function* search(model,question,limits,stats,initial={}) {
     const profiles = limits.guide || depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
     for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
-      const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow,guide:limits.guide,filter:limits.filter },initial);
+      const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow,guide:limits.guide,filter:limits.filter,through:limits.through },initial);
       stats.queries++;
       const result = proposal(model,built);
       if (result.status === "sat") yield result;
