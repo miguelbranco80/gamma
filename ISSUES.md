@@ -91,7 +91,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Does a caller ever get its answer?** [Writer can start watching without a stored write](03-designs/verification-core/writer.md#6-why-progress-is-still-open). Its initial liveness clause then holds while the caller remains posted. Report the assumption needed for eventual evidence and separate it from fair scheduling of reads.
+- [ ] **Does a caller ever get its answer?** [Writer can start watching without a stored write](03-designs/verification-core/writer.md#6-why-progress-is-still-open). The [executable lost-write test](04-bench/automatic/core-transactions.test.mjs) observed nine reads and zero deliveries. Its initial liveness clause then holds while the caller remains posted. Report the assumption needed for eventual evidence and separate it from fair scheduling of reads.
 
 - [ ] **Which history does a progress property observe?** In [Payout's deferred approvals](03-designs/verification-core/payout.md#5-what-tla-adds), the successful decisions include `WaitingApproval` but committed snapshots can jump from `Checking` to `Paying`. Preserve the distinction between handler visits, outer commits and published observations in temporal reports.
 
