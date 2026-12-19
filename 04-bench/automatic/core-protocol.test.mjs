@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audited,checkKernel,requestLaws } from "../../compiler/bin/core/kernel.mjs";
+import { audited,checkKernel,generationLaws,requestLaws,workerClaims } from "../../compiler/bin/core/kernel.mjs";
 
 // Equal subjects, different routes. Both are in one batch. An aborted
 // transaction precedes the first successful answer.
@@ -74,5 +74,21 @@ test("the finite prefix covers every real choice including when a hidden row mov
     const source = requestLaws.source.replace(before,after);
     assert.notEqual(source,requestLaws.source);
     assert.throws(()=>checkKernel([{...requestLaws,source}]),/Lean rejected the evidence/);
+  }
+});
+
+test("an arbitrary number of resets excludes earlier answers and preserves worker accounting",()=>{
+  const laws = checkKernel([workerClaims,generationLaws]).theorems.slice(-5);
+  assert.deepEqual(laws,generationLaws.names.map(name=>({name,axioms:[]})));
+  for (const [before,after] of [
+    [".active (g+1) false",".active g false"],
+    ["(.retired g (some g))","(.retired g (some (g-1)))"],
+    ["readOnly = true → Move readOnly","readOnly = false → Move readOnly"],
+    ["(.active g false) (.active g true)","(.active g true) (.active g true)"],
+    [".active _ true :: tail => calls tail + 1",".active _ true :: tail => calls tail"]
+  ]) {
+    const source = generationLaws.source.replace(before,after);
+    assert.notEqual(source,generationLaws.source);
+    assert.throws(()=>checkKernel([workerClaims,{...generationLaws,source}]),/Lean rejected the evidence/);
   }
 });

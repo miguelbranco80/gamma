@@ -1027,3 +1027,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 955. [Searching for the saved value](2026-12-19-searching-for-the-saved-value.md) Reuse the old program's failed implication as a search goal.
 956. [From a saved change to a sixth command](2026-12-19-from-a-saved-change-to-a-sixth-command.md) A single search finds both the earlier prefix and the later inputs exposing the change.
 957. [What a final row leaves out](2026-12-19-same-rows-different-reservations.md) Compare the order of SQL changes with actual claims, handoffs and replies across boots.
+958. [Keeping the generation in the proof](2026-12-19-keeping-the-generation-in-the-proof.md) Prove stale-reply exclusion and recover the coarser worker counts by simulation.

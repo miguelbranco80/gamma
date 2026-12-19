@@ -81,6 +81,11 @@ export const workerClaims = {
   names:["retirements","handoffs","direct","triggered","noCall","repeatRead"].map(k=>"Worker."+k)
 };
 
+export const generationLaws = {
+  source:readFileSync(new URL("./Outbox.lean",import.meta.url),"utf8"),
+  names:["excludesOld","final","path","simulation","write"].map(k=>"Gamma.Outbox."+k)
+};
+
 // Only instantiate with fresh evidence. A transaction law by itself
 // cannot count as a successful check of a particular application.
 export function checkProtocol(units,out,joint) {
