@@ -35,6 +35,14 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   assert.equal(bound.limit,5);
   assert.equal(bound.table,u.temporal.projection.digest);
   assert.ok(r.kernel.theorems.some(t=>t.name === bound.theorem));
+  const bank = r.kernel.workers.find(w=>w.operation === "Bank.bank_payout");
+  assert.equal(bank.mode,"write");
+  assert.equal(bank.limit,5);
+  const lookup = r.kernel.workers.find(w=>w.operation === "Bank.bank_lookup");
+  assert.equal(lookup.mode,"read");
+  assert.ok(!Object.hasOwn(lookup,"calls"));
+  for (const name of [bank.calls,bank.settlements,lookup.settlements,"Worker.repeatRead","Worker.noCall"])
+    assert.ok(r.kernel.theorems.some(t=>t.name === name));
   assert.ok(r.required.includes("issue/Bank.bank_payout/window"));
   const approvals = u.temporal.races.filter(r=>r.caller === "Approve");
   assert.deepEqual(approvals.map(r=>r.offsetMs),[0,1]);
@@ -93,6 +101,9 @@ test("only explicit model requirements accept a finite response",()=>{
     "--require","ticket/Storage.watch/repeat","--require","ticket/Storage.watch/sent.item.payment.operation"]);
   assert.deepEqual(ok.kernel.bounds.map(b=>[b.subject,b.operation,b.limit]),[
     [0,"Storage.write",1],[1,"Bank.post",1],[1,"Ledger.record",1]
+  ]);
+  assert.deepEqual(ok.kernel.workers.map(w=>[w.subject,w.operation,w.limit,!!w.calls]),[
+    [0,"Storage.write",1,true],[1,"Bank.post",1,true]
   ]);
   assert.ok(ok.subjects[0].temporal.bounds.some(b=>b.operation==="Storage.watch" && b.status==="cycle"));
   assert.equal(ok.status,"met");

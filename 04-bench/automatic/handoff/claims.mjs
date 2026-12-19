@@ -20,7 +20,7 @@ function check(args, status=0) {
 
 try {
   assert.equal(check(["--short-version"]),"4.22.0");
-  const code = readFileSync(join(import.meta.dirname,"Claims.lean"),"utf8");
+  const code = readFileSync(join(import.meta.dirname,"../../../compiler/bin/core/Claims.lean"),"utf8");
   assert.doesNotMatch(code,/\b(?:axiom|unsafe|sorry|native_decide|admit|assume)\b/);
   writeFileSync(join(dir,"Claims.lean"),code);
   const names = ["retirements","handoffs","direct","triggered","noCall","repeatRead"];

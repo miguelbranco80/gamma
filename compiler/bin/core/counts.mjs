@@ -165,3 +165,33 @@ export function samplePath(r,length) {
   const count = Math.min(12,Math.max(0,Math.floor((length-r.prefix.length)/r.loop.length)));
   return {rows:r.prefix.concat(Array(count).fill(r.loop).flat()),count};
 }
+
+// A claim is a separate transaction. Link the two projections by the
+// exact number of committed commands on this route. Read recovery can
+// create another handoff, but it cannot retire a second answer.
+export function deliveryInstance(index,limit,mode) {
+  requireThat(nat(index) && nat(limit) && ["read","write"].includes(mode),"Invalid worker bound");
+  const ns = "Cost"+index;
+  const names = [ns+".settlements"];
+  if (mode === "write") names.push(ns+".calls");
+  const source = `
+namespace ${ns}
+open Gamma Gamma.Count
+variable {s : Cut} {pending dispatched uncalled accepted callsMade : Nat}
+  (program : Path (Atomic (Step edges)) ⟨0,0⟩ s)
+  (worker : Worker.Run ${mode === "read"} s.issued pending dispatched uncalled accepted callsMade)
+
+include program worker
+
+theorem settlements : accepted ≤ ${limit} :=
+  Nat.le_trans (Nat.le_add_right accepted dispatched)
+    (Nat.le_trans (Nat.le_add_right _ pending)
+      (Nat.le_trans (Worker.retirements worker) (maximum program)))
+${mode === "write" ? `
+theorem calls : callsMade ≤ ${limit} :=
+  Worker.direct worker (maximum program)
+` : ""}end ${ns}
+${names.map(n=>"#print axioms "+n).join("\n")}
+`;
+  return {source,names};
+}

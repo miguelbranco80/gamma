@@ -2043,7 +2043,7 @@ Run `node --test 04-bench/automatic/retry-counts.test.mjs`. Look in `evidence.af
 
 ### Can the worker start the same write twice?
 
-A [cleanup text](handoff/README.md#can-a-restart-send-the-same-text-twice) can reach its adapter zero times or once after a crash. For one fresh instance on a continuous SQLite history, `evidence.workerCalls` applies the same rule to every declared write. The [proof](handoff/Claims.lean) also counts accepted replies. Reclaiming one read six times can still authorize just one follow-up write. A transport can create two messages in one call.
+A [cleanup text](handoff/README.md#can-a-restart-send-the-same-text-twice) can reach its adapter zero times or once after a crash. For one fresh instance on a continuous SQLite history, `evidence.workerCalls` applies the same rule to every declared write. The [proof](../../compiler/bin/core/Claims.lean) also counts accepted replies. Reclaiming one read six times can still authorize just one follow-up write. A transport can create two messages in one call.
 
 ### Can a rolled-back request reach an adapter?
 
@@ -6466,7 +6466,7 @@ The [two-caller controls](core-linked.test.mjs) compose two copies of the task s
 
 The [fairness controls](core-fair.test.mjs) compare the [independent cycle search](../../compiler/bin/core/fair.mjs) to direct enumeration on 4,096 three-state graphs. Each directed edge between distinct vertices can be absent, optional, weakly fair or subject to an additional strong fairness test. A continuously enabled action must eventually run under weak fairness. Strong fairness also applies to an action enabled over and over with gaps. Run `node --test 04-bench/automatic/core-fair.test.mjs` with Node 24.
 
-The [count controls](core-counts.test.mjs) compare [weighted paths](../../compiler/bin/core/counts.mjs) with independent enumeration on all 19,683 directed three-cell graphs whose edges are absent, free or cost one. A positive cycle must have a prefix from launch and a return path. Finite answers need an attaining path and an upper bound checked at every edge. Mutating an initial send, an unreachable component or a rank must break the Lean proof. Run `node --test 04-bench/automatic/core-counts.test.mjs` with Node 24 and Lean 4.22.0.
+The [count controls](core-counts.test.mjs) compare [weighted paths](../../compiler/bin/core/counts.mjs) with independent enumeration on all 19,683 directed three-cell graphs whose edges are absent, free or cost one. A positive cycle must have a prefix from launch and a return path. Finite answers need an attaining path and an upper bound checked at every edge. Mutating an initial send, an unreachable component or a rank must break the Lean proof. The [worker argument](../../compiler/README.md#how-far-does-a-command-count-travel) fails if given a read in place of a write or one extra issued request. Each operation mode is checked against the executable. Run `node --test 04-bench/automatic/core-counts.test.mjs` with Node 24 and Lean 4.22.0.
 
 The [protocol controls](core-protocol.test.mjs) check the [transaction and queue theorems](../../compiler/bin/core/Protocol.lean). Two tickets have equal payloads and different routes. Five altered proofs must fail on separate premises covering uniqueness, ownership, receipt, acceptance and the new queue head.
 

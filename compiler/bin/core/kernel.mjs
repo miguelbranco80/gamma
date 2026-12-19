@@ -7,7 +7,7 @@ import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hash,requireThat } from "../model/load.mjs";
 import { queueInstance } from "./queue.mjs";
-import { checkBounds,countInstance } from "./counts.mjs";
+import { checkBounds,countInstance,deliveryInstance } from "./counts.mjs";
 
 export const protocol = readFileSync(new URL("./Protocol.lean",import.meta.url),"utf8");
 const lemmas = ["Gamma.flatten","Gamma.invariant","Gamma.Queue.history","Gamma.Queue.once",
@@ -58,10 +58,28 @@ export function checkKernel(instances=[],out) {
   }
 }
 
+
+// Compare the typed service declaration, the checked decision table
+// and the layout extracted from the generated executable. In particular,
+// a finite queue bound never changes a read into a write.
+export function transportMode(unit,operation) {
+  const shape = unit.countTable.shape.operations.filter(o=>o.operation === operation);
+  const typed = unit.input.graph.plan.replySchema.operations.filter(o=>o.operation === operation);
+  const mode = unit.p.layout.operations[operation]?.mode;
+  requireThat(["read","write"].includes(mode) && shape.length === 1 && typed.length === 1 &&
+    shape[0].mode === mode && typed[0].mode === mode,"Inconsistent operation mode for "+operation);
+  return mode;
+}
+
+export const workerClaims = {
+  source:readFileSync(new URL("./Claims.lean",import.meta.url),"utf8"),
+  names:["retirements","handoffs","direct","triggered","noCall","repeatRead"].map(k=>"Worker."+k)
+};
+
 // Only instantiate with fresh evidence. A transaction law by itself
 // cannot count as a successful check of a particular application.
 export function checkProtocol(units,out,joint) {
-  const instances = [],queues = [],bounds = [];
+  const instances = [],queues = [],bounds = [],workers = [];
   for (const [subject,u] of units.entries()) if (u.queueRuns) {
     const samples = u.report.traces.filter(t=>t.kind === "pair" && t.reopened);
     const cycles = (source,label)=>(source?.cycles ?? []).filter(c=>c.correspondence)
@@ -83,11 +101,23 @@ export function checkProtocol(units,out,joint) {
     requireThat(hash(JSON.stringify(u.countTable)) === projection.digest,"Changed table before Lean check");
     checkBounds(u.countTable,rows);
     for (const r of rows) if (r.status === "bounded") {
-      const instance = countInstance(bounds.length,u.countTable,r);
+      const index = bounds.length;
+      const instance = countInstance(index,u.countTable,r);
       instances.push(instance);
-      bounds.push({subject,table:projection.digest,operation:r.operation,limit:r.limit,theorem:instance.names[0]});
+      const bound = {subject,table:projection.digest,operation:r.operation,limit:r.limit,theorem:instance.names[0]};
+      bounds.push(bound);
+      if (r.kind === "send") {
+        const mode = transportMode(u,r.operation);
+        if (!workers.length) instances.push(workerClaims);
+        const proof = deliveryInstance(index,r.limit,mode);
+        instances.push(proof);
+        const [settlements,calls] = proof.names;
+        workers.push({...bound,mode,settlements,...(calls && {calls})});
+      }
     }
   }
   requireThat(instances.length,"No application evidence to check in Lean");
-  return {...checkKernel(instances,out),queues,bounds};
+  return {...checkKernel(instances,out),queues,bounds,...(workers.length && {workers,
+    workerModel:hash(workerClaims.source),
+    workerScope:"One instance and route, one continuous SQLite history, projected worker steps. Adapter calls exclude transport retries and external effects."})};
 }

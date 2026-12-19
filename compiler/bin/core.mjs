@@ -131,6 +131,8 @@ function summary(report,out) {
     const {queues,bounds,theorems} = report.kernel;
     lines.push("  Lean · "+theorems.length+" audited theorems");
     if (bounds.length) lines.push("    "+bounds.length+" upper bounds on command counts in the decision tables");
+    if (report.kernel.workers?.length)
+      lines.push("    Worker model · one handoff at most per write · reads can be reclaimed · external effects outside this bound");
     if (queues.length) lines.push("    "+queues.length+(queues.length === 1 ? " queue history · " : " queue histories · ")+
       queues.reduce((n,q)=>n+q.published,0)+" published · "+queues.reduce((n,q)=>n+q.rollbacks,0)+
       " rolled back · assumes the evidence callback");
@@ -198,6 +200,9 @@ function summary(report,out) {
         const note = r.status === "cycle" ? "loop in model" : "at most "+r.limit;
         const sample = r.observed ? " · saw "+r.observed.count+" in run "+r.observed.trace : "";
         lines.push("      "+r.operation+" · "+note+sample);
+        const worker = report.kernel?.workers?.find(w=>w.subject === report.subjects.indexOf(u) && w.operation === r.operation);
+        if (worker) lines.push("        Worker · ≤ "+worker.limit+" settlements · "+
+          (worker.calls ? "≤ "+worker.limit+" adapter calls" : "read adapter calls open"));
       }
       const {nodes,edges} = results[0].graph;
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",

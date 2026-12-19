@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkKernel } from "../../compiler/bin/core/kernel.mjs";
-import { checkBounds,commandBounds,countInstance } from "../../compiler/bin/core/counts.mjs";
+import { checkKernel,transportMode,workerClaims } from "../../compiler/bin/core/kernel.mjs";
+import { checkBounds,commandBounds,countInstance,deliveryInstance } from "../../compiler/bin/core/counts.mjs";
 
 const operation = "Library.hold";
 const table = (size,rows)=>({
@@ -85,4 +85,38 @@ test("Lean checks every edge, including initial sends, merged regions and parall
   assert.throws(()=>certify(r),/Lean rejected the evidence/);
   assert.throws(()=>certify({...r,limit:"5"}),/Invalid Lean/);
   assert.throws(()=>countInstance("0",t,r),/Invalid Lean/);
+});
+
+test("the worker proof needs a write and exactly this run's issue count",()=>{
+  const t = table(2,[[0,1,1],[1,2,2]]);
+  const [r] = commandBounds(t);
+  const head = [workerClaims,countInstance(0,t,r)];
+  const invoke = deliveryInstance(0,r.limit,"write");
+  const read = deliveryInstance(0,r.limit,"read");
+  const audit = proof=>checkKernel([...head,proof]).theorems;
+  assert.equal(audit(invoke).at(-1).name,"Cost0.calls");
+  assert.equal(audit(read).at(-1).name,"Cost0.settlements");
+  assert.ok(!read.names.includes("Cost0.calls"));
+  assert.throws(()=>deliveryInstance(0,3,"local"),/Invalid worker bound/);
+  for (const source of [
+    invoke.source.replace("false s.issued","true s.issued"),
+    invoke.source.replace("false s.issued","false (s.issued+1)"),
+    invoke.source.replace("callsMade ≤ 3","callsMade ≤ 2")
+  ]) assert.throws(()=>audit({...invoke,source}),/Lean rejected/);
+});
+
+test("typed operations, executable validators and a decision table must agree on recovery mode",()=>{
+  const read = {operation,mode:"read"};
+  const layout = {operations:{[operation]:{...read}}};
+  const shape = {operations:[{...read}]};
+  const replySchema = {operations:[{...read}]};
+  const unit = {p:{layout},countTable:{shape},input:{graph:{plan:{replySchema}}}};
+  assert.equal(transportMode(unit,operation),"read");
+  for (const o of [layout.operations[operation],shape.operations[0],replySchema.operations[0]]) {
+    o.mode = "write";
+    assert.throws(()=>transportMode(unit,operation),/Inconsistent operation mode/);
+    o.mode = "read";
+  }
+  shape.operations.push({...read});
+  assert.throws(()=>transportMode(unit,operation),/Inconsistent operation mode/);
 });

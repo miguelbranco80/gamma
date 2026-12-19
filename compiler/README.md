@@ -1179,6 +1179,18 @@ Inspect `subjects[i].temporal.bounds`. A bounded row has a `limit`, a `rank` for
 
 [Lean](bin/core/Protocol.lean) checks the initial cell and every edge and applies an induction theorem to finite paths of any length, including atomic groups and rollbacks. It assumes the supplied table and charges. Table coverage, correspondence to source, and attainment in SQLite need independent checks. [Tests](../04-bench/automatic/core-counts.test.mjs) include deliberately changed edges and bounds.
 
+### How far does a command count travel?
+
+With `--temporal --lean`, inspect `kernel.workers`. The [worker theorem](bin/core/Claims.lean) and the table theorem use the **same number of committed requests** for a single operation of a single instance. One `settlement` means retiring a dispatched request with a reply. A timeout, expiry or uncertain crash can count. Writes also have a ceiling on calls to the runner's `execSend`. Losing a claimed write before handoff can leave zero calls and one settlement.
+
+| Route | Committed commands | Settlements | Adapter calls |
+| --- | --- | --- | --- |
+| Payout `Bank.bank_payout` | ≤ 5 | ≤ 5 | ≤ 5 |
+| Payout `Bank.bank_lookup` | ≤ 5 | ≤ 5 | Open. A read can be reclaimed. |
+| Writer `Storage.write` | ≤ 1 per batch | ≤ 1 | ≤ 1 |
+
+The proof assumes the recorded decision table and the worker's transitions on a continuous SQLite history. The [checker](bin/core/kernel.mjs) compares the read or write mode on the executable layout, source plan and table. Named lanes count separately. The bound stops at the adapter entrance. One call can still make several transport requests or produce no effect. A local ticket uses the [queue law](#transaction-laws) instead.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).

@@ -1,5 +1,5 @@
 // Compose the source proof with the SQLite worker rule checked in
-// 04-bench/automatic/handoff/Claims.lean. The CLI does not run Lean.
+// compiler/bin/core/Claims.lean. The CLI does not run Lean.
 // Each successful claim of a write consumes a pending row for good.
 // The worker starts at most one adapter call for that claim.
 import { methodOf, same } from "./load.mjs";
