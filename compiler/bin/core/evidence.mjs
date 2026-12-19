@@ -3,6 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
+import { locate } from "./failure.mjs";
 import { rowFilter } from "./finite.mjs";
 import { samplePath } from "./counts.mjs";
 import { and } from "../model/induction-logic.mjs";
@@ -41,7 +42,7 @@ export function attach(row,finding) {
 
 const issue = q=>["repeat","stable","window","before"].includes(q.kind);
 
-function observed(unit,q,r) {
+function observed(unit,q,r,fault) {
   const {history} = r;
   const last = history.at(-1), from = history.at(-2)?.state ?? null;
   if (q.kind === "admission") return {stage:"validated arguments"};
@@ -55,9 +56,9 @@ function observed(unit,q,r) {
     return {stage:"veto",rule:q.label,...position(history,history.length-1)};
   if (q.kind === "evaluation" && r.result === "failed" && last.rolledBack &&
       q.from === from && q.event === (last.input.event?.kind ?? null)) {
-    // An exception alone cannot identify a subexpression among siblings.
-    const count = q.point.node.h.sites.length;
-    return {stage:"rollback",...position(history,history.length-1),error:r.error,attribution:count === 1 ? "site" : "handler"};
+    if (!fault?.candidates.includes(q.id)) return;
+    return {stage:"rollback",...position(history,history.length-1),error:r.error,phase:fault.phase,
+      attribution:fault.site === q.id ? "site" : "handler"};
   }
   if (q.kind === "witness" || q.kind === "invariant") return firstPublication(unit.p,q,r);
   if (issue(q)) {
@@ -75,18 +76,25 @@ export function record(unit,out,result) {
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
     followUp:result.observed.followUp?.state.tag,migration:result.migration});
   if (unit.histories) unit.histories.push({trace,run:result.observed});
-  observeRun(unit,r,{trace});
+  let fault;
+  if (r.result === "failed") {
+    const name = "failure-"+trace;
+    const {proof,...info} = locate(unit.model.graph,r.history.at(-1).attempt,name,out);
+    if (proof) unit.report.proofs[name] = proof;
+    fault = unit.report.traces[trace].failure = {...info,...(proof && {proof:name})};
+  }
+  observeRun(unit,r,{trace},false,fault);
   return trace;
 }
 
-function observeRun(unit,r,ref,publicationsOnly=false) {
+function observeRun(unit,r,ref,publicationsOnly=false,fault) {
   if (r.reopened && r.checkpoints?.length) recordCounts(unit,r,ref);
   for (const [i,q] of unit.qs.entries()) {
     if (publicationsOnly && !issue(q) && !["witness","invariant"].includes(q.kind)) continue;
     const row = unit.report.questions[i];
     if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
     let found;
-    try { found = observed(unit,q,r); }
+    try { found = observed(unit,q,r,fault); }
     catch (e) { (row.observationGaps ??= []).push(e.message); continue; }
     if (!found) continue;
     if (found.attribution === "handler") {
@@ -131,14 +139,31 @@ export async function demonstrate(unit,out,required=new Set()) {
   const score = ({q})=>priority(q)-(required.has(q.id) ? 20 : 0);
   order.sort((a,b)=>score(a)-score(b));
   let attempted = 0;
+  const failures = new Map();
   for (const {q,row} of order) {
     if (row.status !== "possible") continue;
     if (attempted++ >= 24) { row.search = {gaps:["campaign budget"]}; continue; }
     // Automatic exploration of an inferred regularity gets a smaller
     // budget. An explicit requirement uses the full replay budget.
     const extra = !required.has(q.id) && (issue(q) || q.kind === "exit");
-    const limits = extra ? {...budget,steps:10,queries:2} : budget;
-    const accept = r=>!!observed(unit,q,afterPump(r));
+    const isolate = q.point?.node.h.sites.length > 1;
+    const limits = extra ? {...budget,steps:10,queries:2} :
+      isolate ? {...budget,isolate,queries:budget.queries+1} : budget;
+    const found = new Set();
+    const accept = (r,query)=>{
+      if (r.result !== "failed") return !!observed(unit,q,afterPump(r));
+      // A failed prefix can be unrelated to the question. Preserve it
+      // for the gate even when search goes on to find a better witness.
+      const key = hash(JSON.stringify(r.history));
+      if (!failures.has(key)) failures.set(key,{observed:r,query});
+      found.add(key);
+      if (q.kind === "evaluation") {
+        const entry = failures.get(key);
+        entry.fault ??= locate(model.graph,r.history.at(-1).attempt);
+        return entry.fault.site === q.id;
+      }
+      return !!observed(unit,q,r);
+    };
     const until = r=>{
       if (q.kind === "invariant" || q.kind === "witness")
         return observation(p,q,r)?.holds === (q.quantifier === "some");
@@ -146,7 +171,12 @@ export async function demonstrate(unit,out,required=new Set()) {
     };
     const result = await replay(p,model,q,accept,{...limits,cuts:true,until});
     row.search = {limits,stats:result.stats,gaps:result.gaps,query:result.query};
-    if (result.observed) record(unit,out,result);
+    for (const key of found) {
+      const entry = failures.get(key);
+      entry.trace ??= record(unit,out,{observed:entry.observed,query:entry.query});
+      (row.search.failures ??= []).push(entry.trace);
+    }
+    if (result.observed && result.observed.result !== "failed") record(unit,out,result);
   }
 }
 

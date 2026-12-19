@@ -6,7 +6,8 @@ import { backup } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
-import { requireThat,same,wireKey } from "../model/load.mjs";
+import { requireThat,same } from "../model/load.mjs";
+import { bindings } from "./bindings.mjs";
 import { substitute } from "../model/source-inputs.mjs";
 import { and } from "../model/induction-logic.mjs";
 import { committed } from "./questions.mjs";
@@ -22,38 +23,19 @@ import { checkPublication,PublicationError } from "./publication.mjs";
 import { callerRecorder } from "./local-history.mjs";
 import { workerLog } from "./transport.mjs";
 
-function sample(model,goal,bindings,stats,route,through) {
+function sample(model,goal,initial,stats,route,through) {
   // This particular scenario drives one request at a time, without
   // inventing timer firings, transport crashes or concurrent requests.
   const allow = h=>!h.event || (h.event.includes("::") &&
     !/::(TimedOut|UncertainCrash|Expired)$/.test(h.event));
   const limits = route ? {steps:24,queries:stats.queries+2,...route} :
     {steps:10,queries:stats.queries+4,shortest:true,allow,through};
-  const result = search(model,goal,limits,stats,bindings).next().value;
+  const result = search(model,goal,limits,stats,initial).next().value;
   requireThat(result,"No bounded synchronous path to " + goal.id);
   return result;
 }
 
-// Assign concrete wire values to the same compiler slots used for proof.
-// Presence bits are observed. Inactive payloads stay unconstrained.
-function pins(h,values) {
-  function read(key) {
-    let v = values;
-    for (const part of key.split(".").slice(1)) {
-      if (part === "#isSome") return v?.tag === "Some";
-      if (part === "#isOk") return v?.tag === "Ok";
-      if (part.startsWith("#is_")) return v?.tag === part.slice(4);
-      if (part.startsWith("#")) {
-        const tag = part.startsWith("#as_") ? part.slice(4) : part.slice(1);
-        if (v?.tag !== tag) return;
-        v = v.value;
-      } else v = v?.[wireKey(part)];
-    }
-    return v;
-  }
-  const pairs = Object.keys(h.vars).filter(k=>/^(start|init)\./.test(k)).map(k=>[k,read(k)]);
-  return Object.fromEntries(pairs.filter(([,v])=>v !== undefined));
-}
+const pins = (h,values)=>bindings(h,{start:values,init:values});
 
 function caller(model,p,index,stats,route,target) {
   const goal = route?.target ?? target ?? {id:"queue",quantifier:"some",cases:model.steps.flatMap(s=>

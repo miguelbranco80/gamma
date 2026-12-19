@@ -4,7 +4,7 @@
 import { and, or } from "../model/induction-logic.mjs";
 import { hash, requireThat } from "../model/load.mjs";
 import { model as values } from "../model/solver-values.mjs";
-import { fields, eq, sort } from "./graph.mjs";
+import { fields, eq, implies, sort } from "./graph.mjs";
 import { goal } from "./questions.mjs";
 import { z3 } from "./proof.mjs";
 
@@ -150,6 +150,7 @@ function unroll(model,question,length,dist,options,initial) {
         }
       }
       if (target) {
+        if (options.isolate) conditions.push(at(options.isolate,i));
         conditions.push(eq(control(i+1),finish));
       } else {
         const to = step.r.to;
@@ -217,6 +218,13 @@ export function* search(model,question,limits,stats,initial={}) {
   for (const depth of limits.guide ? [limits.guide.length] : depths) {
     // Prefer short, on-time witnesses. Widen clocks on the last pass.
     const profiles = limits.guide || depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
+    // Try to expose one failed check in isolation. No sibling's
+    // success is assumed for a safety proof or for the usual search.
+    if (depth === shortest && limits.isolate && !limits.guide && question.point) {
+      const {node,index} = question.point;
+      const others = node.h.sites.flatMap((s,i)=>i === index || s.safe === null ? [] : [implies(s.when,s.safe)]);
+      if (others.length) profiles.unshift({isolate:and(others)});
+    }
     for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
       const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow,guide:limits.guide,filter:limits.filter,through:limits.through },initial);

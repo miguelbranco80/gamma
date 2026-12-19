@@ -90,9 +90,12 @@ export function snapshot(store,id = "sample") {
 // runner still validates and commits or rejects that very value.
 export function recorder(base) {
   const actual = [], entries = [];
-  let proposed;
+  let proposed,call,thrown;
   const wrap = method => (...args) => {
-    const result = base[method](...args);
+    call = {method,args};
+    let result;
+    try { result = base[method](...args); }
+    catch (e) { thrown = e; throw e; }
     proposed = result.outboxCmds.map(command);
     actual.push(method === "init" ? {init:args[0]} : {event:structuredClone(args[1])});
     entries.push(method === "init" || !!result.entered);
@@ -101,7 +104,16 @@ export function recorder(base) {
   return {
     machine:{...base,init:wrap("init"),step:wrap("step")}, actual, entries,
     get proposed() { return proposed; },
-    reset() { proposed = undefined; actual.length = entries.length = 0; }
+    failure(e) {
+      if (!call) return {phase:"delivery"};
+      const {method,args} = call;
+      const phase = e === thrown ? "decision" : "commit";
+      // Use the arguments the runner delivered, including the stored
+      // context and clock. A search suggestion can be different.
+      if (method === "init") return {phase,init:args[0],now:args[2],start:args[3]};
+      return {phase,state:args[0],event:args[1],now:args[3],start:args[4]};
+    },
+    reset() { proposed = call = thrown = undefined; actual.length = entries.length = 0; }
   };
 }
 
@@ -149,7 +161,8 @@ async function confirm(p,path,{capture,cuts,until}) {
               requireThat(run.calls.some(c=>c.attemptId === input.event.attemptId &&
                 c.claimGen === input.event.claimGen && c.kind === event.split("::")[0]),"Missing handoff");
             const {proposed} = captureDecision;
-            history.push({ input:fired, error, rule, rolledBack:true, ...(proposed && { proposed }) });
+            history.push({ input:fired, error, rule, rolledBack:true, ...(proposed && { proposed }),
+              ...(!rule && {attempt:captureDecision.failure(e)}) });
             expected = error;
             recorded = { result:rule ? "refused" : "failed",error,rule };
             throw e;
@@ -252,7 +265,7 @@ export async function replay(p,model,question,accept,limits = budget) {
         let observed;
         try { observed = await confirm(p,path,limits); }
         catch (e) { gaps.add(e.message.slice(0,200)); continue; }
-        if (accept(observed)) {
+        if (accept(observed,proposal.digest)) {
           if (observed.history.length < proposal.steps.length)
             stats.prefix = {planned:proposal.steps.length,used:observed.history.length};
           return { observed, query:proposal.digest,stats,gaps:[...gaps] };
