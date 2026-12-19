@@ -773,3 +773,35 @@ test("the complete optional result domain agrees with both readers and every gen
     if (!equal) assert.ok(changes.some(s=>isDeepStrictEqual(s,check.example.input)));
   }
 });
+
+test("an unsupported arm cannot hide another change or certify the whole migration",solver,t=>{
+  const unknown = v2.replace("receipt_id: s.receipt_id","receipt_id: s.receipt_id + \"-old\"")
+    .replace("Complete(r) => Complete(r)","Complete(r) => Refused(r)");
+  const old = file(t,v1);
+  for (const changed of [false,true]) {
+    const term = changed ? "s.receipt_id" : 'if s.owner_id == "" { "" } else { s.owner_id }';
+    const next = unknown.replace("Packed(Entry { owner_id: s.owner_id","Packed(Entry { owner_id: "+term);
+    const out = join(scratch(t),"proof");
+    const r = inspect(2,"refine",old,file(t,next),required,"--out",out);
+    assert.deepEqual(r.proven,[fresh]);
+    const {status,tags,arms,obligations} = r.migration;
+    assert.equal(status,"unverified");
+    assert.deepEqual(tags,[]);
+    assert.deepEqual(arms,[
+      {tag:"New",method:"copy"},
+      {tag:"Saved",method:"unsupported",obligation:0},
+      {tag:"Packed",method:"calculation",obligation:1},
+      {tag:"Complete",method:"unsupported",obligation:2},
+      {tag:"Refused",method:"copy"},
+    ]);
+    assert.deepEqual(obligations.map(q=>q.status),["unsupported",changed ? "model" : "proved","unsupported"]);
+    const item = obligations[1];
+    assert.equal(item.file,"migration-2.smt2");
+    assert.equal(hash(readFileSync(join(out,item.file))),item.digest);
+    if (changed) {
+      assert.equal(item.example.change.path,"value.ownerId");
+      assert.notEqual(item.example.change.before,item.example.change.after);
+    }
+    assert.match(obligations[2].reason,/State tag changed/);
+  }
+});

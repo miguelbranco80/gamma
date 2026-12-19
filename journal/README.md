@@ -1021,3 +1021,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 949. [A field inside the saved record](2026-12-19-a-field-inside-the-saved-record.md) The shared evaluator finds the counter change without an execution. Reaching it remains a separate check.
 950. [A helper at deployment](2026-12-19-a-helper-at-deployment.md) The caller can ignore an argument or result. The generated validator still runs.
 951. [The second ticket at deployment](2026-12-19-tail-at-upgrade.md) An optional value can matter one action earlier.
+952. [One question per migration arm](2026-12-19-one-question-per-migration-arm.md) A changed field must stay visible even when an earlier expression is unsupported.

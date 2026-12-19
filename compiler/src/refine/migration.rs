@@ -250,12 +250,19 @@ fn plan(left: &Input, right: &Input) -> Check<(Vec<String>, Vec<String>)> {
                 .find(|m| m.to_ver == to)
                 .and_then(|m| m.arms.iter().find(|s| s.from_tag == *tag))
                 .ok_or("Missing original arm")?;
-            let query = scalar::migration::query(a, source, old, original)
-                .map_err(|detail| format!("{reason}. {detail}"))?;
-            checks.push(format!(
-                r#"{{"reason":{},"query":{query}}}"#,
-                json::string(&reason)
-            ));
+            // An opaque expression blocks the release claim. It must not
+            // discard the independent checks on the other states.
+            checks.push(match scalar::migration::query(a, source, old, original) {
+                Ok(query) => format!(
+                    r#"{{"reason":{},"query":{query}}}"#,
+                    json::string(&reason)
+                ),
+                Err(detail) => format!(
+                    r#"{{"label":{},"reason":{}}}"#,
+                    json::string(tag),
+                    json::string(&format!("{reason}. {detail}"))
+                ),
+            });
         }
         tags.push(tag.clone());
     }

@@ -211,11 +211,29 @@ function savedExample([before, after], item) {
 function checkMigration(pair, plan) {
   const { pending, ...migration } = plan;
   report.migration = migration;
+  // Every tag has exactly one disposition. Only a complete schema
+  // licenses direct copies. A missing query never defaults to success.
+  const tags = pending?.tags ?? migration.tags;
+  const checks = pending?.checks ?? [];
+  const names = checks.map(c => c.query?.label ?? c.label);
+  requireThat(new Set(tags).size === tags.length && new Set(names).size === names.length &&
+    names.every(name => tags.includes(name)), "Inconsistent migration inventory");
+  migration.arms = tags.map(tag => {
+    const i = names.indexOf(tag);
+    return i < 0 ? { tag, method: "copy" } :
+      { tag, method: checks[i].query ? "calculation" : "unsupported", obligation: i };
+  });
   if (!pending) return;
   migration.obligations = [];
   migration.scope = "Valid old snapshots and contexts. Reachability is unknown.";
   const failures = [];
-  for (const [i, { query, reason }] of pending.checks.entries()) {
+  for (const [i, { query, reason, label }] of checks.entries()) {
+    if (!query) {
+      migration.obligations.push({ label, status: "unsupported", reason });
+      failures.push(reason);
+      continue;
+    }
+    requireThat(query.kind === "migration", "Unexpected migration query");
     try {
       if (!solve(query, i)) continue;
       const item = migration.obligations[i];
