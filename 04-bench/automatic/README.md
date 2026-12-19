@@ -6460,6 +6460,8 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
 
+The [count controls](core-counts.test.mjs) compare [weighted paths](../../compiler/bin/core/counts.mjs) with independent enumeration on all 19,683 directed three-cell graphs whose edges are absent, free or cost one. A positive cycle must have a prefix from launch and a return path. Finite answers need an attaining path and an upper bound checked at every edge. Mutating an initial send, an unreachable component or a rank must break the Lean proof. Run `node --test 04-bench/automatic/core-counts.test.mjs` with Node 24 and Lean 4.22.0.
+
 The [protocol controls](core-protocol.test.mjs) check the [transaction and queue theorems](../../compiler/bin/core/Protocol.lean). Two tickets have equal payloads and different routes. Five altered proofs must fail on separate premises covering uniqueness, ownership, receipt, acceptance and the new queue head.
 
 The [live transaction controls](core-transactions.test.mjs) compare [SQLite observations](../../compiler/bin/core/queue.mjs) to the same relation. They admit a third caller while two are assigned, reopen between answers, then complete a second batch. Lean must reject eight independently changed observations, including a lost waiting caller on reopen. A separate test intentionally accepts a forged receipt. Both the refusal and the dishonest acceptance follow the queue law under different evidence callbacks.

@@ -1122,6 +1122,12 @@ compiler/bin/gamma verify "$app/writer.gamma" --core --peer "$app/payout-v2.gamm
 
 Run `node --test 04-bench/automatic/core-protocol.test.mjs 04-bench/automatic/core-transactions.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
 
+### Counting commands on a decision table
+
+[Command bounds](bin/core/counts.mjs) charge each issued command or local post once, including the initial transition. Two sites on one decision can cost two. The [component algorithm](bin/core/digraph.mjs) finds regions in which every cell can get back to every other. One charged edge in a reachable region gives a loop on that projection. Without such a loop, commands are charged only between regions. The largest cost up to each region is the proposed upper bound there. The checker tests every edge independently and gives one path of that cost. Such a path can combine observations that no execution can combine.
+
+[Lean](bin/core/Protocol.lean) checks the initial cell and every edge and applies an induction theorem to finite paths of any length, including atomic groups and rollbacks. It assumes the supplied table and charges. Table coverage, correspondence to source, and attainment in SQLite need independent checks. [Tests](../04-bench/automatic/core-counts.test.mjs) include deliberately changed edges and bounds.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).

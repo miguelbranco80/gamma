@@ -2,6 +2,7 @@
 // For weak fairness, every continuously enabled action must occur. A
 // strongly connected region can visit all of its nodes and edges forever.
 import { requireThat } from "../model/load.mjs";
+import { components,reverse } from "./digraph.mjs";
 
 const fair = (action,p)=>action === "Answer" ? !!p.assumeAnswer :
   !action.startsWith("Defer(") && !["Next","Crash","Caller","Regress","Replay","Ignore"].includes(action);
@@ -18,46 +19,10 @@ function required(g,nodes,p) {
   return all;
 }
 
-function reverse(g) {
-  const back = g.states.map(()=>[]);
-  for (const [i,edges] of g.edges.entries()) for (const {to} of edges) back[to].push(i);
-  return back;
-}
-
-// Kosaraju with explicit stacks so a long finite path cannot exhaust
-// the JS call stack. Crashes are allowed in the prefix. A counterexample
-// to the conditional claim must eventually stay online.
-function* components(g,back,allowed) {
-  const unseen = new Set(g.states.keys().filter(i=>allowed(i) && g.states[i].online));
-  const order = [];
-  for (const root of unseen) {
-    const stack = [[root,0]];
-    unseen.delete(root);
-    while (stack.length) {
-      const frame = stack.at(-1);
-      const [i,j] = frame;
-      if (j === g.edges[i].length) {
-        order.push(i);
-        stack.pop();
-        continue;
-      }
-      frame[1]++;
-      const {to} = g.edges[i][j];
-      if (unseen.delete(to)) stack.push([to,0]);
-    }
-  }
-  const pending = new Set(order.reverse());
-  for (const root of pending) {
-    const component = new Set([root]);
-    pending.delete(root);
-    for (const i of component) for (const j of back[i]) if (pending.delete(j)) component.add(j);
-    yield component;
-  }
-}
-
 function mayContinue(g,back,allowed,p) {
   const reach = new Set();
-  for (const region of components(g,back,allowed)) {
+  // The prefix may crash. A fair counterexample must eventually remain online.
+  for (const region of components(g.edges,back,i=>allowed(i) && g.states[i].online)) {
     // Explicit stuttering provides a loop even for a singleton.
     // A successful group must finish. Stuttering forever between
     // decisions of one uncommitted transaction is not a history.
@@ -83,7 +48,7 @@ function tests(g,property) {
 }
 
 export function response(g,property) {
-  const back = reverse(g);
+  const back = reverse(g.edges);
   const fair = mayContinue(g,back,()=>true,property);
   requireThat([...g.starts].some(i=>fair.has(i)),"No fair continuation");
   const {trigger,goal} = tests(g,property);
