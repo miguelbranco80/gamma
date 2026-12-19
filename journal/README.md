@@ -961,3 +961,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 889. [The receipt that never existed](2026-12-19-the-receipt-that-never-existed.md) A worker can start watching on every legal path without ever finding the answer a task needs.
 890. [A receipt index can skip jobs](2026-12-19-the-receipt-index-is-not-the-job-index.md) Filtering writes changes the order a receipt indexes. Publication and failure still refer to the original jobs.
 891. [When fairness invents a receipt](2026-12-19-when-fairness-invents-a-receipt.md) Forgetting storage state can make a confirmation look continuously enabled.
+892. [A reply across a release](2026-12-19-a-reply-across-a-release.md) Fresh decisions can agree while a Wednesday reply to a Monday request loses its owner.

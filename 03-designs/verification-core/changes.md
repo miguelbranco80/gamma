@@ -1,0 +1,82 @@
+# Does a change preserve the promise?
+
+[Design overview](README.md) · Proposed use of the same verification rules for refactors, upgrades and changes to the verifier itself.
+
+A Monday order, a Tuesday deployment and a Wednesday reply form one customer interaction. Checking two clean starts misses the most interesting part.
+
+## Name the comparison before running it
+
+| Requested comparison | Required evidence | What can differ |
+| --- | --- | --- |
+| Same executable decisions | Equal outcomes given related state, input, clock and allocation. Include failure, ignored input, effects and guards | Local names and invisible calculations justified by equivalence |
+| Same client contract | Old permitted requests remain admissible. New client-visible behaviors stay inside the old allowed set. Progress promises survive | Private state layout, internal retries and ordering the client was never promised |
+| Intentional policy change | Preserve the unchanged requirements. Review examples of newly allowed and forbidden outcomes. Check migration separately | Only the agreed change for the specified clients and versions |
+| Safe to resume a particular installation | Check all actual live records against the migration preconditions and remaining obligations | Records outside that installation remain outside this result |
+
+The existing [release comparison](../../compiler/README.md#comparing-releases) checks protocol and schema compatibility. The [fresh decision comparison](../../compiler/README.md#checking-equivalent-decisions) goes further for its supported fragment. Keep their precise names. Neither alone is the second or fourth row.
+
+[Client-oriented dynamic update specifications](https://www.cs.tufts.edu/~jfoster/papers/vstte12.pdf) reason about interactions that cross a change. [Interface automata](https://www.csd.uoc.gr/~hy565/docs/pdfs/papers/interface_automata.pdf) make input assumptions and output guarantees go in opposite directions under refinement. For Gamma the immediate consequence is practical. A worker that refuses every old request produces no wrong answers. It still fails the input side of compatibility.
+
+## One step definition, three arrangements
+
+**One execution.** Apply an owner policy to all behaviors of a release. For example, every published receipt must be for a ticket admitted in that store.
+
+**Two executions.** Relate inputs and allowed choices explicitly. Two runs of the *same* program can test whether changing one source field can ever change a public result. Two versions can test whether an equivalent refactor changed a command. Share earlier service answers where the question requires it. A changed command may invalidate the premise that a service would return the same answer. Model service responses as a relation on actual requests and environment state.
+
+**A single execution across versions.** Add `Upgrade` as a possible step at every supported cut, record the effect on pending work and continue with the new program. Keep the observer's history. This is the arrangement the Monday order requires.
+
+These use the [same transition system](runtime.md#the-abstract-state). A product pairs two such systems with an explicit relation between them.
+
+### Why a comparison needs its quantifiers
+
+Imagine two workers can lawfully finish Ann or Bob first. Running the old release Ann-first and the identical release Bob-first produces different traces. That difference by itself is no regression.
+
+- For deterministic decisions at equal observations, check equality on every matched input. For a claim of schedule independence, compare **all** legal schedules under the stated common inputs.
+- For behavioral inclusion under an agreed environment, every new behavior needs **some** matching old behavior. Requiring agreement with every old schedule is too strong. Finding one pair of agreeing schedules is too weak. [RHLE](https://arxiv.org/pdf/2002.02904) studies this distinction for nondeterministic programs.
+- For open protocols, a matching execution cannot depend on knowing a future client choice when the interface requires a decision now. Require a forward matching strategy or a suitable alternating simulation, including input readiness. Check liveness separately so endless invisible steps cannot count as service.
+
+An implementable first case is a deterministic product with shared inputs and explicit, checked correspondence of operation IDs. A stronger sufficient test is a simulation that matches each observable action and preserves the relation. If that test fails in a nondeterministic model, there may be another relation. A proposed unmatched trace must exclude every permitted match before it demonstrates a violation of inclusion.
+
+## The upgrade obligation
+
+Write `M(old,new)` for the actual migration and transaction rule. Use the original release's imports, validators, executable guards and runtime profile. Let `R` relate old and new **worlds** with the same obligations to existing clients. Show the following at each supported upgrade point.
+
+1. **Admission.** Every old reachable configuration in scope has a defined migration, or an explicit routing decision keeps it on an old worker. A procedure which rejects all rows is safe against corruption and useless for migration.
+2. **Continuity.** Each successful upgrade establishes `R` and the new invariant. Match ownership, operation identity, amount, saved bindings, original clock facts, key lifetime, queue order, completed replies and pending obligations. A terminal answer already shown to a client cannot be revoked by changing the internal tag.
+3. **In-flight behavior.** An old reply can still arrive after the new release starts. Retain its original request, expected validator, generation and authorized handler, or supply a checked translator. A previously sent command is outside the migration transaction. Keep its service state and possible late copies.
+4. **Future steps.** Continue the original client monitor through the new program, preserving its safety claims and progress assumptions. Test fresh and already buffered inputs. Preserve callback and watcher obligations that occur outside the local store.
+5. **Failure to upgrade.** Determine what can be read, delivered or retried after rollback. Distinguish atomic upgrade of one store, coordinated upgrade of both local participants and mixed-version deployment over independent stores. The last needs explicit version overlap and routing rules.
+
+These are sufficient obligations for route coverage, the invariant and preservation of old inputs.
+
+```text
+I_old(w) ∧ Cut(w)                     ⇒ has_supported_route(w)
+I_old(w) ∧ Cut(w) ∧ M(w,v)            ⇒ R(w,v) ∧ I_new(v)
+R(w,v) ∧ oldAccepted(w,input)         ⇒ newAccepts(v,translate(input))
+```
+
+A predicate about the old schema can overapproximate the actual reachable states. If a countermodel uses an impossible old row, refine the old invariant or replay the old prefix. If complete old history is unavailable and a row could represent distinct obligations, the migrated result stays conditional. Ghost state in a proof cannot recover a missing bit in a database.
+
+### Payout at three cuts
+
+| Upgrade point | Necessary relation | Small edit that tests it |
+| --- | --- | --- |
+| One check done, another pending, approval already queued | Same remaining handle, same original 30-second deadline, same FIFO and matching check attempt | Re-arm the timer from deployment time |
+| `RetryWait` with four issued payments | Same approval and context, same original key and cutoff, count still four | Reset `attempts` to one or extend the cutoff inside `upgrade_payment` |
+| First payment unresolved and original in transit | New lookup still refers to that operation. A later refusal does not erase the earlier uncertainty | Change the lookup key in an imported helper only |
+
+The [existing tests](../../04-bench/exp2-payout/tests/torture-and-parity.test.ts) exercise selected rows. A proof for every v1 record needs a premise about reachable v1 worlds and the source that actually produced them. The version label on its own supplies neither.
+
+### Writer partway through a batch
+
+Start with two `Recording` waits and an assigned batch `[Ann, Bob]`. Commit Ann's valid receipt and crash. The answer history now contains Ann, the queue head is Bob, and the outstanding read concerns Bob. Reopening with the [new caller](../../04-bench/exp4-payments/payout-v2.gamma) changes a saved `permit` field into `authorization`. The original posting must survive. Remapping Bob's checkpoint to `Looking` has the same general shape as resuming a wait yet loses the original local obligation.
+
+Keep the legacy `v1` view and the new `v2` view separate. An existing client can see `Pending` while a new client sees `Posted`. A rule equating all views would reject an intended change. An upgrade comparison that looked only at the newest view would miss a broken old client. The [two-version controls](../../04-bench/exp4-payments/README.md#two-client-versions) give concrete discriminators.
+
+## What can be automated in CI?
+
+Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.
+
+Compare the **questions** as well as the results. Removing an old witness, shrinking an input domain, substituting a weaker observer, raising a bound, strengthening a service assumption or changing a source of truth can make a previous failure disappear. Evaluate the new release against the prior policy first. Then evaluate the agreed change under its new policy. A report should say which old promises still hold, which changed deliberately and which could no longer be checked.
+
+The hard boundary is intent. Changing a helper from a one-percent to a two-percent fee can be type-correct and internally consistent in both releases. Gamma can show the smallest order whose amount changes, identify the old policy it violates and prove consistency under a new policy. The business still has to authorize that new fee.
