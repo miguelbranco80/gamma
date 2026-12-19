@@ -132,6 +132,8 @@ In the handler `batch` is the actual saved batch selected by the runtime from a 
 
 ### What classify means
 
+The [new verification design](verification-core/pi-writer.md) compares this experimental rule with the original Pi outcomes and sketches an induction over arbitrary batch lengths.
+
 For this experiment I chose the following policy, inspired by the [two Pi Writer failures](https://github.com/miguelbranco80/sloppy-pi-proofs/blob/68a654d/03-experiments/01-writer-group-commit/report.md). These choices include a new rule for how to report a confirmed write when its enclosing call subsequently rejects. They are not a claim about all of Pi's semantics.
 
 The following function ran in the experiment. Its input contains the original ordered parts and evidence for the stored subsequence. Each result goes to the caller at the same position.

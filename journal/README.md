@@ -959,3 +959,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 887. [The invisible approval state](2026-12-19-the-invisible-approval-state.md) A progress property can be true for handler visits and false for committed snapshots of the same execution.
 888. [Which Writer are we proving?](2026-12-19-which-writer-are-we-proving.md) The Pi session, an earlier experimental classifier and the runnable payments queue have different contracts.
 889. [The receipt that never existed](2026-12-19-the-receipt-that-never-existed.md) A worker can start watching on every legal path without ever finding the answer a task needs.
+890. [A receipt index can skip jobs](2026-12-19-the-receipt-index-is-not-the-job-index.md) Filtering writes changes the order a receipt indexes. Publication and failure still refer to the original jobs.

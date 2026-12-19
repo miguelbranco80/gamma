@@ -70,6 +70,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Writer and two waiting callers](writer.md) follows the runnable ledger queue through partial confirmation, rollback and a missing write.
 
+- [Beyond two entries, Pi's Writer](pi-writer.md) separates the proof of a batch function from the ordering of callbacks, receipts and failure.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.

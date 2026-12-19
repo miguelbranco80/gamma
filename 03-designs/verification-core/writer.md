@@ -1,6 +1,6 @@
 # Writer, two waiting callers and one storage call
 
-[Design overview](README.md) · Worked design for the **running** [payments example](../../04-bench/exp4-payments/README.md). Its caller is a task. Its Writer is an explicit state machine. [Pi's session Writer](../../02-studies/writer-observations.md) has a larger contract.
+[Design overview](README.md) · Worked design for the **running** [payments example](../../04-bench/exp4-payments/README.md). Its caller is a task. Its Writer is an explicit state machine. [Pi's session Writer](pi-writer.md) has a larger contract.
 
 The question is whether each caller can safely believe its own result. A worker can drain a queue in order, resume the correct two tasks and give one of them a ledger entry for a different payment.
 
