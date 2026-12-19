@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { copyFileSync,readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { exercise } from "../../compiler/bin/core/pair-search.mjs";
+import { executable } from "../../compiler/bin/core/replay.mjs";
+import { together } from "../../compiler/bin/core/observe.mjs";
 import { copies } from "../../compiler/bin/core/copy.mjs";
 import { batch } from "../../compiler/bin/core/batch.mjs";
 import { load } from "../../compiler/bin/core/load.mjs";
@@ -96,4 +99,47 @@ test("copying a whole receipt, satisfying the owner and trusting it are separate
     "return if gross == 1 { Cancelled } else { Paid(receipt) }",caller)),"possible");
   // This task intentionally projects a revision rather than returning a receipt.
   assert.equal(copy(join(git,"publish.gamma")),"open");
+});
+
+test("the path solver uses real assignments and reproduces each failure at its own boundary",async t=>{
+  const other = load(gamma,caller).graph;
+  const task = {p:await executable(gamma,caller,other.plan),...prove(other,copies(other))};
+  async function run(file,label,size) {
+    const g = load(gamma,file).graph, o = together(copies(g),batch(g,other));
+    const worker = {p:await executable(gamma,file,g.plan),...prove(g,o)};
+    const goal = o.questions(worker.model).find(q=>q.id === label || q.label === label);
+    if (label) assert.ok(goal);
+    const log = await exercise(task,worker,goal,size);
+    assert.ok(log.reopened,log.gap);
+    const last = log.steps.at(-1);
+    return {log,last};
+  }
+  for (const size of [1,2]) {
+    const {log} = await run(writer,undefined,size);
+    assert.equal(log.published,size);
+    const replies = log.steps.filter(s=>s.published);
+    assert.deepEqual(replies.map(r=>r.published),log.assigned.map(t=>t.route));
+    for (const [i,r] of replies.entries()) {
+      assert.ok(r.original && r.cursor);
+      assert.deepEqual(r.proposal.subject,log.assigned[i].subject);
+      assert.deepEqual(r.proposal.value,r.reply.value);
+      assert.deepEqual(r.resumed.value.value,r.reply.value);
+    }
+  }
+  const weaker = edit(t," && item.posting == receipt.posting","");
+  const refused = await run(weaker,"own_receipt");
+  assert.ok(refused.last.rolledBack && !refused.log.published);
+  assert.equal(refused.last.refusal.name,"own_receipt");
+  assert.equal(refused.last.refusal.owner,"task");
+  assert.notEqual(refused.last.reply.value.posting,refused.log.assigned[0].subject.posting);
+  const kept = edit(t,"enter Watching { head: next, tail: None }","enter Watching { head: s.head, tail: None }");
+  const {log,last} = await run(kept,"batch/cursor");
+  assert.equal(log.published,1);
+  assert.equal(last.cursor,false);
+  assert.equal(last.remaining,1);
+  const oldWatch = edit(t,"Storage.watch(batch, next, timeout","Storage.watch(batch, s.head, timeout");
+  const stop = await run(oldWatch,"queued_item");
+  assert.equal(stop.last.refusal.owner,"worker");
+  assert.equal(stop.last.refusal.name,"queued_item");
+  assert.equal(stop.log.published,0);
 });

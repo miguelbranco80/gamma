@@ -2,7 +2,7 @@
 // successor. The worker can edit its state but cannot edit this prefix.
 // This models values. The store owns the (caller, attempt) routes.
 import { and,or } from "../model/induction-logic.mjs";
-import { requireThat,same } from "../model/load.mjs";
+import { option as optional,requireThat,same,wireKey } from "../model/load.mjs";
 import { active,choose,eq,fields,implies,not } from "./graph.mjs";
 import { declaration,guards,project } from "./exchange.mjs";
 import { collect } from "./observe.mjs";
@@ -83,7 +83,7 @@ function layout(graph,port) {
   function matches(q,subject) {
     return names.every(k=>subject["subject"+k]) ? equals(q,first,subject,"subject") : null;
   }
-  return { registers,facts,assigned,advance,matches,cursor };
+  return { registers,facts,assigned,advance,matches,cursor,positions };
 }
 
 function link(graph,caller) {
@@ -169,4 +169,16 @@ export function batch(graph,caller) {
   }
   return {registers:exchange.registers,facts:exchange.facts,move,
     questions:model=>collect(model,descriptions)};
+}
+
+// Use the discovered locations only. Compare the full persisted JSON
+// with rows read through a different connection, without SMT operands.
+export function savedPrefix(graph,state,subjects) {
+  const s = graph.states.get(state.tag);
+  if (s.terminal) return subjects.length === 0;
+  const {e} = link(graph);
+  const {heads,tails} = layout(graph,e).positions(s);
+  if (heads.length !== 1 || tails.length !== 1) return;
+  const read = path=>path.split(".").slice(1).reduce((value,name)=>value?.[wireKey(name)],state.value);
+  return subjects.length > 0 && same(read(heads[0]),subjects[0]) && same(read(tails[0]),optional(subjects[1]));
 }

@@ -59,7 +59,27 @@ const armed = i => "armed" + i;
 const declare = (v,type = "Int") => `(declare-const ${v} ${type})\n`;
 const assert = test => "(assert " + test + ")\n";
 
-function unroll(model,question,length,dist,options) {
+// Initial values may come from an actual caller or durable queue. A
+// replay constraint belongs to search alone and never to induction.
+function constrain(h,initial,strings) {
+  const pins = [];
+  for (const [key,value] of Object.entries(initial)) {
+    const x = h.vars[key], kind = inputKind(fields(h)[key]);
+    requireThat(x && kind === typeof value,"Invalid initial field " + key);
+    let literal;
+    if (kind === "string") {
+      if (!strings.includes(value)) strings.push(value);
+      literal = String(strings.indexOf(value));
+    } else {
+      requireThat(kind === "boolean" || Number.isSafeInteger(value),"Unsafe initial value");
+      literal = value < 0 ? "(- "+(-value)+")" : String(value);
+    }
+    pins.push(assert(eq(at(x,0),literal)));
+  }
+  return pins.join("");
+}
+
+function unroll(model,question,length,dist,options,initial) {
   const { graph, steps, header, registers, before } = model;
   const { plan,nodes,states } = graph;
   const tags = new Map([null,...states.keys()].map((s,i) => [s,i]));
@@ -78,6 +98,8 @@ function unroll(model,question,length,dist,options) {
     for (const {id,type} of slots.values()) body += declare(id+i,type);
     body += at(header,i);
   }
+  const strings = [...plan.strings];
+  body += constrain(nodes[0].h,initial,strings);
   function read(id, type, field) {
     variables.push({id,type,field});
   }
@@ -93,6 +115,7 @@ function unroll(model,question,length,dist,options) {
       const { node,step,target,test } = action;
       const { h } = node;
       if ((h.from === null) !== (i === 0)) continue;
+      if (options.allow && !options.allow(h)) continue;
       if (!target && !(dist.get(step.r.to) < remaining)) continue;
       const conditions = [eq(control(i),tags.get(h.from)),eq(choice,a),at(test,i),eq(time(i),at(h.vars.now,i))];
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
@@ -125,7 +148,7 @@ function unroll(model,question,length,dist,options) {
     body += assert(or(arms));
   }
   body += assert(eq(control(length),finish));
-  return { body, variables, actions };
+  return { body, variables, actions, strings };
 }
 
 function proposal(model, built) {
@@ -138,7 +161,7 @@ function proposal(model, built) {
     const query = script + "(check-sat)\n(get-value (" + vars.map(v=>v.id).join(" ") + "))\n";
     const answer = z3(query);
     requireThat(answer.startsWith("sat\n"),"Could not reproduce search model");
-    return { data:values({ strings:model.graph.plan.strings,variables:vars },answer.slice(4)), digest:hash(query) };
+    return { data:values({ strings:built.strings,variables:vars },answer.slice(4)), digest:hash(query) };
   };
   const selection = read(body,variables).data;
   const selected = [], inputs = [];
@@ -163,11 +186,12 @@ function proposal(model, built) {
   return { status:"sat", steps,digest };
 }
 
-export function* search(model,question,limits,stats) {
+export function* search(model,question,limits,stats,initial={}) {
   const dist = distances(model.steps,question);
   const shortest = dist.get(null);
   if (!shortest || shortest > limits.steps) return;
   const depths = new Set([shortest]);
+  if (limits.shortest && shortest < limits.steps) depths.add(shortest+1);
   for (let d=Math.max(4,shortest*2); d<limits.steps; d*=2) depths.add(d);
   depths.add(limits.steps);
   for (const depth of depths) {
@@ -175,7 +199,7 @@ export function* search(model,question,limits,stats) {
     const profiles = depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
     for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
-      const built = unroll(model,question,depth,dist,options);
+      const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow },initial);
       stats.queries++;
       const result = proposal(model,built);
       if (result.status === "sat") yield result;
