@@ -100,6 +100,18 @@ The existing [clock analysis](../../compiler/src/codegen_tla/clock.rs) tracks re
 
 Conversely, the equality case `u = c` is an important real execution. Rounding a clock into a single “near deadline” bucket can lose it. Reversing the comparison and extracting a local alias should yield different and equivalent obligations respectively. Neither outcome should depend on whether the source expression contains the text `now`.
 
+## Recovering data that the model forgot
+
+The [implementation](../../compiler/bin/core/separate.mjs) can now refine a finite model from its counterexample. For a sequence of decisions `D₁…Dₙ`, find facts `I₀… Iₙ` at the boundaries. Start with `I₀ = true` and end with `Iₙ = false`. Each decision includes its projected row, the guard, the checked preconditions and the actual updates. Require a separate unsatisfiable query for every step.
+
+```text
+Iᵢ(pre) ∧ Dᵢ₊₁(pre, input, post) ∧ ¬Iᵢ₊₁(post)
+```
+
+The facts refer only to values at the cut. The discovery procedure can forget text functions. These checks use the original terms and allow arbitrary legal inputs, with no sampled replay times. This proves an impossible sequence, even when every single decision has a satisfying input in isolation.
+
+Rebuild the model with the additional predicates as observable bits. Each bit may be true on one visit and false on another. Recheck the table and require that erasing the bits gives exactly the earlier states and rows. Check that no sequence of the new states could follow the entire impossible path. Rerun the model from all starts under the same schedule. The [counter and flag controls](../../journal/2026-12-19-when-a-loop-is-impossible.md) show why a successful finite replay and a proof of an impossible longer path can coexist.
+
 ## When does the result transfer?
 
 Let `R(w,m)` relate a concrete world to its finite image. For a safety argument require a related initial image for every covered start. For **every** concrete step from a related pair, require a matching abstract path and a related successor, preserving all observations the property can distinguish. Check the bad-state direction explicitly. A concrete violation must map to a violation in the model. If intermediate observations matter, endpoint equality alone is insufficient.

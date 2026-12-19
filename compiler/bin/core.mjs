@@ -97,6 +97,11 @@ function summary(report,out) {
       const {nodes,edges} = results[0].graph;
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",
         "      Assumes eventual host stability and weak fairness of clock and worker actions");
+      for (const pass of u.temporal.prior) {
+        const split = pass.separation.find(s=>s.splits);
+        lines.push("      Refined "+split.claim+" · proved a "+split.rows.length+"-decision path impossible · "+
+          split.splits.length+" predicates retained");
+      }
       for (const q of results) {
         lines.push("      "+q.status.toUpperCase()+"  model/"+q.key+" · "+q.active+" trigger states");
         if (q.trace) {

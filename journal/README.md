@@ -980,3 +980,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 908. [What does watching promise?](2026-12-19-what-does-watching-promise.md) The generated model reaches Watching and admits a fair infinite execution without a receipt.
 909. [The clock and the pump](2026-12-19-the-clock-and-the-pump.md) Payout can still queue a request after the approval timer is due. A separate camera cutoff changes which of the same samples can run.
 910. [How many turns of that loop ran?](2026-12-19-how-many-turns.md) Replaying the decisions along TLC cycles keeps real waiting callers separate from loops caused by forgetting data.
+911. [When a loop is impossible](2026-12-19-when-a-loop-is-impossible.md) A checked separator recovers state facts lost by the model, including a case that really can run for three turns.

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { checkCuts,refinement } from "../../compiler/bin/core/separate.mjs";
+import { validate } from "../../compiler/bin/core/finite.mjs";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { hash } from "../../compiler/bin/model/load.mjs";
@@ -133,7 +136,7 @@ contract {
 });
 
 test("a hidden increasing counter makes a locally possible model cycle impossible to repeat",async t=>{
-  const u = program(fixture(t,`module Count
+  const source = `module Count
 version 1
 states v1 { Busy(Nat) terminal Finished }
 machine Count() {
@@ -144,13 +147,78 @@ machine Count() {
 }
 contract {
   liveness done: always (in Busy ~> in Finished)
-}`).file);
-  await bind(gamma,u);
-  const result = await temporal(u,undefined,{ordered:true});
-  assert.equal(claim(result,"Live_done").status,"counterexample");
-  const [loop] = result.cycles;
-  assert.equal(loop.count,3);
-  assert.equal(loop.period,1);
-  assert.equal(loop.status,"unresolved");
-  assert.ok(!loop.digest);
+}`;
+  for (const n of [2,5]) {
+    const {file,dir} = fixture(t,source.replace("n < 2","n < "+n));
+    const u = program(file);
+    await bind(gamma,u);
+    const result = await temporal(u,dir,{ordered:true});
+    const [base] = result.prior;
+    assert.equal(claim(base,"Live_done").status,"counterexample");
+    const read = (pass,name)=>readFileSync(join(dir,"temporal",pass.directory,name),"utf8");
+    const before = JSON.parse(read(base,"table.json"));
+    const after = JSON.parse(read(result,"table.json"));
+    const g = schedule(before,{ordered:true});
+    const [loop] = await cycles(u,null,g,base.results);
+    assert.equal(loop.period,1);
+    assert.equal(loop.status,n === 2 ? "unresolved" : "replayed");
+    assert.equal(claim(result,"Live_done").status,"holds");
+    assert.equal(claim(result,"termination").status,"holds");
+    assert.equal(result.cycles.length,0);
+    const [pass] = base.separation;
+    assert.equal(hash(read(base,pass.search.file)),pass.search.digest);
+    for (const [round,proof] of [[base,pass.proof],[result,result.projection.proof]]) {
+      const input = read(round,proof.file);
+      assert.equal(hash(input),proof.digest);
+      const rerun = execFileSync("z3",["-in"],{input,encoding:"utf8"});
+      assert.deepEqual(rerun.trim().split(/\s+/),proof.expected);
+    }
+    assert.ok(pass.proof.expected.every(x=>x === "unsat"));
+    assert.match(read(result,"Core.tla"),/Split 1 in Busy/);
+    assert.equal(result.comparison.firstExcluded,n+2);
+    assert.deepEqual(refinement(before,after,pass.rows),result.comparison);
+    assert.throws(()=>checkCuts(u,before,pass.rows,pass.cuts.map(()=>"true")),/Invalid path separator/);
+    assert.throws(()=>refinement(before,after,pass.rows.slice(0,2)),/entire infeasible prefix/);
+    const lost = structuredClone(after);
+    lost.moves = lost.moves.filter(m=>m.destination !== "Finished");
+    assert.throws(()=>validate(u,lost,undefined,pass.splits),/Omitted transition|Unlisted row/);
+    assert.throws(()=>refinement(before,lost,pass.rows),/Lost a decision/);
+  }
+  const stalled = program(fixture(t,source.replace("n + 1","n")).file);
+  await bind(gamma,stalled);
+  const result = await temporal(stalled,undefined,{ordered:true});
+  assert.equal(result.prior.length,0);
+  assert.equal(claim(result,"termination").status,"counterexample");
+  assert.equal(result.cycles[0].status,"replayed");
+});
+
+test("a Boolean passed through two handlers can also distinguish a false loop",async t=>{
+  const source = `module Toggle
+version 1
+states v1 { Left(Bool) Right(Bool) terminal Finished }
+machine Toggle() {
+  init() => enter Left(true)
+  state Left(flag) after 1s => Hand {
+    on Hand => enter Right(flag)
+  }
+  state Right(again) after 1s => Return {
+    on Return => if again { enter Left(false) } else { enter Finished }
+  }
+}
+contract {
+  liveness done: always (in Left ~> in Finished)
+}`;
+  for (const again of [false,true]) {
+    const u = program(fixture(t,source.replace("enter Left(false)","enter Left("+again+")")).file);
+    await bind(gamma,u);
+    const result = await temporal(u,undefined,{ordered:true});
+    assert.equal(claim(result,"Live_done").status,again ? "counterexample" : "holds");
+    if (again) {
+      assert.equal(result.cycles[0].period,2);
+      assert.equal(result.cycles[0].status,"replayed");
+    } else {
+      const [pass] = result.prior[0].separation;
+      assert.deepEqual(new Set(pass.splits.map(s=>s.tag)),new Set(["Left","Right"]));
+    }
+  }
 });

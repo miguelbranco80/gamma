@@ -6499,6 +6499,8 @@ The [temporal controls](core-temporal.test.mjs) need JDK 21 and the [pinned TLC 
 
 [Automatic paired search](../../compiler/bin/core/pair-search.mjs) finds one or two callers, lets SQLite assign their actual values, and binds the next search to those values. The [controls](core-batch.test.mjs) check both a successful drain and refused or misdirected transfers against the reopened rows. This fast scenario supplies synchronous synthetic replies and permits evidence. It tests the generated decisions and queue. Keep the independent recipient controls above when assessing the truth of a receipt.
 
+[Separating a path](core-separate.test.mjs) asks for conditions between decisions. The [temporal tests](core-temporal.test.mjs) corrupt one proof, delete a transition, exercise two counter limits and pass a Boolean between states. Both terminating and stuck versions run. See [the refinement experiment](../../journal/2026-12-19-when-a-loop-is-impossible.md).
+
 [Loop controls](core-temporal.test.mjs) replay the decisions in each of three finite schedules through the real SQLite runner. They also [compare a loop with a hidden counter](../../journal/2026-12-19-how-many-turns.md) whose decisions cannot repeat indefinitely. Run `node --test 04-bench/automatic/core-temporal.test.mjs`.
 
 [Alarm and caller controls](core-races.test.mjs) solve for an input prefix from each competing decision and timer band. Both orders must start from matching SQLite rows and survive a fresh connection. In Payout, approval can queue a request at or just after the due time. In the camera workflow, changing a single comparison moves the successful shot from neither sampled time to exactly one of them. Run `node --test 04-bench/automatic/core-races.test.mjs` from the root.

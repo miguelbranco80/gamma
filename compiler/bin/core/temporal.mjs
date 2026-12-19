@@ -10,6 +10,7 @@ import { finite } from "./finite.mjs";
 import { response } from "./fair.mjs";
 import { races } from "./races.mjs";
 import { cycles } from "./cycles.mjs";
+import { propose,refinement } from "./separate.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
 import { compareGraph,counterexample } from "./tlc-graph.mjs";
@@ -75,13 +76,33 @@ export function checkModel(g,source,out) {
   }
 }
 
-export async function temporal(unit,parent,{ordered=false,peer}={}) {
-  const out = parent && join(parent,"temporal");
+async function checkRound(unit,ordered,root,directory,prior,separator) {
+  const out = root && join(root,directory);
   if (out) mkdirSync(out,{mode:0o700});
-  const {table,proof,digest} = await finite(unit,out);
+  const {table,proof,digest} = await finite(unit,out,{splits:separator?.splits});
   if (out) writeFileSync(join(out,"table.json"),JSON.stringify(table),{flag:"wx"});
+  const comparison = prior && refinement(prior.table,table,separator.rows);
   const graph = schedule(table,{ordered});
   const tlc = checkModel(graph,render(table,{ordered}),out);
+  const projection = {digest,proof,states:table.states.length,rows:table.moves.length,
+    overflowAfter:table.shape.counts,unsupported:table.shape.gaps};
+  return {graph,out,report:{directory,projection,comparison,...tlc}};
+}
+
+export async function temporal(unit,parent,{ordered=false,peer}={}) {
+  const root = parent && join(parent,"temporal");
+  const prior = [];
+  let round = await checkRound(unit,ordered,root,".");
+  for (let i=1;i<=3;i++) {
+    const {graph,out,report} = round;
+    const attempts = propose(unit,graph,report.results,out);
+    report.separation = attempts;
+    const separator = attempts.find(a=>a.splits);
+    if (!separator) break;
+    prior.push(report);
+    round = await checkRound(unit,ordered,root,"pass-"+i,graph,separator);
+  }
+  const {graph,out,report} = round;
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
     time:ordered ? "monotone samples" : "clock may regress",operations:graph.operations,
@@ -90,8 +111,6 @@ export async function temporal(unit,parent,{ordered=false,peer}={}) {
       "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
-    projection:{digest,proof,states:table.states.length,rows:table.moves.length,
-      overflowAfter:table.shape.counts,unsupported:table.shape.gaps},
-    ...tlc,races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,tlc.results,out)
+    ...report,prior,races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,report.results,out)
   };
 }
