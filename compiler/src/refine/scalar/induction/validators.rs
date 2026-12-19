@@ -142,14 +142,14 @@ fn checked_result(p: &Program, expr: &Expr, target: &TypeRef) -> bool {
 impl Plan<'_> {
     // Necessary conditions for crossing the executable boundary. Context
     // is immutable. Initializer arguments exist only at launch. Later
-    // caller events get new values, including on deferred delivery. Saved
-    // fields, timer firings and adapter replies supply no new refinements.
+    // events and replies cross the payload validator. Saved data and
+    // timer firings supply no new refinements.
     // The primitive domain and constructor bits live in the handler.
     pub(super) fn admission(
         &mut self,
         env: &Env,
         launch: bool,
-        caller: Option<&VariantPayload>,
+        incoming: Option<&VariantPayload>,
     ) -> String {
         let p = self.p;
         let m = p.machine.as_ref().unwrap();
@@ -158,7 +158,7 @@ impl Plan<'_> {
         if launch {
             roots.extend(m.init.params.iter().map(|f| (format!("init.{}", f.name), &f.ty)));
         }
-        match caller {
+        match incoming {
             Some(VariantPayload::Single(t)) => roots.push(("input".into(), t)),
             Some(VariantPayload::Fields(fs)) => {
                 roots.extend(fs.iter().map(|f| (format!("input.{}", f.name), &f.ty)));

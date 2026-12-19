@@ -652,12 +652,19 @@ impl Plan<'_> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ingress {
+    Caller,
+    Reply,
+    Timer,
+}
+
 struct Entry<'a> {
     state: &'a StateBlock,
     source: &'a Shape,
     pat: &'a EventPattern,
     payload: Option<&'a VariantPayload>,
-    caller: bool,
+    ingress: Option<Ingress>,
 }
 
 impl Plan<'_> {
@@ -665,7 +672,12 @@ impl Plan<'_> {
         let mut inputs = context.clone();
         let launch = event.is_none();
         let payload = event.as_ref().and_then(|e| e.payload);
-        let caller = event.as_ref().is_some_and(|e| e.caller);
+        let ingress = event.as_ref().and_then(|e| e.ingress);
+        let caller = ingress == Some(Ingress::Caller);
+        // The generated protocol validates declared local and remote
+        // payloads before stepping, including direct deliveries. The
+        // clock channel instead checks the stored firing identity.
+        let validated = matches!(ingress, Some(Ingress::Caller | Ingress::Reply));
         let mut route = Route::default();
         let mut bindings = vec![];
         for f in &self.p.machine.as_ref().unwrap().params {
@@ -720,7 +732,7 @@ impl Plan<'_> {
             }
         }
         let admission = if matches!(self.projection, Projection::Events) {
-            self.admission(&env, launch, if caller { payload } else { None })
+            self.admission(&env, launch, if validated { payload } else { None })
         } else {
             String::new()
         };
@@ -782,27 +794,28 @@ fn build(
     let initial = components(p, start.chain(init).collect(), 0);
     let context = initial.iter().filter(|(k, _)| k.starts_with("start."))
         .map(|(k, v)| (k.clone(), v.clone())).collect::<Shape>();
-    let mut events: BTreeMap<_, _> = p.events.iter().map(|e| (e.tag.clone(), &e.payload)).collect();
-    // Only caller events cross the ordinary event validator on both
-    // delivery and deferred replay. Timer firings use their stored time.
-    // Keep replies, including local ones, out of this projection.
-    let mut validated_callers = p
+    let mut events: BTreeMap<_, _> = p
         .events
         .iter()
-        .map(|e| &e.tag)
-        .collect::<std::collections::BTreeSet<_>>();
+        .map(|e| (e.tag.clone(), (&e.payload, Ingress::Caller)))
+        .collect();
     for timer in machine
         .states
         .iter()
         .filter_map(|s| s.source.timer.as_ref())
     {
-        validated_callers.remove(&timer.event_name);
+        if let Some((_, ingress)) = events.get_mut(&timer.event_name) {
+            *ingress = Ingress::Timer;
+        }
     }
     for ext in &p.externals {
         for op in &ext.ops {
             if let ExternalOp::Send { name, replies, .. } = op {
                 for reply in replies {
-                    events.insert(format!("{}.{name}::{}", ext.name, reply.tag), &reply.payload);
+                    events.insert(
+                        format!("{}.{name}::{}", ext.name, reply.tag),
+                        (&reply.payload, Ingress::Reply),
+                    );
                 }
             }
         }
@@ -838,8 +851,8 @@ fn build(
                     state: state.source,
                     source,
                     pat,
-                    payload: events.get(&pat.event_key).copied(),
-                    caller: validated_callers.contains(&pat.event_key),
+                    payload: events.get(&pat.event_key).map(|(payload, _)| *payload),
+                    ingress: events.get(&pat.event_key).map(|(_, ingress)| *ingress),
                 };
                 plan.handler(&context, Some(entry), r.line, &r.body)?;
             }

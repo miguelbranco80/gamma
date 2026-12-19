@@ -410,7 +410,7 @@ gamma verify file.gamma --core --require Inv_limit --require Reach_last_try
 
 A stored key built with `"item/" + id` can prove the same comparison on a later send. The first construction still needs enough room for that prefix.
 
-Use `--core --json` to see the individual checks. `--core --require calculations` requires unconditional coverage of the listed calculation sites. For a local worker add `--peer caller.gamma`. Keep the ordinary `gamma verify` command for TLC.
+Use `--core --json` to see the individual checks. `--core --require calculations` requires unconditional coverage of the listed calculation sites. For a local worker add `--peer caller.gamma`. A handler can rely on supported refinements checked when an event or reply arrives. Timer firings have a separate history. Keep the ordinary `gamma verify` command for TLC.
 
 ---
 

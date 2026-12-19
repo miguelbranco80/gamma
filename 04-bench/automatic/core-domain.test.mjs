@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
+import { join } from "node:path";
+import { SqliteGammaStore,createRunner,RefinementError } from "../../runtime/src/index.ts";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { review } from "../../compiler/bin/core/review.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { fixture, gamma } from "./choice-cases.mjs";
 
@@ -47,4 +51,58 @@ test("two exits on one line inherit just their shared prefix", t => {
   const h = plan.handlers.find(x => x.event === "Read");
   assert.deepEqual(h.sites.map(x => x.label), ["let a", "Done", "Done"]);
   assert.deepEqual(h.routes.map(x => x.evaluations), [[0, 1], [0, 2]]);
+});
+
+test("the matched adapter payload crosses the same validator before dispatch and before induction",async()=>{
+  const file = join(import.meta.dirname,"timing/safe.gamma");
+  const {bindings:{finishMachine:m}} = await compile(gamma,file);
+  const store = new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>0});
+  const r = createRunner(m,store,{});
+  const plan = inductionPlan(gamma,file,undefined,{events:true});
+  try {
+    r.create("race",{heat:"a"});
+    const [left,right] = store.claimPendingOutbox("race",0);
+    function submit(claim,payload) {
+      const {attemptId,claimGen} = claim, kind = claim.kind+"::Clocked";
+      const handler = plan.handlers.find(h=>h.event === kind);
+      const model = admitted(plan,handler,{input:payload});
+      const send = ()=>r.dispatch("race",{kind,payload,attemptId,claimGen});
+      if (payload === 0 || payload > 86400000) {
+        assert.equal(model,"unsat");
+        assert.throws(send,RefinementError);
+        assert.ok(store.ownsClaim(claim));
+        return;
+      }
+      assert.equal(model,"sat");
+      return send().state;
+    }
+    submit(left,0);
+    assert.equal(submit(left,1).tag,"Timing");
+    submit(right,86400001);
+    assert.deepEqual(submit(right,86400000),{tag:"First",value:86399999});
+  } finally { store.close(); }
+  const r1 = await review(gamma,file,{required:["calculations"]});
+  assert.equal(r1.status,"met",JSON.stringify(r1.failures));
+});
+
+test("weakening a reply refinement admits an actual failed reaction",async t=>{
+  const text = `module Pieces
+version 1
+type Size = Int where self > 0
+external Counter { send readonly count(timeout: Duration) -> Counted(Size) | TimedOut }
+states v1 { Waiting terminal Done(Int) }
+machine Pieces() uses Counter {
+  init() => { send Counter.count(timeout: 1s) enter Waiting }
+  state Waiting {
+    on Counter.count::Counted(n) => enter Done(100 / n)
+    on Counter.count::TimedOut => enter Done(0)
+  }
+}`;
+  for (const [bound,status] of [[">","proved"],[">=","refuted"]]) {
+    const {file} = fixture(t,text.replace("self >","self "+bound));
+    const r = await review(gamma,file,{required:["calculations"]});
+    const q = r.subjects[0].questions.find(q=>q.event === "Counter.count::Counted");
+    assert.equal(q.status,status,JSON.stringify(q));
+    if (bound === ">=") assert.match(q.executions[0].error.message,/division by zero/);
+  }
 });

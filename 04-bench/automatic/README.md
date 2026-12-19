@@ -6464,7 +6464,10 @@ Run the first adoption controls from the repository root with Rust, Node 24 and 
 npm ci
 npm run build:compiler
 node --test 04-bench/automatic/core-*.test.mjs
+node 04-bench/automatic/core-sweep.mjs > /tmp/gamma-core-sweep.json
 ```
+
+The [sweep](core-sweep.mjs) enumerates tracked benchmark sources declaring a machine or task. It runs each alone, without companion policies, linked callers or release requirements. Compare the same file and question ID across reports. Look for missing sites, changed results and failed source checks before comparing totals. An unpaired worker can lack an executable start. An inferred pattern that a real trace contradicts can be useful information about the program. Neither constitutes a failed business rule on its own.
 
 The [fixed inputs](core-cases.mjs) come from the [adoption criteria](../../03-designs/verification-core/adoption.md#first-cut-with-no-new-language-features). The [boundary test](core-domain.test.mjs) inspects validation and branch membership. The [proof test](core-proof.test.mjs) runs four spellings of six integer loops and four spellings of five kiln decisions. It also reruns exported queries, corrupts an invariant and removes a calculation.
 
