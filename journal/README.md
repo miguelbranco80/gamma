@@ -953,3 +953,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 881. [Who checks the question?](2026-12-19-who-checks-the-question.md) A solver can find a useful invariant even when the compiler has described the wrong program.
 882. [Which crashes go away?](2026-12-19-which-crashes-go-away.md) Two different storage histories can give the recovering caller precisely the same view.
 883. [One program, several questions](2026-12-19-one-program-several-questions.md) Separate what a handler decides, what can happen to its work, and which history the owner cares about.
+884. [A failed decision is an outcome](2026-12-19-a-failed-decision-is-an-outcome.md) The verifier needs the ordered calculations that lead to a transaction, including ones that stop it.

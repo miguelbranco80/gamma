@@ -60,6 +60,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 - [The programming model](../decision-core.md) explains the two ways to write executable decisions. [The earlier CI proposal](../gamma-verification.md) gives the release goals.
 - [What solvers can supply](../../02-studies/verifying-translations-and-loops.md) and [which crashes can be hidden](../../02-studies/reusable-recovery-proofs.md) compare the research behind the split.
 
+- [Which program did we check?](decisions.md) defines individual decisions, failed evaluations, resource identity and independent translation checks.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.
