@@ -91,6 +91,8 @@ Running both programs with `--temporal --monotone-time --fifo 2` reaches all thr
 
 The [computed frame check](../../compiler/src/refine/scalar/migration.rs) now asks the shared expression evaluator about a complete declared layout, including imported records. On the same edit it finds `value.attempts` changing from 4 to 1. This second result concerns all admitted old snapshots. It needs no earlier execution, and cannot establish that the bank call occurred.
 
+The [committed frame obligation](../../compiler/bin/core/frames.mjs) is narrower. Take every transition of the earlier build, including creation. Under its checked entry invariant and successful guard, relate its proposed fields and context to the migration's inputs. Prove that the typed failure condition has no solution on that transition. A missing field widens the question. No proposed migration may restrict the old executions used to establish the invariant. For `RetryWait` this rules out a reset at five and leaves a reset at four possible. Preloaded data and rows produced by previous migrations need their own initial condition.
+
 ## What can be automated in CI?
 
 Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.

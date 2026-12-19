@@ -7,29 +7,43 @@ import { and } from "./induction-logic.mjs";
 import { atoms, priorTerm } from "./source-product.mjs";
 import { proposals } from "./source-prefix.mjs";
 
-function questions(compiler,files,proof) {
+export function migrationQueries(compiler,files,proof) {
   const r = spawnSync(compiler,["__refine-plan", ...files],
     { encoding:"utf8", timeout:12000, maxBuffer:16 << 20 });
   requireThat(r.status === 0, "No migration search plan");
   const raw = JSON.parse(r.stdout);
   requireThat(hash(raw.before) === proof.before.digest && hash(raw.after) === proof.after.digest,
     "Build changed since migration check");
+  const {checks} = raw.migration.pending;
+  requireThat(checks.length === proof.migration.obligations.length, "Changed migration inventory");
   return proof.migration.obligations.flatMap((item,i) => {
     if (item.status !== "model" || !item.example?.replayed) return [];
-    const query = raw.migration.pending.checks[i].query;
-    requireThat(query.kind === "migration" && query.label === item.label &&
-      hash(query.smt) === item.digest && query.search, "Mismatched migration question");
+    const query = checks[i].query;
+    requireThat(query?.kind === "migration" && query.label === item.label &&
+      hash(query.smt) === item.digest && query.search &&
+      hash(JSON.stringify(query)) === item.planDigest, "Mismatched migration question");
     return [query];
   });
+}
+
+// A name belongs to the generated reader. Never guess the original
+// spelling by trying to undo camel case or the encoding of sum tags.
+export function savedNames(keys) {
+  const names = new Map();
+  for (const k of keys) {
+    const [role,...parts] = k.split(".");
+    if (role !== "start" && role !== "saved") continue;
+    const wire = [role === "start" ? "context" : "value",...parts.map(wireKey)].join(".");
+    requireThat(!names.has(wire), "Ambiguous projection of " + wire);
+    names.set(wire,k);
+  }
+  return names;
 }
 
 function targets(plan,q,translate,gaps) {
   const state = plan.states.find(s => s.tag === q.label);
   requireThat(state, "Missing old state " + q.label);
-  const names = new Map(Object.keys({ ...plan.context,...state.shape }).map(k => {
-    const [role,...parts] = k.split(".");
-    return [[role === "start" ? "context" : "value",...parts.map(wireKey)].join("."),k];
-  }));
+  const names = savedNames(Object.keys({ ...plan.context,...state.shape }));
   const search = [];
   for (const h of plan.handlers) for (const r of h.routes) {
     if (r.to !== q.label) continue;
@@ -47,7 +61,7 @@ function targets(plan,q,translate,gaps) {
 
 export function* migrationInputs(compiler,files,proof,plan,report,gaps) {
   const { bounds } = report;
-  const work = questions(compiler,files,proof);
+  const work = migrationQueries(compiler,files,proof);
   if (work.length > bounds.questions) gaps.add("questions");
   for (const q of work.slice(0,bounds.questions)) {
     // Keep the program's string ordinals. Remap only the migration

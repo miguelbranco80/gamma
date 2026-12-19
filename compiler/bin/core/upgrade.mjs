@@ -7,6 +7,7 @@ import { requireThat,same } from "../model/load.mjs";
 import { acceptance } from "./acceptance.mjs";
 import { complete,structural,prepare,certify,validateSource } from "./analysis.mjs";
 import { bind } from "./evidence.mjs";
+import { commitCheck,commitFrames } from "./frames.mjs";
 import { archiveProgram } from "./identity.mjs";
 import { livePair,sampleChecks } from "./upgrade-live.mjs";
 import { liveStandalone,standaloneChecks } from "./restart-standalone.mjs";
@@ -101,6 +102,12 @@ export async function upgrade(compiler,old,current,peer,schedule) {
         " on a typed earlier snapshot. Reachability checked separately."});
   } else check("frames",paired && m.status === "proved" && m.tags.length,
     m?.reason ?? "No proof for the earlier schema");
+
+  if (paired) {
+    const {report} = commitFrames(compiler,old,current,plain,out);
+    result.commits = report;
+    result.checks.push(commitCheck(report));
+  }
 
   const a = result.admission = acceptance(old.input.graph,current.input.graph,peer?.input.graph,out);
   const first = a.checks.find(q=>q.status !== "proved");

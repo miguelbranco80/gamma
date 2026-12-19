@@ -109,6 +109,7 @@ function solve(query, index) {
   const order = query.kind === "order";
   if (order) item.kind = "order";
   const saved = query.kind === "migration";
+  if (saved) item.planDigest = hash(JSON.stringify(query));
   if (saved || order) Object.assign(item, { variables: query.variables, strings: query.strings });
   (saved ? report.migration : report).obligations.push(item);
   if (out) {

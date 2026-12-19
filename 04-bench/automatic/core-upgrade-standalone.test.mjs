@@ -198,3 +198,18 @@ test("a counter reset on the penultimate wait schedules another call three input
       [["Bank.bank_payout",commands(next.image)[5].attempt_id,JSON.parse(commands(before)[0].payload_json).key]]);
   }
 });
+
+test("Payout can save a fifth attempt in Paying but can never wait for a sixth",async t=>{
+  const edit = m=>m.replace("RetryWait(s) => RetryWait(s)",
+    "RetryWait(s) => RetryWait(s with { attempts: if s.attempts == 5 { 1 } else { s.attempts } })");
+  const {file,upgradeFrom} = payment(t,edit);
+  const r = await review(gamma,file,{upgradeFrom,required:["upgrade/decisions","upgrade/commits"]});
+  assert.equal(r.status,"met",JSON.stringify(r.failures));
+  const {checks,commits,comparison} = r.upgrade;
+  assert.equal(checks.find(c=>c.id === "upgrade/frames").status,"refuted");
+  assert.deepEqual(comparison.migration.obligations[0].example.change,{path:"value.attempts",before:5,after:1});
+  const arm = commits.arms.find(a=>a.tag === "RetryWait");
+  assert.equal(arm.basis,"induction");
+  assert.equal(arm.symbolic.coverage.length,2);
+  assert.deepEqual(arm.proof.expected,["sat","unsat"]);
+});

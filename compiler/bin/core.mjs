@@ -265,6 +265,12 @@ function summary(report,out) {
     for (const q of checks)
       lines.push("    "+q.status.toUpperCase()+"  "+q.id+
         (q.kind === "sample" ? " · "+q.count+" sampled restart"+(q.count === 1 ? "" : "s") : "")+(q.reason ? " · "+q.reason : ""));
+    for (const arm of report.upgrade.commits?.arms ?? []) {
+      if (arm.basis === "induction")
+        lines.push("      "+arm.tag+" · the old program can only save values the migration preserves");
+      if (arm.basis === "unreachable")
+        lines.push("      "+arm.tag+" · excluded from fresh runs of the old program");
+    }
     for (const q of admission?.checks ?? [])
       lines.push("      "+q.id+" · "+(q.basis ?? q.reason));
     for (const {name,id} of admission?.removed ?? [])

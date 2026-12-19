@@ -141,9 +141,14 @@ test("a changed Writer migration drops the second caller only while both tickets
   assert.ok(inspected(kept).every(c=>c.status === "matched"));
   const frame = r=>r.upgrade.comparison.migration.obligations[0];
   assert.equal(frame(kept).status,"proved");
+  const watching = r=>r.upgrade.commits.arms.find(a=>a.tag === "Watching");
+  assert.equal(watching(kept).basis,"typed");
   const bad = await upgradeWriter("None");
   assert.deepEqual(bad.failures.map(f=>f.id),["upgrade/frames","upgrade/continuation"]);
   const {input,change,reachability} = frame(bad).example;
+  assert.equal(watching(bad).symbolic.status,"possible");
+  assert.equal(watching(bad).symbolic.coverage.length,6);
+  assert.equal(bad.upgrade.commits.induction.expected.every(a=>a === "unsat"),true);
   assert.equal(reachability,"unknown");
   assert.equal(input.state.value.tail.tag,"Some");
   assert.ok(input.state.value.tail.value.payment.net>0);
