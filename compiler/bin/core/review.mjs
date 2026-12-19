@@ -4,6 +4,7 @@ import { structural,prepare,certify,complete } from "./analysis.mjs";
 import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
 import { archiveProgram,checkInputs,profile } from "./identity.mjs";
 import { temporal } from "./temporal.mjs";
+import { checkProtocol } from "./kernel.mjs";
 
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
 
@@ -120,6 +121,7 @@ export async function review(compiler,file,options={}) {
     if (options.temporal) for (const u of units) u.histories = [];
     if (peer) {
       const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
+      if (options.lean) byRole.worker.queueRuns = [];
       await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
     } else if (units[0].report.role === "standalone") {
       const ids = requirements(units,required).flatMap(r=>r.rows.map(q=>q.id));
@@ -139,6 +141,10 @@ export async function review(compiler,file,options={}) {
       }
       for (const [i,u] of units.entries())
         u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo});
+    }
+    if (options.lean) {
+      stage = "lean";
+      report.kernel = checkProtocol(units,out);
     }
     stage = "inputs";
     checkInputs(compiler,units,options,report.profile);

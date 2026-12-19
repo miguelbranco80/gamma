@@ -143,6 +143,7 @@ export async function demonstratePair(task,worker,out) {
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
       error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
     if (!run.reopened) continue;
+    worker.queueRuns?.push({trace,queue:run.queue});
     finished ||= run.published === run.size;
     if (worker.histories) worker.histories.push({trace,run:run.observed});
     if (task.histories) for (const [i,caller] of run.callers.entries())

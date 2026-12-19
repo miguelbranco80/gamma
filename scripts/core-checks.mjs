@@ -13,7 +13,7 @@ const cases = [
   {
     id:"writer",name:"Writer and caller",
     file:"04-bench/exp4-payments/writer.gamma",
-    options:["--peer","04-bench/exp4-payments/payout-v2.gamma"],
+    options:["--lean","--peer","04-bench/exp4-payments/payout-v2.gamma"],
     required:["batch/subject","batch/cursor","batch/reply","caller/Ledger.record/own_receipt",
       "copy/Ledger.record/reply","peer/copy/Ledger.record/return",
       "model/Live_find_receipt","peer/model/Live_resolve_post"]

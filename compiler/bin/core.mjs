@@ -10,11 +10,12 @@ function parse(args) {
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
-    requireThat(["--core","--json","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
+    requireThat(["--core","--json","--lean","--temporal","--monotone-time","--fifo","--peer","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
     seen.add(arg);
     if (arg === "--core" || arg === "--json") continue;
+    if (arg === "--lean") { opts.lean = true; continue; }
     if (arg === "--temporal") { opts.temporal = true; continue; }
     if (arg === "--monotone-time") { opts.monotone = true; continue; }
     const value = args[++i];
@@ -27,6 +28,7 @@ function parse(args) {
     else opts[arg.slice(2)] = value;
   }
   requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
+  requireThat(!opts.lean || opts.peer,"--lean needs --peer");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
   requireThat(!opts.recheck || !opts.out,"Choose one of --out and --recheck");
@@ -86,6 +88,13 @@ function summary(report,out) {
   }
   for (const f of report.failures.slice(0,8)) lines.push("  "+(f.question ?? f.id)+" · "+f.reason);
   if (report.failures.length > 8) lines.push("  "+(report.failures.length-8)+" more failures in the report");
+  if (report.kernel) {
+    const {queues,theorems} = report.kernel;
+    lines.push("  Lean · "+theorems.length+" audited theorems");
+    if (queues.length) lines.push("    "+queues.length+(queues.length === 1 ? " queue history · " : " queue histories · ")+
+      queues.reduce((n,q)=>n+q.published,0)+" published · "+queues.reduce((n,q)=>n+q.rollbacks,0)+
+      " rolled back · assumes the evidence callback");
+  }
   for (const u of report.subjects) {
     const rows = u.questions;
     lines.push("","  "+u.file+" · "+u.transitions+" transitions · "+u.sites+" calculation sites");

@@ -102,11 +102,26 @@ test("an edited obligation and digest cannot stand in for the regenerated proof"
 test("the original caller and the observed receipt both have to match",async t=>{
   const {dir} = fixture(t,"");
   const out = join(dir,"proof"), app = join(import.meta.dirname,"../exp4-payments");
-  const options = {peer:join(app,"payout-v2.gamma"),required:["batch/cursor","caller/Ledger.record/own_receipt"]};
+  const options = {peer:join(app,"payout-v2.gamma"),lean:true,required:["batch/cursor","caller/Ledger.record/own_receipt"]};
   const worker = join(app,"writer.gamma");
-  assert.equal((await review(gamma,worker,{...options,out})).status,"met");
+  const report = await review(gamma,worker,{...options,out});
+  assert.equal(report.status,"met",JSON.stringify(report.failures));
+  const proof = report.kernel;
+  assert.equal(report.profile.lean,true);
+  assert.equal(proof.queues.length,1);
+  assert.equal(proof.queues[0].published,2);
+  assert.deepEqual(proof.queues[0].theorems,proof.theorems.slice(-3).map(t=>t.name));
+  assert.equal(proof.digest,hash(readFileSync(join(out,proof.file))));
+  assert.equal(proof.output.digest,hash(readFileSync(join(out,proof.output.file))));
   const change = checked(t,out);
   change((_,r)=>r.subjects[1].input.modules.reverse(),/modules/);
+  change((_,r)=>r.kernel.queues[0].published++,/published/);
+  change((_,r)=>r.kernel.theorems.pop(),/theorems.length/);
+  for (const file of [proof.file,proof.output.file]) change((dir,r)=>{
+    appendFileSync(join(dir,file),"-- altered\n");
+    const info = file===proof.file ? r.kernel : r.kernel.output;
+    info.digest = hash(readFileSync(join(dir,file)));
+  },/Changed evidence file Review/);
   change((dir,r)=>{
     const row = r.subjects[0].traces[0], file = join(dir,row.file);
     const run = JSON.parse(readFileSync(file));

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hash,requireThat } from "../model/load.mjs";
+import { queueInstance } from "./queue.mjs";
 
 export const protocol = readFileSync(new URL("./Protocol.lean",import.meta.url),"utf8");
 const lemmas = ["Gamma.flatten","Gamma.invariant","Gamma.Queue.history","Gamma.Queue.once",
@@ -54,4 +55,25 @@ export function checkKernel(instances=[],out) {
   } finally {
     rmSync(dir,{recursive:true,force:true});
   }
+}
+
+// Only instantiate with fresh evidence. A transaction law by itself
+// cannot count as a successful check of a particular application.
+export function checkProtocol(units,out) {
+  const instances = [],queues = [];
+  for (const [subject,u] of units.entries()) if (u.queueRuns) {
+    const traces = u.report.traces.filter(t=>t.kind === "pair" && t.reopened);
+    requireThat(traces.length === u.queueRuns.length,"Missing local observations");
+    for (const [i,{trace,queue}] of u.queueRuns.entries()) {
+      const instance = queueInstance(queues.length,queue);
+      const count = phase=>queue.filter(c=>c.phase === phase).length;
+      const published = count("publish");
+      requireThat(traces[i].index === trace && published === traces[i].published,"Different local publication history");
+      queues.push({subject,trace,cuts:queue.length,published,rollbacks:count("rollback"),theorems:instance.names});
+      instances.push(instance);
+    }
+    requireThat(queues.some(q=>q.published),"No reopened queue with an observed publication");
+  }
+  requireThat(instances.length,"No application evidence to check in Lean");
+  return {...checkKernel(instances,out),queues};
 }

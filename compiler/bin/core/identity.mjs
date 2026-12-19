@@ -16,8 +16,8 @@ function runtime() {
   return {modules,digest:hash(JSON.stringify(modules))};
 }
 
-export function profile({temporal,monotone,fifo,peer,required=[]}) {
-  return {node:process.version,sqlite:process.versions.sqlite,runtime:runtime(),linked:!!peer,
+export function profile({temporal,monotone,fifo,peer,lean,required=[]}) {
+  return {node:process.version,sqlite:process.versions.sqlite,runtime:runtime(),linked:!!peer,lean:!!lean,
     requested:[...required],schedule:temporal ? {ordered:!!monotone,fifo:fifo ?? 0} : null};
 }
 

@@ -1112,6 +1112,14 @@ The [Lean model](bin/core/Protocol.lean) treats a commit as a sequence of decisi
 
 The [queue recorder](bin/core/queue.mjs) compares each sampled ticket list from a separate SQLite connection with the worker's proposal, the callback inputs and the resumed event. The identity of the resumed caller comes from the changed caller version and its previously open ticket. The projection retains equality of whole routes, subjects and receipts. The [independent reader](bin/core/tickets.mjs) also checks sequence numbers, assignment, ownership and state tags outside that projection.
 
+With `--peer --lean`, the checker needs a reopened run with at least one published answer. It checks every reopened paired search history, including vetoes. Search gaps appear in the report. The output directory includes `Review.lean` and `Review.log`. A [second application](../04-bench/automatic/core-callers.test.mjs) exercises rollback followed by a successful search.
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma verify "$app/writer.gamma" --core --peer "$app/payout-v2.gamma" \
+  --lean --require batch/cursor --out writer-core
+```
+
 Run `node --test 04-bench/automatic/core-protocol.test.mjs 04-bench/automatic/core-transactions.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
 
 ### Rechecking saved evidence

@@ -993,3 +993,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 921. [Which program was checked?](2026-12-19-which-program-was-checked.md) A comment in a transitive import can distinguish two source releases with the same executable.
 922. [Can CI reproduce a failed check?](2026-12-19-reproducing-bad-news.md) Preserve the original verdict while separately checking the source, assumptions and evidence.
 923. [Two identical requests, one remaining ticket](2026-12-19-two-identical-requests.md) Lean checks the conservation law over arbitrarily many atomic groups.
+924. [A correct queue can return a false receipt](2026-12-19-whose-receipt-was-it.md) Check the recorded route and the authority for its value separately.
