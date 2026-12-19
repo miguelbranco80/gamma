@@ -184,6 +184,14 @@ invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
 witness fifth_payment_request: sent(Bank.bank_payout) == 5
 ```
 
+Run the [new verification core](compiler/README.md#the-verification-core) with Node 24 and Z3 to check both statements. It proves the ceiling over the program's decisions and runs the fifth request through SQLite. Reset the retry counter to `1` and the same command can show you a sixth request.
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.policy" \
+  --require Inv_payment_limit --require Reach_fifth_payment_request
+```
+
 Gamma also [derives the maximum without a policy](04-bench/automatic/bounds/README.md). Lean checks the result on the exported graph. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
 
 **How many times did the bank debit the account?** Counting requests can't answer that. The [recipient experiments](04-bench/exp8-outcomes/README.md) include one call that wrote twice and two calls that wrote once.

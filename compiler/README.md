@@ -1054,6 +1054,54 @@ With executable rules present, `evaluations.rules` also checks [the calculations
 
 With `--out` inspect `evaluations/checks.json` for the rows, assumptions, certificates and any replay. In the example, rerun `z3 writer-report/evaluations/induction.smt2` and expect `sat` then `unsat`. Run `z3 writer-report/evaluations/evaluations.smt2` and expect `unsat`. The checks cover the listed decision expressions in fresh instances, with validated inputs. Helper bodies, views, migrations, unlisted calculations, storage failures, deliveries and business correctness need separate evidence.
 
+## The verification core
+
+Experimental, alongside [the ordinary model check](#checking-a-contract). Requires a built compiler, Node 24 and `z3` on PATH. The following commands run from the repository root.
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --core \
+  --policy "$app/payout.policy" --fixed-window Bank.bank_payout=6d \
+  --require Inv_payment_limit --require Reach_fifth_payment_request \
+  --out payout-core
+
+app=04-bench/exp4-payments
+compiler/bin/gamma verify "$app/writer.gamma" --core \
+  --peer "$app/payout-v2.gamma" --require batch/subject --require batch/cursor \
+  --require caller/Ledger.record/own_receipt --require batch/reply \
+  --require copy/Ledger.record/reply --require peer/copy/Ledger.record/return
+```
+
+**What would break if I changed this line?** In [Payout](../04-bench/exp2-payout/payout.gamma), change `p.attempts + 1` to `1`. The independent command count can now reach six. The fifth remains reachable. Remove the retry instead and the ceiling still holds, but the fifth request disappears. The [regression tests](../04-bench/automatic/core-payout.test.mjs) check both edits in SQLite.
+
+In [Writer](../04-bench/exp4-payments/writer.gamma), omit the comparison of the posting in `matches`. The answer can name the correct queue head yet fail the waiting caller's rule. Change just the ledger entry and the caller rule can still succeed. Forwarding a complete receipt, satisfying a particular caller predicate and obtaining true evidence are separate claims. The [recipient tests](../04-bench/automatic/core-transactions.test.mjs) use independent storage for the last one.
+
+### Reading a core result
+
+The [inventory](bin/core/analysis.mjs) starts with all listed scalar evaluation sites, successful decisions and the contract. A [second induction pass](bin/core/proof.mjs) checks the candidate facts against every entrance and transition. A calculation is checked where it is attempted, even if it can never commit. A send or transfer is checked as a proposal before a later rule can veto publication. The runtime may reject a proposed path. Inspect the stage before drawing any conclusion about a committed instruction.
+
+- `--core` alone is an inspection. `ANALYZED` means it ran. A confirmed calculation failure, violated invariant, contradictory evidence, impossible initial commit or tool failure also fails inspection.
+- `--require` selects a core question. `MET` covers the requested questions only, requires checked source correspondence and at least one real initial commit for each participating program. `UNVERIFIED` exits nonzero. An inferred pattern can be useful without being a business rule. Require it explicitly if it matters.
+- Use `Inv_NAME` for an invariant and `Reach_NAME` for an executable witness. `Live_NAME` stays open here. Use the TLC profile for temporal claims. `--fixed-window` requires the requested offset on the first issue, reuse of that cutoff, and issuance strictly before it.
+- `--require calculations` covers this profile's listed decision sites. An excluded site cannot be reached under the checked assumptions. Asking for an individual site requires a possible trigger. Conditional clock or text margins fail an unconditional requirement. Keep the existing `--require Evaluations` profile for its distinct validator and guard coverage.
+- `--json` gives all question IDs. Prefix an ID with `peer/` for the other program. The worker's `caller/` questions use the linked caller's predicates on the original subject. A worker launched by a direct test has no authority to invent a queue. Supply `--peer` to demonstrate a real assignment.
+
+| Result | Reading |
+| --- | --- |
+| `proved` | Induction and implication succeeded over the recorded scalar projection |
+| `excluded` | The trigger or requested outcome is impossible in that projection |
+| `conditional` | A sufficient clock or text bound remains an environmental condition |
+| `possible` | The projection admits a candidate. An executable demonstration is still missing |
+| `reached` or `refuted` | A generated execution and reopened store supply evidence at the stated boundary |
+| `open` | Unsupported observation, missing tool or inconclusive query |
+| `conflict` | Executable evidence disagrees with the proof. Investigate before relying on either |
+
+[Replay](bin/core/replay.mjs) uses a bounded search. The [paired search](bin/core/pair-search.mjs) asks SQLite to start a worker from real callers and reuses the exact stored values. Its external service is synthetic and accepts evidence. The tests supply stronger service-specific checks. A missing path never establishes safety.
+
+Use `--out NEW_DIR` to keep `report.json`, the SMT queries with expected replies and the generated replay inputs. The directory must be new. For example, `z3 payout-core/induction.smt2` should return one `unsat` per transition. Check the query digest and all replies against the report. The [archive test](../04-bench/automatic/core-gate.test.mjs) does this mechanically. Archives can include program literals and synthetic payloads. Review before sharing.
+
+The scope starts at fresh launch. Run the ordinary verifier separately for TLC, outcomes and Lean requirements. Keep migration checks, host contracts, recipient audits and recovery tests. See [the design and its controls](../03-designs/verification-core/README.md).
+
 ## Checking a contract
 
 For liveness, also install Node 24 and Z3 as described [above](#can-the-decision-commit).

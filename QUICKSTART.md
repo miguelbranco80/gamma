@@ -400,6 +400,16 @@ contract {
 - Add `--require Resume_Recheck` to an outcome check to require a fresh lookup when the operator sends `Recheck` after a negative result. [Payout](04-bench/exp2-payout/intro/README.md#recheck-after-a-negative-lookup) demonstrates two such attempts across a restart. The obligation is conditional on the input.
 - `gamma tla` exports a TLA+ abstraction. Two source handlers that would generate one TLA+ action name block export (`E0818`). Unknown event labels cannot advance [a replay](compiler/README.md#validating-event-labels). Before passing, `gamma verify` checks each eligible input and its enabled branches against the actual TLC graph (`E0819`). Lines under `inputCoverage.openGuards` leave the data choice open. It also checks the destination, timers and pending requests against the extracted decisions. It evaluates the original state invariants across the graph and checks that witness paths end where the source conditions hold. Multiple data branches can share an input. TLC checks progress under the encoded fairness assumptions. A [second check](compiler/README.md#validating-event-labels) evaluates progress rules on the completed graph using the source declarations. The benchmark separately replays selected SQLite traces. See [known differences](ISSUES.md#verification--backends) before interpreting a pass.
 
+### Checking a safety rule and reaching an example
+
+For an invariant called `limit` and a witness called `last_try` in an existing contract, the [experimental core](compiler/README.md#the-verification-core) can require both an inductive proof and a concrete execution.
+
+```sh
+gamma verify file.gamma --core --require Inv_limit --require Reach_last_try
+```
+
+Use `--core --json` to see the individual checks. `--core --require calculations` requires unconditional coverage of the listed calculation sites. For a local worker add `--peer caller.gamma`. Keep the ordinary `gamma verify` command for TLC.
+
 ---
 
 ## Next steps

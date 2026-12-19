@@ -971,3 +971,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 899. [Two commits in one pump](2026-12-19-two-commits-in-one-pump.md) A deadline mutation forced replay to distinguish issuing a command from dispatching it.
 900. [Two heads in one step](2026-12-19-two-heads-in-one-step.md) A caller and a worker ask about different tickets during the same local transaction.
 901. [Who believes a receipt?](2026-12-19-who-believes-a-receipt.md) Two independent checks agreed on the posting yet a permissive host still published the wrong ledger entry.
+902. [What the core gate checks](2026-12-19-what-the-core-gate-checks.md) An impossible input, a missing solver and a reached calculation failure now give three different reports.
