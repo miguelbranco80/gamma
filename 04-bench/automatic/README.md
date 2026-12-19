@@ -1,5 +1,7 @@
 # What can Gamma check on its own?
 
+[One program, three answers](../../03-designs/verification-evidence.md) explains what comes from the control model, an inductive proof and a running worker. [Try equivalent rewrites](#does-an-unused-line-change-the-answer).
+
 How much can a maintainer learn about an unfamiliar program with just the executable source? The reference point is `5a59ac6`. Four kinds of information have different costs.
 
 | Input | Question | Example of a limit |
@@ -6414,3 +6416,42 @@ starts with simulated services. [The driver](../../compiler/bin/model/direct-con
 checks the committed inputs and any final write handed to the adapter.
 It allows earlier reads, at most twelve inputs, no deferred replay
 and no earlier writes. No claim about the recipient follows.
+
+## Does an unused line change the answer?
+
+This is a record of a local comparison on `cc56aa9f`. The measurement harness stayed outside the published repository. Here is the program for the third column of results with a zero divisor and a collection reply that finishes the batch.
+
+```gamma
+module Kiln
+version 1
+type Lot = Int where self == 211 * 19
+external Yard { send readonly collect(timeout: Duration) -> Collected | TimedOut }
+states v1 { Cooling(Int) terminal Done(Int) }
+machine Kiln(batch: Lot) uses Yard {
+  init() => {
+    send Yard.collect(timeout: 3s)
+    enter Cooling(0)
+  }
+  state Cooling(shelves) after 31d => Empty {
+    on Yard.collect::{Collected | TimedOut} => enter Done(1)
+    on Empty => enter Done(120 / shelves)
+  }
+}
+contract { liveness finish: always (in Cooling ~> in Done) }
+```
+
+To inspect the progress check, save it as `kiln.gamma`. With [Z3 and TLC](../../scripts/README.md#tools) and the built CLI, run `compiler/bin/gamma verify kiln.gamma --json --require Live_finish`. For the extra comparison insert `let seen = batch > 4008` before the send. For the waiting variant replace `enter Done(1)` by `stay Cooling(shelves)`. The worker control used two fresh SQLite stores. Both launched batch 4009 at time zero. Only the prompt worker ran a pump at time zero. Both ran one at day 31. The simulated adapter replied `Collected` whenever called.
+
+Five decisions each have four spellings of the input requirement. Write the batch number as `4009`, `3999 + 10` or `211 * 19`. Repeat the third with an unused comparison `batch > 4008`. The local comparison checked that every spelling admits exactly 4009 in the launch analysis, produces the same TLA+ within each group, and behaves as expected for both a prompt worker and a worker starting on day 31. A failed emptying leaves the same timer due. The local runs used a simulated yard.
+
+First result at `cc56aa9f`, before changing the checker. Each column shows the progress job. A bounded pass can still have open or conditional calculations. Every variant had a clock condition.
+
+| Saved divisor | What a collection reply does | Literal | Sum | Product | Product plus unused comparison |
+| --- | --- | --- | --- | --- | --- |
+| `6` | Finish | bounded | bounded | bounded | bounded |
+| `0` | Stay | E0832 | E0832 | E0832 | E0830 |
+| `0` | Finish | bounded | bounded | bounded | E0830 |
+| `batch - 4009` | Finish | bounded | bounded | bounded | E0830 |
+| `batch - 4008` | Finish | bounded | bounded | bounded | bounded |
+
+All twelve late executions with a zero divisor failed in the runner. Three checks proved no exit and three more found a failing execution. Six showed only a bounded pass with an open calculation. The source path search had a 30-day horizon. The schedule search could jump to a later timer but could not generate the legal input without the extra comparison. The unused comparison could also replace an exit proof with a single failure in the report. See the [design discussion](../../03-designs/verification-evidence.md).

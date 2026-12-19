@@ -949,3 +949,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 877. [How many edits before the reply?](2026-12-18-how-many-edits.md) A repeated update can now supply a seven-step example using the ordinary replay budget.
 878. [Which batch was actually sent?](2026-12-19-which-batch-was-actually-sent.md) Up to thirty numbered scans, a matching receipt and an alternative startup with a different batch.
 879. [A worker waking late](2026-12-19-a-worker-waking-late.md) A prompt reply and a late worker can give opposite results for the very same order.
+880. [Why did an unused line change CI?](2026-12-19-what-the-checker-knows.md) A twenty-program comparison separates a proof of impossibility, a demonstrated failure and a missed execution.
