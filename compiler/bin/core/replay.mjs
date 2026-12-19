@@ -50,8 +50,11 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
       ({ frame } = advance(p,previous,input,(_tag,_incoming,result) => commands.push(...result.outboxCmds.map(command))));
     } catch (e) {
       if (!(fault(e) || e instanceof ContractError)) throw e;
-      if (i+1 === steps.length) yield [...history,{ input,error:failure(e),rule:p.checks.failure(e) }];
-      else gaps.add("earlier failure");
+      // A proposed path can traverse an earlier failing attempt. The
+      // real execution ends there. Let the independent observer decide
+      // whether this shorter prefix already answers its question.
+      if (i+1 < steps.length) gaps.add("earlier failure");
+      yield [...history,{ input,error:failure(e),rule:p.checks.failure(e) }];
       continue;
     }
     if (!frame || (step.to && frame.state.tag !== step.to)) { gaps.add("different branch"); continue; }
@@ -183,7 +186,10 @@ export async function replay(p,model,question,accept,limits = budget) {
         let observed;
         try { observed = await confirm(p,path); }
         catch (e) { gaps.add(e.message.slice(0,200)); continue; }
-        if (accept(observed)) return { observed, query:proposal.digest,stats,gaps:[...gaps] };
+        if (accept(observed)) {
+          if (path.length < proposal.steps.length) stats.prefix = {planned:proposal.steps.length,used:path.length};
+          return { observed, query:proposal.digest,stats,gaps:[...gaps] };
+        }
         gaps.add("observation did not match");
       }
       if (stats.replays >= limits.replays || stats.decisions >= limits.decisions) break;

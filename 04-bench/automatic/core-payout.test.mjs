@@ -142,3 +142,23 @@ test("issuing at equality and expiring before handoff are two commits in one pum
   assert.equal(actual.followUp.state.tag,"NeedsReconciliation");
   assert.deepEqual(actual.followUp.commands,actual.commands);
 });
+
+test("a proposal aimed at instruction three can demonstrate an earlier veto of instruction two",async t=>{
+  const file = edit(t,"p.token, amount, p.key,","p.token, amount, req,");
+  const {graph,declarations} = load(gamma,file,owner);
+  const observer = together(issues(graph,op,windowMs),policy(graph,declarations));
+  const {model} = prove(graph,observer);
+  const q = observer.questions(model).find(q=>q.field === "sent.key");
+  // Force a long abstract suggestion even if this solver prefers the
+  // shortest one. The observation still asks about *any* changed key.
+  const guidance = {...q,cases:q.cases.map(c=>({...c,
+    at:`(and ${c.at} (= ${c.step.pre[sent(op)]} 2))`}))};
+  const p = await executable(gamma,file,graph.plan);
+  const result = await replay(p,model,guidance,r=>issueObservation(q,r)?.holds === false);
+  assert.ok(result.observed,JSON.stringify(result));
+  assert.ok(result.stats.prefix.planned > result.stats.prefix.used);
+  assert.equal(result.observed.rule.name,"authorized_payment");
+  assert.equal(result.observed.commands.filter(c=>c.kind === op).length,1);
+  assert.ok(result.observed.reopened);
+  assert.ok(result.observed.history.at(-1).rolledBack);
+});

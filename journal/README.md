@@ -976,3 +976,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 904. [What can enter a reply?](2026-12-19-what-can-enter-a-reply.md) Replaying typed replies across 72 programs separated 35 impossible failures from genuinely open calculations.
 905. [What survives a transfer?](2026-12-19-what-survives-a-transfer.md) Twenty-two calculations and one deadline gained proofs from inferred state relationships.
 906. [Right edit, wrong decision](2026-12-19-right-edit-wrong-decision.md) A real queue veto separates matching the stored request from telling the caller the truth.
+907. [When a shorter path answers](2026-12-19-when-a-shorter-path-answers.md) A change in solver choices exposed a real earlier veto that replay discarded.
