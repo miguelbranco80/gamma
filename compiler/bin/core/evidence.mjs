@@ -63,16 +63,17 @@ function observed(unit,q,r) {
   }
 }
 
-function record(unit,out,result) {
+export function record(unit,out,result) {
   const r = afterPump(result.observed);
   const events = r.history.map(h=>h.input.event?.kind ?? "init");
   const counts = {};
   for (const c of r.commands) counts[c.kind] = (counts[c.kind] ?? 0)+1;
   const trace = keep(unit.report,out,result,{kind:"runner",events,counts,state:r.state?.tag,
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
-    followUp:result.observed.followUp?.state.tag});
+    followUp:result.observed.followUp?.state.tag,migration:result.migration});
   if (unit.histories) unit.histories.push({trace,run:result.observed});
   observeRun(unit,r,{trace});
+  return trace;
 }
 
 function observeRun(unit,r,ref,publicationsOnly=false) {

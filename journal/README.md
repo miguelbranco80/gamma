@@ -1024,3 +1024,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 952. [One question per migration arm](2026-12-19-one-question-per-migration-arm.md) A changed field must stay visible even when an earlier expression is unsupported.
 953. [The fifth wait](2026-12-19-the-fifth-wait.md) Gamma can reject a valid saved example for a reason that comes from the old program.
 954. [The private value at restart](2026-12-19-the-private-value-at-restart.md) The worker loses a ticket before a later decision reveals the problem.
+955. [Searching for the saved value](2026-12-19-searching-for-the-saved-value.md) Reuse the old program's failed implication as a search goal.

@@ -145,3 +145,32 @@ test("a rejected conversion has a real old input and no invented new database im
   assert.equal(arm.execution.candidate,undefined);
   assert.match(r.failures[1].reason,/division by zero/);
 });
+
+test("a targeted launch is additive and binds the saved value to its real source",async t=>{
+  const {file,next} = signal(t,"if seed < 1000000 { seed + 27 } else { 0 }","Int");
+  const current = next("if v == 73125 { 0 } else { v }");
+  const out = join(current.dir,"archive");
+  const opts = {upgradeFrom:file,required:["upgrade/commits","upgrade/continuation"]};
+  const baseline = await review(gamma,next("v").file,opts);
+  assert.equal(baseline.status,"met",JSON.stringify(baseline.failures));
+  const r = await review(gamma,current.file,{...opts,out});
+  assert.deepEqual(r.failures.map(f=>f.id),["upgrade/commits"]);
+  const {previous,comparison,commits} = r.upgrade;
+  const [arm] = commits.arms;
+  assert.equal(arm.status,"refuted");
+  assert.deepEqual(arm.execution.change,{path:"value",before:73125,after:0});
+  const fixed = baseline.upgrade.previous.traces.map(t=>t.digest);
+  assert.deepEqual(previous.traces.filter(t=>!t.migration).map(t=>t.digest),fixed);
+  const trace = previous.traces.find(t=>t.index === arm.search.trace);
+  assert.equal(trace.index,arm.execution.trace);
+  assert.equal(trace.migration,comparison.migration.obligations[0].digest);
+  const path = join(out,"upgrade","previous",trace.file);
+  const log = JSON.parse(readFileSync(path));
+  assert.equal(log.observed.history[0].input.init.seed,73098);
+  assert.equal(log.observed.checkpoints[0].current.state.value,73125);
+  assert.equal(log.query,arm.search.query);
+  assert.equal((await recheck(gamma,current.file,{...opts,recheck:out})).recheck.status,"reproduced");
+  appendFileSync(path," ");
+  const changed = await recheck(gamma,current.file,{...opts,recheck:out});
+  assert.match(changed.failures[0].reason,/previous.*run-/);
+});

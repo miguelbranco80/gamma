@@ -9,6 +9,7 @@ import { hash,requireThat,same } from "../model/load.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { checkpoints } from "./checkpoints.mjs";
 import { demonstrate } from "./evidence.mjs";
+import { seekFrames } from "./frame-search.mjs";
 import { archiveRestarts,compareRestarts,sampledCheck,unchanged } from "./restart.mjs";
 import { observable,saved } from "./saved.mjs";
 import { temporal } from "./temporal.mjs";
@@ -193,16 +194,17 @@ async function explore(old,schedule) {
   const ids = model.transactions.filter(r=>r.status === "replayed").map(r=>prefix+"group-"+r.index);
   const queued = old.deferredHistories.filter(h=>ids.includes(h.trace));
   requireThat(same(ids,queued.map(h=>h.trace)),"Missing earlier queued execution");
-  old.histories.push(...queued);
-  return ids;
+  return queued;
 }
 
-// The candidate cannot choose the examples. Freeze the old program's
-// committed search and queue runs before copying any store.
-export async function liveStandalone(old,current,out,schedule,inspect) {
+// Freeze the ordinary runs, then allow additional migration questions
+// to suggest inputs. Every new run must survive the same control.
+export async function liveStandalone(old,current,out,schedule,inspect,targets=[]) {
   const queued = await explore(old,schedule);
+  await seekFrames(old,current,targets,queued);
+  old.histories.push(...queued);
   const ids = (old.report.traces ?? []).filter(t=>t.kind === "runner" &&
-    t.reopened && t.result === "committed").map(t=>t.index).concat(queued);
+    t.reopened && t.result === "committed").map(t=>t.index).concat(queued.map(h=>h.trace));
   const inputs = old.histories.filter(h=>h.run.reopened && h.run.result === "committed");
   requireThat(same(ids,inputs.map(h=>h.trace)),"Different standalone release inventory");
   const runs = [];

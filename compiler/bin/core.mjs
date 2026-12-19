@@ -279,10 +279,12 @@ function summary(report,out) {
       const {samples} = report.upgrade.restarts ?? {};
       if (samples?.length) {
         const points = samples.reduce((n,s)=>n+s.points,0);
+        const extra = previous.traces?.filter(t=>t.migration).length;
         const queued = samples.flatMap(s=>s.cuts).filter(c=>c.queued);
         const released = queued.filter(c=>c.released && c.status === "matched");
         lines.push("    Earlier build · "+samples.length+" runs · "+points+" SQLite checkpoints"+
-          (previous.temporal ? " · includes schedule search" : ""));
+          (previous.temporal ? " · includes schedule search" : "")+
+          (extra ? " · "+extra+" from migration search" : ""));
         if (queued.length) lines.push("    Saved queue · "+released.length+" matched continuations released earlier inputs"+
           (released.length ? " · up to "+Math.max(...released.map(c=>c.released))+" verified in one continuation" : ""));
       }

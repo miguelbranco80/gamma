@@ -164,6 +164,12 @@ test("a counter reset on the penultimate wait schedules another call three input
   const witness = short.upgrade.comparison.migration.obligations.find(q=>q.digest === frame.obligation);
   assert.deepEqual(witness.example.change,{path:"value.attempts",before:4,after:1});
   assert.equal(witness.example.reachability,"unknown");
+  const wait = short.upgrade.commits.arms.find(a=>a.tag === "RetryWait");
+  assert.equal(wait.status,"refuted");
+  assert.equal(wait.search.trace,wait.execution.trace);
+  assert.ok(wait.search.stats.replays);
+  assert.deepEqual(wait.execution.change,witness.example.change);
+  assert.equal(short.upgrade.previous.traces[wait.execution.trace].counts["Bank.bank_payout"],4);
   assert.ok(Number.isSafeInteger(witness.example.input.state.value.token.epoch));
   const result = await review(gamma,file,{...options,out,temporal:true,monotone:true,fifo:2,
     required:[...options.required,"upgrade/deferred"]});

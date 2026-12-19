@@ -116,7 +116,7 @@ export async function upgrade(compiler,old,current,peer,schedule) {
   check("wire",a.checks.length && !general,general ? general.id+" · typed inclusion "+general.wire : "No guarded retained routes");
   if (current.report.role === "standalone") {
     result.scope = "One standalone machine from earlier committed replays. No deployment or external outcome guarantee.";
-    result.restarts = await liveStandalone(old,current,out,schedule,inspect);
+    result.restarts = await liveStandalone(old,current,out,schedule,inspect,frames?.targets);
     result.checks.push(...standaloneChecks(result.restarts));
   } else {
     const task = current.report.role === "task" ? current : peer;
