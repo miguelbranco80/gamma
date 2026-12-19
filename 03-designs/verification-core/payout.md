@@ -36,7 +36,7 @@ state RetryWait(p) after 5s => RetryNow {
 }
 ```
 
-The reviewer has provided the independent ceiling and an example request in the policy.
+These two declarations come from separate parts of the owner policy. They ask for an independent ceiling and an example that attains it.
 
 ```gamma
 invariant payment_limit: always (sent(Bank.bank_payout) <= 5)

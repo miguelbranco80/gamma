@@ -45,7 +45,7 @@ One runtime argument lets the application forget internal database operations. I
 
 ## What a person would write
 
-Keep runnable code and put the few independent promises where a reviewer can see them. This is already valid in [Payout's policy](../../04-bench/exp2-payout/payout.policy).
+Keep runnable code and put the few independent promises where a reviewer can see them. These two declarations already appear in separate places in [Payout's policy](../../04-bench/exp2-payout/payout.policy).
 
 ```gamma
 invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
@@ -61,6 +61,7 @@ The corresponding request for Writer is “return the receipt for the entry this
 | Start with a question | Worked answer |
 | --- | --- |
 | What would I actually write? | [Payout](payout.md) and [Writer](writer.md) follow the existing Gamma code and its proposed checks. [Pi's larger Writer](pi-writer.md) exposes the remaining language and runtime decision |
+| How do two programs share one verifier? | [Observing a history](observers.md) defines what to count, which identities to follow and how to handle missing evidence |
 | What changes inside the verifier? | [Decisions](decisions.md) make failures explicit. [Safety obligations](obligations.md) give the induction and replay algorithm. [Runtime](runtime.md) separates reusable recovery laws from application choices |
 | Is the TLA+ still readable? | [Temporal models](models.md) includes the complete 11-state approval race and the conditions for applying its conclusions |
 | How would we ship a change? | [Upgrades](changes.md) checks in-flight work. [CI evidence](evidence.md) explains what each result can establish |
