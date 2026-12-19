@@ -53,8 +53,9 @@ pub(crate) fn core_plan(
     }
     let items = declared::terms(program.contract.as_ref());
     let resources = codegen_tla::resource_inventory(module.program);
+    let exchanges = crate::refine::guard_inventory(module.program)?;
     Ok(format!(
-        r#"{{"plan":{plan},"resources":{resources},"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"plan":{plan},"resources":{resources},"exchanges":{exchanges},"items":{items},"policy":{policy_text},"offset":{base}}}"#
     ))
 }
 

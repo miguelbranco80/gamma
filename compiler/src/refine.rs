@@ -15,7 +15,7 @@ pub(crate) use scalar::induction::{
     event_plan, observation_plan, plan as induction_plan, receipt_plan, witness_plan,
 };
 pub(crate) use scalar::validators::query as validator_query;
-pub(crate) use scalar::guards::query as guard_query;
+pub(crate) use scalar::guards::{inventory as guard_inventory, query as guard_query};
 
 use crate::{ast::*, checker::Checker, codegen_ts, decision::Module, json, load_program_recursive};
 use std::path::Path;

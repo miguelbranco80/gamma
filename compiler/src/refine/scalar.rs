@@ -96,8 +96,10 @@ struct Query {
     // Only the dedicated acceptance check follows helper calls inside
     // refinement predicates, including their own boundary checks.
     validators: bool,
-    // The release guard proof alone models partial text operations.
+    // Guard comparisons may model partial text operations.
     guard_joins: bool,
+    // Keep definitions separate from the constraints of a standalone query.
+    bindings: Option<Vec<String>>,
     // Complete replacement proofs cannot forget that a constructor's
     // other payload is absent on both branches of a conditional.
     keep_known_tags: bool,
@@ -123,7 +125,11 @@ impl Query {
     fn bind(&mut self, kind: Kind, rhs: String) -> String {
         let name = format!("t{}", self.next);
         self.next += 1;
-        writeln!(self.lines, "(define-fun {name} () {} {rhs})", kind.sort()).unwrap();
+        if let Some(bindings) = &mut self.bindings {
+            bindings.push(format!(r#"["{name}",{}]"#, json::string(&rhs)));
+        } else {
+            writeln!(self.lines, "(define-fun {name} () {} {rhs})", kind.sort()).unwrap();
+        }
         name
     }
 
@@ -146,7 +152,9 @@ impl Query {
             self.strings.push(s.into());
         }
         let i = self.strings.iter().position(|v| v == s).unwrap();
-        atom(Kind::Text, i.to_string())
+        // A reusable predicate may have a different literal dictionary
+        // from its caller. Bind these names in the surrounding query.
+        atom(Kind::Text, if self.bindings.is_some() { format!("lit{i}") } else { i.to_string() })
     }
 
     fn domain(&mut self, p: &Program, ty: &str, x: &Value) -> Check<String> {

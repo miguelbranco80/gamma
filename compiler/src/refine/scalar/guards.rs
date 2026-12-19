@@ -3,6 +3,8 @@
 //! Request preservation is independent of any reply. Compare reply guards on
 //! requests admitted by both releases so a failed reopen is reported once.
 mod queue;
+mod predicates;
+pub(crate) use predicates::inventory;
 use super::{and, ensure, json, kind, to_camel, Check, Env, Kind, Query, Value};
 use crate::ast::*;
 use std::collections::BTreeSet;
