@@ -57,6 +57,8 @@ export function correspondenceFailures(model,prefix="") {
 
 function gate(units,names,joint) {
   const failures = [];
+  for (const h of joint?.histories ?? []) if (h.status !== "matched")
+    failures.push({id:"joint/run-"+h.trace,reason:h.reason+" at cut "+h.cut});
   const selected = requirements(units,names,joint);
   for (const {name,rows,group,model,peak,unit,joint:combined} of selected) {
     if (combined && !joint) {
@@ -143,6 +145,7 @@ export async function review(compiler,file,options={}) {
     const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
     if (peer) {
       if (options.lean) byRole.worker.queueRuns = [];
+      if (options.joint) byRole.worker.jointRuns = [];
       await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);
     } else if (units[0].report.role === "standalone") {
       const ids = requirements(units,required).flatMap(r=>r.rows.map(q=>q.id));

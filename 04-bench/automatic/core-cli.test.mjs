@@ -187,6 +187,7 @@ test("joint claims require a shared schedule and distinguish conditional service
   assert.ok(r.completed);
   assert.equal(r.profile.schedule.joint,true);
   assert.equal(r.joint.operation,"Ledger.record");
+  assert.deepEqual(r.joint.histories.map(h=>[h.status,h.decisions,h.commits.length]),[["matched",12,10]]);
   assert.deepEqual(r.failures,[{id:"joint/drain",reason:"counterexample"}]);
   assert.equal(r.joint.inputs.task,r.subjects[0].temporal.projection.digest);
   assert.equal(r.joint.inputs.worker,r.subjects[1].temporal.projection.digest);

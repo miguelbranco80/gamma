@@ -182,7 +182,10 @@ test("the shared schedule is tied to the final tables in either role order",asyn
   assert.deepEqual(report.failures,[{id:"joint/service/drain",reason:"counterexample"}]);
   assert.equal(report.joint.inputs.task,report.subjects[1].temporal.projection.digest);
   assert.equal(report.joint.inputs.worker,report.subjects[0].temporal.projection.digest);
+  assert.deepEqual(report.joint.histories.map(h=>[h.status,h.publications,h.rollbacks]),
+    [["matched",0,1],["matched",2,0]]);
   const change = checked(t,out);
+  change((_,r)=>r.joint.histories[0].rollbacks=0,/rollbacks/);
   change((_,r)=>r.joint.inputs.task=r.joint.inputs.worker,/joint.inputs.task/);
   change((_,r)=>r.joint.results.pop(),/joint.results.length/);
   change((dir,r)=>{

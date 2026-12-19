@@ -84,6 +84,9 @@ function showJoint(lines,joint) {
   lines.push("","  TLC · "+joint.operation+" · two callers and one worker · "+nodes+" states · "+edges+" transitions",
     "    "+joint.scheduler,
     "    Drain means every posted ticket eventually gets its own answer.");
+  for (const h of joint.histories) if (h.status === "matched")
+    lines.push("    SQLite run "+h.trace+" · "+h.decisions+" decisions in "+h.commits.length+
+      " commits · "+h.publications+" answered · "+h.rollbacks+" rolled back");
   let extra = false;
   for (const q of joint.results) {
     if (q.service && !extra) {

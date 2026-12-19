@@ -131,13 +131,19 @@ export function linked(caller,worker) {
   for (const [i,s] of states.entries()) {
     const {tasks,worker,queue,assigned,turn,online} = s;
     const head = queue[0], c = writer.cells[worker];
-    const added = new Set();
+    const added = new Map();
     function add(action,patch,step={}) {
       const to = intern({...s,...patch});
       const id = action+"/"+to;
-      if (added.has(id)) return;
-      added.add(id);
-      edges[i].push({action,to,...step});
+      if (added.has(id)) {
+        // Two terminal worker rows may release the very same batch.
+        // Keep the alternatives for concrete history correspondence.
+        if (step.row) (added.get(id).alternatives ??= []).push(step);
+        return;
+      }
+      const edge = {action,to,...step};
+      added.set(id,edge);
+      edges[i].push(edge);
       requireThat(++count <= 300000,"Joint edge budget exceeded");
     }
     add("Next",{});

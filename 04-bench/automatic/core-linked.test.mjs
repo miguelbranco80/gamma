@@ -9,6 +9,7 @@ import { exercise } from "../../compiler/bin/core/pair-search.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { renderLinked } from "../../compiler/bin/core/linked-tla.mjs";
 import { checkModel,interpret } from "../../compiler/bin/core/temporal.mjs";
+import { matchLinked } from "../../compiler/bin/core/joint-history.mjs";
 import { linked } from "../../compiler/bin/core/linked.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { gamma,fixture } from "./choice-cases.mjs";
@@ -126,6 +127,30 @@ test("an immediate second request reuses the caller address and goes to the back
   const run = await exercise(a,b);
   assert.ok(run.reopened,run.gap);
   assert.equal(run.published,2);
+  const match = matchLinked(a,b,g,run);
+  assert.equal(match.status,"matched",match.reason);
+  assert.equal(match.decisions,match.commits.length+2);
+  assert.equal(matchLinked(a,b,g,JSON.parse(JSON.stringify(run))).status,"matched");
+  const changes = [
+    r=>r.queue[2].tickets.reverse(),
+    r=>r.observed.history[0].input.init.head.posting += "!",
+    r=>r.queue[3].tickets[1].batch = null,
+    r=>r.queue[5].route = r.queue[5].tickets[1].route,
+    r=>r.queue[5].tickets[1].batch = "other",
+    r=>r.queue[5].accepted.ok = false,
+    r=>r.queue[5].resumed.delivered.posting += "!",
+    r=>r.callers[0].history.at(-1).input.atMs++,
+    r=>r.queue[5].tickets.pop(),
+    r=>r.queue.at(-1).tickets.pop()
+  ];
+  for (const change of changes) {
+    const altered = JSON.parse(JSON.stringify(run));
+    change(altered);
+    assert.equal(matchLinked(a,b,g,altered).status,"mismatch",change.toString());
+  }
+  // Preserve both single-actor graphs, lose the shared second publication.
+  const lost = {...g,edges:g.edges.map(edges=>edges.filter(e=>!(e.resume && e.task === 2)))};
+  assert.match(matchLinked(a,b,lost,run).reason,/No joint transition/);
   assert.deepEqual(run.callers.map(c=>c.state.tag),["Again","Again"]);
   const answers = run.queue.filter(c=>c.phase === "publish");
   const [p,q,r,s] = run.queue.at(-1).tickets;
