@@ -85,6 +85,8 @@ The [implementation](../../compiler/bin/core/upgrade-live.mjs) selects an earlie
 
 The [standalone comparison](../../compiler/bin/core/restart-standalone.mjs) also runs the first worker round immediately and after a recorded deadline. At a dispatched write this produces a legitimate recovery input that can differ from the next input in the earlier successful script. The [controls](../../04-bench/automatic/core-upgrade-standalone.test.mjs) change just the key in `Paying` and just the cutoff in `RetryWait`. Both leave fresh decisions unchanged. Restarting while idle misses the second change. A wake at the retry deadline exposes the new cutoff in the next command.
 
+Running both programs with `--temporal --monotone-time --fifo 2` reaches all three Payout situations above in SQLite. The old model contributes the repeated-attempt runs and the queued approvals. With an edited migration that resets the counter only at four, a [single continuation](../../journal/2026-12-19-sixth-command-after-migration.md) exposes an extra scheduled wake. The candidate issues a sixth payout at that wake. The earlier program had stopped. Evidence for the new program starting from scratch remains scoped to that entry condition.
+
 ## What can be automated in CI?
 
 Compile old and new source trees separately. Extract all reachable cut locations conservatively from the program and runtime profiles. Generate an obligation for every old state, outstanding operation, saved wait, timer and queue variant. Check deterministic relations symbolically. Use bounded composition and restarts to find mixed-version behavior. Check a particular database against validated entry conditions only when it is available under the release process.

@@ -68,7 +68,7 @@ export async function previousProgram(compiler,file,root) {
   return u;
 }
 
-export async function upgrade(compiler,old,current,peer) {
+export async function upgrade(compiler,old,current,peer,schedule) {
   const out = old.releaseDir;
   const {previous,candidate,...schema} = run(compiler,["compat",old.file,current.file,"--json"],
     {compatible:0,incompatible:1,unverified:2,invalid:1});
@@ -102,7 +102,7 @@ export async function upgrade(compiler,old,current,peer) {
   check("wire",a.checks.length && !general,general ? general.id+" · typed inclusion "+general.wire : "No guarded retained routes");
   if (current.report.role === "standalone") {
     result.scope = "One standalone machine from earlier committed replays. No deployment or external outcome guarantee.";
-    result.restarts = await liveStandalone(old,current,out);
+    result.restarts = await liveStandalone(old,current,out,schedule);
     result.checks.push(...standaloneChecks(result.restarts));
     return result;
   }

@@ -150,3 +150,45 @@ test("replay both lanes of a scale and detect an edited generation in the archiv
   assert.equal(failed.recheck.status,"mismatch");
   assert.match(failed.failures[0].reason,/upgrade.*restarts.json/);
 });
+
+test("a counter reset on the penultimate wait schedules another call three inputs after migration",async t=>{
+  const edit = m=>m.replace("RetryWait(s) => RetryWait(s)",
+    "RetryWait(s) => RetryWait(s with { attempts: if s.attempts == 4 { 1 } else { s.attempts } })");
+  const {dir,file,upgradeFrom} = payment(t,edit);
+  const out = join(dir,"archive");
+  const options = {upgradeFrom,required:["upgrade/schema","upgrade/decisions","upgrade/continuation","upgrade/recovery"]};
+  const short = await review(gamma,file,options);
+  assert.equal(short.status,"met",JSON.stringify(short.failures));
+  const result = await review(gamma,file,{...options,out,temporal:true,monotone:true,fifo:2,
+    required:[...options.required,"upgrade/deferred"]});
+  assert.ok(result.completed,JSON.stringify(result.failures));
+  assert.deepEqual(result.failures.map(f=>f.id),["upgrade/continuation"]);
+  assert.match(result.failures[0].reason,/NeedsReconciliation → RetryWait.*Bank.bank_payout command 6/);
+  const runs = JSON.parse(readFileSync(join(out,"upgrade","restarts.json")));
+  assert.ok(runs.some(r=>r.rows.some(c=>c.queued === 2 && c.released === 2 && c.status === "matched")));
+  const changed = runs.flatMap(run=>run.rows.filter(c=>c.status === "changed").map(row=>({run,row})));
+  assert.ok(changed.length);
+  for (const {run,row} of changed) {
+    const {history,observations} = run;
+    const before = history[row.cut-1].image;
+    const commands = image=>image.commands.filter(c=>c.kind === "Bank.bank_payout");
+    assert.equal(commands(before).length,4);
+    assert.equal(before.owners[0].state.value.attempts,4);
+    assert.equal(observations[row.candidate[0]].image.owners[0].state.value.attempts,1);
+    const old = observations[row.control[row.candidate.length-1]].view;
+    const current = observations[row.candidate.at(-1)].view;
+    assert.equal(old.owners[0].tag,"NeedsReconciliation");
+    assert.equal(current.owners[0].tag,"RetryWait");
+    assert.equal(old.wake.kind,"Blocked");
+    assert.equal(current.wake.timerName,"RetryNow");
+    assert.equal(commands(current).length,5);
+    const {followUp} = row;
+    assert.equal(followUp.atMs,current.wake.dueAtMs);
+    assert.deepEqual(followUp.events,["RetryNow"]);
+    const next = observations[followUp.observation];
+    assert.equal(hash(JSON.stringify(next)),followUp.observation);
+    assert.equal(commands(next.image).length,6);
+    assert.deepEqual(next.calls.map(c=>[c.kind,c.attemptId,c.payload.key]),
+      [["Bank.bank_payout",commands(next.image)[5].attempt_id,JSON.parse(commands(before)[0].payload_json).key]]);
+  }
+});

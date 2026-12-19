@@ -89,8 +89,18 @@ function gate(units,names,joint,release,kernel) {
   for (const h of joint?.histories ?? []) checkJoint("run-"+h.trace,h);
   for (const c of joint?.cycles ?? []) checkJoint("cycle-"+c.index,c.correspondence);
   const selected = requirements(units,names,joint);
+  if (release?.previous.temporal) {
+    const previous = release.previous.temporal;
+    for (const model of [...previous.prior,previous])
+      failures.push(...correspondenceFailures(model,"upgrade/previous/"));
+  }
   for (const {name,rows,group,model,peak,counter,unit,joint:combined} of selected) {
     if (name.startsWith("upgrade/")) {
+      if (name === "upgrade/deferred" && release?.schema.status === "compatible" &&
+          units[0].report.role === "standalone" && !release.restarts.fifo) {
+        failures.push({id:name,reason:"Requires --temporal --fifo N"});
+        continue;
+      }
       const q = release?.checks.find(r=>r.id === name);
       if (q?.status !== (q?.kind === "sample" ? "matched" : "proved")) failures.push({id:name,reason:!release ? "Requires --upgrade-from" :
         q?.reason ?? (release.schema.status !== "compatible" ? "Incompatible schemas" : "Missing upgrade requirement")});
@@ -176,7 +186,7 @@ export async function review(compiler,file,options={}) {
     if (options.upgradeFrom) {
       stage = "upgrade";
       old = await previousProgram(compiler,options.upgradeFrom,out);
-      report.upgrade = await upgrade(compiler,old,units[0],units[1]);
+      report.upgrade = await upgrade(compiler,old,units[0],units[1],report.profile.schedule);
     }
     stage = "replay";
     if (options.temporal) for (const u of units) u.histories = [];

@@ -70,11 +70,14 @@ export function compareArchive(fresh,archive) {
   requireThat(expected.completed,"Fresh check did not reach its gate");
   const flexible = new Map([["report.json",bytes.length+(1<<20)]]);
   const rounds = [];
-  for (const [i,u] of expected.subjects.entries()) if (u.temporal) {
-    for (const pass of [...u.temporal.prior,u.temporal]) {
-      const dir = join(i ? "peer" : "","temporal",pass.directory);
+  const models = expected.subjects.map((u,i)=>[i ? "peer" : "",u.temporal]);
+  if (expected.upgrade?.previous.temporal)
+    models.push([join("upgrade","previous"),expected.upgrade.previous.temporal]);
+  for (const [base,model] of models) if (model) {
+    for (const pass of [...model.prior,model]) {
+      const dir = join(base,"temporal",pass.directory);
       for (const r of pass.results) flexible.set(join(dir,r.output.file),32<<20);
-      rounds.push({dir,pass});
+      rounds.push({dir,pass,fifo:model.fifo});
     }
   }
   const options = expected.profile.schedule;
@@ -90,7 +93,8 @@ export function compareArchive(fresh,archive) {
     rounds.push({dir:"joint",pass:expected.joint,product});
   }
   const files = compareTree(fresh,archive,flexible);
-  for (const {dir,pass,product} of rounds) checkLogs(fresh,archive,dir,pass,options,product);
+  for (const {dir,pass,product,fifo} of rounds)
+    checkLogs(fresh,archive,dir,pass,fifo === undefined ? options : {...options,fifo},product);
   const report = readFileSync(join(archive,"report.json"));
   if (!report.equals(Buffer.from(JSON.stringify(expected,null,2)+"\n"))) {
     let actual;

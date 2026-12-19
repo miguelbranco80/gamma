@@ -1017,3 +1017,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 945. [Twenty-five requests, four slots](2026-12-19-twenty-five-requests-four-slots.md) An unbounded calculation proof and an unavailable finite schedule can both be right.
 946. [Which payment survived the restart?](2026-12-19-payment-key-after-restart.md) The key appears at the first lookup. The cutoff can stay hidden until a retry.
 947. [Two orders at restart](2026-12-19-two-orders-at-restart.md) The order in which handlers ran cannot reconstruct a queue.
+948. [The sixth command after migration](2026-12-19-sixth-command-after-migration.md) A migration reset on just the fourth wait escapes the short runs. The next wake reaches the adapter.

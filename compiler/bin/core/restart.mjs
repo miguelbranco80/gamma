@@ -13,6 +13,13 @@ const digest = value=>hash(JSON.stringify(value));
 // byte comparison remains authoritative even when the JSON parses alike.
 function location(a,b,where) {
   const key = difference(a,b,where);
+  const owner = key?.match(/\.owners\[(\d+)\]\./);
+  if (owner) {
+    const x = a.owners[owner[1]]?.tag, y = b.owners[owner[1]]?.tag;
+    const event = a.effects?.steps?.at(-1)?.event;
+    if (x && y && x !== y)
+      return where+(event ? " · "+event : "")+" · "+x+" → "+y;
+  }
   const hit = key?.match(/\.commands\[(\d+)\]\.(\w+)$/);
   if (hit) {
     const x = a.commands?.[hit[1]], y = b.commands?.[hit[1]];
@@ -108,6 +115,10 @@ export async function compareRestarts(plans,run) {
       before:digest(plan.image),control:control.path.map(index),candidate:next?.path.map(index),
       reopened:!!(control.reopened && next?.reopened)};
     if (error) row.error = error;
+    if (next?.followUp) {
+      const {data,...note} = next.followUp;
+      row.followUp = {...note,...(data && {observation:index(data)})};
+    }
     rows.push(row);
   }
   return {observations,rows};
