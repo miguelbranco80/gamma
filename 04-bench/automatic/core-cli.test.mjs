@@ -182,7 +182,7 @@ test("joint claims require a shared schedule and distinguish conditional service
   assert.match(run(peer,["--temporal","--joint"],2).error,/needs --peer and --temporal/);
   const missing = run(worker,["--peer",peer,"--require","joint/flush"],1);
   assert.match(missing.failures[0].reason,/Requires --joint/);
-  const r = run(peer,["--peer",worker,"--temporal","--joint","--require","joint/flush",
+  const r = run(peer,["--peer",worker,"--temporal","--joint","--lean","--require","joint/flush",
     "--require","joint/drain","--require","joint/service/drain","--require","joint/Live_resolve_post"],1);
   assert.ok(r.completed);
   assert.equal(r.profile.schedule.joint,true);
@@ -192,4 +192,11 @@ test("joint claims require a shared schedule and distinguish conditional service
   assert.equal(r.joint.inputs.task,r.subjects[0].temporal.projection.digest);
   assert.equal(r.joint.inputs.worker,r.subjects[1].temporal.projection.digest);
   assert.equal(r.joint.results.find(q=>q.key === "service/drain").service,true);
+  const paths = r.kernel.queues.map(q=>q.trace);
+  const loops = (prefix,report)=>report.cycles.filter(c=>c.correspondence).map(c=>prefix+"/cycle-"+c.index);
+  assert.deepEqual(paths,[0,...loops("model",r.subjects[1].temporal),...loops("joint",r.joint)]);
+  for (const q of r.kernel.queues) {
+    assert.equal(q.theorems.length,3);
+    assert.ok(q.theorems.every(name=>r.kernel.theorems.some(t=>t.name === name)));
+  }
 });

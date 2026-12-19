@@ -1114,7 +1114,7 @@ The [Lean model](bin/core/Protocol.lean) treats a commit as a sequence of decisi
 
 The [queue recorder](bin/core/queue.mjs) compares each sampled ticket list from a separate SQLite connection with the worker's proposal, the callback inputs and the resumed event. The identity of the resumed caller comes from the changed caller version and its previously open ticket. The projection retains equality of whole routes, subjects and receipts. The [independent reader](bin/core/tickets.mjs) also checks sequence numbers, assignment, ownership and state tags outside that projection.
 
-With `--peer --lean`, the checker needs a reopened run with at least one published answer. It checks every reopened paired search history, including vetoes. Search gaps appear in the report. The output directory includes `Review.lean` and `Review.log`. A [second application](../04-bench/automatic/core-callers.test.mjs) exercises rollback followed by a successful search.
+With `--peer --lean`, the checker needs a reopened run with at least one published answer. It checks every reopened paired search history, including vetoes. With `--temporal` it also checks the queue histories from worker loop replays. With `--joint` this includes shared loop replays. See `kernel.queues` for the names and theorem references. A sampled timeout loop can pass conservation while a ticket remains unanswered. Search gaps appear in the report. The output directory includes `Review.lean` and `Review.log`. A [second application](../04-bench/automatic/core-callers.test.mjs) exercises rollback followed by a successful search.
 
 ```sh
 app=04-bench/exp4-payments

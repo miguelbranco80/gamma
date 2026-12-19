@@ -110,6 +110,7 @@ export async function jointCycles(task,worker,g,results,out) {
       Object.assign(row,{status:"unresolved",reason:run.gap ?? "Missing reopen"});
       continue;
     }
+    worker.queueRuns?.push({trace:"joint/cycle-"+row.index,queue:run.queue});
     row.correspondence = matchLinked(task,worker,g,run);
     row.waiting = run.waiting.length;
     row.published = run.published;

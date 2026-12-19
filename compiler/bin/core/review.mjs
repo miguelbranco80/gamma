@@ -175,7 +175,7 @@ export async function review(compiler,file,options={}) {
     }
     if (options.lean) {
       stage = "lean";
-      report.kernel = checkProtocol(units,out);
+      report.kernel = checkProtocol(units,out,report.joint);
     }
     stage = "inputs";
     checkInputs(compiler,units,options,report.profile);

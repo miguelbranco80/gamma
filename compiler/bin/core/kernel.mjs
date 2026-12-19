@@ -60,10 +60,13 @@ export function checkKernel(instances=[],out) {
 
 // Only instantiate with fresh evidence. A transaction law by itself
 // cannot count as a successful check of a particular application.
-export function checkProtocol(units,out) {
+export function checkProtocol(units,out,joint) {
   const instances = [],queues = [],bounds = [];
   for (const [subject,u] of units.entries()) if (u.queueRuns) {
-    const traces = u.report.traces.filter(t=>t.kind === "pair" && t.reopened);
+    const samples = u.report.traces.filter(t=>t.kind === "pair" && t.reopened);
+    const cycles = (source,label)=>(source?.cycles ?? []).filter(c=>c.correspondence)
+      .map(c=>({index:label+"/cycle-"+c.index,published:c.published}));
+    const traces = [...samples,...cycles(u.report.temporal,"model"),...cycles(joint,"joint")];
     requireThat(traces.length === u.queueRuns.length,"Missing local observations");
     for (const [i,{trace,queue}] of u.queueRuns.entries()) {
       const instance = queueInstance(queues.length,queue);
@@ -73,7 +76,7 @@ export function checkProtocol(units,out) {
       queues.push({subject,trace,cuts:queue.length,published,rollbacks:count("rollback"),theorems:instance.names});
       instances.push(instance);
     }
-    requireThat(queues.some(q=>q.published),"No reopened queue with an observed publication");
+    requireThat(samples.some(q=>q.published),"No reopened queue with an observed publication");
   }
   for (const [subject,u] of units.entries()) if (u.report.temporal) {
     const {projection,bounds:rows} = u.report.temporal;

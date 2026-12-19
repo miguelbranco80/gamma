@@ -107,6 +107,10 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
       if (!evidence) continue;
       row.divergence = evidence.divergence;
     }
+    if (unit.report.role === "worker") {
+      unit.queueRuns?.push({trace:"model/cycle-"+row.index,queue:evidence.queue});
+      row.published = evidence.published;
+    }
     row.correspondence = matchHistory(unit,g,evidence.observed);
     const {history,state,reboots,wake,reopenedWake} = evidence.observed;
     if (idle) {

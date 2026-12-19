@@ -144,7 +144,10 @@ test("fairness is a second question after checking the open wait",async t=>{
   const report = await review(gamma,publish,{peer:indexer,temporal:true,lean:true,required,out});
   assert.equal(report.status,"met",JSON.stringify(report.failures));
   const [caller,worker] = report.subjects.map(u=>u.temporal);
-  assert.deepEqual(report.kernel.queues.map(q=>[q.subject,q.trace,q.published,q.rollbacks]),[[1,0,0,1],[1,1,2,0]]);
+  const samples = report.kernel.queues.filter(q=>Number.isInteger(q.trace));
+  assert.deepEqual(samples.map(q=>[q.subject,q.trace,q.published,q.rollbacks]),[[1,0,0,1],[1,1,2,0]]);
+  assert.deepEqual(report.kernel.queues.slice(samples.length).map(q=>[q.subject,q.trace,q.published]),
+    worker.cycles.filter(c=>c.correspondence).map(c=>[1,"model/cycle-"+c.index,c.published]));
   const get = key=>caller.results.find(q=>q.key === key);
   for (const key of ["Live_finish_commit","drain"]) {
     assert.equal(get(key).status,"counterexample");
