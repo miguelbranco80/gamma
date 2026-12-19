@@ -19,7 +19,7 @@ function run(file,args=[],status=0,command=gamma,env=process.env) {
 test("the public profile proves the ceiling and independently reaches a fifth request",()=>{
   const dir = join(import.meta.dirname,"../exp2-payout");
   const r = run(join(dir,"payout.gamma"),["--policy",join(dir,"payout.policy"),"--require","Inv_payment_limit",
-    "--require","Reach_fifth_payment_request","--fixed-window","Bank.bank_payout=6d"]);
+    "--require","Reach_fifth_payment_request","--fixed-window","Bank.bank_payout=6d","--temporal","--monotone-time"]);
   assert.equal(r.status,"met");
   const [u] = r.subjects;
   assert.equal(u.questions.filter(q=>q.kind==="invariant" && q.status==="proved").length,12);
@@ -31,6 +31,12 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   assert.equal(observed.counts["Bank.bank_payout"],5);
   assert.ok(observed.reopened);
   assert.ok(r.required.includes("issue/Bank.bank_payout/window"));
+  const approvals = u.temporal.races.filter(r=>r.caller === "Approve");
+  assert.deepEqual(approvals.map(r=>r.offsetMs),[0,1]);
+  for (const r of approvals) {
+    assert.equal(r.callerFirst.state,"Paying");
+    assert.equal(r.alarmFirst.state,"Rejected");
+  }
 });
 
 test("peer reports cover the worker and caller under different IDs",()=>{

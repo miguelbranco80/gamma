@@ -35,6 +35,23 @@ function result(q) {
   return q.status.toUpperCase()+"  "+q.id+where;
 }
 
+function showRaces(lines,rows) {
+  if (!rows.length) return;
+  const replayed = rows.filter(r=>r.status === "replayed");
+  const groups = new Map();
+  function result(x) { return x.state+(x.issued.length ? " + "+x.issued.join(", ") : ""); }
+  for (const r of replayed) {
+    if (!r.differs) continue;
+    const a = result(r.callerFirst), b = result(r.alarmFirst);
+    const text = r.from+" · "+r.caller+" first → "+a+" · "+r.timer+" first → "+b+
+      (a === b ? " · different stored values" : "");
+    if (!groups.has(text)) groups.set(text,new Set());
+    groups.get(text).add(r.offsetMs === 0 ? "due" : "+"+r.offsetMs+"ms");
+  }
+  lines.push("    Timer order · "+replayed.length+"/"+rows.length+" samples replayed both ways in SQLite");
+  for (const [text,offsets] of groups) lines.push("      "+text+" ("+[...offsets].join(", ")+")");
+}
+
 function summary(report,out) {
   const lines = ["Gamma verification core · "+report.status.toUpperCase()+
     (report.status === "met" ? " requested checks only" : "")];
@@ -91,6 +108,7 @@ function summary(report,out) {
           lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
         }
       }
+      showRaces(lines,u.temporal.races);
     }
     for (const t of u.traces ?? []) if (t.kind === "pair")
       lines.push("    Run "+t.index+" · "+(t.gap ?? (t.published+" published · "+t.waiting+" waiting"+

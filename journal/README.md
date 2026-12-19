@@ -978,3 +978,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 906. [Right edit, wrong decision](2026-12-19-right-edit-wrong-decision.md) A real queue veto separates matching the stored request from telling the caller the truth.
 907. [When a shorter path answers](2026-12-19-when-a-shorter-path-answers.md) A change in solver choices exposed a real earlier veto that replay discarded.
 908. [What does watching promise?](2026-12-19-what-does-watching-promise.md) The generated model reaches Watching and admits a fair infinite execution without a receipt.
+909. [The clock and the pump](2026-12-19-the-clock-and-the-pump.md) Payout can still queue a request after the approval timer is due. A separate camera cutoff changes which of the same samples can run.

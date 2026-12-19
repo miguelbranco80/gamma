@@ -4,6 +4,8 @@
 
 **A due timer is permission to fire.** Suppose an approval is due to expire at noon. At 12:01 an event can still run before the timer. If that event enters another state it can retire the timer. Perfect implementation of this scheduling rule would preserve the race. An application that requires a hard deadline has to check the arrival rule as well.
 
+The [first paired replay](../../journal/2026-12-19-the-clock-and-the-pump.md) reproduces this difference in Payout, including the tie. It also checks a separate clock guard in another machine.
+
 I would ask Gamma maintainers to establish the scheduling rule once for each implementation and configuration. I would ask CI to apply it to each program. Reviewing Payout should not involve following SQL statements through recovery.
 
 ## Which implementation is covered?

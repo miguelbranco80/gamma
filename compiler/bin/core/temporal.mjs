@@ -8,6 +8,7 @@ import { runTlc,tlcSummary } from "../../tlc.mjs";
 import { hash,requireThat } from "../model/load.mjs";
 import { finite } from "./finite.mjs";
 import { response } from "./fair.mjs";
+import { races } from "./races.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
 import { compareGraph,counterexample } from "./tlc-graph.mjs";
@@ -90,6 +91,6 @@ export async function temporal(unit,parent,{ordered=false}={}) {
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
     projection:{digest,proof,states:table.states.length,rows:table.moves.length,
       overflowAfter:table.shape.counts,unsupported:table.shape.gaps},
-    ...tlc
+    ...tlc,races:await races(unit,graph,out)
   };
 }
