@@ -8,13 +8,13 @@ import { and, invariant } from "./induction-logic.mjs";
 import { queueRequirements } from "./evaluation-queues.mjs";
 import { hash, requireThat } from "./load.mjs";
 
-const clock = (now, ms) => "(<= (- " + (Number.MAX_SAFE_INTEGER - ms) + ") " + now + " " +
+export const clock = (now, ms) => "(<= (- " + (Number.MAX_SAFE_INTEGER - ms) + ") " + now + " " +
   (Number.MAX_SAFE_INTEGER - ms) + ")";
 
 // If L bounds every string read by this expression, the compiler
 // supplied fixed + copies * L bounds the longest intermediate. Keep
 // this environmental premise separate from the scalar failure goal.
-function checkText(item) {
+export function checkText(item) {
   const { row, text } = item;
   if (!text || !["proved","clock-margin"].includes(row.status)) return;
   const { fixed, copies, joins } = text;

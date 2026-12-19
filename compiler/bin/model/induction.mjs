@@ -336,11 +336,8 @@ function certify(model, version, out, name) {
 // candidate facts and use its own entry points. Recheck the final
 // conjunction with exactly the same independent pass as state induction.
 export function inductRelations(model, out, file) {
-  const guesses = [...model.states.values()].reduce((n,s) => n + s.facts.length, 0);
-  requireThat(model.steps.length <= caps.paths && guesses <= caps.facts, "Relation inference budget exceeded");
-  const stats = { paths: model.steps.length, guesses, rounds: 0, checks: 0 };
   const version = invoke("z3", ["--version"]);
-  infer(model, solver(stats), stats);
+  const stats = proposeRelations(model);
   return { stats, proof: certify(model, version, out, file) };
 }
 
@@ -359,9 +356,19 @@ export function certifiedInputs(plan,facts) {
   return {header:model.header,before,digest:facts.proof.digest};
 }
 
+// Search supplies hypotheses only. Consumers must prove the final
+// conjunction against their own entry and step relation.
+export function proposeRelations(model) {
+  const guesses = [...model.states.values()].reduce((n,s) => n + s.facts.length, 0);
+  requireThat(model.steps.length <= caps.paths && guesses <= caps.facts, "Relation inference budget exceeded");
+  const stats = { paths: model.steps.length, guesses, rounds: 0, checks: 0 };
+  infer(model, solver(stats), stats);
+  return stats;
+}
+
 // A relation may be certified together with its enclosing rule. Archive
 // the same final conjunction the independent induction pass checked.
-export { candidates as relationCandidates, certificate as relationCertificate };
+export { candidates as relationCandidates, certificate as relationCertificate, thresholds as countThresholds };
 
 export function induct(plan, out, { statesOnly = false, evaluationsOnly = false, replyChecks } = {}) {
   const model = prepare(plan);
