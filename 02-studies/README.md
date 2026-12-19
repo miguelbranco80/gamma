@@ -2,6 +2,7 @@
 
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
+- [Which part of a verifier can a solver supply?](verifying-translations-and-loops.md) compares how verification conditions, invariant search, counterexample refinement and translation validation divide the work.
 - [Where does an automatic check get its question?](automatic-verification.md) compares default event rules, inferred facts, paired executions, previous releases, trace validation, retry semantics and commit protocols.
 - [Does a formatter preserve both arguments?](word-equations/README.md) compares symbolic copies, concatenation and guarded equality in five Z3 queries.
 - [What can a finite check see?](verification-coverage.md) distinguishes a quiet service from a finished one, timed eligibility from event order and representative inputs from a proof. It also covers finite counter domains, fair loops and [when extra observations preserve behavior](verification-coverage.md#can-recording-a-history-change-a-behavior).
