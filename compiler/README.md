@@ -1110,7 +1110,9 @@ Two occurrences of the same text construction denote the same result when their 
 
 The [Lean model](bin/core/Protocol.lean) treats a commit as a sequence of decisions and a rollback as an unchanged observation. The flattening theorem transfers a step invariant across any finite history of such groups. A separate queue invariant states that admitted tickets equal the published prefix followed by the still waiting suffix. Active tickets must be a bounded prefix of that suffix. Published answers retain the original route and value and pass a parameterized acceptance rule. The theorem covers arbitrarily many groups even when two subjects have identical values. It assumes durable route freshness and atomic updates. It establishes no deadline for an answer and cannot establish whether the acceptance rule is trustworthy.
 
-Run `node --test 04-bench/automatic/core-protocol.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
+The [queue recorder](bin/core/queue.mjs) compares each sampled ticket list from a separate SQLite connection with the worker's proposal, the callback inputs and the resumed event. The identity of the resumed caller comes from the changed caller version and its previously open ticket. The projection retains equality of whole routes, subjects and receipts. The [independent reader](bin/core/tickets.mjs) also checks sequence numbers, assignment, ownership and state tags outside that projection.
+
+Run `node --test 04-bench/automatic/core-protocol.test.mjs 04-bench/automatic/core-transactions.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
 
 ### Rechecking saved evidence
 

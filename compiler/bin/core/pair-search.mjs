@@ -14,6 +14,7 @@ import { paired } from "./paired.mjs";
 import { search } from "./search.mjs";
 import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
+import { reaction } from "./queue.mjs";
 import { callerRecorder } from "./local-history.mjs";
 
 function sample(model,goal,bindings,stats,route,through) {
@@ -106,6 +107,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false}=
       }
     };
     runner = paired({...options,bootId:"first"});
+    log.queue = [{phase:"open",tickets:runner.checkpoint().tickets}];
     const recorder = task.histories && callerRecorder();
     for (const {id,init,path} of callers) {
       log.paths.push({id,digest:path.digest,init});
@@ -121,9 +123,11 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false}=
         recorder?.commit(runner,id,now);
         log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
+      log.queue.push({phase:"admit",tickets:runner.checkpoint().tickets});
     }
     const batch = runner.flush();
     const before = runner.checkpoint();
+    log.queue.push({phase:"flush",tickets:before.tickets});
     const assigned = prefix(before).assigned;
     requireThat(batch && assigned.length === size && assigned.every((r,i)=>r.route[0] === callers[i].id),
       "Could not start the requested batch");
@@ -152,6 +156,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false}=
       const s = await runner.step(batch);
       if (s.error && !s.rolledBack) throw Error(s.error.message);
       requireThat(script.used && s.decisions.length === 1,"Unobserved worker reaction");
+      log.queue.push(reaction(s));
       const proposal = s.decisions[0].result.transfers?.[0];
       const resumed = s.nested[0]?.state;
       const record = {id:batch,role:"worker",from:s.before.owners.find(o=>o.id === batch).state.tag,
@@ -180,7 +185,9 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false}=
     runner.close();
     runner = undefined;
     runner = paired({...options,bootId:"again",prior});
-    const {published,waiting} = prefix(runner.checkpoint());
+    const current = runner.checkpoint();
+    log.queue.push({phase:"reopen",tickets:current.tickets});
+    const {published,waiting} = prefix(current);
     if (recorder) log.callers = recorder.reopen(runner);
     if (tracking) {
       const {tickets,...end} = checkpoints.at(-1);

@@ -116,7 +116,7 @@ Progress needs more. Show that an infinite run making only invisible implementat
 
 ## Implemented abstract laws
 
-[Protocol.lean](../../compiler/bin/core/Protocol.lean) proves invariant transfer through atomic groups and conservation of a FIFO queue of distinct routes. [The controls](../../04-bench/automatic/core-protocol.test.mjs) include a rollback between assignment and publication. The relation specifies what the store must establish. It assumes the failure leaves published state unchanged. It does not prove that a particular database or callback implements the relation.
+[Protocol.lean](../../compiler/bin/core/Protocol.lean) proves invariant transfer through atomic groups and conservation of a FIFO queue of distinct routes. [The controls](../../04-bench/automatic/core-protocol.test.mjs) include a rollback between assignment and publication. The relation specifies what the store must establish. It assumes the failure leaves published state unchanged. It does not prove that a particular database or callback implements the relation. [Recorded executions](../../04-bench/automatic/core-transactions.test.mjs) now supply instances of the relation from two SQLite batches. A permissive callback can satisfy the premises with a false receipt.
 
 ## How I would establish it
 

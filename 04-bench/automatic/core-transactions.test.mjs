@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { paired } from "../../compiler/bin/core/paired.mjs";
+import { checkKernel } from "../../compiler/bin/core/kernel.mjs";
+import { queueInstance,reaction } from "../../compiler/bin/core/queue.mjs";
 import { prefix } from "../../compiler/bin/core/tickets.mjs";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { Recipients,evidence } from "../exp4-payments/providers.ts";
@@ -11,7 +13,7 @@ import { gamma } from "./choice-cases.mjs";
 
 const app = join(import.meta.dirname,"../exp4-payments");
 
-async function setup(t,{workerEdit,taskEdit,trust=false}={}) {
+async function setup(t,{workerEdit,taskEdit,trust=false,cuts}={}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-transactions-"));
   let boot = 0,p,bank;
   t.after(()=>{p?.close();bank?.close();rmSync(dir,{recursive:true,force:true});});
@@ -45,14 +47,22 @@ async function setup(t,{workerEdit,taskEdit,trust=false}={}) {
     bank.expect(operation,payee,10001);
     assert.ok(p.callers.create(operation,{operation,payee,currency:"CHF",gross:10001}).accepted);
   }
+  cuts?.push({phase:"open",tickets:p.checkpoint().tickets});
   submit("A","Ann");
   submit("B","Bob");
-  for (let i=0;i<2;i++) await Promise.all(["A","B"].map(id=>p.callers.pump(id)));
+  for (let i=0;i<2;i++) {
+    if (cuts) for (const id of ["A","B"]) {
+      await p.callers.pump(id);
+      if (i) cuts.push({phase:"admit",tickets:p.checkpoint().tickets});
+    }
+    else await Promise.all(["A","B"].map(id=>p.callers.pump(id)));
+  }
   assert.deepEqual(prefix(p.checkpoint()).waiting,["A","B"]);
   const id = p.flush();
   assert.ok(id);
   assert.equal(prefix(p.checkpoint()).assigned.length,2);
-  return Object.assign(session,{p,id,reopen});
+  cuts?.push({phase:"flush",tickets:p.checkpoint().tickets});
+  return Object.assign(session,{p,id,reopen,submit});
 }
 
 test("reverse answer, commit one, reopen, reclaim the other and reject the old generation",async t=>{
@@ -193,4 +203,58 @@ test("losing the write before handoff can leave two honest callers waiting",asyn
   }
   assert.equal(bank.calls("write").length,0);
   assert.equal(bank.calls("watch").length,9);
+});
+
+test("Lean checks two SQLite batches, admission during a flush, and reopens between answers",async t=>{
+  const cuts = [];
+  const {p,id,reopen,submit,bank} = await setup(t,{cuts});
+  const save = (phase,runner)=>cuts.push({phase,tickets:runner.checkpoint().tickets});
+  cuts.push(reaction(await p.step(id)));
+  submit("C","Eve");
+  for (let i=0;i<2;i++) await p.callers.pump("C");
+  save("admit",p);
+  cuts.push(reaction(await p.step(id)));
+  const next = reopen();
+  save("reopen",next);
+  cuts.push(reaction(await next.step(id)));
+  const batch = next.flush();
+  save("flush",next);
+  cuts.push(reaction(await next.step(batch)));
+  cuts.push(reaction(await next.step(batch)));
+  save("reopen",reopen());
+  const publications = paths=>paths.filter(x=>x.phase==="publish");
+  assert.deepEqual(publications(cuts).map(x=>x.resumed.route),[["A",3],["B",3],["C",3]]);
+  assert.equal(bank.calls("write").length,2);
+  const prove = rows=>checkKernel([queueInstance(0,rows)]);
+  assert.equal(prove(cuts).theorems.at(-1).name,"Local0.separate");
+  for (const damage of [
+    (c,x,y)=>x.proposed.subject=y.proposed.subject,
+    (c,x,y)=>x.resumed.route=y.resumed.route,
+    (c,x,y)=>x.resumed.delivered=y.resumed.delivered,
+    (c,x)=>x.accepted.ok=false,
+    (c,x,y)=>x.accepted.answer=y.accepted.answer,
+    (c,x,y)=>x.tickets[0].answer=y.tickets[1].answer,
+    (c,x,y)=>c.at(-1).tickets[0].answer=y.tickets[1].answer,
+    c=>c.find(x=>x.phase==="reopen").tickets.pop()
+  ]) {
+    const copy = structuredClone(cuts);
+    damage(copy,...publications(copy));
+    assert.throws(()=>prove(copy),/Lean rejected the evidence/);
+  }
+});
+
+test("the sampled queue law depends on acceptance and allows a dishonest oracle",async t=>{
+  const samples = [];
+  for (const trust of [false,true]) {
+    const cuts = [];
+    const {p,id,reopen,bank} = await setup(t,{workerEdit:replaced,trust,cuts});
+    cuts.push(reaction(await p.step(id)));
+    const step = await p.step(id);
+    assert.equal(bank.verify(step.evidence[0].subject,step.evidence[0].answer),false);
+    const action = reaction(step);
+    assert.equal(action.phase,trust ? "publish" : "rollback");
+    cuts.push(action,{phase:"reopen",tickets:reopen().checkpoint().tickets});
+    samples.push(queueInstance(samples.length,cuts));
+  }
+  assert.equal(checkKernel(samples).theorems.at(-1).name,"Local1.separate");
 });

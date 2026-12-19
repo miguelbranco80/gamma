@@ -6462,6 +6462,8 @@ Run the first adoption controls from the repository root with Rust, Node 24 and 
 
 The [protocol controls](core-protocol.test.mjs) check the [transaction and queue theorems](../../compiler/bin/core/Protocol.lean). Two tickets have equal payloads and different routes. Five altered proofs must fail on separate premises covering uniqueness, ownership, receipt, acceptance and the new queue head.
 
+The [live transaction controls](core-transactions.test.mjs) compare [SQLite observations](../../compiler/bin/core/queue.mjs) to the same relation. They admit a third caller while two are assigned, reopen between answers, then complete a second batch. Lean must reject eight independently changed observations, including a lost waiting caller on reopen. A separate test intentionally accepts a forged receipt. Both the refusal and the dishonest acceptance follow the queue law under different evidence callbacks.
+
 The [evidence tests](core-archive.test.mjs) compare `program.ts` with a separate ordinary build. A comment in a transitive import changes its source identity while leaving the executable identity unchanged. The report retains the module names and digests. It omits source bodies and checkout paths. [Rechecking](../../compiler/README.md#rechecking-saved-evidence) reruns the program and checks the entire evidence folder. Editing an obligation or a published receipt and its adjacent digest fails. The tests also cover missing questions, changed profiles, TLC traces and reproducible failures.
 
 ```sh
