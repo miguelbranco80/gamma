@@ -62,6 +62,8 @@ The corresponding request for Writer is “return the receipt for the entry this
 
 - [Which program did we check?](decisions.md) defines individual decisions, failed evaluations, resource identity and independent translation checks.
 
+- [Which crashes can Gamma hide?](runtime.md) states the reusable runtime contract and the extra argument needed for progress.
+
 ## How to judge this design
 
 Use one mechanism to construct obligations from every evaluated expression, every admitted start and every legal step. Use one mechanism to attach an independent observer to histories. Let specialized tools try to discharge those obligations. Keep proofs, finite checks, witnessed histories and gaps side by side.
