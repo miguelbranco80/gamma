@@ -7,6 +7,7 @@ import { join,resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hash,requireThat } from "../model/load.mjs";
 import { queueInstance } from "./queue.mjs";
+import { generationInstances } from "./generations.mjs";
 import { checkBounds,countInstance,deliveryInstance } from "./counts.mjs";
 
 export const protocol = readFileSync(new URL("./Protocol.lean",import.meta.url),"utf8");
@@ -132,7 +133,15 @@ export function checkProtocol(units,out,joint) {
   const admissions = units.flatMap((u,subject)=>(u.report.delivery ?? []).filter(e=>e.width)
     .map(e=>({subject,event:e.event,width:e.width})));
   if (admissions.length) instances.push(requestLaws);
+  const logs = generationInstances(units);
+  if (logs.attempts) {
+    if (!workers.length) instances.push(workerClaims);
+    instances.push(generationLaws,...logs.instances);
+  }
   return {...checkKernel(instances,out),queues,bounds,
+    ...(logs.attempts && {outbox:{model:hash(generationLaws.source),laws:generationLaws.names,
+      attempts:logs.attempts,projections:logs.instances.length,histories:logs.histories,
+      scope:"One immutable request per projection. Observed SQLite changes, adapter entries and committed replies. Eligibility for recovery remains a premise."}}),
     ...(admissions.length && {requests:{admissions,model:hash(requestLaws.source),laws:requestLaws.names,
       scope:"Abstract live list and stored prefix. Scalar induction and executable correspondence checked separately."}}),
     ...(workers.length && {workers,

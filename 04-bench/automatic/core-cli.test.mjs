@@ -16,6 +16,31 @@ function run(file,args=[],status=0,command=gamma,env=process.env) {
   return JSON.parse(r.stdout);
 }
 
+function checkRequests(r) {
+  const {outbox,theorems} = r.kernel;
+  const known = new Set(theorems.map(t=>t.name));
+  assert.ok(outbox.laws.every(n=>known.has(n)));
+  assert.ok(outbox.attempts > outbox.projections && outbox.projections > 0);
+  let total = 0;
+  for (const [subject,u] of r.subjects.entries()) {
+    const records = outbox.histories.filter(h=>h.subject === subject);
+    assert.equal(records.length,u.outbox.length);
+    for (const [i,h] of records.entries()) {
+      const stamp = u.outbox[i];
+      assert.equal(h.digest,stamp.digest);
+      assert.equal(h.trace,stamp.trace);
+      assert.equal(new Set(h.records.map(c=>c.attemptId)).size,stamp.attempts);
+      for (const c of h.records) {
+        assert.equal(c.theorems.length,2);
+        assert.ok(c.theorems.every(n=>known.has(n)));
+        total++;
+      }
+    }
+  }
+  assert.equal(total,outbox.attempts);
+  return outbox.histories;
+}
+
 test("the public profile proves the ceiling and independently reaches a fifth request",()=>{
   const dir = join(import.meta.dirname,"../exp2-payout");
   const r = run(join(dir,"payout.gamma"),["--policy",join(dir,"payout.policy"),"--require","Inv_payment_limit",
@@ -32,6 +57,9 @@ test("the public profile proves the ceiling and independently reaches a fifth re
   const observed = u.traces[fifth.executions[0].trace];
   assert.equal(observed.counts["Bank.bank_payout"],5);
   assert.ok(observed.reopened);
+  const logs = checkRequests(r);
+  const same = logs.find(h=>h.trace === observed.index).records;
+  assert.equal(same.filter(a=>a.operation === "Bank.bank_payout").length,5);
   const bound = r.kernel.bounds.find(b=>b.operation === "Bank.bank_payout");
   assert.equal(bound.limit,5);
   assert.equal(bound.table,u.temporal.projection.digest);
@@ -106,6 +134,9 @@ test("only explicit model requirements accept a finite response",()=>{
     "--require","calls/Storage.write/1","--require","peer/calls/Bank.post/1",
     "--require","settlements/Storage.write/1","--require","peer/settlements/Bank.post/1",
     "--require","ticket/Storage.watch/repeat","--require","ticket/Storage.watch/sent.item.payment.operation"]);
+  const logs = checkRequests(ok);
+  assert.ok(logs.some(h=>h.subject === 0 && h.records.some(a=>a.operation === "Storage.write")));
+  assert.ok(logs.some(h=>h.subject === 1 && h.records.some(a=>a.operation === "Bank.post")));
   assert.deepEqual(ok.kernel.requests.admissions,[{subject:1,event:"Ledger.record::Recorded",width:1}]);
   assert.equal(ok.kernel.requests.laws.length,4);
   for (const name of ok.kernel.requests.laws) assert.ok(ok.kernel.theorems.some(t=>t.name === name));

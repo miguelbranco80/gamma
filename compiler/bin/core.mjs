@@ -133,6 +133,9 @@ function summary(report,out) {
     if (bounds.length) lines.push("    "+bounds.length+" upper bounds on command counts in the decision tables");
     if (report.kernel.workers?.length)
       lines.push("    Worker model · one handoff at most per write · reads can be reclaimed · external effects outside this bound");
+    const logs = report.kernel.outbox;
+    if (logs) lines.push("    SQLite replay · "+logs.attempts+" request histories across "+logs.histories.length+
+      " runs · stale replies excluded in the worker model");
     if (report.kernel.requests)
       lines.push("    Live requests · abstract list and stored prefix · selection, retirement and issue");
     if (queues.length) lines.push("    "+queues.length+(queues.length === 1 ? " queue history · " : " queue histories · ")+

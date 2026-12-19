@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { generationInstance } from "../../compiler/bin/core/generations.mjs";
 import { audited,checkKernel,generationLaws,requestLaws,workerClaims } from "../../compiler/bin/core/kernel.mjs";
 
 // Equal subjects, different routes. Both are in one batch. An aborted
@@ -91,4 +92,22 @@ test("an arbitrary number of resets excludes earlier answers and preserves worke
     assert.notEqual(source,generationLaws.source);
     assert.throws(()=>checkKernel([workerClaims,{...generationLaws,source}]),/Lean rejected the evidence/);
   }
+});
+
+test("the proof of a reclaimed read depends on both generations and the reopened row",()=>{
+  const observation = {mode:"read",reply:2,calls:[1,2],saved:{status:"Settled",claimGen:2},
+    changes:["Pending","Dispatched","Invoked","Pending","Dispatched","Invoked","Settled"]
+      .map((status,i)=>({status,claimGen:i === 0 ? 0 : i < 4 ? 1 : 2}))};
+  const verify = x=>checkKernel([workerClaims,generationLaws,generationInstance(0,x)]);
+  const {theorems} = verify(observation);
+  assert.deepEqual(theorems.slice(-2),["Attempt0.observed","Attempt0.counted"].map(name=>({name,axioms:[]})));
+  for (const mutate of [
+    x=>x.mode="write", x=>x.reply=1, x=>x.saved.claimGen=1, x=>x.calls.pop(),
+    x=>x.changes.splice(3,1), x=>x.changes[2].claimGen=2, x=>x.changes[6].claimGen=1
+  ]) {
+    const x = structuredClone(observation);
+    mutate(x);
+    assert.throws(()=>verify(x),/Lean rejected the evidence/);
+  }
+  assert.throws(()=>verify({...observation,reply:"1"}),/natural number/);
 });

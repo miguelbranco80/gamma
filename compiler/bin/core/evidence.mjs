@@ -9,6 +9,7 @@ import { and } from "../model/induction-logic.mjs";
 import { implies,product } from "./graph.mjs";
 import { committed } from "./questions.mjs";
 import { account } from "./transport.mjs";
+import { receipt } from "./generations.mjs";
 import { policy } from "./policy.mjs";
 import { target } from "./routes.mjs";
 import { afterPump,firstPublication,position } from "./history.mjs";
@@ -218,7 +219,8 @@ function recordCounts(unit,run,ref) {
   const trace = ref.caller ? ref.trace+"/caller-"+ref.caller : ref.trace;
   const {max,samples} = unit.countEvidence ??= {first:trace,max:new Map(),samples:[]};
   requireThat(run.transport,"Missing reopened worker observations");
-  samples.push({trace,operations:account(run,unit.p.layout)});
+  samples.push({trace,run,operations:account(run,unit.p.layout)});
+  (unit.report.outbox ??= []).push(receipt(trace,run));
   const totals = new Map();
   const add = key=>totals.set(key,(totals.get(key) ?? 0)+1);
   end.commands.forEach(c=>add("send/"+c.kind));

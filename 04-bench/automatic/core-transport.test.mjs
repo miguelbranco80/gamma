@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { SqliteGammaStore,createRunner } from "../../runtime/src/index.ts";
 import { load } from "../../compiler/bin/core/load.mjs";
 import { executable,snapshot } from "../../compiler/bin/core/replay.mjs";
+import { generationInstances,receipt } from "../../compiler/bin/core/generations.mjs";
 import { outboxJournal } from "../../compiler/bin/core/outbox.mjs";
 import { account,workerLog } from "../../compiler/bin/core/transport.mjs";
 import { fixture,gamma } from "./choice-cases.mjs";
@@ -149,4 +150,22 @@ test("the same reopened image can hide a committed rewrite between two calls",as
   assert.deepEqual(withoutJournal(good.run),withoutJournal(bad.run));
   assert.equal(account(good.run,good.layout)[0].settlements,1);
   assert.throws(()=>account(bad.run,bad.layout),/Illegal outbox change/);
+});
+
+test("the per-attempt index cannot drop an observed history or substitute another one",async t=>{
+  const {run,layout} = await recover(t,"Preview");
+  const operations = account(run,layout);
+  const trace = 0;
+  const unit = {report:{outbox:[receipt(trace,run)]},p:{layout},countEvidence:{samples:[{run,trace,operations}]},
+    input:{graph:{plan:{replySchema:{operations}}}}};
+  const {instances,histories,attempts} = generationInstances([unit]);
+  assert.equal(instances.length,1);
+  assert.equal(attempts,1);
+  assert.deepEqual(histories[0].records[0].theorems,instances[0].names);
+  assert.throws(()=>generationInstances([{...unit,countEvidence:{samples:[]}}]),/Missing observed/);
+  const old = run.transport.changes.pop();
+  assert.throws(()=>generationInstances([unit]),/Different outbox/);
+  run.transport.changes.push(old);
+  unit.report.outbox[0].trace = 1;
+  assert.throws(()=>generationInstances([unit]),/Different outbox/);
 });

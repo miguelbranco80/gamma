@@ -1225,6 +1225,17 @@ For a [reopened execution](bin/core/transport.mjs), compare `worker.claims`, `wo
 
 The proof assumes the recorded decision table and the worker's transitions on a continuous SQLite history. The [checker](bin/core/kernel.mjs) compares the read or write mode on the executable layout, source plan and table. Named lanes count separately. The bound stops at the adapter entrance. One call can still make several transport requests or produce no effect. A local ticket uses the [queue law](#transaction-laws) instead.
 
+### Checking each request
+
+A ceiling of one settlement leaves a question open. Which reply won? On a read that was claimed twice, only the replacement can settle it. With `--lean`, the [generation proof](bin/core/Outbox.lean) covers any number of read resets and rollbacks. The same proof relates each allowed history to the [worker counts](bin/core/Claims.lean).
+
+For the concrete side use `--out DIR` with the command above. In `report.json` find `subjects[i].outbox`, the inventory of fresh histories used for worker counts. Each entry gives its trace, number of requests, number of observations and digest. `kernel.outbox.histories` links each request to the two audited theorems in `Review.lean`. A history with zero requests can appear alongside others. If there are no observed requests there is no per-request proof section.
+
+- `AttemptN.observed` checks the ordered steps from a fresh pending request to its reopened row. When an answer settled the row the statement keeps its generation separately from the one in SQLite.
+- `AttemptN.counted` maps those same steps to worker accounting using the independently recorded number of adapter entries. A cancellation can occur before or after handoff.
+
+[Identical projections](bin/core/generations.mjs) reuse the same proofs. Binding a request to its instance, immutable arguments and operation is a separate executable check. The log covers the fresh runs reported for these counts. It leaves other schedules, upgrades, lease eligibility and recipient behavior outside that claim.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).
