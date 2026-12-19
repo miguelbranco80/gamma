@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inspect } from "../../compiler/bin/core/load.mjs";
+import { same } from "../../compiler/bin/model/load.mjs";
 import { complete } from "../../compiler/bin/core/analysis.mjs";
 import { review } from "../../compiler/bin/core/review.mjs";
 
@@ -12,10 +13,10 @@ const compiler = resolve(root,"compiler/bin/gamma");
 const tracked = execFileSync("git",["ls-files","-z","04-bench/*.gamma"],{cwd:root,encoding:"utf8"});
 const files = tracked.split("\0").filter(f=>f && /^\s*(machine|task)\s+/m.test(readFileSync(resolve(root,f),"utf8")));
 const args = process.argv.slice(2);
-const link = args.includes("--link-callers");
-if (new Set(args).size !== args.length || args.some(a=>!["--link-callers","--temporal","--monotone-time"].includes(a)) ||
-    args.includes("--monotone-time") && !args.includes("--temporal"))
-  throw Error("Use core-sweep.mjs [--link-callers] [--temporal [--monotone-time]]");
+const link = args.includes("--link-callers"),audit = args.includes("--audit-bounds");
+if (new Set(args).size !== args.length || args.some(a=>!["--link-callers","--temporal","--monotone-time","--audit-bounds"].includes(a)) ||
+    (args.includes("--monotone-time") || audit) && !args.includes("--temporal"))
+  throw Error("Use core-sweep.mjs [--link-callers] [--temporal [--monotone-time] [--audit-bounds]]");
 
 // Link a caller only if exactly one tracked worker implements that
 // operation and the complete wire interface, including refinements.
@@ -41,10 +42,12 @@ const options = {temporal:args.includes("--temporal"),monotone:args.includes("--
 const counts = {}, results = [];
 const schedule = {programs:0,clock:options.monotone ? "monotone" : "default",matched:0,commits:0,
   properties:{},cycles:{},races:{},refined:0,commands:{bounded:0,attained:0,cycle:0}};
+if (audit) schedule.audit = {programs:0,checked:0};
 function add(group,status) { group[status] = 1+(group[status] ?? 0); }
 for (const file of files) {
   const peer = peers.get(file);
-  const report = await review(compiler,resolve(root,file),{...options,peer:peer && resolve(root,peer)});
+  const opts = {...options,peer:peer && resolve(root,peer)};
+  const report = await review(compiler,resolve(root,file),opts);
   const [u] = report.subjects;
   const summary = {file,peer,status:report.status,failures:report.failures,sites:u?.sites,
     program:u?.program,inventory:u?.inventory,complete:!!u && complete(u),traces:u?.traces?.length ?? 0,rows:[]};
@@ -68,6 +71,24 @@ for (const file of files) {
       cycles:cycles.map(({claims,status,reason,divergence})=>({claims,status,reason,divergence})),
       races:races.map(({from,caller,offsetMs,status})=>({from,caller,offsetMs,status})),
       graph:results[0].graph,matched:matched.length,commits,refinements:prior.length};
+    // Freeze the denominator before asking for proofs. A kernel failure
+    // or a different second table must never remove an expected claim.
+    const required = bounds.filter(b=>b.status === "bounded").map(b=>[b.operation,b.limit]);
+    if (audit && required.length) {
+      const next = await review(compiler,resolve(root,file),{...opts,lean:true});
+      const proved = next.kernel?.bounds.filter(b=>b.subject === 0) ?? [];
+      const matches = next.completed && !next.failures.length && same(u.input,next.subjects[0].input) &&
+        same(required,proved.map(b=>[b.operation,b.limit])) &&
+        proved.every(b=>b.table === u.temporal.projection.digest && next.kernel.theorems.some(t=>t.name === b.theorem));
+      if (matches) {
+        schedule.audit.programs++;
+        schedule.audit.checked += proved.length;
+        summary.schedule.lean = next.kernel.digest;
+      } else {
+        summary.failures.push({id:"audit",reason:"Could not reproduce all bounds in Lean",failures:next.failures});
+        process.exitCode = 1;
+      }
+    }
   }
   for (const q of u?.questions ?? []) {
     const byKind = counts[q.kind] ??= {};

@@ -997,3 +997,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 925. [Count what crosses a region](2026-12-19-count-what-crosses-a-region.md) A bound can fall out of the decision table without a user-supplied counter invariant.
 926. [Take away the entire Payout contract](2026-12-19-take-away-the-entire-contract.md) Derive five requests and reach five in SQLite, then detect a reset without an owner invariant.
 927. [The twenty-fourth event](2026-12-19-the-twenty-fourth-event.md) Keep the sixth committed payment when a later suggestion cannot run.
+928. [Freeze the list before checking](2026-12-19-freeze-the-list-before-checking.md) Check all 92 finite command limits and account for one missing replay.
