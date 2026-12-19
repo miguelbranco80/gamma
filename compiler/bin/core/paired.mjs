@@ -5,9 +5,9 @@ import { createRunner,SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat,same } from "../model/load.mjs";
 import { prefix,publication,snapshot } from "./tickets.mjs";
 
-export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior}) {
+export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exclusiveRecovery}) {
   const image = ()=>snapshot(dbPath);
-  const store = new SqliteGammaStore({dbPath,bootId,nowMs});
+  const store = new SqliteGammaStore({dbPath,bootId,nowMs,exclusiveRecovery});
   const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];
   function observe(machine) {
     return { ...machine, step(...args) {

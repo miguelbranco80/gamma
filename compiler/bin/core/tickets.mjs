@@ -3,25 +3,37 @@
 import { DatabaseSync } from "node:sqlite";
 import { requireThat,same } from "../model/load.mjs";
 
-export function snapshot(file) {
+export function readOnly(file,read) {
   const db = new DatabaseSync(file,{readOnly:true});
   try {
     db.exec("BEGIN");
-    const [binding] = db.prepare("SELECT definition FROM local_binding").all();
-    const [task,worker,operation,reply,signature] = JSON.parse(binding.definition);
+    const result = read(db);
+    db.exec("COMMIT");
+    return result;
+  } finally { db.close(); }
+}
+
+export function localQueue(db) {
+  const [binding] = db.prepare("SELECT definition FROM local_binding").all();
+  const [task,worker,operation,reply,signature] = JSON.parse(binding.definition);
+  const tickets = db.prepare("SELECT * FROM local_calls ORDER BY seq").all().map(r=>({
+    route:[r.caller,r.attempt_id],wait:r.wait_tag,operation:r.operation,seq:r.seq,
+    subject:JSON.parse(r.subject_json),batch:r.batch,
+    ...(r.answer_json !== null && {answer:JSON.parse(r.answer_json)})
+  }));
+  return {binding:{task,worker,operation,reply,signature},tickets};
+}
+
+export function snapshot(file) {
+  return readOnly(file,db=>{
     const owners = db.prepare("SELECT id,machine_name,ver,is_terminal,state_json,context_json FROM envelopes "+
       "JOIN machine_owners ON id=instance_id ORDER BY id").all().map(r=>({
       id:r.id,machine:r.machine_name,version:r.ver,terminal:r.is_terminal === 1,
       state:JSON.parse(r.state_json),context:JSON.parse(r.context_json)
     }));
-    const tickets = db.prepare("SELECT * FROM local_calls ORDER BY seq").all().map(r=>({
-      route:[r.caller,r.attempt_id],wait:r.wait_tag,operation:r.operation,seq:r.seq,
-      subject:JSON.parse(r.subject_json),batch:r.batch,
-      ...(r.answer_json !== null && {answer:JSON.parse(r.answer_json)})
-    }));
-    db.exec("COMMIT");
-    return {binding:{task,worker,operation,reply,signature},owners,tickets};
-  } finally { db.close(); }
+    const {binding,tickets} = localQueue(db);
+    return {binding,owners,tickets};
+  });
 }
 
 const answered = row=>Object.hasOwn(row,"answer");

@@ -50,8 +50,8 @@ function pins(h,values) {
   return Object.fromEntries(pairs.filter(([,v])=>v !== undefined));
 }
 
-function caller(model,p,index,stats,route) {
-  const goal = route?.target ?? {id:"queue",quantifier:"some",cases:model.steps.flatMap(s=>
+function caller(model,p,index,stats,route,target) {
+  const goal = route?.target ?? target ?? {id:"queue",quantifier:"some",cases:model.steps.flatMap(s=>
     s.r.sends.filter(c=>c.kind === "local").map(c=>committed(s,"true",c.when)))};
   const id = JSON.stringify(["scope","request-"+index]);
   const key = p.key ? {[p.key]:id} : {};
@@ -82,7 +82,7 @@ function acceptedPath(step) {
   return and(step.observations.flatMap(o=>o.permit ? [o.permit] : []));
 }
 
-export async function exercise(task,worker,target,size=2,route,{accepted=false,plan}={}) {
+export async function exercise(task,worker,target,size=2,route,{accepted=false,plan,callerTarget,onCommit}={}) {
   const stats = {queries:0,inconclusive:0};
   const dir = mkdtempSync(join(tmpdir(),"gamma-prefix-"));
   const scope = "synthetic replies and permissive evidence callback";
@@ -91,12 +91,12 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
   try {
     requireThat(size === 1 || size === 2,"Expected one or two callers");
     const callers = plan ? plan.tasks.map(t=>caller(task.model,task.p,t.address,stats,t)) :
-      Array.from({length:size},(_,i)=>caller(task.model,task.p,i+1,stats));
+      Array.from({length:size},(_,i)=>caller(task.model,task.p,i+1,stats,undefined,callerTarget));
     const byAddress = n=>callers.find(c=>c.address === n);
     const scripts = new Map();
     let now = 0;
     const options = {task:task.p.machine,worker:worker.p.machine,dbPath:join(dir,"execution.db"),
-      nowMs:()=>now,verify:()=>true,
+      nowMs:()=>now,verify:()=>true,exclusiveRecovery:!!onCommit,
       execute(claim) {
         const script = scripts.get(claim.instanceId);
         requireThat(script && !script.used,"Concurrent sends in sequential scenario");
@@ -116,6 +116,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         log.paths.push({id,digest:path.digest,init});
         requireThat(runner.callers.create(id,init).accepted,"Rejected caller launch");
         recorder.commit(runner,id,now,{init});
+        if (onCommit) await onCommit(runner,{id,init,now});
       } else {
         const from = runner.callers.getState(id).state.tag;
         const script = {step};
@@ -129,6 +130,10 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
           requireThat(runner.callers.dispatch(id,event).accepted,"Caller input was rejected");
         }
         recorder.commit(runner,id,now);
+        if (onCommit) {
+          requireThat(script.used,"Committed input needs an adapter for this history");
+          await onCommit(runner,{claim:runner.claims.at(-1),reply:script.reply,now});
+        }
         log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
       requireThat(runner.callers.getState(id).state.tag === step.to,"Different caller path");
@@ -173,6 +178,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       checkpoints.push({...cut,tickets:assigned.length,headSeq:assigned[0]?.seq ?? null});
     }
     observe({init:args},before,true);
+    if (onCommit) await onCommit(runner,{batch,now});
     log.paths.push({id:batch,digest:path.digest});
     if (plan) await inputs(1);
     for (const [i,step] of path.steps.entries()) {
@@ -204,6 +210,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
         "Different worker reply or generation");
       observe({event,adapter:true},s.after,!!s.decisions[0].result.entered);
+      if (onCommit) await onCommit(runner,{batch,claim:s.claims[0],reply:script.reply,now});
       if (plan) await inputs(i+1);
     }
     const prior = runner.checkpoint();
