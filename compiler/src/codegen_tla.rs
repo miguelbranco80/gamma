@@ -15,6 +15,7 @@ mod relation;
 mod replies;
 pub(crate) mod reply_inputs;
 mod resources;
+pub(crate) use resources::inventory as resource_inventory;
 mod timers;
 mod values;
 pub(crate) mod views;

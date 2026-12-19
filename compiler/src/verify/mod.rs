@@ -52,8 +52,9 @@ pub(crate) fn core_plan(
         _ => return Err("expected a single policy file".into()),
     }
     let items = declared::terms(program.contract.as_ref());
+    let resources = codegen_tla::resource_inventory(module.program);
     Ok(format!(
-        r#"{{"plan":{plan},"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"plan":{plan},"resources":{resources},"items":{items},"policy":{policy_text},"offset":{base}}}"#
     ))
 }
 

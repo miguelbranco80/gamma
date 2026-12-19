@@ -100,6 +100,29 @@ pub(crate) struct Resources {
     pub slots: BTreeSet<String>,
 }
 
+// Share the type-level presence calculation with symbolic verification.
+// An unsupported conditional shape must not turn into an absent handle.
+pub(crate) fn inventory(p: &Program) -> String {
+    use crate::json::{string, strings};
+    let Some(schema) = p.state_versions.iter().find(|s| s.version == p.version) else {
+        return "null".into();
+    };
+    let linear = crate::projection::linear_types(p);
+    let mut errors = vec![];
+    let result = Resources::collect(p, schema, &linear, &mut errors);
+    if !errors.is_empty() {
+        return "null".into();
+    }
+    let list = |values: BTreeSet<String>| strings(&values.into_iter().collect::<Vec<_>>());
+    let optional = result.optional.into_iter()
+        .map(|(state, slots)| format!("{}:[{}]", string(&state), list(slots)))
+        .collect::<Vec<_>>();
+    format!(
+        r#"{{"types":[{}],"required":[{}],"optional":{{{}}}}}"#,
+        list(linear), list(result.required), optional.join(",")
+    )
+}
+
 impl Resources {
     pub(super) fn collect(
         p: &Program,

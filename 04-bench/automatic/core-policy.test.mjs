@@ -11,6 +11,10 @@ const payout = join(bench,"payout.gamma"), policy = join(bench,"payout.policy");
 test("the same checked AST supplies ordinary verification and the shared core", () => {
   const base = load(gamma,payout);
   const owner = load(gamma,payout,policy);
+  assert.deepEqual(base.graph.plan.resources,{
+    types:["BudgetCheckHandle","ComplianceCheckHandle"],required:[],
+    optional:{Checking:["budget","compliance"],Draining:["budget","compliance"]}
+  });
   assert.equal(base.graph.plan.digest,owner.graph.plan.digest);
   assert.equal(base.graph.plan.checkedEffects,owner.graph.plan.checkedEffects);
   assert.deepEqual(owner.declarations.filter(r=>r.origin === "program"),base.declarations);
