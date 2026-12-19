@@ -102,12 +102,13 @@ export function product(graph, observer = {}) {
     header += `(declare-const ${name} ${sort(type)})\n`;
     return name;
   }
-  const before = {}, initial = {};
+  const before = {}, initial = {}, registerTypes = {};
   const runtime = graph.world;
   for (const k of Object.keys(observer.registers ?? {}))
     requireThat(!Object.hasOwn(runtime.registers,k),"Observer overwrote a runtime register");
   for (const [k, reg] of Object.entries({ ...runtime.registers,...observer.registers })) {
     requireThat(k.startsWith("@"), "Observer field collides with a program field");
+    registerTypes[k] = reg.type;
     before[k] = fresh(reg.type);
     initial[k] = reg.initial ?? before[k];
   }
@@ -145,5 +146,5 @@ export function product(graph, observer = {}) {
     }
     return { ...edge, guard:and([enabled.get(edge.node),edge.guard]), pre, post: extend(r.to,post), observations };
   });
-  return { graph, header, shared:declarations, states, inputs, steps, enabled, before, registers: Object.keys(before) };
+  return { graph, header, shared:declarations, states, inputs, steps, enabled, before, registerTypes, registers: Object.keys(before) };
 }

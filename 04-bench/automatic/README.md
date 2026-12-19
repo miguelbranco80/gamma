@@ -6471,6 +6471,8 @@ The [sweep](core-sweep.mjs) enumerates tracked benchmark sources declaring a mac
 
 The [fixed inputs](core-cases.mjs) come from the [adoption criteria](../../03-designs/verification-core/adoption.md#first-cut-with-no-new-language-features). The [boundary test](core-domain.test.mjs) inspects validation and branch membership. The [proof test](core-proof.test.mjs) runs four spellings of six integer loops and four spellings of five kiln decisions. It also reruns exported queries, corrupts an invariant and removes a calculation.
 
+The [Horn search](../../compiler/bin/core/horn.mjs) asks for one relation per state. The [decoder tests](core-predicates.test.mjs) reject incomplete models, extra commands, free variables and sort errors. A relation returned this way is a proposed invariant.
+
 The [graph](../../compiler/bin/core/graph.mjs) keeps all reaction exits. A successful step must pass its known checks. At a calculation the proof allows extra prefixes, including ones on which earlier work could have failed. This makes proving safety harder. An abstract counterexample requires execution. A second pass [checks the invariant](../../compiler/bin/core/proof.mjs) on every edge before it can answer [any question](../../compiler/bin/core/questions.mjs). The queries for launch, initial commit, calculation and possible departure have separate results.
 
 An excluded departure says every successful reaction from this state stays in it. It says nothing about whether the state was reached. A possible departure is even weaker evidence for eventual progress. It could be available forever and never happen.
