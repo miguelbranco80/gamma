@@ -6,6 +6,7 @@ import { cell } from "./finite.mjs";
 
 export const key = ({pc,work,band,online,last})=>JSON.stringify([pc,work,band,online,last]);
 const idle = 0, pending = 1, reserved = 2, sent = 3, abandoned = 4;
+export const abandonedAt = (s,i)=>s.work[i] === abandoned;
 
 export function schedule(table,{ordered=false}={}) {
   const {shape,moves} = table;
@@ -103,7 +104,7 @@ export function schedule(table,{ordered=false}={}) {
       add(action,commit(s,choice));
     }
   }
-  return {table,cells,operations,labels,states,seen,starts,edges,count};
+  return {table,cells,operations,labels,states,seen,starts,edges,count,ordered};
 }
 
 export function describeState(g,index) {

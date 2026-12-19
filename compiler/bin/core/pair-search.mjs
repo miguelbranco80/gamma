@@ -75,6 +75,7 @@ function refusal(pair,error) {
 
 export async function exercise(task,worker,target,size=2,route) {
   const stats = {queries:0,inconclusive:0};
+  const tracking = !!route || !!worker.histories;
   const dir = mkdtempSync(join(tmpdir(),"gamma-prefix-"));
   const scope = "synthetic replies and permissive evidence callback";
   const log = {scope,size,stats,steps:[],paths:[],reopened:false};
@@ -125,13 +126,13 @@ export async function exercise(task,worker,target,size=2,route) {
       "Paired replay needs a sequence of handoffs and adapter replies");
     const path = sample(model,end,pins(model.graph.nodes[0].h,args),stats,route);
     const history = [], checkpoints = [];
-    function observe(input,image) {
+    function observe(input,image,entered) {
       const cut = snapshot(runner.store,batch);
       const issued = cut.commands.length-(checkpoints.at(-1)?.commands.length ?? 0);
-      history.push({input:{atMs:now,...input},state:cut.current.state.tag,issued});
+      history.push({input:{atMs:now,...input},state:cut.current.state.tag,issued,entered});
       checkpoints.push({...cut,tickets:prefix(image).assigned.length});
     }
-    if (route) observe({init:args},before);
+    if (tracking) observe({init:args},before,true);
     log.paths.push({id:batch,digest:path.digest});
     for (const [i,step] of path.steps.entries()) {
       if (!i) continue;
@@ -155,12 +156,12 @@ export async function exercise(task,worker,target,size=2,route) {
       log.steps.push(record);
       if (s.error) break;
       requireThat(s.decisions[0].result.nextState.tag === step.to,"Different worker path");
-      if (route) {
+      if (tracking) {
         const {event} = s.decisions[0];
         requireThat(event.kind === step.event && s.claims.length === 1 &&
           s.claims[0].attemptId === event.attemptId && s.claims[0].claimGen === event.claimGen,
           "Different worker reply or generation");
-        observe({event,adapter:true},s.after);
+        observe({event,adapter:true},s.after,!!s.decisions[0].result.entered);
       }
     }
     const prior = runner.checkpoint();
@@ -168,13 +169,13 @@ export async function exercise(task,worker,target,size=2,route) {
     runner = undefined;
     runner = paired({...options,bootId:"again",prior});
     const {published,waiting} = prefix(runner.checkpoint());
-    Object.assign(log,{reopened:true,published,waiting});
-    if (route) {
+    if (tracking) {
       const {tickets,...end} = checkpoints.at(-1);
       requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
       log.observed = {history,checkpoints,commands:end.commands,state:end.current.state,
         reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
     }
+    Object.assign(log,{reopened:true,published,waiting});
   } catch (e) {
     log.gap = e.message.slice(0,240);
   } finally {

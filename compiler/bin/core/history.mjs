@@ -1,0 +1,157 @@
+// Does the checked schedule contain this observed decision history?
+// Existential matching of the whole prefix, never a fresh search from
+// every individually plausible state. Unobserved actions stay implicit.
+import { requireThat,same } from "../model/load.mjs";
+import { observation } from "./replay.mjs";
+import { abandonedAt } from "./schedule.mjs";
+
+const issued = m=>m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
+const sorted = values=>values.toSorted();
+const active = cut=>cut.timers.find(t=>t.status === "Active");
+
+export function committedHistory(run) {
+  requireThat(run.reopened && run.checkpoints,"Need reopened runner checkpoints");
+  const history = run.history.filter(h=>!h.rolledBack);
+  const cuts = run.checkpoints;
+  if (run.followUp) {
+    const {inputs,trace,entered} = run.followUp;
+    for (const [i,s] of trace.entries()) {
+      const index = history.length;
+      requireThat(s.phase === "Step" && !s.deferred && !s.ignored && inputs[i].event.kind === s.event,
+        "Unsupported nested follow-up");
+      const issued = cuts[index].commands.length-cuts[index-1].commands.length;
+      history.push({input:{atMs:s.atMs,...inputs[i]},entered:entered[i],issued,state:s.state,automatic:true});
+    }
+  }
+  requireThat(history.length === cuts.length,"Unaccounted committed decision");
+  return history;
+}
+
+export function reading(unit,g,history,cut) {
+  const {input,issued:n,entered} = history.at(-1);
+  const {commands,pending,current,tickets} = cut;
+  const {state} = current;
+  const observed = {result:"committed",history,state,commands,pending};
+  const holds = term=>observation(unit.p,{term},observed).holds;
+  const counts = {};
+  for (const [op,max] of Object.entries(g.table.shape.counts))
+    counts[op] = Math.min(commands.filter(c=>c.kind === op).length,max+1);
+  const triggers = [],responses = [],marks = [];
+  const added = commands.slice(commands.length-n);
+  for (const q of unit.qs) {
+    if (q.kind === "liveness" && g.table.shape.temporal.some(x=>x.id === q.id)) {
+      if (holds(q.term[1])) triggers.push(q.id);
+      if (holds(q.term[2])) responses.push(q.id);
+    }
+    if (q.unsupported || q.cases.some(c=>c.good === null)) continue;
+    if (q.kind === "invariant") marks.push(["bad/"+q.id,!holds(q.term)]);
+    if (q.kind === "witness") marks.push(["witness/"+q.id,holds(q.term)]);
+    if (q.kind === "before" || q.kind === "window") {
+      const first = commands.find(c=>c.kind === q.operation);
+      const sent = added.some(c=>c.kind === q.operation);
+      const bad = sent && (q.kind === "before" ? input.atMs >= first.safeUntilMs :
+        added.includes(first) && first.safeUntilMs !== input.atMs+q.windowMs);
+      marks.push(["bad/"+q.id,bad]);
+    }
+  }
+  return {event:input.event?.kind ?? null,entered,added,marks,
+    tag:state.tag,terminal:unit.p.machine.terminalTags.has(state.tag),armed:!!active(cut),
+    tickets,calls:sorted(pending),counts,triggers,responses};
+}
+
+export function difference(x,g,row) {
+  const m = g.table.moves[row-1], c = g.cells[m.to];
+  if (m.event !== x.event) return "event";
+  if (x.entered !== undefined && m.entered !== x.entered) return "entry";
+  if (c.tag !== x.tag || c.terminal !== x.terminal) return "state";
+  if (c.armed !== x.armed) return "active timer";
+  if (c.tickets !== x.tickets) return "outstanding tickets";
+  if (!same(x.calls,sorted(c.calls))) return "live requests";
+  if (!same(x.counts,c.counts)) return "issue count";
+  if (!same(x.added.map(c=>c.kind),issued(m))) return "command order";
+  if (!same(x.triggers,c.triggers)) return "trigger";
+  if (!same(x.responses,c.responses)) return "response";
+  for (const [key,value] of x.marks) if (m.marks.includes(key) !== value) return key;
+}
+
+// Track actual attempt IDs through slot reuse. Several model vertices
+// can fit the same observations. Keep all survivors until the next cut.
+function assign(g,state,x,cut,prior,retired) {
+  const ids = x.entered ? g.operations.map(()=>null) : prior.slice();
+  if (retired >= 0 && !x.entered) ids[retired] = null;
+  for (const cmd of x.added) {
+    const slot = g.operations.findIndex((op,i)=>op === cmd.kind && ids[i] === null);
+    if (slot === -1) return;
+    ids[slot] = cmd.attemptId;
+  }
+  if (!same(sorted(ids.filter(id=>id !== null)),sorted(cut.pendingIds)) ||
+    !state.work.every((w,i)=>Boolean(w) === (ids[i] !== null))) return;
+  return ids;
+}
+
+export function matchHistory(unit,g,run) {
+  const history = committedHistory(run);
+  if (!history.length) return {status:"empty",decisions:0};
+  let positions = [];
+  let checked = 0;
+  for (const [n,h] of history.entries()) {
+    const {input} = h, event = input.event;
+    const cut = run.checkpoints[n], prev = run.checkpoints[n-1];
+    const x = reading(unit,g,history.slice(0,n+1),cut);
+    const next = new Map(), rejected = new Set();
+    const fail = reason=>({status:"mismatch",decision:n+1,event:x.event,reason});
+    if (h.state !== x.tag || !n && !input.init || n && !event) return fail("inconsistent step");
+    if (prev && (cut.current.version !== prev.current.version+1 ||
+      !same(cut.commands.slice(0,prev.commands.length),prev.commands))) return fail("changed committed prefix");
+    if ((prev?.commands.length ?? 0)+h.issued !== cut.commands.length) return fail("issue delta");
+    if (g.ordered && prev && input.atMs < history[n-1].input.atMs) return fail("clock regression");
+    const timer = prev && active(prev);
+    const current = active(cut);
+    if (cut.timers.filter(t=>t.status === "Active").length > 1) return fail("extra timer");
+    if (timer) {
+      const retained = cut.timers.find(t=>t.timerId === timer.timerId);
+      const status = event.timerId ? "Fired" : x.entered ? "Cancelled" : "Active";
+      if (!same({...timer,status},retained)) return fail("wrong alarm retirement");
+    }
+    if (x.entered && current) {
+      const plan = g.table.shape.timers.find(t=>t.state === x.tag);
+      if (!plan || current.due !== input.atMs+plan.delayMs || current.name !== plan.event)
+        return fail("wrong scheduled alarm");
+    }
+    const band = !timer || input.atMs < timer.due ? 0 : input.atMs === timer.due ? 1 : 2;
+    if (event?.timerId && (!timer || timer.timerId !== event.timerId || timer.name !== event.kind ||
+      timer.due !== event.payload.at || !band)) return fail("wrong alarm identity or deadline");
+    function consider(vertex,p,retired) {
+      const s = g.states[vertex], row = s.last[0];
+      const gap = difference(x,g,row);
+      if (gap) { rejected.add(gap); return; }
+      const ids = assign(g,s,x,cut,p?.ids,retired);
+      if (!ids) { rejected.add("attempt retirement"); return; }
+      next.set([vertex,...ids].join("/"),{vertex,ids,rows:[...(p?.rows ?? []),row]});
+    }
+    if (!n) for (const v of g.starts) consider(v);
+    else for (const p of positions) {
+      const slot = event.attemptId ? p.ids.indexOf(event.attemptId) : -1;
+      if (event.attemptId && slot < 0) { rejected.add("unmatched attempt"); continue; }
+      const action = slot >= 0 ? "Settle("+(slot+1)+")" : event.timerId ? "Alarm" : "Caller";
+      const recovery = !input.adapter && event.kind.endsWith("::UncertainCrash");
+      const queue = [p.vertex], seen = new Set(queue);
+      for (const at of queue) {
+        const s = g.states[at];
+        if (++checked > 100000) return {status:"open",decision:n+1,reason:"matching budget"};
+        for (const e of g.edges[at]) {
+          if (e.action === action) {
+            if (s.band === band && g.table.moves[g.states[e.to].last[0]-1].event === event.kind &&
+              (!recovery || abandonedAt(s,slot))) consider(e.to,p,slot);
+            continue;
+          }
+          if (/^(Alarm|Caller|Settle|Next)/.test(e.action) || e.action === "Crash" && !recovery) continue;
+          if (!seen.has(e.to)) { seen.add(e.to); queue.push(e.to); }
+        }
+      }
+    }
+    if (!next.size) return fail([...rejected].join(", ") || "no compatible scheduler transition");
+    positions = [...next.values()];
+  }
+  return {status:"matched",decisions:history.length,rows:positions[0].rows,compatible:positions.length,checked};
+}

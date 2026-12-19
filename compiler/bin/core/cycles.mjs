@@ -6,36 +6,17 @@ import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { exercise } from "./pair-search.mjs";
-import { budget,observation,replay } from "./replay.mjs";
+import { budget,replay } from "./replay.mjs";
+import { difference,reading,matchHistory } from "./history.mjs";
 import { agrees,target,turns } from "./routes.mjs";
 
 export function compareCuts(unit,g,guide,run) {
   requireThat(agrees(guide,run) && guide.length === run.checkpoints?.length &&
     !run.followUp,"Different committed history");
-  const live = new Map(unit.qs.filter(q=>q.kind === "liveness").map(q=>[q.id,q.term]));
   for (const [i,d] of guide.entries()) {
-    const row = g.table.moves[d.row-1];
-    const c = g.cells[row.to];
-    const cut = run.checkpoints[i];
-    const state = cut.current.state;
-    const observed = {result:"committed",history:run.history.slice(0,i+1),state,
-      commands:cut.commands,pending:cut.pending};
-    const check = (ok,name)=>requireThat(ok,"Different "+name+" at decision "+(i+1));
-    check(state.tag === c.tag && c.terminal === unit.p.machine.terminalTags.has(state.tag),"state");
-    check(same(c.calls.toSorted(),cut.pending.toSorted()),"live requests");
-    check(c.tickets === cut.tickets,"outstanding tickets");
-    check(c.armed === cut.timers.some(t=>t.status === "Active"),"active timer");
-    for (const [op,n] of Object.entries(c.counts)) {
-      const count = cut.commands.filter(cmd=>cmd.kind === op).length;
-      check(Math.min(count,g.table.shape.counts[op]+1) === n,"issue count for "+op);
-    }
-    for (const {id} of g.table.shape.temporal) {
-      const [op,left,right] = live.get(id);
-      check(op === "leads","response formula");
-      const test = term=>observation(unit.p,{term},observed).holds;
-      check(test(left) === c.triggers.includes(id),"trigger for "+id);
-      check(test(right) === c.responses.includes(id),"response for "+id);
-    }
+    const x = reading(unit,g,run.history.slice(0,i+1),run.checkpoints[i]);
+    const gap = difference(x,g,d.row);
+    requireThat(!gap,"Different "+gap+" at decision "+(i+1));
   }
 }
 
@@ -56,6 +37,23 @@ async function attempt(unit,peer,g,guide,filter) {
   const result = await replay(unit.p,unit.model,goal,accept,{...budget,...route,cuts:true});
   requireThat(result.observed,difference || result.gaps.join(", ") || "No sampled execution");
   return result;
+}
+
+// A model may choose an infeasible observation of a perfectly real
+// decision. Keep the original result unresolved and independently check
+// where an execution of the same events differs on the full graph.
+async function nearby(unit,g,guide) {
+  if (unit.report.role !== "standalone") return;
+  const result = await replay(unit.p,unit.model,target(unit.model,guide),run=>agrees(guide,run),
+    {...budget,guide,cuts:true});
+  const run = result.observed;
+  if (!run) return;
+  for (const [i,d] of guide.entries()) {
+    const x = reading(unit,g,run.history.slice(0,i+1),run.checkpoints[i]);
+    const gap = difference(x,g,d.row);
+    if (gap) return {...result,divergence:{decision:i+1,field:gap,atMs:run.history[i].input.atMs}};
+  }
+  if (run.followUp) return {...result,divergence:{decision:guide.length+1,field:"additional commit"}};
 }
 
 // Several independent claims may fail on the same loop. Keep one
@@ -90,8 +88,11 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
     try { evidence = await attempt(unit,peer,g,guide,filter); }
     catch (e) {
       Object.assign(row,{status:"unresolved",reason:e.message.slice(0,240)});
-      continue;
+      evidence = await nearby(unit,g,guide);
+      if (!evidence) continue;
+      row.divergence = evidence.divergence;
     }
+    row.correspondence = matchHistory(unit,g,evidence.observed);
     const {history,state,reboots,wake,reopenedWake} = evidence.observed;
     if (idle) {
       row.wake = {initial:wake,afterReopen:reopenedWake};
@@ -99,7 +100,8 @@ export async function cycles(unit,peer,g,results,out,{count=3,limit=8}={}) {
         !unit.p.machine.terminalTags.has(state.tag) &&
         !evidence.observed.pending.length && !evidence.observed.timers.some(t=>t.status === "Active");
     }
-    Object.assign(row,{status:idle ? "prefix" : "replayed",scope:"committed decisions with synthetic replies",
+    Object.assign(row,{status:row.divergence ? "diverged" : idle ? "prefix" : "replayed",
+      scope:"committed decisions with synthetic replies",
       decisions:history.length,elapsedMs:history.at(-1).input.atMs-history[0].input.atMs,
       state:state.tag,waiting:evidence.waiting?.length,reboots:reboots?.length ?? 0,
       adapterUncertainty:history.filter(h=>h.input.adapter && h.input.event.kind.endsWith("::UncertainCrash")).length});

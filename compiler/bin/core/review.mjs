@@ -30,6 +30,17 @@ function requirements(units,names) {
   return [...explicit].map(name=>resolve(units,name));
 }
 
+export function correspondenceFailures(model,prefix="") {
+  const failures = [];
+  function check(id,record) {
+    if (record && !["matched","empty"].includes(record.status))
+      failures.push({id:prefix+"model/"+id,reason:record.reason+" at decision "+record.decision});
+  }
+  for (const h of model?.histories ?? []) check("run-"+h.trace,h);
+  for (const c of model?.cycles ?? []) check("cycle-"+c.index,c.correspondence);
+  return failures;
+}
+
 function gate(units,names) {
   const failures = [];
   const selected = requirements(units,names);
@@ -51,6 +62,7 @@ function gate(units,names) {
   }
   for (const [i,{report:r}] of units.entries()) {
     const prefix = i ? "peer/" : "";
+    failures.push(...correspondenceFailures(r.temporal,prefix));
     if (selected.length && !complete(r))
       failures.push({id:prefix+"source",reason:"Incomplete correspondence with source"});
     const start = r.questions.find(q=>q.id === "start");
@@ -97,6 +109,7 @@ export async function review(compiler,file,options={}) {
     stage = "binding";
     for (const u of units) await bind(compiler,u);
     stage = "replay";
+    if (options.temporal) units[0].histories = [];
     if (peer) {
       const byRole = Object.fromEntries(units.map(u=>[u.report.role,u]));
       await demonstratePair(byRole.task,byRole.worker,byRole.worker.out);

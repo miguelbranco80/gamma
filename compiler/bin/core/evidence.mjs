@@ -62,6 +62,7 @@ function record(unit,out,result) {
   const trace = keep(unit.report,out,result,{kind:"runner",events,counts,state:r.state?.tag,
     result:r.result,error:r.error,rule:r.rule?.name,reopened:r.reopened,reboots:r.reboots.length,
     followUp:r.followUp?.state.tag});
+  if (unit.histories) unit.histories.push({trace,run:r});
   for (const [i,q] of unit.qs.entries()) {
     const row = unit.report.questions[i];
     if (q.unsupported || q.kind === "evaluation" && r.result !== "failed") continue;
@@ -101,7 +102,7 @@ export async function demonstrate(unit,out,required=new Set()) {
     // budget. An explicit requirement uses the full replay budget.
     const extra = !required.has(q.id) && (issue(q) || q.kind === "exit");
     const limits = extra ? {...budget,steps:10,queries:2} : budget;
-    const result = await replay(p,model,q,r=>!!observed(unit,q,r),limits);
+    const result = await replay(p,model,q,r=>!!observed(unit,q,r),unit.histories ? {...limits,cuts:true} : limits);
     row.search = {limits,stats:result.stats,gaps:result.gaps,query:result.query};
     if (result.observed) record(unit,out,result);
   }
@@ -139,6 +140,7 @@ export async function demonstratePair(task,worker,out) {
       events:run.steps.map(s=>s.event),published:run.published,waiting:run.waiting?.length,
       error:run.steps.at(-1)?.error,refused:run.steps.at(-1)?.refusal?.name,reopened:run.reopened,gap:run.gap});
     if (!run.reopened) continue;
+    if (worker.histories) worker.histories.push({trace,run:run.observed});
     for (const unit of [worker,task]) {
       const {role,questions} = unit.report;
       for (const row of questions) {

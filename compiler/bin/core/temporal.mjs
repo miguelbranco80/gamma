@@ -11,6 +11,7 @@ import { response } from "./fair.mjs";
 import { races } from "./races.mjs";
 import { cycles } from "./cycles.mjs";
 import { propose,refinement } from "./separate.mjs";
+import { matchHistory } from "./history.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
 import { compareGraph,counterexample } from "./tlc-graph.mjs";
@@ -111,6 +112,7 @@ export async function temporal(unit,parent,{ordered=false,peer}={}) {
       "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
-    ...report,prior,races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,report.results,out)
+    ...report,prior,histories:(unit.histories ?? []).map(({trace,run})=>({trace,...matchHistory(unit,graph,run)})),
+    races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,report.results,out)
   };
 }

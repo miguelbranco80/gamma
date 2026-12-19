@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
+import { finite } from "../../compiler/bin/core/finite.mjs";
+import { matchHistory } from "../../compiler/bin/core/history.mjs";
+import { correspondenceFailures,review } from "../../compiler/bin/core/review.mjs";
+import { schedule } from "../../compiler/bin/core/schedule.mjs";
 import { target } from "../../compiler/bin/core/routes.mjs";
 import { replay,budget } from "../../compiler/bin/core/replay.mjs";
 import { gamma } from "./choice-cases.mjs";
@@ -34,4 +38,58 @@ test("three distinct immediate expirations each commit once in the correct pump"
   assert.equal(run.state.tag,"Requesting");
   assert.equal(run.followUp.state.tag,"Waiting");
   assert.deepEqual(run.reopenedWake,{kind:"DueAt",timerName:"TryAgain",dueAtMs:28});
+});
+
+test("a history must map to a single compatible schedule including its automatic follow-up",async()=>{
+  const {u,run} = await orders();
+  const {table} = await finite(u);
+  const g = schedule(table,{ordered:true});
+  const ok = matchHistory(u,g,run);
+  assert.equal(ok.status,"matched");
+  assert.equal(ok.decisions,9);
+  assert.equal(ok.rows.length,9);
+  assert.deepEqual(correspondenceFailures({histories:[ok]}),[]);
+  function reject(graph,changed,i) {
+    const outcome = matchHistory(u,graph,changed);
+    assert.equal(outcome.status,"mismatch");
+    assert.equal(outcome.decision,i);
+    const failures = correspondenceFailures({histories:[{trace:3,...outcome}]});
+    assert.equal(failures[0].id,"model/run-3");
+    assert.match(failures[0].reason,new RegExp("decision "+i+"$"));
+    assert.equal(correspondenceFailures({cycles:[{index:4,correspondence:outcome}]})[0].id,"model/cycle-4");
+  }
+  for (const [i,mutate] of [
+    [3,r=>r.checkpoints[2].timers[0].due++],
+    [3,r=>r.checkpoints[2].current.version++],
+    [4,r=>r.history[3].input.event.timerId++],
+    [4,r=>r.checkpoints[3].pendingIds[0] = 1],
+    [5,r=>r.history[4].input.event.attemptId = 1],
+    [9,r=>r.followUp.inputs[0].event.attemptId = 2]
+  ]) {
+    const altered = structuredClone(run);
+    mutate(altered);
+    reject(g,altered,i);
+  }
+  const noClock = structuredClone(g);
+  noClock.edges = noClock.edges.map(es=>es.filter(e=>e.action !== "Tick"));
+  reject(noClock,run,4);
+  const noLate = structuredClone(g);
+  const issue = noLate.table.moves[ok.rows[3]-1];
+  assert.ok(issue.marks.some(k=>k.startsWith("bad/issue/")));
+  issue.marks = issue.marks.filter(k=>!k.startsWith("bad/issue/"));
+  reject(noLate,run,4);
+});
+
+test("loop search keeps the original disagreement and reports the alternative history",async()=>{
+  for (const [name,decision,atMs] of [["browse",4,16],["ticket",7,12]]) {
+    const file = join(import.meta.dirname,"handoff",name+".gamma");
+    const report = await review(gamma,file,{temporal:true,monotone:true,required:["model/termination"]});
+    assert.equal(report.status,"unverified");
+    const [cycle] = report.subjects[0].temporal.cycles;
+    assert.equal(cycle.status,"diverged");
+    assert.deepEqual(cycle.divergence,{field:"bad/issue/BoxOffice.hold/before",decision,atMs});
+    assert.equal(cycle.correspondence.status,"matched");
+    assert.equal(cycle.correspondence.decisions,cycle.decisions+1);
+    assert.ok(report.failures.some(f=>f.id === "model/termination" && f.reason === "counterexample"));
+  }
 });

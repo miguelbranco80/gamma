@@ -113,8 +113,12 @@ function summary(report,out) {
           lines.push("        Loop in "+loop[0].state+" · "+steps.slice(0,8).join(" → ")+(steps.length>8 ? " …" : ""));
         }
       }
+      const histories = u.temporal.histories.filter(h=>h.status === "matched");
+      if (histories.length) lines.push("      Matched "+histories.length+" SQLite histories · "+
+        histories.reduce((n,h)=>n+h.decisions,0)+" observed commits");
       for (const c of u.temporal.cycles) {
-        const note = c.status === "prefix" ? c.state+" · "+(c.blocked ?
+        const note = c.divergence ? "differs at decision "+c.divergence.decision+" · "+c.divergence.field :
+          c.status === "prefix" ? c.state+" · "+(c.blocked ?
           "blocked before and after reopen" : "reached prefix only") : c.status === "replayed" ?
           c.count+" turns · "+c.decisions+" commits · "+c.elapsedMs+"ms · "+c.state+
           (c.waiting === undefined ? "" : " · "+c.waiting+" waiting")+
