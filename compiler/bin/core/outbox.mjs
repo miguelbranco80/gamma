@@ -28,14 +28,20 @@ const watch = `
       VALUES (OLD.instance_id, OLD.attempt_id, OLD.claim_gen, 'Deleted');
   END;`;
 
-export function outboxJournal() {
+export function outboxJournal({shared=false}={}) {
   const entries = [], actions = [];
-  let db,cursor,read,revision,boots = 0;
+  let db,cursor,read,revision,all,boots = 0;
   function mark(instanceId,type,rows,atMs) {
     requireThat(db && !db.isTransaction,"Worker action outside a committed revision");
     const {after} = revision.get(instanceId);
     const requests = rows.map(({attemptId,claimGen})=>({attemptId,claimGen}));
-    actions.push({instanceId,type,after,requests,...(atMs !== undefined && {atMs})});
+    const entry = {instanceId,type,after,requests,...(atMs !== undefined && {atMs})};
+    if (shared) {
+      // Own revision alone cannot say whether another caller has arrived.
+      entry.order = actions.length;
+      entry.revisions = all.all().map(r=>[r.id,r.ver]);
+    }
+    actions.push(entry);
     return after;
   }
   // Drain before a call, before an observation and before each close.
@@ -63,6 +69,7 @@ export function outboxJournal() {
       read = db.prepare("SELECT rowid AS seq, * FROM changes_outbox WHERE rowid > ? ORDER BY rowid");
       cursor = 0;
       revision = db.prepare("SELECT ver AS after FROM envelopes WHERE id=?");
+      if (shared) all = db.prepare("SELECT id,ver FROM envelopes ORDER BY id");
       if (boots++) for (const {id} of db.prepare("SELECT id FROM envelopes ORDER BY id").all())
         mark(id,"Restart",[]);
     },
@@ -74,7 +81,7 @@ export function outboxJournal() {
       const after = mark(instanceId,"Handoff",[{attemptId,claimGen}],atMs);
       entries.push({instanceId,attemptId,claimGen,status:"Invoked",after});
     },
-    detach() { drain(); db = read = revision = undefined; },
+    detach() { drain(); db = read = revision = all = undefined; },
     forInstance(id) {
       drain();
       const own = e=>e.instanceId === id;

@@ -132,7 +132,19 @@ test("an immediate second request reuses the caller address and goes to the back
   assert.equal(match.status,"matched",match.reason);
   assert.equal(match.decisions,match.commits.length+2);
   assert.equal(matchLinked(a,b,g,JSON.parse(JSON.stringify(run))).status,"matched");
+  const actions = [run.observed,...run.callers].flatMap(r=>r.transport.work);
+  assert.equal(match.work.length,actions.length);
+  assert.deepEqual(actions.map(a=>a.order).sort((a,b)=>a-b),actions.map((_,i)=>i));
   const changes = [
+    r=>r.callers[0].transport.work[0].order++,
+    r=>r.callers[1].transport.id=r.callers[0].id,
+    r=>{
+      const [a,b] = r.observed.transport.work;
+      [a.order,b.order] = [b.order,a.order];
+    },
+    r=>r.observed.transport.work[0].revisions.pop(),
+    r=>r.observed.transport.work[1].revisions[0][1]++,
+    r=>r.observed.transport.work[1].revisions.push(r.observed.transport.work[1].revisions[0]),
     r=>r.queue[2].tickets.reverse(),
     r=>r.observed.checkpoints[2].headSeq++,
     r=>r.observed.history[0].input.init.head.posting += "!",
@@ -251,6 +263,22 @@ test("repeat three turns with a late admission and with one caller already answe
     assert.equal(row.correspondence.status,"matched");
     const run = JSON.parse(readFileSync(join(dir,row.file)));
     assert.ok(run.reopened);
+    if (late) {
+      // Allow the first watch claim only before caller two starts.
+      // Both endpoint histories still fit separately. The shared log
+      // requires the claim after that caller has already joined.
+      const name = g.labels.find(l=>l?.actor === 0 && l.action === "Claim").name;
+      let removed = 0;
+      const edges = g.edges.map((es,i)=>{
+        const s = g.states[i], w = g.writer.g.states[s.worker-1];
+        if (!s.tasks[1] || !w || g.writer.g.table.moves[w.last[0]-1]?.event !== "Storage.write::Submitted") return es;
+        const keep = es.filter(e=>e.action !== name);
+        removed += es.length-keep.length;
+        return keep;
+      });
+      assert.ok(removed);
+      assert.match(matchLinked(a,b,{...g,edges},run).reason,/No joint transition for recorded Claim/);
+    }
     const watch = b.report.questions.find(q=>q.id === "ticket/Storage.watch/repeat");
     const latest = watch.executions.at(-1);
     assert.deepEqual([latest.trace,latest.decision,latest.event],

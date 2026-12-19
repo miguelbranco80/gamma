@@ -126,20 +126,25 @@ function assign(g,state,x,cut,prior,retired) {
   return ids;
 }
 
-// Only movement of the clock is invisible. A scheduler must account
-// for all reservations, adapter entries and restarts in the order seen.
-function *destinations(g,start,stats,action,band) {
-  const queue = [start], seen = new Set(queue);
-  for (const at of queue) {
+// Match observed actions while allowing the finite clock to move.
+// The product graph gives its clock actions participant-specific names.
+export function *visible(g,starts,stats,decode=a=>a) {
+  const queue = new Map(starts);
+  for (const [from,path] of queue) {
     if (++stats.checked > 100000) { stats.open = true; return; }
-    const s = g.states[at];
-    for (const e of g.edges[at]) {
-      if (e.action === action && (band === undefined || band === s.band)) yield {s,to:e.to};
-      if (["Tick","Regress"].includes(e.action) && !seen.has(e.to)) {
-        seen.add(e.to);
-        queue.push(e.to);
-      }
+    for (const edge of g.edges[from]) {
+      const kind = decode(edge.action);
+      if (kind === "Tick" || kind === "Regress") {
+        if (!queue.has(edge.to)) queue.set(edge.to,path);
+      } else yield {from,path,edge};
     }
+  }
+}
+
+function *destinations(g,start,stats,action,band) {
+  for (const {from,edge} of visible(g,[[start,null]],stats)) {
+    const s = g.states[from];
+    if (edge.action === action && (band === undefined || band === s.band)) yield {s,to:edge.to};
   }
 }
 
@@ -152,7 +157,7 @@ function advanceWork(g,positions,item,timer,stats) {
   const {type,requests,after,atMs} = item;
   const actions = type === "Restart" ? ["Crash","Reopen"] : [type];
   for (const label of actions) {
-    const next = new Map();
+    const next = new Map(), band = observedBand(timer,atMs);
     for (const p of positions) {
       let action = label;
       if (label === "Claim") {
@@ -163,8 +168,8 @@ function advanceWork(g,positions,item,timer,stats) {
         if (slot < 0) continue;
         action += "("+(slot+1)+")";
       }
-      for (const {to} of destinations(g,p.vertex,stats,action,observedBand(timer,atMs)))
-        next.set([to,...p.ids].join("/"),{...p,vertex:to,work:[...p.work,{after,action}]});
+      for (const {to} of destinations(g,p.vertex,stats,action,band))
+        next.set([to,...p.ids].join("/"),{...p,vertex:to,work:[...p.work,{after,action,...(band !== undefined && {band})}]});
     }
     positions = [...next.values()];
   }

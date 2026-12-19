@@ -3,7 +3,7 @@
 // These paired runs use one assignment, no host crash during a
 // pump and at most one decision per external settlement.
 import { option,requireThat,same } from "../model/load.mjs";
-import { matchHistory } from "./history.mjs";
+import { matchHistory,visible } from "./history.mjs";
 
 const waiting = t=>!Object.hasOwn(t,"answer");
 const pending = tickets=>tickets.filter(waiting);
@@ -19,34 +19,66 @@ function checkReceipt(cut,head) {
     same(resumed.delivered,record.answer),"Inconsistent receipt at publication");
 }
 
-function rows(unit,endpoint,run) {
+function rows(unit,endpoint,run,actor,work) {
   const result = matchHistory(unit,endpoint.g,run);
   requireThat(result.status === "matched",result.reason ?? "No endpoint history");
+  const recorded = run.transport.work;
+  const owner = actor ? run.id : run.history[0].input.init.batch;
+  requireThat(owner === run.transport.id,"Different participant for the worker actions");
+  requireThat(result.work.length === recorded.length,"Unexpected restart inside a paired pump");
+  for (const [i,step] of result.work.entries()) {
+    const {order,revisions} = recorded[i];
+    requireThat(Number.isSafeInteger(order) && order > (recorded[i-1]?.order ?? -1),
+      "Endpoint and shared action order disagree");
+    work.push({order,revisions,actor,...step});
+  }
   return result.rows;
 }
 
 export function matchLinked(task,worker,g,run) {
-  let cut = 0, decisions = 0, checked = 0, publications = 0, rollbacks = 0;
+  let cut = 0, decisions = 0, publications = 0, rollbacks = 0;
+  const stats = {checked:0};
   let positions = new Map([...g.starts].map(v=>[v,[]]));
-  // Only unobserved transport and clock actions can intervene. Every
-  // publication must be represented by exactly one edge taking both
-  // the worker and caller decisions, including an immediate next call.
+  const labels = new Map(g.labels.slice(1).map(l=>[l.name,l]));
+  const actors = new Map(), versions = new Map(), work = [];
+  let cursor = 0;
+  function move(test,commit,reason) {
+    const next = new Map();
+    for (const {from,path,edge:e} of visible(g,positions,stats,name=>labels.get(name)?.action)) {
+      if (!e.decline && test(e,from)) next.set(e.to,commit ? [...path,{from,action:e.action,to:e.to}] : path);
+    }
+    requireThat(!stats.open,"Joint history budget exceeded");
+    requireThat(next.size,reason);
+    positions = next;
+  }
+  function increment(actor) {
+    const id = actors.get(actor);
+    requireThat(id !== undefined,"Unknown participant");
+    versions.set(id,(versions.get(id) ?? 0)+1);
+  }
+
+  // A worker commit and the associated caller resumption are one
+  // publication. No adapter may see just one of these two revisions.
   function advance(task,row,resume) {
     const ok = e=>task === e.task && row === e.row && resume === e.resume;
-    const next = new Map();
-    for (const [v,path] of positions) {
-      requireThat(++checked <= 100000,"Joint history budget exceeded");
-      for (const e of g.edges[v]) {
-        if (e.decline || ["Next","Crash","Reopen"].includes(e.action)) continue;
-        if (!e.row) {
-          if (!positions.has(e.to)) positions.set(e.to,path);
-        } else if (ok(e) || e.alternatives?.some(ok))
-          next.set(e.to,[...path,{from:v,action:e.action,to:e.to}]);
-      }
-    }
+    move(e=>e.row && (ok(e) || e.alternatives?.some(ok)),true,"No joint transition for the observed decisions");
     decisions += resume ? 2 : 1;
-    requireThat(next.size,"No joint transition for the observed decisions");
-    positions = next;
+    increment(resume ? 0 : task ?? 0);
+    if (resume) increment(task);
+    while (cursor < work.length) {
+      const {actor,action,after,revisions,band} = work[cursor];
+      if (revisions.length !== versions.size || revisions.some(([id,v])=>versions.get(id) !== v)) break;
+      requireThat(versions.get(actors.get(actor)) === after,"Different participant revision");
+      move((e,from)=>{
+        const label = labels.get(e.action);
+        if (e.row || label?.actor !== actor || label.action !== action) return false;
+        const s = g.states[from];
+        const at = actor ? s.tasks[actor-1] : s.worker;
+        const endpoint = actor ? g.task : g.writer;
+        return band === undefined || endpoint.g.states[at-1]?.band === band;
+      },false,"No joint transition for recorded "+action);
+      cursor++;
+    }
   }
 
   try {
@@ -58,7 +90,16 @@ export function matchLinked(task,worker,g,run) {
     const addresses = run.addresses ?? ids.map((_,i)=>i+1);
     requireThat(new Set(ids).size === ids.length && addresses.length === ids.length &&
       new Set(addresses).size === ids.length && addresses.every(n=>n === 1 || n === 2),"Invalid caller addresses");
-    const tasks = callers.map(r=>rows(task,g.task,r)), batch = rows(worker,g.writer,observed);
+    actors.set(0,observed.transport.id);
+    for (const [i,id] of ids.entries()) actors.set(addresses[i],id);
+    requireThat(new Set(actors.values()).size === actors.size,"Duplicate participant");
+    const tasks = callers.map((r,i)=>rows(task,g.task,r,addresses[i],work));
+    const batch = rows(worker,g.writer,observed,0,work);
+    work.sort((a,b)=>a.order-b.order);
+    for (const [i,s] of work.entries()) {
+      requireThat(s.order === i && Array.isArray(s.revisions) &&
+        new Set(s.revisions.map(([id])=>id)).size === s.revisions.length,"Incomplete shared worker order");
+    }
     let admitted = 0, w = 0, lastTime;
     function sample(input) {
       if (g.task.g.ordered && lastTime !== undefined)
@@ -137,7 +178,9 @@ export function matchLinked(task,worker,g,run) {
     requireThat(w === batch.length && tasks.every((r,i)=>r.length === offsets[i]) &&
       run.published === publications && rollbacks === run.steps.filter(s=>s.rolledBack).length &&
       same(run.waiting,pending(queue.at(-1).tickets).map(t=>t.route[0])),"Incomplete published prefix");
-    return {status:"matched",decisions,cuts:cut,publications,rollbacks,checked,commits:positions.values().next().value};
+    requireThat(cursor === work.length,"Unmatched shared worker revisions");
+    return {status:"matched",decisions,cuts:cut,publications,rollbacks,checked:stats.checked,
+      work:work.map(({actor,after,action})=>({actor,after,action})),commits:positions.values().next().value};
   } catch (e) {
     return {status:"mismatch",cut,decisions,reason:e.message};
   }

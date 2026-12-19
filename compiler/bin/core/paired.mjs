@@ -9,7 +9,7 @@ import { prefix,publication,snapshot } from "./tickets.mjs";
 
 export function paired({task,worker,dbPath,bootId,nowMs,execute,verify,prior,exclusiveRecovery}) {
   const image = ()=>snapshot(dbPath);
-  const reservations = [], outbox = outboxJournal();
+  const reservations = [], outbox = outboxJournal({shared:true});
   const Measured = measuredStore(reservations,outbox);
   const store = new Measured({dbPath,bootId,nowMs,exclusiveRecovery});
   const proposals = [],claims = [],proofs = [],resumes = [],callerSteps = [];

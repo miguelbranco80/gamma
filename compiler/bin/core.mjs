@@ -90,7 +90,7 @@ function showJoint(lines,joint) {
     "    Drain means every posted ticket eventually gets its own answer.");
   for (const h of joint.histories) if (h.status === "matched")
     lines.push("    SQLite run "+h.trace+" · "+h.decisions+" decisions in "+h.commits.length+
-      " commits · "+h.publications+" answered · "+h.rollbacks+" rolled back");
+      " commits · "+h.work.length+" worker actions · "+h.publications+" answered · "+h.rollbacks+" rolled back");
   let extra = false;
   for (const q of joint.results) {
     if (q.service && !extra) {
@@ -242,7 +242,8 @@ function summary(report,out) {
       }
       const histories = u.temporal.histories.filter(h=>h.status === "matched");
       if (histories.length) lines.push("      Matched "+histories.length+" SQLite histories · "+
-        histories.reduce((n,h)=>n+h.decisions,0)+" observed commits");
+        histories.reduce((n,h)=>n+h.decisions,0)+" decisions · "+
+        histories.reduce((n,h)=>n+h.work.length,0)+" worker actions");
       for (const c of u.temporal.cycles) {
         const note = c.divergence ? "differs at decision "+c.divergence.decision+" · "+c.divergence.field :
           c.status === "prefix" ? c.state+" · "+(c.blocked ?
