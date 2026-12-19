@@ -951,3 +951,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 879. [A worker waking late](2026-12-19-a-worker-waking-late.md) A prompt reply and a late worker can give opposite results for the very same order.
 880. [Why did an unused line change CI?](2026-12-19-what-the-checker-knows.md) A twenty-program comparison separates a proof of impossibility, a demonstrated failure and a missed execution.
 881. [Who checks the question?](2026-12-19-who-checks-the-question.md) A solver can find a useful invariant even when the compiler has described the wrong program.
+882. [Which crashes go away?](2026-12-19-which-crashes-go-away.md) Two different storage histories can give the recovering caller precisely the same view.
