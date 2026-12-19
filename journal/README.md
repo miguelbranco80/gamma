@@ -1012,3 +1012,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 940. [How far does five travel?](2026-12-19-from-the-outbox-to-the-adapter.md) Connect the table bound to worker calls and settlements for the same committed requests.
 941. [Five queued, four answered](2026-12-19-five-queued-four-answered.md) Ask for a history at the boundary where the proof ends.
 942. [Two ways to finish a write](2026-12-19-two-ways-to-finish-a-write.md) A deadline can decide which examples a solver ever gets to try.
+943. [An error before the round ends](2026-12-19-an-error-before-the-round-ends.md) A failed reply can be visible to SQLite while another call still waits.

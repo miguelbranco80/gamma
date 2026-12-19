@@ -105,8 +105,9 @@ export function recorder(base) {
 
 async function confirm(p,path,{capture,cuts,until}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
-  const checkpoints = [];
+  const checkpoints = [], aborted = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
+    onDispatchError:(error,event)=>aborted.push({error,event:structuredClone(event)}),
     afterCommit:store=>checkpoints.push(snapshot(store)) };
   const history = [], commands = [];
   let recorded, end, expected, observed, followUp, prior, transport;
@@ -128,8 +129,16 @@ async function confirm(p,path,{capture,cuts,until}) {
           captureDecision.reset();
           try {
             result = await run.step(input);
+            if (aborted.length) throw aborted[0].error;
           } catch (e) {
             if (!error || !same(error,failure(e))) throw e;
+            if (input.event?.attemptId) {
+              // The error must come from this very claim, even if the
+              // enclosing pump is still waiting for another adapter.
+              const norm = event=>({payload:undefined,...event});
+              requireThat(aborted.length === 1 && aborted[0].error === e &&
+                same(norm(aborted[0].event),norm(input.event)),"Different aborted reply");
+            }
             end = snapshot(run.store);
             requireThat(same(end,before),"Failed decision changed the checkpoint, timer or command history");
             const fired = input.event?.timerId ? { ...input,event:{ ...input.event,timerId:run.due(input) } } : input;

@@ -61,3 +61,34 @@ test("an insufficient search budget supplies no evidence of safety",async t => {
   assert.equal(result.stats.replays,0);
   assert.ok(result.stats.queries);
 });
+
+test("a failed reply can roll back while its sibling is still inside the adapter",async t=>{
+  for (const numbers of [[0,31],[31,0]]) {
+    const source = `module Work
+version 1
+external Lab { send readonly sample(divisor: Int, timeout: Duration) -> Measured(Int) | TimedOut }
+states v1 { Measuring terminal Done(Int) }
+machine Work() uses Lab {
+  init() => {
+    send Lab.sample(${numbers[0]}, timeout: 1s)
+    send Lab.sample(${numbers[1]}, timeout: 1s)
+    enter Measuring
+  }
+  state Measuring {
+    on Lab.sample::Measured(n) => enter Done(62 / n)
+    on Lab.sample::TimedOut => stay Measuring
+  }
+}
+contract { enforce original on Lab.sample::Measured(x,n) => n == x }`;
+    const r = division(await run(t,source,"Lab.sample::Measured",{...budget,cuts:true}));
+    const failed = r.history.at(-1).input.event;
+    assert.equal(failed.payload,0);
+    assert.equal(failed.attemptId,numbers.indexOf(0)+1);
+    assert.equal(failed.claimGen,1);
+    assert.deepEqual(r.commands.map(c=>c.payload.divisor),numbers);
+    assert.deepEqual(r.transport.calls.map(c=>c.attemptId),[1,2]);
+    assert.deepEqual(r.transport.rows.map(c=>c.status),["Dispatched","Dispatched"]);
+    assert.equal(r.checkpoints.length,1);
+    assert.equal(r.state.tag,"Measuring");
+  }
+});

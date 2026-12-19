@@ -11,6 +11,15 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   // The runner can retire a claimed sibling before handing it off.
   // Retain the group as returned by SQLite, distinct from execSend.
   class ObservedStore extends SqliteGammaStore {
+    // A pump joins all its adapters before reporting even the first
+    // error. A sibling can still be live when this transaction aborts.
+    dispatchEvent(machine,instance,event) {
+      try { return super.dispatchEvent(machine,instance,event); }
+      catch (e) {
+        witness?.onDispatchError?.(e,event);
+        throw e;
+      }
+    }
     claimPendingOutbox(...args) {
       witness?.beforeClaim?.();
       const group = super.claimPendingOutbox(...args);
