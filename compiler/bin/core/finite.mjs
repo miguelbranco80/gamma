@@ -27,7 +27,8 @@ function projection({model,qs},splits=[]) {
   const {graph,registers} = model;
   const {plan,world,states} = graph;
   requireThat(world.exact,"This temporal profile requires exact live requests");
-  requireThat(!plan.exchanges.task,"Model the local worker with its assigned tickets");
+  requireThat(!plan.exchanges.task || !plan.replySchema.operations.some(o=>o.mode === "local"),
+    "Model the local worker with its assigned tickets");
   const operations = plan.replySchema.operations.filter(o=>world.remote.has(o.operation));
   const timers = plan.timers;
   requireThat(!timers.some(t=>plan.callers.includes(t.event) ||

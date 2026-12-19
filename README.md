@@ -192,6 +192,8 @@ compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.polic
   --require Inv_payment_limit --require Reach_fifth_payment_request
 ```
 
+**What if you leave out the extra policy file?** Gamma can [rediscover the retry counter](journal/2026-12-19-payout-without-the-extra-policy.md) while checking the progress rule in Payout itself. Resetting that counter breaks the model check.
+
 **Can approval win after its timer is due?** [Run both orders](journal/2026-12-19-the-clock-and-the-pump.md) at 24 hours plus one millisecond. With the same SQLite history and the same approval, one order queues a payment. The other rejects it.
 
 **Can a program pass its progress check and still wait forever?** [Writer](04-bench/exp4-payments/writer.gamma) promises to start watching for a receipt. It can do exactly that and spend the rest of its life watching. [Run both questions](compiler/README.md#temporal-checks-in-the-core) to see the fair cycle generated from the same decisions.

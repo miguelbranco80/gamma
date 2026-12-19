@@ -981,3 +981,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 909. [The clock and the pump](2026-12-19-the-clock-and-the-pump.md) Payout can still queue a request after the approval timer is due. A separate camera cutoff changes which of the same samples can run.
 910. [How many turns of that loop ran?](2026-12-19-how-many-turns.md) Replaying the decisions along TLC cycles keeps real waiting callers separate from loops caused by forgetting data.
 911. [When a loop is impossible](2026-12-19-when-a-loop-is-impossible.md) A checked separator recovers state facts lost by the model, including a case that really can run for three turns.
+912. [Payout without the extra policy](2026-12-19-payout-without-the-extra-policy.md) From the machine and its progress clause alone the model can rediscover what makes the retries stop.
