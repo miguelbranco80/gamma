@@ -4,6 +4,8 @@
 
 A reviewer should be able to ask *can this change pay the wrong person?* and trace the answer from the human rule to the proof, observed calls, release artifact and remaining assumptions. A green result with no account of that chain is insufficient.
 
+The [verification core proposal](verification-core/README.md) details how to generate the obligations, check the translations and [present evidence in CI](verification-core/evidence.md) for these goals.
+
 ## Start with an independent promise
 
 The application author writes executable Gamma. A domain owner decides which changes require independent approval. For payout, I would keep the [public contract](payout-contract.md) and a compact machine-readable companion outside the application module. Here is illustrative policy notation. It expresses what an observer must be able to see.

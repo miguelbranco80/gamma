@@ -2,7 +2,9 @@
 
 **Design proposal, 19 December 2026.** The [current checks](../../compiler/README.md) still run as before. The examples below describe what a redesigned verifier would have to earn.
 
-I would keep Gamma as a standalone language, keep the state machines, and replace how the verifier gets from the executable program to a claim. The first implementation should need **zero new Gamma syntax**.
+**Keep standalone Gamma and its state machines. Rebuild the verification layer in stages.** The first step needs no new language syntax.
+
+Start with [Payout](payout.md) and [Writer](writer.md) for the code, or go straight to [what to keep and retire](adoption.md).
 
 Take two questions a reviewer might ask.
 
@@ -28,9 +30,9 @@ independent question  ───────────────────�
                               what follows, what failed, what is open
 ```
 
-`Decide` already has a starting point in the [shared decision tree](../../compiler/src/decision.rs). `Step` gives the rules for composing decisions with a particular runtime and its environment. `Observe` lets us ask different questions of the same executions. These are three interfaces in one meaning of the program. There is no second program for the author to maintain.
+`Decide` already has a starting point in the [shared decision tree](../../compiler/src/decision.rs). `Step` gives the rules for composing decisions with a particular runtime and its environment. `Observe` lets us ask different questions of the same executions. The tools share these rules. The author maintains one executable program.
 
-The side that generates executable code and the side that generates verification conditions should use the same decisions. A separate check must be able to reject the translation they share. The [wrong wait experiment](../../journal/2026-12-18-a-receipt-from-the-wrong-wait.md) explains why.
+The code generator and verifier should use the same decisions. A separate check must be able to reject the translation they share. The [wrong wait experiment](../../journal/2026-12-18-a-receipt-from-the-wrong-wait.md) explains why.
 
 | Who pays for the argument? | What they establish | Payout | Writer |
 | --- | --- | --- | --- |
@@ -54,29 +56,17 @@ The first asks for a ceiling. The second catches a program that meets the ceilin
 
 The corresponding request for Writer is “return the receipt for the entry this caller submitted”. The queuing protocol already knows the ticket. The owner has to identify what **the same entry** means to storage. A generic checker cannot decide whether two equal submissions are two purchases or a duplicate of one purchase.
 
-## Where to read next
+## Read the design
 
-- [The current evidence and where it drifts](../verification-evidence.md) gives the reason to replace the verifier in stages.
-- [The programming model](../decision-core.md) explains the two ways to write executable decisions. [The earlier CI proposal](../gamma-verification.md) gives the release goals.
-- [What solvers can supply](../../02-studies/verifying-translations-and-loops.md) and [which crashes can be hidden](../../02-studies/reusable-recovery-proofs.md) compare the research behind the split.
+| Start with a question | Worked answer |
+| --- | --- |
+| What would I actually write? | [Payout](payout.md) and [Writer](writer.md) follow the existing Gamma code and its proposed checks. [Pi's larger Writer](pi-writer.md) exposes the remaining language and runtime decision |
+| What changes inside the verifier? | [Decisions](decisions.md) make failures explicit. [Safety obligations](obligations.md) give the induction and replay algorithm. [Runtime](runtime.md) separates reusable recovery laws from application choices |
+| Is the TLA+ still readable? | [Temporal models](models.md) includes the complete 11-state approval race and the conditions for applying its conclusions |
+| How would we ship a change? | [Upgrades](changes.md) checks in-flight work. [CI evidence](evidence.md) explains what each result can establish |
+| What would we keep, and where would we start? | [Repository decisions and adoption criteria](adoption.md) maps the current components and defines when an older check can be removed |
 
-- [Which program did we check?](decisions.md) defines individual decisions, failed evaluations, resource identity and independent translation checks.
-
-- [Which crashes can Gamma hide?](runtime.md) states the reusable runtime contract and the extra argument needed for progress.
-
-- [How does one algorithm cover different machines?](obligations.md) works through instance admission, induction, failure and replay on an integer loop.
-
-- [Payout from code to evidence](payout.md) derives the five-request limit and shows how a deferred approval, upgrade or late bank copy changes the question.
-
-- [Writer and two waiting callers](writer.md) follows the runnable ledger queue through partial confirmation, rollback and a missing write.
-
-- [Beyond two entries, Pi's Writer](pi-writer.md) separates the proof of a batch function from the ordering of callbacks, receipts and failure.
-
-- [From the same steps to readable TLA+](models.md) shows the approval race and the conditions for transferring safety, progress and examples.
-
-- [Does an upgrade preserve the promise?](changes.md) applies the same rules to two versions, an in-flight payment and a partially answered batch.
-
-- [What should CI tell a reviewer?](evidence.md) defines the evidence required to support each conclusion and the rules for combining results.
+The [earlier programming model](../decision-core.md), [release goals](../gamma-verification.md) and [evidence review](../verification-evidence.md) explain how we got here. The new comparative studies cover [proof and translation](../../02-studies/verifying-translations-and-loops.md), [recovery](../../02-studies/reusable-recovery-proofs.md) and [the original Writer incidents](../../02-studies/writer-observations.md).
 
 ## How to judge this design
 
