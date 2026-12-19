@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderSummary } from "./evidence.mjs";
 import { groups, selection, runGroups, partialSummary, testArguments } from "./verify-groups.mjs";
+import { coreChecks } from "./core-checks.mjs";
 
 test("the hosted groups cover the local run once, including a late failure", async () => {
   const workflow = readFileSync(new URL("../.github/workflows/verify.yml", import.meta.url), "utf8");
@@ -75,4 +76,25 @@ test("direct Node test groups keep all files and bound simultaneous solvers", ()
   }
   for (const args of [["app.mjs","--test"],["--test","--test-concurrency","1",...files]])
     assert.deepEqual(testArguments(args, 14), args);
+});
+
+test("the release gate independently pins command maxima on both sides of a local call",()=>{
+  const calls = [];
+  coreChecks((name,command,...args)=>{ calls.push(args); return true; },"gamma","evidence");
+  assert.equal(calls.length,4);
+  for (const [i,expected] of [
+    [0,["peak/Bank.bank_payout/5"]],
+    [2,["peak/Storage.write/1","peer/peak/Ledger.record/1","peer/peak/Bank.post/1"]]
+  ]) {
+    const run = calls[i], check = calls[i+1];
+    for (const flag of ["--core","--temporal","--lean"]) assert.ok(run.includes(flag));
+    for (const claim of expected) assert.equal(run[run.indexOf(claim)-1],"--require");
+    assert.equal(run.at(-2),"--out");
+    assert.equal(check.at(-2),"--recheck");
+    assert.equal(check.at(-1),run.at(-1));
+    assert.deepEqual(check.slice(0,-2),run.slice(0,-2));
+  }
+  const failures = [];
+  coreChecks((name,command,...args)=>{ failures.push(args.at(-2)); return false; },"gamma","evidence");
+  assert.deepEqual(failures,["--out","--out"]);
 });
