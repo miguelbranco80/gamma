@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
+import { response } from "../../compiler/bin/core/fair.mjs";
 import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { cycles,compareCuts } from "../../compiler/bin/core/cycles.mjs";
 import { turns } from "../../compiler/bin/core/routes.mjs";
@@ -25,12 +26,28 @@ function program(file,peer,opts) {
 const claim = (r,k)=>r.results.find(p=>p.key === k);
 const cycle = p=>p.trace.slice(p.loop);
 
-test("Payout progress distinguishes possible regression from a steadily advancing clock",async()=>{
+test("Payout progress distinguishes possible regression from a steadily advancing clock",async t=>{
   const u = program(path("exp2-payout/payout.gamma"),null,{policy:path("exp2-payout/payout.policy")});
   await bind(gamma,u);
-  const normal = await temporal(u);
-  const forward = await temporal(u,undefined,{ordered:true});
-  assert.equal(forward.projection.digest,normal.projection.digest);
+  const a = fixture(t,"").dir, b = fixture(t,"").dir;
+  const normal = await temporal(u,a);
+  const forward = await temporal(u,b,{ordered:true});
+  // Different clock profiles can lead TLC to different impossible
+  // prefixes. Check the same initial table, then isolate the effect
+  // of clock order on *each* independently refined table.
+  const initial = r=>(r.prior[0] ?? r).projection.digest;
+  assert.equal(initial(forward),initial(normal));
+  for (const [root,model] of [[a,normal],[b,forward]]) {
+    const file = join(root,"temporal",model.directory,"table.json");
+    const text = readFileSync(file,"utf8");
+    assert.equal(hash(text),model.projection.digest);
+    const table = JSON.parse(text);
+    for (const [ordered,expected] of [[false,normal],[true,forward]]) {
+      const graph = schedule(table,{ordered});
+      for (const claim of expected.results)
+        assert.equal(response(graph,claim).counterexample,claim.status === "counterexample",claim.key);
+    }
+  }
   assert.equal(forward.results.length,5);
   for (const name of ["approval","settling"]) {
     const id = "Live_"+name+"_eventually_finishes";

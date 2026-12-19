@@ -10,10 +10,14 @@ const idle = 0, pending = 1, reserved = 2, sent = 3, abandoned = 4;
 export function schedule(table,{ordered=false}={}) {
   const {shape,moves} = table;
   const cells = [null,...table.states.map((_,i)=>cell(table,i+1))];
-  const operations = shape.operations.map(o=>o.operation);
+  const slots = shape.operations.flatMap(o=>Array.from({length:shape.capacities[o.operation]},
+    (_,i)=>({...o,ordinal:i+1})));
+  const operations = slots.map(s=>s.operation);
+  const labels = slots.map(({operation,ordinal})=>operation+
+    (shape.capacities[operation] > 1 ? "["+ordinal+"]" : ""));
   const events = new Map();
-  for (const [i,{operation,tags}] of shape.operations.entries())
-    for (const tag of tags) events.set(operation+"::"+tag,{i,tag});
+  for (const {operation,tags} of shape.operations)
+    for (const tag of tags) events.set(operation+"::"+tag,{operation,tag});
   const decisions = Array.from({length:cells.length},()=>[]);
   for (const [i,m] of moves.entries()) {
     if (m.marks.some(k=>k.startsWith("bad/") && shape.vetoes.includes(k.slice(4)))) continue;
@@ -30,15 +34,23 @@ export function schedule(table,{ordered=false}={}) {
     }
     return seen.get(id);
   }
-  function commit(s,{m,index}) {
-    const active = cells[m.to].calls, input = events.get(m.event);
+  function commit(s,{m,index},settled) {
+    // Keep the position of each surviving sibling across stays. A
+    // newly published request takes the first free slot of its kind.
+    const work = operations.map((_,i)=>s && !m.entered && i !== settled ? s.work[i] : idle);
+    const remaining = [...cells[m.to].calls];
+    for (const [i,w] of work.entries()) if (w) {
+      const at = remaining.indexOf(operations[i]);
+      requireThat(at >= 0,"Lost a live sibling at "+m.edge);
+      remaining.splice(at,1);
+    }
     const fresh = [];
-    const work = operations.map((op,i)=>{
-      if (!active.includes(op)) return idle;
-      if (s && !m.entered && input?.i !== i && s.work[i]) return s.work[i];
+    for (const op of remaining) {
+      const slot = operations.findIndex((kind,i)=>op === kind && !work[i]);
+      requireThat(slot >= 0,"No free slot for "+op);
+      work[slot] = pending;
       fresh.push(op);
-      return pending;
-    });
+    }
     const issued = m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
     requireThat(same(issued.sort(),fresh.sort()),"Wrong active calls at "+m.edge);
     return {pc:m.to,work,band:m.entered || !cells[m.to].armed ? 0 : s.band,
@@ -66,7 +78,7 @@ export function schedule(table,{ordered=false}={}) {
     if (!here.terminal) add("Crash",{online:false,work:work.map(w=>[reserved,sent].includes(w) ? abandoned : w)});
     if (recovered && !due && work.includes(pending)) add("Claim",{work:work.map(w=>w === pending ? reserved : w)});
     for (const [i,w] of work.entries()) {
-      if (w === abandoned && shape.operations[i].mode === "read")
+      if (w === abandoned && slots[i].mode === "read")
         add(`Reclaim(${i+1})`,{work:work.with(i,pending)});
       if (w === reserved) add(`Handoff(${i+1})`,{work:work.with(i,sent)});
     }
@@ -75,12 +87,15 @@ export function schedule(table,{ordered=false}={}) {
       const reply = events.get(event);
       let action = "Caller";
       if (reply) {
-        const {i,tag} = reply;
-        const ok = work[i] === sent && tag !== "Expired" ||
-          work[i] === reserved && tag === "Expired" ||
-          work[i] === abandoned && shape.operations[i].mode === "write" && tag === "UncertainCrash";
-        if (!ok) continue;
-        action = `Settle(${i+1})`;
+        const {operation,tag} = reply;
+        for (const [i,slot] of slots.entries()) {
+          if (slot.operation !== operation) continue;
+          const ok = work[i] === sent && tag !== "Expired" ||
+            work[i] === reserved && tag === "Expired" ||
+            work[i] === abandoned && slot.mode === "write" && tag === "UncertainCrash";
+          if (ok) add(`Settle(${i+1})`,commit(s,choice,i));
+        }
+        continue;
       } else if (shape.timers.some(t=>t.event === event && t.state === here.tag)) {
         if (!due || !recovered) continue;
         action = "Alarm";
@@ -88,14 +103,14 @@ export function schedule(table,{ordered=false}={}) {
       add(action,commit(s,choice));
     }
   }
-  return {table,cells,operations,states,seen,starts,edges,count};
+  return {table,cells,operations,labels,states,seen,starts,edges,count};
 }
 
 export function describeState(g,index) {
   const s = g.states[index], c = g.cells[s.pc];
   const m = g.table.moves[s.last[0]-1];
   const calls = Object.fromEntries(s.work.flatMap((w,i)=>w ?
-    [[g.operations[i],["idle","pending","reserved","handed","abandoned"][w]]] : []));
+    [[g.labels[i],["idle","pending","reserved","handed","abandoned"][w]]] : []));
   return {state:c.tag,calls,online:s.online,tickets:c.tickets,counts:c.counts,
     ...(c.armed && {timer:["before","due","after"][s.band]}),
     ...(m && {event:m.event ?? "init",line:m.line,edge:m.edge,at:s.last[1]})};

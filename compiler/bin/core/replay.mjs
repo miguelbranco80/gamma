@@ -39,6 +39,9 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
   const seen = new Set();
   for (const suggestion of suggestions) for (const input of rebootInputs(p,
     limits.guide?.[i]?.adapter ? {...suggestion,adapter:true} : suggestion,previous,gaps)) {
+    const source = limits.guide?.[i]?.retired;
+    if (source !== undefined && input.event?.attemptId !== history.flatMap(h=>h.commands)[source]?.attemptId)
+      continue;
     const key = JSON.stringify(input);
     if (seen.has(key)) continue;
     seen.add(key);

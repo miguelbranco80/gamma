@@ -22,9 +22,11 @@ export function render(table,{ordered=false}={}) {
     requireThat(i,"Unmodeled operation "+op);
     return i;
   };
+  const kinds = operations.flatMap((op,i)=>Array(shape.capacities[op]).fill(i+1));
+  const counts = ids=>"<<"+operations.map((_,i)=>ids.filter(n=>n === i+1).length).join(", ")+">>";
   const facts = states.map((_,i)=>cell(table,i+1));
   const cells = facts.map((s,i)=>record({
-    id:i+1,tag:literal(s.tag),live:set(s.calls.map(opId)),armed:bool(s.armed),
+    id:i+1,tag:literal(s.tag),live:counts(s.calls.map(opId)),armed:bool(s.armed),
     done:bool(s.terminal),tickets:s.tickets ?? 0,...(s.splits && {splits:set(s.splits)}),
     issued:"<<"+Object.values(s.counts).join(", ")+">>"
   }));
@@ -34,7 +36,7 @@ export function render(table,{ordered=false}={}) {
     const issues = m.marks.filter(k=>k.startsWith("send/")).map(k=>opId(k.split("/")[2]));
     const denied = shape.vetoes.some(k=>m.marks.includes("bad/"+k));
     return record({id:i+1,src:m.from,event:literal(m.event ?? "init"),line:m.line,dest:m.to,
-      enter:bool(m.entered),timer:bool(timer),issued:set(issues),
+      enter:bool(m.entered),timer:bool(timer),issued:counts(issues),
       reply:tag ? opId(op) : 0,expired:bool(tag === "Expired"),uncertain:bool(tag === "UncertainCrash"),
       answers:m.marks.filter(k=>k.startsWith("answer/")).length,refused:bool(denied)});
   });
@@ -43,7 +45,8 @@ export function render(table,{ordered=false}={}) {
   const program = [
     "Ordered == "+bool(ordered),
     "Operations == "+sequence(operations.map(literal)),
-    "Reads == "+set(shape.operations.flatMap((o,i)=>o.mode === "read" ? [i+1] : [])),
+    "Kind == <<"+kinds.join(", ")+">>",
+    "Reads == "+set(kinds.flatMap((k,i)=>shape.operations[k-1].mode === "read" ? [i+1] : [])),
     "Counters == "+sequence(Object.keys(shape.counts).map(literal)),
     "Worker == "+bool(shape.worker),
     ...(shape.splits ?? []).map(({tag,test},i)=>

@@ -117,10 +117,10 @@ export function propose(unit,g,results,out) {
   for (const result of results) {
     if (!result.trace || result.trace.length > 8192) continue;
     const {prefix,period} = turns(g,result,1);
-    if (!period || prefix+period > 24) continue;
+    if (prefix+period > 24 || !period && prefix < 2) continue;
     // A short demonstration can succeed even when a longer repetition
     // is impossible. Search for a contradiction beyond the replay.
-    const count = Math.min(12,Math.floor((24-prefix)/period),Math.floor(8192/result.trace.length));
+    const count = period ? Math.min(12,Math.floor((24-prefix)/period),Math.floor(8192/result.trace.length)) : 1;
     const rows = turns(g,result,count).guide.map(r=>r.row);
     const key = JSON.stringify(rows);
     if (checked.has(key)) continue;

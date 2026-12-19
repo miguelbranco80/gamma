@@ -35,7 +35,14 @@ function projection({model,qs},splits=[]) {
     plan.replySchema.deferred.some(([,event])=>event === t.event)),"Ambiguous timer ingress");
   const axes = new Map(), limits = new Map(), temporal = [], gaps = [];
   function axis(name,test) { axes.set(name,test); }
-  for (const op of world.remote) axis(pending(op),(_,v)=>"(> "+v[pending(op)]+" 0)");
+  const capacities = {};
+  for (const op of world.remote) {
+    const size = world.capacities?.[op] ?? 1;
+    requireThat(Number.isSafeInteger(size) && size >= 1 && size <= 4,"Unsupported slot count");
+    capacities[op] = size;
+    axis(pending(op),(_,v)=>"(> "+v[pending(op)]+" 0)");
+    for (let i=2;i<=size;i++) axis(pending(op)+"/"+i,(_,v)=>"(>= "+v[pending(op)]+" "+i+")");
+  }
   if (timers.length) axis("@armed",(_,v)=>v["@armed"]);
   const worker = registers.includes(occupied);
   if (worker) for (const key of [occupied,second]) axis(key,(_,v)=>v[key]);
@@ -64,7 +71,7 @@ function projection({model,qs},splits=[]) {
     axis("split/"+i,(s,vars)=>s.tag === tag ? instantiate(test,vars) : "false");
 
   const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
-  const shape = {operations,timers,worker,temporal,gaps,vetoes,fields:[...axes.keys()],
+  const shape = {operations,capacities,timers,worker,temporal,gaps,vetoes,fields:[...axes.keys()],
     counts:Object.fromEntries(limits),deferred:plan.replySchema.deferred,...(splits.length && {splits})};
   function observe(tag,values) {
     const state = states.get(tag);
@@ -88,13 +95,13 @@ function projection({model,qs},splits=[]) {
       const at = q.cases.filter(c=>c.step?.id === id);
       if (at.length) marks.set((q.quantifier === "some" ? "witness/" : "bad/")+q.id,or(at.map(c=>goal(q,c))));
     }
-    // Single-slot scheduling needs an independently checked bound per
-    // operation. Do not truncate concurrent work to fit the backend.
-    const single = and([...world.remote].flatMap(op=>(h.from === null ? [step.post] : [step.pre,step.post])
-      .map(values=>"(<= 0 "+values[pending(op)]+" 1)")));
+    // The capacity is a proposal. Its actual bound must hold at both
+    // ends of every step, independently of how it was discovered.
+    const fits = and([...world.remote].flatMap(op=>(h.from === null ? [step.post] : [step.pre,step.post])
+      .map(values=>"(<= 0 "+values[pending(op)]+" "+capacities[op]+")")));
     const meta = {edge:id,origin:h.from,event:h.event,line:r.line,entered:r.entered,destination:r.to};
     const guard = and([premise(model,step.node),step.guard]);
-    return {meta,single,premise:guard,terms:[...source,...dest,...marks.values()],
+    return {meta,fits,premise:guard,terms:[...source,...dest,...marks.values()],
       source:source.length,marks:[...marks.keys()]};
   }
   return {shape,groups:model.steps.map(edge)};
@@ -148,7 +155,7 @@ export function validate(unit,table,out,splits=[]) {
     used.add(index);
     return flags(shape.fields,cell.values);
   }
-  for (const [i,{meta,premise:pre,terms,single,marks}] of groups.entries()) {
+  for (const [i,{meta,premise:pre,terms,fits,marks}] of groups.entries()) {
     const names = terms.map((term,j)=>{
       const key = "axis"+i+"_"+j;
       header += `(define-fun ${key} () Bool ${term})\n`;
@@ -163,7 +170,7 @@ export function validate(unit,table,out,splits=[]) {
       accepted.push(match);
       rows.push({id:"row/"+j,term:and([pre,match])});
     }
-    jobs.push({id:"cover/"+meta.edge,term:and([pre,not(and([single,or(accepted)]))])});
+    jobs.push({id:"cover/"+meta.edge,term:and([pre,not(and([fits,or(accepted)]))])});
   }
   requireThat(rows.length === moves.length && used.size === states.length,"Unlisted row or state");
   const {answers,proof} = queries(header,[...jobs,...rows],"projection",out);
@@ -186,7 +193,8 @@ export function cell(table,id) {
   return {
     tag,armed:has("@armed"),terminal:has("terminal"),
     ...(shape.splits && {splits:shape.splits.flatMap((_,i)=>has("split/"+i) ? [i+1] : [])}),
-    calls:shape.operations.map(o=>o.operation).filter(op=>has(pending(op))),
+    calls:shape.operations.flatMap(({operation:op})=>Array.from({length:shape.capacities[op]},(_,i)=>i)
+      .filter(i=>has(pending(op)+(i ? "/"+(i+1) : ""))).map(()=>op)),
     tickets:shape.worker ? Number(has(occupied))+Number(has(second)) : undefined,
     counts:Object.fromEntries(Object.entries(shape.counts).map(([op,max])=>
       [op,Array.from({length:max+1},(_,i)=>i+1).filter(n=>has(issues(op,n))).length])),

@@ -25,7 +25,8 @@ export function routes(g) {
 }
 
 export function decisions(g,path) {
-  const result = [];
+  const result = [], live = g.operations.map(()=>null);
+  let sent = 0;
   for (const {action,to,from} of path) {
     if (!/^(Init|Alarm|Caller|Settle\(\d+\))$/.test(action)) continue;
     const [index,band] = g.states[to].last;
@@ -33,9 +34,26 @@ export function decisions(g,path) {
     const timer = g.table.shape.timers.find(t=>t.state === m.origin);
     const issued = m.marks.flatMap(k=>k.startsWith("send/") ? [k.split("/").at(-1)] : []);
     const op = m.event?.endsWith("::UncertainCrash") && m.event.split("::")[0];
-    const adapter = op && describeState(g,from).calls[op] === "handed";
+    const slot = /^Settle\((\d+)\)$/.exec(action)?.[1];
+    const adapter = op && describeState(g,from).calls[g.labels[Number(slot)-1]] === "handed";
+    // A slot can be reused many times. Associate each settlement with
+    // the index of the command that occupied it on this particular path.
+    let retired;
+    if (slot) {
+      retired = live[Number(slot)-1];
+      requireThat(Number.isInteger(retired),"Settlement without a live issue");
+      live[Number(slot)-1] = null;
+    }
+    if (m.entered) live.fill(null);
+    for (const kind of issued) {
+      const i = g.operations.findIndex((name,i)=>name === kind && live[i] === null);
+      requireThat(i >= 0,"Issuance beyond the certified capacity");
+      live[i] = sent++;
+    }
+    requireThat(g.states[to].work.every((w,i)=>Boolean(w) === (live[i] !== null)),
+      "Mismatched command retirement");
     result.push({row:index,edge:m.edge,from:m.origin,event:m.event,to:m.destination,entered:m.entered,
-      ...(adapter && {adapter:true}),
+      ...(slot && {retired}),...(adapter && {adapter:true}),
       issued,...(timer && g.cells[m.from].armed && {timer,band})});
   }
   return result;
@@ -56,6 +74,8 @@ export function agrees(guide,run) {
   for (const [i,d] of guide.entries()) {
     const {input,state,issued} = run.history[i];
     if ((input.event?.kind ?? null) !== d.event || state !== d.to || issued !== d.issued.length) return false;
+    if (d.retired !== undefined && (!input.event?.attemptId || d.retired >= sent ||
+      input.event.attemptId !== run.commands[d.retired]?.attemptId)) return false;
     for (const kind of d.issued) if (run.commands[sent++]?.kind !== kind) return false;
     if (d.timer) {
       const due = entered + d.timer.delayMs;

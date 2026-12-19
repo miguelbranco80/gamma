@@ -105,8 +105,8 @@ export async function temporal(unit,parent,{ordered=false,peer}={}) {
   const {graph,out,report} = round;
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
-    time:ordered ? "monotone samples" : "clock may regress",operations:graph.operations,
-    limits:["One live request per operation. A cell records possible decisions and admission, not concrete paths.",
+    time:ordered ? "monotone samples" : "clock may regress",operations:graph.labels,capacities:graph.table.shape.capacities,
+    limits:["Certified slots for live requests. Payload correlation among siblings can be abstracted.",
       "Caller inputs can arrive between decisions. Deferred replay order and payloads are abstracted.",
       "Clock bands model timer eligibility. Data and dispatch cutoffs may lose correlation with time.",
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",

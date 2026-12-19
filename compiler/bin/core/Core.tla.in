@@ -1,5 +1,5 @@
 ----------------------------- MODULE Core -----------------------------
-EXTENDS Naturals, Sequences
+EXTENDS Naturals, Sequences, FiniteSets
 
 \* One fresh instance. Each cell is a combination of facts, not a sampled
 \* value. A row is a possible decision. Choices can lose data correlation.
@@ -16,9 +16,10 @@ After == 2
 
 VARIABLES pc, work, band, online, last
 vars == <<pc, work, band, online, last>>
-Ops == DOMAIN Operations
+Ops == DOMAIN Kind
+Slots(k) == {op \in Ops : Kind[op] = k}
+Rank(S, i) == Cardinality({j \in S : j < i})
 Now == Cells[pc]
-Active == Now.live
 At(i) == {op \in Ops : work[op] = i}
 Boot == <<0, Before>>
 Normal == online /\ At(Abandoned) = {}
@@ -27,7 +28,8 @@ AlarmDue == Now.armed /\ band >= Due
 Init ==
   \E i \in Starts :
     /\ pc = Rows[i].dest
-    /\ work = [op \in Ops |-> IF op \in Cells[pc].live THEN Pending ELSE Idle]
+    /\ work = [op \in Ops |-> IF Rank(Slots(Kind[op]), op) < Cells[pc].live[Kind[op]]
+                               THEN Pending ELSE Idle]
     /\ band = Before
     /\ online = TRUE
     /\ last = <<i, Before>>
@@ -69,13 +71,16 @@ Handoff(op) ==
 
 \* A successful decision publishes the new cell, fresh work and any ticket
 \* answer together. Ignored actions and rollback can leave the state fixed.
-Publish(i) ==
-  LET r == Rows[i] IN
+Publish(i, retired) ==
+  LET r == Rows[i]
+      retained == IF r.enter THEN {} ELSE Ops \ (At(Idle) \cup {retired})
+      free(op) == Slots(Kind[op]) \ retained
+  IN
     /\ ~r.refused
     /\ pc' = r.dest
     /\ work' = [op \in Ops |->
-         IF op \in r.issued THEN Pending
-         ELSE IF r.enter \/ r.reply = op THEN Idle ELSE work[op]]
+         IF op \in retained THEN work[op]
+         ELSE IF Rank(free(op), op) < r.issued[Kind[op]] THEN Pending ELSE Idle]
     /\ band' = IF r.enter \/ r.timer THEN Before ELSE band
     /\ last' = <<i, band>>
     /\ UNCHANGED online
@@ -83,11 +88,11 @@ Publish(i) ==
 Caller ==
   /\ online
   /\ \E i \in Choices[pc] :
-       /\ ~Rows[i].timer /\ Rows[i].reply = 0 /\ Publish(i)
+       /\ ~Rows[i].timer /\ Rows[i].reply = 0 /\ Publish(i, 0)
 
 Alarm ==
   /\ Normal /\ AlarmDue
-  /\ \E i \in Choices[pc] : Rows[i].timer /\ Publish(i)
+  /\ \E i \in Choices[pc] : Rows[i].timer /\ Publish(i, 0)
 
 \* Choice of a service result is unconstrained. Recovery before handoff
 \* can also give UncertainCrash. No fairness requirement selects success.
@@ -95,12 +100,12 @@ Settle(op) ==
   /\ online
   /\ \E i \in Choices[pc] :
        LET r == Rows[i] IN
-         /\ r.reply = op
+         /\ r.reply = Kind[op]
          /\ CASE work[op] = Handed -> ~r.expired
               [] work[op] = Reserved -> r.expired
               [] work[op] = Abandoned -> op \notin Reads /\ r.uncertain
               [] OTHER -> FALSE
-         /\ Publish(i)
+         /\ Publish(i, op)
 
 Next ==
   \/ Tick \/ Regress \/ Crash \/ Reopen \/ Caller \/ Alarm \/ Claim
@@ -109,7 +114,7 @@ Next ==
 
 Aligned ==
   /\ pc \in DOMAIN Cells
-  /\ Active = Ops \ At(Idle)
+  /\ \A k \in DOMAIN Operations : Now.live[k] = Cardinality(Slots(k) \ At(Idle))
   /\ (band # Before => Now.armed)
   /\ (~online => At(Handed) = {} /\ At(Reserved) = {})
 

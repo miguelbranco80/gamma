@@ -982,3 +982,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 910. [How many turns of that loop ran?](2026-12-19-how-many-turns.md) Replaying the decisions along TLC cycles keeps real waiting callers separate from loops caused by forgetting data.
 911. [When a loop is impossible](2026-12-19-when-a-loop-is-impossible.md) A checked separator recovers state facts lost by the model, including a case that really can run for three turns.
 912. [Payout without the extra policy](2026-12-19-payout-without-the-extra-policy.md) From the machine and its progress clause alone the model can rediscover what makes the retries stop.
+913. [Which call is still live?](2026-12-19-which-call-is-still-live.md) Checking simultaneous request counts recovered two true exclusions and exposed two examples that need real sibling slots.

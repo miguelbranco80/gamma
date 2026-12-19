@@ -100,6 +100,8 @@ The existing [clock analysis](../../compiler/src/codegen_tla/clock.rs) tracks re
 
 Conversely, the equality case `u = c` is an important real execution. Rounding a clock into a single “near deadline” bucket can lose it. Reversing the comparison and extracting a local alias should yield different and equivalent obligations respectively. Neither outcome should depend on whether the source expression contains the text `now`.
 
+The [implemented scheduler](../../compiler/bin/core/Core.tla.in) uses a checked capacity for each operation. It preserves surviving work in its original slot and assigns new requests to free slots in order. A new command can reuse a slot after retirement. Each handoff and settlement has its own weak fairness condition per slot. During an actual replay the [path reader](../../compiler/bin/core/routes.mjs) tracks the specific issue in that position, so exchanging two live attempts fails the comparison. The [experiments](../../journal/2026-12-19-which-call-is-still-live.md) also show where value correlation remains missing.
+
 ## Recovering data that the model forgot
 
 The [implementation](../../compiler/bin/core/separate.mjs) can now refine a finite model from its counterexample. For a sequence of decisions `D₁…Dₙ`, find facts `I₀… Iₙ` at the boundaries. Start with `I₀ = true` and end with `Iₙ = false`. Each decision includes its projected row, the guard, the checked preconditions and the actual updates. Require a separate unsatisfiable query for every step.

@@ -100,5 +100,11 @@ machine Pair() uses Air {
   state Ready { on Air.probe::{Read | TimedOut} => enter Done }
 }`);
   const u = checked(file);
+  const {table} = await finite(u);
+  assert.equal(table.shape.capacities["Air.probe"],2);
+  assert.deepEqual(cell(table,table.moves[0].to).calls,["Air.probe","Air.probe"]);
+  // Corrupt the proposed capacity. The coverage check still has to
+  // refute the lost second request independently on the entry edge.
+  u.model.graph.world.capacities["Air.probe"] = 1;
   await assert.rejects(finite(u),/concurrent operation/);
 });
