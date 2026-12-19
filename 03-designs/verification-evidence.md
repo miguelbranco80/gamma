@@ -65,6 +65,8 @@ At `cc56aa9f` the [launch analysis](../compiler/bin/model/launch-intervals.mjs) 
 
 ## Direction
 
+The [proposed verification core](verification-core/README.md) develops this direction for Payout and Writer.
+
 Keep the standalone state machine. Consolidate the verifier around one account of inputs, successful decisions, failed decisions and durable work. Keep independent checks of that account.
 
 - Every analysis should identify the property, source location, assumptions, build and scope of its conclusion. A proof about one source expression cannot close an issue about a remote payment.

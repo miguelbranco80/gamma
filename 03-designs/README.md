@@ -1,5 +1,7 @@
 # Designs & Prototypes (`03-designs/`)
 
+**[How Gamma should verify a program](verification-core/README.md)** is the design proposal for the next verifier. It follows Payout and Writer from code to claims and separates the runtime's obligations from the application's.
+
 **[What does a passing Gamma check mean?](verification-evidence.md)** separates the mathematical argument, the executable example and the promise a person still has to supply.
 
 **[Standalone Gamma](standalone-gamma.md)** records the language decision, both working entry points, current evidence and the next recovery question.

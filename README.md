@@ -175,7 +175,7 @@ Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual
 
 ## What can we prove?
 
-[What does a passing check mean?](03-designs/verification-evidence.md) follows one running program through a TLA+ model, an inferred invariant and a failed transaction.
+[What does a passing check mean?](03-designs/verification-evidence.md) follows one running program through a TLA+ model, an inferred invariant and a failed transaction. The [next verifier design](03-designs/verification-core/README.md) uses Payout and Writer to separate what Gamma can check once from what each program has to show.
 
 In the [larger payout program](04-bench/exp2-payout/payout.gamma), [linear types](QUICKSTART.md#layer-4--safety--verification) prevent a handler from silently dropping an unfinished budget or compliance check. After approval, this program can retry a payment following a lookup. Here are two lines from its [policy](04-bench/exp2-payout/payout.policy).
 
