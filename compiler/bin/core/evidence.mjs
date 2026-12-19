@@ -8,6 +8,7 @@ import { samplePath } from "./counts.mjs";
 import { and } from "../model/induction-logic.mjs";
 import { implies,product } from "./graph.mjs";
 import { committed } from "./questions.mjs";
+import { checkWakes } from "./eligibility.mjs";
 import { account } from "./transport.mjs";
 import { receipt } from "./generations.mjs";
 import { policy } from "./policy.mjs";
@@ -223,6 +224,7 @@ function recordCounts(unit,run,ref) {
   requireThat(run.transport,"Missing reopened worker observations");
   samples.push({trace,run,operations:account(run,unit.p.layout)});
   (unit.report.outbox ??= []).push(receipt(trace,run));
+  (unit.report.wakes ??= []).push(checkWakes(trace,run));
   const totals = new Map();
   const add = key=>totals.set(key,(totals.get(key) ?? 0)+1);
   end.commands.forEach(c=>add("send/"+c.kind));

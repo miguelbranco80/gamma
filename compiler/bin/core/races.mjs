@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { hash,requireThat,same } from "../model/load.mjs";
+import { wakeProbe } from "./eligibility.mjs";
 import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { workerLog } from "./transport.mjs";
@@ -75,12 +76,12 @@ function alarmHistory(observed,timer,recorded,trace,checkpoints) {
 export async function alarmFirst(p,observed,timer) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-alarm-"));
   const checkpoints = [], recorded = recorder(p.machine);
-  const witness = {outbox:outboxJournal(),dbPath:join(dir,"store.db"),states:[],reboots:[],
+  const witness = {outbox:outboxJournal(),wake:wakeProbe(),dbPath:join(dir,"store.db"),states:[],reboots:[],
     afterCommit:store=>checkpoints.push(snapshot(store))};
   const inputs = observed.history.map(h=>h.input);
   const caller = inputs.at(-1), atMs = caller.atMs;
   try {
-    let transport;
+    let transport,wakes;
     const other = await scriptedRun({...p,machine:recorded.machine},async run=>{
       transport = run;
       for (const input of inputs.slice(0,-1)) await run.step(input);
@@ -101,10 +102,11 @@ export async function alarmFirst(p,observed,timer) {
       requireThat(same(capture(db),other.end) && same(snapshot(db),checkpoints.at(-1)),
         "Alarm outcome changed on reopen");
       transport = workerLog(db,transport);
+      wakes = witness.wake.reopen(db);
     } finally { db.close(); }
     const {trace,...info} = other;
     const run = alarmHistory(observed,timer,recorded,trace,checkpoints);
-    return {...info,run:{...run,transport},reopened:true};
+    return {...info,run:{...run,transport,wakes},reopened:true};
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 

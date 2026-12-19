@@ -76,6 +76,8 @@ The [runner](../../runtime/src/runner.ts) scans abandoned work, then due timers,
 - Recheck activity and sample time at handoff. With a cutoff, equality produces `Expired` instead of calling the adapter. The check concerns the local sample. A request already handed off can arrive after cancellation or expiry.
 - In the [ordered-clock configuration](../../runtime/README.md), decision samples cannot go backwards for an enrolled instance. Claims and handoffs involving cutoffs have additional ordering checks. Clock ties remain legal. The default profile cannot inherit those inequalities. Neither profile provides a universal clock shared with a remote service.
 
+The [snapshot check](../../compiler/bin/core/eligibility.mjs) now compares `wake`, recovery selection and due timers with independently read rows and live adapter calls on fresh sampled histories. The [two-call test](../../04-bench/automatic/core-runtime.test.mjs) distinguishes one failed transport from its live sibling across their common lease deadline.
+
 `wake` is useful even without a progress proof. At a fixed snapshot, the reported classes of work should agree with the eligibility predicates used by the corresponding operations. Under changes, the operation must revalidate its choice. Proving the first part does not imply the host will ever ask again.
 
 ### D. Recovery and the external boundary

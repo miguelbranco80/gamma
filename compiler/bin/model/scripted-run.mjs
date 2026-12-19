@@ -38,6 +38,9 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   }
   const stop = new Error("End of script");
   let now = startMs, handoff = 0, error, before, store, runner, boot = 0;
+  function sampleWake(phase) {
+    if (trace.length) witness?.wake?.sample(store,id,phase,[...outstanding.values()].map(r=>r.claim));
+  }
   function open() {
     boot++;
     store = new ObservedStore({
@@ -80,6 +83,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   const state = () => runner.getState(id).state;
   const check = () => { if (error) throw error; };
   function pump() {
+    sampleWake("before-pump");
     rounds.push(runner.pump(id).catch(e => { if (e !== stop) error ??= e; }));
   }
   // Start a real round without supplying any adapter answer. A fresh
@@ -91,6 +95,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     pump();
     await setImmediate();
     check();
+    sampleWake("pump");
     return trace.slice(start);
   }
   async function claim(events, setupMs = 0) {
@@ -102,6 +107,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       try { pump(); } finally { handoff = 0; }
       await setImmediate();
       check();
+      sampleWake("handoff");
       requireThat(trace.length === count, "A due timer or expiry intervened before the claim");
     }
     for (const event of requests) {
@@ -144,6 +150,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     requireThat(input.atMs>=now && input.event.timerId===due(input),"Expected the next due alarm");
     now=input.atMs;
     let waiting=true,rejected;
+    sampleWake("before-pump");
     rounds.push(runner.pump(id).catch(e=>{
       if (waiting) rejected=e;
       else if (e!==stop) error??=e;
@@ -218,22 +225,26 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
           store.close();
           store = undefined;
           open();
+          sampleWake("restart");
         }
         pump();
       } else {
         requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,
           "Reply time did not match the simulated timeout");
         now = atMs;
+        sampleWake("before-reply");
         outstanding.delete(event.attemptId);
         request.resolve(event.payload === undefined ? { tag } : { tag, value: event.payload });
       }
       await setImmediate();
     } else {
       now = atMs;
+      sampleWake("before-input");
       const result = runner.dispatch(id, event);
       if (witness) requireThat(result.accepted, "Caller event rejected");
     }
     check();
+    sampleWake("step");
     const answer = init ? { init } : { event: delivered };
     if (claimAtMs !== undefined) answer.claimAtMs = claimAtMs;
     if (input.adapter) answer.adapter = true;
@@ -246,6 +257,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     }
     outstanding.clear();
     await Promise.all(rounds);
+    sampleWake("release");
     check();
   }
   try {

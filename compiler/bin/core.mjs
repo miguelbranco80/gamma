@@ -163,6 +163,11 @@ function summary(report,out) {
       } else if (t?.state) lines.push("      "+t.state+" · "+
         Object.entries(t.counts).map(([k,n])=>k+" × "+n).join(", "));
     }
+    if (u.wakes?.length) {
+      const total = key=>u.wakes.reduce((n,w)=>n+(w[key] ?? w.counts[key]),0);
+      lines.push("    Scheduler · "+total("cuts")+" SQLite snapshots · "+total("RunnableNow")+
+        " ready · "+total("DueAt")+" due later · "+total("Blocked")+" blocked");
+    }
     if (u.publications) lines.push("    SQLite · "+u.publications.length+
       " publications checked with approval, duplicate reply, refusal and interrupted caller update"+
       " · synthetic replies, receipt truth assumed");

@@ -44,6 +44,11 @@ test("Payout can approve at and after expiration before the same due alarm runs"
     assert.deepEqual(b.caller,a.history.at(-1).input);
     assert.equal(b.alarm.atMs,b.caller.atMs);
     assert.equal(b.alarm.event.timerId,alarm.timerId);
+    const prior = a.wakes.findLast(w=>w.phase === "before-input");
+    const competing = b.run.wakes.findLast(w=>w.phase === "before-pump");
+    assert.equal(prior.at,c.atMs);
+    assert.deepEqual(prior.wake,{kind:"RunnableNow",reason:"due_timer:ApprovalExpired"});
+    assert.deepEqual({...competing,phase:"before-input"},prior);
     assert.equal(a.state.tag,"Paying");
     assert.deepEqual(a.pending,["Bank.bank_payout"]);
     assert.equal(a.timers.at(-1).status,"Cancelled");

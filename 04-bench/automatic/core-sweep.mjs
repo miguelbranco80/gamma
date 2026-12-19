@@ -41,6 +41,7 @@ if (link) {
 const options = {temporal:args.includes("--temporal"),monotone:args.includes("--monotone-time")};
 const counts = {}, results = [];
 const schedule = {programs:0,clock:options.monotone ? "monotone" : "default",matched:0,commits:0,work:0,
+  wakes:{histories:0,cuts:0,RunnableNow:0,DueAt:0,Blocked:0,held:0,recovered:0,timers:0},publications:0,
   properties:{},cycles:{},races:{},refined:0,commands:{bounded:0,attained:0,cycle:0}};
 if (audit) schedule.audit = totals();
 if (audit && link) schedule.linkedAudit = totals();
@@ -114,6 +115,14 @@ for (const file of files) {
       cycles:cycles.map(({claims,status,reason,waiting,published})=>({claims,status,reason,waiting,published}))};
   }
   if (u?.temporal) {
+    for (const subject of report.subjects) {
+      schedule.publications += subject.publications?.length ?? 0;
+      for (const sample of subject.wakes ?? []) {
+        schedule.wakes.histories++;
+        for (const key of ["cuts","held","recovered","timers"]) schedule.wakes[key] += sample[key];
+        for (const [key,n] of Object.entries(sample.counts)) schedule.wakes[key] += n;
+      }
+    }
     const {results,cycles,races,histories,prior,bounds} = u.temporal;
     const matched = histories.filter(h=>h.status === "matched");
     const commits = matched.reduce((n,h)=>n+h.decisions,0);

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat,same } from "../model/load.mjs";
+import { wakeProbe } from "./eligibility.mjs";
 import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { workerLog } from "./transport.mjs";
@@ -74,9 +75,9 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
   const dbPath = join(dir,"run.db");
   const injected = new Error("Stop before final deferred publication");
   const checkpoints = [], groups = [], outside = [], steps = [], actions = [];
-  let reader,writer,active,end,wake,reopenedWake,serial = 0;
+  let reader,writer,active,end,wake,wakes,reopenedWake,serial = 0;
   let pending = [];
-  const witness = {outbox:outboxJournal(),dbPath,states:[],reboots:[],afterCommit(){
+  const witness = {outbox:outboxJournal(),wake:wakeProbe(),dbPath,states:[],reboots:[],afterCommit(){
     if (active) outside.push(read(reader));
   }};
   const machine = {...p.machine,step(...args) {
@@ -168,6 +169,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
       if (!abort) {
         reopenedWake = reopened.deriveWake("sample");
         transport = workerLog(reopened,transport);
+        wakes = witness.wake.reopen(reopened);
       }
     }
     finally { reopened.close(); }
@@ -176,7 +178,7 @@ export async function deliverEarly(p,ref,{abort=false}={}) {
     const history = direct.history.map((h,i)=>arrivals.has(i) ? {...h,queued:arrivals.get(i).map(m=>m.event)} :
       ref.guide[i].queuedAt !== undefined ? {...h,replay:true} : h);
     const final = checkpoints.at(-1);
-    return {...evidence,steps,run:{history,checkpoints,actions,transport,commands:final.commands,state:final.current.state,
+    return {...evidence,steps,run:{history,checkpoints,actions,transport,wakes,commands:final.commands,state:final.current.state,
       pending:final.pending,timers:final.timers,remainingInbox:inbox(end),wake,reopenedWake,reboots:witness.reboots,
       result:"committed",reopened:true}};
   } finally {

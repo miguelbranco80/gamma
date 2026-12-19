@@ -25,6 +25,8 @@ function checkRequests(r) {
   for (const [subject,u] of r.subjects.entries()) {
     const records = outbox.histories.filter(h=>h.subject === subject);
     assert.equal(records.length,u.outbox.length);
+    assert.deepEqual(u.wakes.map(w=>w.trace),u.outbox.map(w=>w.trace));
+    for (const w of u.wakes) assert.equal(w.cuts,w.counts.RunnableNow+w.counts.DueAt+w.counts.Blocked);
     for (const [i,h] of records.entries()) {
       const stamp = u.outbox[i];
       assert.equal(h.digest,stamp.digest);

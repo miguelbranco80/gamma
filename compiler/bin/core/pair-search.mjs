@@ -17,6 +17,7 @@ import { snapshot } from "./replay.mjs";
 import { prefix } from "./tickets.mjs";
 import { reaction } from "./queue.mjs";
 import { saved } from "./saved.mjs";
+import { wakeProbe } from "./eligibility.mjs";
 import { checkPublication,PublicationError } from "./publication.mjs";
 import { callerRecorder } from "./local-history.mjs";
 import { workerLog } from "./transport.mjs";
@@ -97,7 +98,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     const callers = plan ? plan.tasks.map(t=>caller(task.model,task.p,t.address,stats,t)) :
       Array.from({length:size},(_,i)=>caller(task.model,task.p,i+1,stats,undefined,callerTarget));
     const byAddress = n=>callers.find(c=>c.address === n);
-    const scripts = new Map();
+    const scripts = new Map(), wake = wakeProbe();
     let now = 0;
     const options = {task:task.p.machine,worker:worker.p.machine,dbPath:join(dir,"execution.db"),
       nowMs:()=>now,verify:()=>true,exclusiveRecovery:!!onCommit,
@@ -105,6 +106,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         const script = scripts.get(claim.instanceId);
         requireThat(script && !script.used,"Concurrent sends in sequential scenario");
         script.used = true;
+        wake.sample(runner.store,claim.instanceId,"handoff",[claim]);
         script.reply = outcome(script.step,claim);
         if (script.reply.tag === "TimedOut") now += claim.timeoutMs;
         requireThat(Number.isSafeInteger(now),"Unsupported clock sample");
@@ -128,6 +130,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         const script = {step};
         if (step.event.includes("::")) {
           scripts.set(id,script);
+          wake.sample(runner.store,id,"before-pump");
           await runner.callers.pump(id);
           requireThat(script.used,"Caller did not reach the adapter");
         } else {
@@ -142,6 +145,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
         }
         log.steps.push({id,role:"task",from,state:step.to,event:step.event,reply:script.reply});
       }
+      wake.sample(runner.store,id,"step");
       requireThat(runner.callers.getState(id).state.tag === step.to,"Different caller path");
       if (plan) {
         const tickets = runner.checkpoint().tickets;
@@ -161,6 +165,7 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     }
     const batch = runner.flush();
     const before = runner.checkpoint();
+    if (batch) wake.sample(runner.store,batch,"step");
     log.queue.push({phase:"flush",tickets:before.tickets});
     const assigned = prefix(before).assigned;
     requireThat(batch && assigned.length === size && assigned.every((r,i)=>
@@ -193,9 +198,12 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
       // Live upgrade probes capture their own sequence of checkpoints.
       if (!onCommit) script.file = join(dir,"claimed-"+i+".db");
       scripts.set(batch,script);
+      wake.sample(runner.store,batch,"before-pump");
       const s = await runner.step(batch);
       if (s.error && !s.rolledBack) throw Error(s.error.message);
       requireThat(script.used && s.decisions.length === 1,"Unobserved worker reaction");
+      wake.sample(runner.store,batch,"step");
+      if (s.published) wake.sample(runner.store,s.published.route[0],"step");
       log.queue.push(reaction(s));
       if (script.file && s.published) {
         try {
@@ -237,13 +245,17 @@ export async function exercise(task,worker,target,size=2,route,{accepted=false,p
     log.queue.push({phase:"reopen",tickets:current.tickets});
     const {published,waiting} = prefix(current);
     log.callers = recorder.reopen(runner);
-    for (const r of log.callers) r.transport = workerLog(runner.store,transport,r.id);
+    for (const r of log.callers) {
+      r.transport = workerLog(runner.store,transport,r.id);
+      r.wakes = wake.reopen(runner.store,r.id);
+    }
     if (plan) log.addresses = log.callers.map(r=>callers.find(c=>c.id === r.id).address);
     const {tickets,headSeq,...end} = checkpoints.at(-1);
     const final = prefix(current).assigned;
     requireThat(tickets === final.length && headSeq === (final[0]?.seq ?? null),"Different assignment on reopen");
     requireThat(same(snapshot(runner.store,batch),end),"Different batch checkpoint on reopen");
-    log.observed = {history,checkpoints,transport:workerLog(runner.store,transport,batch),commands:end.commands,state:end.current.state,
+    log.observed = {history,checkpoints,transport:workerLog(runner.store,transport,batch),
+      wakes:wake.reopen(runner.store,batch),commands:end.commands,state:end.current.state,
       reopened:true,result:log.steps.some(s=>s.error) ? "failed" : "committed"};
     Object.assign(log,{reopened:true,published,waiting});
   } catch (e) {

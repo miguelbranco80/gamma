@@ -8,6 +8,7 @@ import { enforcedProgram } from "../model/compare-rules.mjs";
 import { advance } from "../model/decision-model.mjs";
 import { endpoints, evaluate } from "../model/witness-condition.mjs";
 import { same, requireThat } from "../model/load.mjs";
+import { wakeProbe } from "./eligibility.mjs";
 import { outboxJournal } from "./outbox.mjs";
 import { scriptedRun } from "../model/scripted-run.mjs";
 import { fault, valid, rebootInputs } from "../model/source-inputs.mjs";
@@ -108,7 +109,7 @@ async function confirm(p,path,{capture,cuts,until}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
   const checkpoints = [], aborted = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
-    outbox:cuts ? outboxJournal() : undefined,
+    outbox:cuts ? outboxJournal() : undefined, wake:cuts ? wakeProbe() : undefined,
     onDispatchError:(error,event)=>aborted.push({error,event:structuredClone(event)}),
     afterCommit:store=>checkpoints.push(snapshot(store)) };
   const history = [], commands = [];
@@ -206,6 +207,7 @@ async function confirm(p,path,{capture,cuts,until}) {
       if (cuts) {
         recorded.reopenedWake = store.deriveWake(id);
         recorded.transport = workerLog(store,transport,id);
+        recorded.wakes = witness.wake.reopen(store,id);
       }
     }
     finally { store.close(); }

@@ -1238,6 +1238,16 @@ For the concrete side use `--out DIR` with the command above. In `report.json` f
 
 [Identical projections](bin/core/generations.mjs) reuse the same proofs. Binding a request to its instance, immutable arguments and operation is a separate executable check. The log covers the fresh runs reported for these counts. It leaves other schedules, upgrades, lease eligibility and recipient behavior outside that claim.
 
+### When should the host ask again?
+
+The [scheduler check](bin/core/eligibility.mjs) runs on the fresh SQLite histories used for worker counts, including linked callers. It reads the outbox and timers directly. The driver records the exact calls its adapter is holding. The comparison uses a fixed clock and a stable snapshot. It checks the full lists of abandoned claims and due timers as well as the answer to `wake()`.
+
+- Recoverable claims come first, then due timers, then pending commands.
+- A call held by the current adapter is exempt from recovery even when its lease expires. A changed boot loses that exemption.
+- With nothing ready, report the earliest eligible timer or lease. A timer names a tie. Otherwise report `Blocked`. A new caller input can still change a blocked instance.
+
+See `subjects[i].wakes` for counts per history. In a saved replay, `wakes` records the inputs and observed answers. The same row can be eligible at several cuts. These counts measure observations. An external input can still win a race against a due alarm. No check here requires the host to run on time.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).
