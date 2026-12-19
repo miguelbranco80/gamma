@@ -992,3 +992,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 920. [The older input can run second](2026-12-19-older-input-later-handler.md) Reproduce the order of arrival even when the order of the handlers differs.
 921. [Which program was checked?](2026-12-19-which-program-was-checked.md) A comment in a transitive import can distinguish two source releases with the same executable.
 922. [Can CI reproduce a failed check?](2026-12-19-reproducing-bad-news.md) Preserve the original verdict while separately checking the source, assumptions and evidence.
+923. [Two identical requests, one remaining ticket](2026-12-19-two-identical-requests.md) Lean checks the conservation law over arbitrarily many atomic groups.

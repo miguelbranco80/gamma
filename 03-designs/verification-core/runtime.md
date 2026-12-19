@@ -114,6 +114,10 @@ For safety this gives inclusion of the concrete observed histories in the abstra
 
 Progress needs more. Show that an infinite run making only invisible implementation moves cannot indefinitely prevent a required abstract action under the host assumptions. Account for blocking adapters, repeated rollbacks, services that never answer, time that stops and endless restarts. Either exhibit a decreasing measure or specify a service or scheduling premise with an owner. Fair processing of a queue is weaker than eventual availability of a receipt. A statement about a deadline needs actual timing bounds.
 
+## Implemented abstract laws
+
+[Protocol.lean](../../compiler/bin/core/Protocol.lean) proves invariant transfer through atomic groups and conservation of a FIFO queue of distinct routes. [The controls](../../04-bench/automatic/core-protocol.test.mjs) include a rollback between assignment and publication. The relation specifies what the store must establish. It assumes the failure leaves published state unchanged. It does not prove that a particular database or callback implements the relation.
+
 ## How I would establish it
 
 1. **Make the contract executable at small sizes.** Use a TLA+ runtime model with a small nondeterministic decision interface, independent of Payout and Writer. Check cancellation and generation races, two-item FIFO replay, repeated crash cuts, post-commit callback failures and nested rollback. Include counterexamples for changed rules. This first result is bounded.

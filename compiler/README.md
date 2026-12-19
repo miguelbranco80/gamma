@@ -1106,6 +1106,12 @@ Use `--out NEW_DIR` to keep `report.json`, the portable `program.ts`, the SMT qu
 
 Two occurrences of the same text construction denote the same result when their inputs agree. A [saved join](../04-bench/automatic/core-text.test.mjs) can establish an exchange rule on a later retry. The proof still reports a separate size condition at the first construction. Reordering or regrouping pieces can leave equality open.
 
+### Transaction laws
+
+The [Lean model](bin/core/Protocol.lean) treats a commit as a sequence of decisions and a rollback as an unchanged observation. The flattening theorem transfers a step invariant across any finite history of such groups. A separate queue invariant states that admitted tickets equal the published prefix followed by the still waiting suffix. Active tickets must be a bounded prefix of that suffix. Published answers retain the original route and value and pass a parameterized acceptance rule. The theorem covers arbitrarily many groups even when two subjects have identical values. It assumes durable route freshness and atomic updates. It establishes no deadline for an answer and cannot establish whether the acceptance rule is trustworthy.
+
+Run `node --test 04-bench/automatic/core-protocol.test.mjs` with [Lean 4.22.0](../scripts/README.md#tools) installed. The [audit](bin/core/kernel.mjs) checks the named theorems with warnings treated as errors. The accepted dependencies are `propext` and `Quot.sound`. The store and TypeScript implementation still need separate correspondence evidence.
+
 ### Rechecking saved evidence
 
 Repeat the command with `--recheck DIR` in place of `--out DIR`. Use the original arguments, including the same program, policy, peer, required checks in order, window and schedule. This example rechecks the Payout archive created [above](#the-verification-core).

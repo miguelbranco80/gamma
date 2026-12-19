@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { audited,checkKernel } from "../../compiler/bin/core/kernel.mjs";
+
+// Equal subjects, different routes. Both are in one batch. An aborted
+// transaction precedes the first successful answer.
+const sample = `
+namespace Sample
+open Gamma Gamma.Queue
+abbrev Q := Store Nat Nat Nat
+def a : Ticket Nat Nat := ⟨10, 7⟩
+def b : Ticket Nat Nat := ⟨11, 7⟩
+def paid : Answer Nat Nat Nat := ⟨a, 8, 10, 8⟩
+abbrev allowed : Rule Nat Nat Nat := fun t r => t.subject = 7 ∧ r = 8
+abbrev R := Step 2 allowed
+def first : Q := ⟨[a], [a], [], []⟩
+def both : Q := ⟨[a,b], [a,b], [], []⟩
+def work : Q := ⟨[a,b], [a,b], [a,b], []⟩
+def left : Q := ⟨[a,b], [b], [b], [paid]⟩
+
+theorem observed : Path (Atomic R) initial left := by
+  have h1 : R initial first := .enqueue _ a (by decide)
+  have h2 : R first both := .enqueue _ b (by decide)
+  have h3 : R both work := .flush _ 2 rfl (by decide)
+  have h4 : R work left := .publish _ paid [b] rfl (by decide) rfl rfl
+  have prior : Path R initial work := .push (.push (.push (.empty _) h1) h2) h3
+  have start : Path (Atomic R) initial work := .push (.empty _) (.commit prior)
+  exact .push (.push start (.rollback work)) (.commit (.push (.empty _) h4))
+
+theorem separate : (left.published.map Answer.resumed ++ left.waiting.map Ticket.route).Nodup :=
+  once observed
+
+end Sample
+#print axioms Sample.observed
+#print axioms Sample.separate
+`;
+const names = ["Sample.observed","Sample.separate"];
+const prove = source=>checkKernel([{source,names}]);
+
+test("the unbounded queue and transaction laws hold with only the audited dependencies",()=>{
+  const {theorems} = prove(sample);
+  assert.deepEqual(theorems.map(t=>t.name),["Gamma.flatten","Gamma.invariant","Gamma.Queue.history",
+    "Gamma.Queue.once","Gamma.Queue.stable","Gamma.Count.bound",...names]);
+  assert.deepEqual(theorems.slice(0,2).map(t=>t.axioms),[[],[]]);
+  assert.throws(()=>audited("'Other' does not depend on any axioms",["Expected"]),/Expected Lean audit/);
+  assert.throws(()=>audited("'Claim' depends on axioms: [unproved]",["Claim"]),/dependencies/);
+  assert.throws(()=>audited("",names),/Incomplete/);
+});
+
+test("a duplicated route, wrong resume, changed value, rejected evidence and retained head each fail",()=>{
+  for (const [old,next] of [
+    ["⟨11, 7⟩","⟨10, 7⟩"],
+    ["8, 10, 8","8, 11, 8"],
+    ["8, 10, 8","8, 10, 9"],
+    ["r = 8","r = 9"],
+    ["[b], [b], [paid]","[b], [a], [paid]"]
+  ]) {
+    assert.equal(sample.split(old).length,2);
+    assert.throws(()=>prove(sample.replace(old,next)),/Lean rejected the evidence\. error:/);
+  }
+});
