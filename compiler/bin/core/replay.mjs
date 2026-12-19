@@ -64,7 +64,7 @@ function* realize(p,steps,stats,limits,gaps,history = []) {
   }
 }
 
-function snapshot(store) {
+export function snapshot(store) {
   const current = store.getState(id);
   // Compare the immutable command columns, including retired rows. Claim
   // generations may have advanced outside a rolled-back reaction.
@@ -78,13 +78,13 @@ function snapshot(store) {
   return { current, commands:entries.map(r => command({ ...r,payload:JSON.parse(r.payload_json) })), pending, timers };
 }
 
-async function confirm(p,path) {
+async function confirm(p,path,{capture}) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-path-"));
   const checkpoints = [];
   const witness = { dbPath:join(dir,"store.db"), states:[], reboots:[],
     afterCommit:store=>checkpoints.push(snapshot(store)) };
   const history = [], commands = [];
-  let recorded, end, expected, proposed, observed, followUp;
+  let recorded, end, expected, proposed, observed, followUp, prior;
   // Observe the value returned by the unmodified generated decision.
   // The runner still validates and commits or rejects that very value.
   const wrap = method => (...args) => {
@@ -101,6 +101,7 @@ async function confirm(p,path) {
           const { input,frame,error,rule } = item;
           const event = input.event?.kind ?? "init";
           const before = snapshot(run.store);
+          if (capture && item === path.at(-1)) prior = capture(run.store);
           const index = checkpoints.length;
           let result;
           proposed = undefined;
@@ -149,7 +150,7 @@ async function confirm(p,path) {
     finally { store.close(); }
     const result = observed ?? end;
     return { ...recorded, history, state:result.current?.state, pending:result.pending, commands:result.commands,
-      timers:result.timers,reopened:true,reboots:witness.reboots, ...(followUp && {followUp}) };
+      timers:result.timers,reopened:true,reboots:witness.reboots, ...(followUp && {followUp}), ...(capture && {prior}) };
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 
@@ -184,7 +185,7 @@ export async function replay(p,model,question,accept,limits = budget) {
         if (stats.replays >= limits.replays) { gaps.add("replay budget"); break; }
         stats.replays++;
         let observed;
-        try { observed = await confirm(p,path); }
+        try { observed = await confirm(p,path,limits); }
         catch (e) { gaps.add(e.message.slice(0,200)); continue; }
         if (accept(observed)) {
           if (path.length < proposal.steps.length) stats.prefix = {planned:proposal.steps.length,used:path.length};

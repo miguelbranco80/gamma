@@ -116,6 +116,8 @@ function unroll(model,question,length,dist,options,initial) {
       const { h } = node;
       if ((h.from === null) !== (i === 0)) continue;
       if (options.allow && !options.allow(h)) continue;
+      const row = options.guide?.[i];
+      if (row && (row.edge !== step?.id || target !== (remaining === 1))) continue;
       if (!target && !(dist.get(step.r.to) < remaining)) continue;
       const conditions = [eq(control(i),tags.get(h.from)),eq(choice,a),at(test,i),eq(time(i),at(h.vars.now,i))];
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
@@ -125,7 +127,15 @@ function unroll(model,question,length,dist,options,initial) {
         const previous = time(i-1);
         const due = timer ? `(+ ${armed(i)} ${timer.delayMs})` : previous;
         conditions.push(`(<= ${previous} ${time(i)})`);
-        conditions.push(options.late ? `(<= ${due} ${time(i)})` : eq(time(i),due));
+        if (row?.timer) {
+          const deadline = `(+ ${armed(i)} ${row.timer.delayMs})`;
+          if (row.band === 0) {
+            conditions.push(`(< ${time(i)} ${deadline})`);
+            if (!options.late) conditions.push(eq(time(i),previous));
+          } else if (row.band === 1) conditions.push(eq(time(i),deadline));
+          else conditions.push(row.offset === undefined && options.late ?
+            `(> ${time(i)} ${deadline})` : eq(time(i),`(+ ${deadline} ${row.offset ?? 1})`));
+        } else conditions.push(options.late ? `(<= ${due} ${time(i)})` : eq(time(i),due));
         if (timer && h.vars["input.at"]) conditions.push(eq(at(h.vars["input.at"],i),due));
         for (const [key,v] of Object.entries(h.vars)) {
           if (isSaved(key)) conditions.push(eq(at(v,i),slot(h.from,key,i)));
@@ -194,12 +204,13 @@ export function* search(model,question,limits,stats,initial={}) {
   if (limits.shortest && shortest < limits.steps) depths.add(shortest+1);
   for (let d=Math.max(4,shortest*2); d<limits.steps; d*=2) depths.add(d);
   depths.add(limits.steps);
-  for (const depth of depths) {
+  if (limits.guide && (!limits.guide.length || limits.guide.length > limits.steps)) return;
+  for (const depth of limits.guide ? [limits.guide.length] : depths) {
     // Prefer short, on-time witnesses. Widen clocks on the last pass.
-    const profiles = depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
+    const profiles = limits.guide || depth === limits.steps ? [{},{ anyStart:true, late:true }] : [{}];
     for (const options of profiles) {
       if (stats.queries >= limits.queries) return;
-      const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow },initial);
+      const built = unroll(model,question,depth,dist,{ ...options,allow:limits.allow,guide:limits.guide },initial);
       stats.queries++;
       const result = proposal(model,built);
       if (result.status === "sat") yield result;
