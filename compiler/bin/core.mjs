@@ -269,7 +269,9 @@ function summary(report,out) {
       lines.push("      "+q.id+" · "+(q.basis ?? q.reason));
     for (const {name,id} of admission?.removed ?? [])
       lines.push("      Earlier guard name missing · "+id+" · "+name);
-    lines.push("    Decision equality excludes enforcement. Acceptance covers earlier proposals under the stated peer.");
+    if (previous.role === "standalone") {
+      lines.push("    Decision equality excludes enforcement. Restarts use earlier inputs and synthetic adapters.");
+    } else lines.push("    Decision equality excludes enforcement. Acceptance covers earlier proposals under the stated peer.");
   }
   if (report.joint) showJoint(lines,report.joint);
   lines.push("");

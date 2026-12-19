@@ -42,7 +42,8 @@ export async function checkpoints(dir,p,run) {
       for (let k=before;k<seen.length;k++) requireThat(same(seen[k],run.checkpoints[k]),
         "Different old checkpoint "+(k+1));
       now = atMs;
-      await record(driver,{now,after:i+1,phase:"committed",input,steps,emits:driver.emits.slice(emits),
+      await record(driver,{now,after:i+1,phase:"committed",boot:witness.reboots.length+1,
+        input,steps,emits:driver.emits.slice(emits),
         claims:driver.claims.slice(from),calls:driver.calls.slice(calls)});
     }
     const transport = workerLog(driver.store,driver);

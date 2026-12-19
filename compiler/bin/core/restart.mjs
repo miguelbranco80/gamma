@@ -9,8 +9,24 @@ import { observable,saved } from "./saved.mjs";
 
 const digest = value=>hash(JSON.stringify(value));
 
+// Report the first changed wire field, never its value. The original
+// byte comparison remains authoritative even when the JSON parses alike.
+function location(a,b,where) {
+  const key = difference(a,b,where);
+  const hit = key?.match(/\.commands\[(\d+)\]\.(\w+)$/);
+  if (hit) {
+    const x = a.commands?.[hit[1]], y = b.commands?.[hit[1]];
+    if (x?.kind && x.kind === y?.kind && x.attempt_id === y.attempt_id) {
+      const field = hit[2] === "payload_json" ?
+        difference(JSON.parse(x.payload_json),JSON.parse(y.payload_json),"payload") : hit[2];
+      if (field) return where+" · "+x.kind+" attempt "+x.attempt_id+" · "+field;
+    }
+  }
+  return key ?? where;
+}
+
 export function unchanged(a,b,where) {
-  requireThat(same(a,b),"Changed "+(difference(a,b,where) ?? where));
+  if (!same(a,b)) throw new Error("Changed "+location(a,b,where));
 }
 
 // Startup through the service is deliberately separate from scheduled
@@ -82,9 +98,13 @@ export async function compareRestarts(plans,run) {
   }
   for (const [i,plan] of plans.entries()) {
     const control = await run(plan,i);
-    const next = control.error ? undefined : await run(plan,i,control);
-    const error = control.error ?? next?.error;
-    const row = {...plan.summary,status:control.error || next?.inconclusive ? "open" : error ? "changed" : "matched",
+    const gap = r=>r.error ?? (r.path.length !== plan.length ? {reason:"Missing restart observation"} :
+      !r.reopened ? {reason:"Missing reopen"} : undefined);
+    const failed = gap(control);
+    const next = failed ? undefined : await run(plan,i,control);
+    const error = failed ?? gap(next);
+    const status = next?.error && !next.inconclusive ? "changed" : error ? "open" : "matched";
+    const row = {...plan.summary,status,
       before:digest(plan.image),control:control.path.map(index),candidate:next?.path.map(index),
       reopened:!!(control.reopened && next?.reopened)};
     if (error) row.error = error;
@@ -95,7 +115,7 @@ export async function compareRestarts(plans,run) {
 
 export async function continuations(dir,cuts,earlier,candidate) {
   requireThat(cuts.length,"Empty release history");
-  const plans = cuts.map(({image},i)=>({image,summary:{after:i+1,suffix:cuts.length-i-1}}));
+  const plans = cuts.map(({image},i)=>({image,length:cuts.length-i,summary:{after:i+1,suffix:cuts.length-i-1}}));
   const checked = await compareRestarts(plans,(_,i,control)=>
     resume(dir,cuts,i,control ? candidate : earlier,control));
   return {history:cuts.map(({action,image})=>({action,image})),...checked};

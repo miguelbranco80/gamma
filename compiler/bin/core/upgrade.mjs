@@ -5,10 +5,11 @@ import { mkdirSync,writeFileSync } from "node:fs";
 import { basename,join } from "node:path";
 import { requireThat,same } from "../model/load.mjs";
 import { acceptance } from "./acceptance.mjs";
-import { complete,structural,validateSource } from "./analysis.mjs";
+import { complete,structural,prepare,certify,validateSource } from "./analysis.mjs";
 import { bind } from "./evidence.mjs";
 import { archiveProgram } from "./identity.mjs";
 import { livePair,sampleChecks } from "./upgrade-live.mjs";
+import { liveStandalone,standaloneChecks } from "./restart-standalone.mjs";
 
 function run(compiler,args,codes) {
   const child = spawnSync(compiler,args,{encoding:"utf8",timeout:60000,maxBuffer:16<<20});
@@ -48,17 +49,27 @@ function compare(compiler,previous,current,dir) {
 export async function previousProgram(compiler,file,root) {
   const u = structural(compiler,file);
   if (root) {
-    u.out = join(root,"upgrade");
-    mkdirSync(u.out,{mode:0o700});
+    u.releaseDir = join(root,"upgrade");
+    mkdirSync(u.releaseDir,{mode:0o700});
+    u.out = u.releaseDir;
+    // The earlier search and cross-release guard proofs have separate
+    // induction obligations. Keep each program's artifacts together.
+    if (u.report.role === "standalone") {
+      u.out = join(u.releaseDir,"previous");
+      mkdirSync(u.out,{mode:0o700});
+    }
   }
   archiveProgram(u);
-  validateSource(u,u.out);
+  if (u.report.role === "standalone") {
+    prepare(u);
+    certify(u,u.out);
+  } else validateSource(u,u.out);
   await bind(compiler,u);
   return u;
 }
 
 export async function upgrade(compiler,old,current,peer) {
-  const {out} = old;
+  const out = old.releaseDir;
   const {previous,candidate,...schema} = run(compiler,["compat",old.file,current.file,"--json"],
     {compatible:0,incompatible:1,unverified:2,invalid:1});
   const versions = [old,current].map(u=>u.p.machine.version);
@@ -89,6 +100,12 @@ export async function upgrade(compiler,old,current,peer) {
   const general = a.checks.find(q=>q.wire !== "proved");
   check("acceptance",a.checks.length && !first,first ? first.id+" · "+first.reason : "No guarded retained routes");
   check("wire",a.checks.length && !general,general ? general.id+" · typed inclusion "+general.wire : "No guarded retained routes");
+  if (current.report.role === "standalone") {
+    result.scope = "One standalone machine from earlier committed replays. No deployment or external outcome guarantee.";
+    result.restarts = await liveStandalone(old,current,out);
+    result.checks.push(...standaloneChecks(result.restarts));
+    return result;
+  }
   const task = current.report.role === "task" ? current : peer;
   const supported = peer && task.p.key && (old.report.role !== "task" || old.p.key);
   result.restarts = supported ? await livePair(compiler,old,current,peer,out) :

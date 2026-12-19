@@ -1139,7 +1139,8 @@ compiler/bin/gamma verify "$app/payout-v2.gamma" --core \
 | `upgrade/decisions` | The two programs starting fresh make equal decisions and expose equal views under the assumptions of `refine --decisions-only`. This excludes enforcement. |
 | `upgrade/acceptance` | On retained routes with candidate guards, the new rules accept earlier work under the reported premises. The checker can use earlier proposals and the supplied worker's answers. |
 | `upgrade/wire` | The same inclusion follows from the typed guard implications alone, without a proof about the programs producing those values. |
-| `upgrade/continuation` | Every sampled restart matched for both one and two callers, with at least one real assignment for each size. |
+| `upgrade/continuation` | On a linked pair, every sampled restart matched for both one and two callers, with at least one real assignment for each size. On a standalone machine, every sampled restart without a dispatched command matched, including at least one with inputs left to replay. |
+| `upgrade/recovery` | On a standalone machine, all sampled fresh worker starts matched. There must be pending work, a dispatched request or a live timer in at least one sample. |
 | `upgrade/partial` | At least one restart took place after only the first of two callers received an answer. Every such sample matched. |
 
 Here `upgrade/wire` stays open. Another posting can fit the receipt type. The [acceptance proof](bin/core/acceptance.mjs) first checks the earlier sender against the new request rules. Only then can it rely on the linked Writer's answer for that original ticket. Both acceptance checks need a nonempty inventory of guarded retained routes. The report lists missing guard names separately. A looser rule can preserve acceptance while losing a protection.
@@ -1148,7 +1149,11 @@ With a keyed task and a worker, the [restart comparison](bin/core/upgrade-live.m
 
 In this example 16 restarts match across the two runs. Only one has the first receipt published and the second ticket still assigned. These results say `MATCHED` for synthetic replies and an accepting evidence callback. Other inputs, crashes inside a transaction and the truth of a receipt remain outside those samples.
 
-Use `--out NEW_DIR` to save the previous build, proof inputs and, when available, `restarts.json` under `upgrade/`. Recheck with the same options and `--recheck DIR`. Both source trees, including imported helpers, matter.
+With a [standalone machine](bin/core/restart-standalone.mjs), the old build chooses the examples. The checker saves a copy after each input in the earlier committed search runs and inside adapters after a claim. When no command is already dispatched it can feed the remaining script to both builds. With a dispatched command the old reply might no longer be legal. The recovery check lets the real worker discover the next action without supplying an answer. It also tries leaving the worker asleep until the next recorded timer or pending command cutoff.
+
+For example, migrating a [Payout](../04-bench/automatic/core-upgrade-standalone.test.mjs) in `Paying` must preserve the lookup key after an uncertain write. An interrupted lookup can be claimed again. Its attempt ID stays fixed while its generation advances. In `RetryWait` a changed cutoff can first become visible when the timer fires. Both sides must agree on SQLite obligations, earlier views, the wake decision, events and adapter calls. These are sampled executions with synthetic adapters. They cover neither arbitrary schedules nor a bank's actual ledger.
+
+Use `--out NEW_DIR` to save the previous build, proof inputs and, when available, `restarts.json` under `upgrade/`. Standalone search artifacts live in `upgrade/previous/`. Recheck with the same options and `--recheck DIR`. Both source trees, including imported helpers, matter.
 
 ### Transaction laws
 

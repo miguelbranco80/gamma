@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { structural,prepare,certify } from "../../compiler/bin/core/analysis.mjs";
 import { bind,demonstrate } from "../../compiler/bin/core/evidence.mjs";
 import { checkpoints } from "../../compiler/bin/core/checkpoints.mjs";
+import { standaloneRestarts } from "../../compiler/bin/core/restart-standalone.mjs";
 import { saved } from "../../compiler/bin/core/saved.mjs";
 import { fixture,gamma } from "./choice-cases.mjs";
 
@@ -56,4 +57,19 @@ test("a store snapshot, adapter generation and actual reply must all be reproduc
   await assert.rejects(cut("snapshot",r=>r.checkpoints[1].pendingIds=[]),/Different old checkpoint/);
   await assert.rejects(cut("adapter",r=>r.transport.calls[0].claimGen++),/Different original/);
   await assert.rejects(cut("payload",r=>r.history[1].input.event.payload=0),/Different old checkpoint/);
+});
+
+test("a failed earlier control blocks the candidate even when later cuts reproduce",async t=>{
+  const {dir} = fixture(t,"");
+  const u = await samples(app("automatic/scales"));
+  const {run} = u.histories.find(({run})=>run.history.some(h=>h.state === "Moving"));
+  const cuts = await checkpoints(dir,u.p,run);
+  const claim = cuts.find(c=>c.action.phase === "committed" && c.action.claims.length);
+  claim.action.claims[0].claimGen++;
+  const {rows} = await standaloneRestarts(dir,cuts,u.p,u.p);
+  const first = rows.find(r=>r.cut === 1 && r.mode === "continue");
+  assert.equal(first.status,"open");
+  assert.match(first.error.reason,/earlier effects.*claimGen/);
+  assert.equal(first.candidate,undefined);
+  assert.ok(rows.some(r=>r.cut>1 && r.status === "matched"));
 });

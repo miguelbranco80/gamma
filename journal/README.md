@@ -1015,3 +1015,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 943. [An error before the round ends](2026-12-19-an-error-before-the-round-ends.md) A failed reply can be visible to SQLite while another call still waits.
 944. [Which request is left?](2026-12-19-the-other-live-request.md) An echo rule proves a division safe only when retirement follows the same choice.
 945. [Twenty-five requests, four slots](2026-12-19-twenty-five-requests-four-slots.md) An unbounded calculation proof and an unavailable finite schedule can both be right.
+946. [Which payment survived the restart?](2026-12-19-payment-key-after-restart.md) The key appears at the first lookup. The cutoff can stay hidden until a retry.

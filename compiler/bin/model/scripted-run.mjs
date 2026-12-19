@@ -40,7 +40,8 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   function open() {
     boot++;
     store = new ObservedStore({
-      dbPath: witness?.dbPath ?? ":memory:", bootId: witness ? "replay-" + boot : "replay", nowMs: () => now,
+      dbPath: witness?.dbPath ?? ":memory:",
+      bootId: witness ? (witness.resume ? "resume-" : "replay-") + boot : "replay", nowMs: () => now,
       leaseDurationMs: witness?.leaseMs,
       onTrace({ phase, eventKind, stateTag, stateValue, deferred, nowMs, instanceId }) {
         if (witness) {
@@ -56,6 +57,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       },
       onTraceError(e) { error ??= e; },
     });
+    if (witness?.resume) before = store.getState(id).state.tag;
     if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
     runner = createRunner(machine, store, {
       execEmit(command) { emits.push(command); },
