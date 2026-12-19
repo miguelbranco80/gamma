@@ -110,7 +110,7 @@ export function visibility(unit,g,run) {
   return {terminal:cuts.at(-1).terminal,differences};
 }
 
-export async function transactions(unit,g,out,{limit=12}={}) {
+export async function transactions(unit,g,out,{limit=24}={}) {
   const rows = [];
   for (const [index,candidate] of groups(g).entries()) {
     const {first,size,guide} = candidate;
@@ -123,7 +123,10 @@ export async function transactions(unit,g,out,{limit=12}={}) {
       continue;
     }
     const ref = await reference(unit,g,candidate);
-    if (!ref.run) { Object.assign(row,{status:"unresolved",reason:ref.reason}); continue; }
+    if (!ref.run) {
+      Object.assign(row,{status:"unresolved",reason:ref.reason,guide});
+      continue;
+    }
     const evidence = {reference:ref};
     try {
       const a = evidence.committed = await deliverEarly(unit.p,ref);

@@ -129,6 +129,7 @@ function unroll(model,question,length,dist,options,initial) {
         const previous = time(i-1);
         const due = timer ? `(+ ${armed(i)} ${timer.delayMs})` : previous;
         conditions.push(`(<= ${previous} ${time(i)})`);
+        if (row?.queuedAt !== undefined) conditions.push(eq(time(i),previous));
         if (row?.timer) {
           const deadline = `(+ ${armed(i)} ${row.timer.delayMs})`;
           if (row.band === 0) {

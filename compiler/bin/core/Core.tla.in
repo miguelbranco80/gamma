@@ -112,6 +112,7 @@ RemoveFirst ==
 Replay ==
   /\ ~Committed /\ RemoveFirst
   /\ \E i \in Choices[pc] :
+       /\ i \notin FreshOnly
        /\ Rows[i].caller = inbox[First]
        /\ Apply(i, 0)
 

@@ -7,7 +7,8 @@ import { bind } from "../../compiler/bin/core/evidence.mjs";
 import { response } from "../../compiler/bin/core/fair.mjs";
 import { finite } from "../../compiler/bin/core/finite.mjs";
 import { schedule } from "../../compiler/bin/core/schedule.mjs";
-import { checkModel } from "../../compiler/bin/core/temporal.mjs";
+import { replayScope,separateGuide,separate,refinement,checkCuts } from "../../compiler/bin/core/separate.mjs";
+import { checkModel,temporal } from "../../compiler/bin/core/temporal.mjs";
 import { properties,render } from "../../compiler/bin/core/tla.mjs";
 import { groups,reference,transactions,visibility } from "../../compiler/bin/core/groups.mjs";
 import { deliverEarly } from "../../compiler/bin/core/group-run.mjs";
@@ -164,4 +165,70 @@ test("a terminal stops the scan and preserves the untouched suffix on reopen",as
   assert.ok(terminal.length && terminal.every(s=>!s.provisional));
   a.run.remainingInbox = [];
   assert.equal(matchHistory(u,g,a.run).reason,"different remaining queue");
+});
+
+const transfer = path("exp12-transfer/original");
+
+test("a queued scan cannot expire the offer in the transaction that creates it",async()=>{
+  const {u,g,table} = await load(transfer);
+  const c = groups(g).find(c=>c.size === 2 && c.guide.at(-1).to === "Finished");
+  assert.ok(c && !(await reference(u,g,c)).run);
+  const a = separateGuide(u,table,c.guide);
+  assert.deepEqual(a.replays,[2,3]);
+  assert.ok(a.proof.expected.every(x=>x === "unsat"));
+  assert.ok(JSON.stringify(a.splits).includes("@sample"));
+  // The same decisions are possible as ordinary later inputs. The cut
+  // certificate must fail without the equal-clock premises.
+  assert.equal(separate(u,table,a.rows).search.answer,"unsat");
+  assert.throws(()=>checkCuts(u,table,a.rows,a.cuts),/Invalid path separator/);
+  const {table:next} = await finite(u,undefined,{splits:a.splits});
+  const {excluded,proof} = replayScope(u,next);
+  const steps = u.model.steps.map((s,i)=>i ? s : {...s,post:{...s.post,"@sample":"0"}});
+  assert.throws(()=>replayScope({...u,model:{...u.model,steps}},next),/not updated/);
+  assert.ok(excluded.length && excluded.every(n=>proof.expected[proof.obligations.indexOf("same-sample/"+n)] === "unsat"));
+  assert.throws(()=>refinement(table,next,a.rows,a.replays),/can still take/);
+  assert.equal(refinement(table,next,a.rows,a.replays,excluded).firstExcluded,4);
+  const params = {...options,freshOnly:excluded};
+  const refined = schedule(next,params);
+  const trace = groups(refined);
+  assert.equal(trace.length,4);
+  assert.ok(trace.every(c=>c.guide.at(-1).to !== "Finished"));
+  assert.ok(refined.edges.flat().some(e=>e.action === "Caller" &&
+    excluded.includes(refined.states[e.to].last[0]) && refined.cells[refined.states[e.to].pc].tag === "Finished"));
+  const source = render(next,params);
+  assert.equal(checkModel(refined,source).results.length,1);
+  assert.throws(()=>checkModel(refined,render(next,options)),/TLC action|different state|Different reachable/);
+});
+
+test("reversing the deadline makes the early scanner expire in the actual store",async t=>{
+  const {file} = fixture(t,readFileSync(transfer,"utf8").replace("now >= offer.deadline","now < offer.deadline"));
+  const {u,g} = await load(file);
+  const c = groups(g).find(c=>c.size === 1 && c.guide.at(-1).to === "Finished");
+  assert.ok(c);
+  assert.equal(separateGuide(u,g.table,c.guide).search.answer,"unsat");
+  const ref = await reference(u,g,c);
+  assert.ok(ref.run,ref.reason);
+  const {run} = await deliverEarly(u.p,ref);
+  assert.equal(run.state.tag,"Finished");
+  assert.ok(JSON.stringify(run.state).includes("Expired"));
+  assert.equal(matchHistory(u,g,run).status,"matched");
+  run.history[c.first+1].input.atMs++;
+  assert.equal(matchHistory(u,g,run).reason,"clock change inside replay");
+});
+
+test("an infeasible return at full stock reveals a longer transaction after a loan",async()=>{
+  const {u} = await load(path("automatic/headsets/desk"));
+  const result = await temporal(u,undefined,options);
+  assert.equal(result.prior.length,1);
+  const old = result.prior[0];
+  assert.ok(old.transactions.some(t=>t.status === "unresolved" && t.from === "Returning"));
+  assert.ok(old.separation.some(s=>s.claim.startsWith("group-") && s.splits));
+  assert.equal(result.comparison.firstExcluded,2);
+  const row = result.transactions.find(t=>t.from === "Returning");
+  assert.equal(row.status,"replayed",row.reason);
+  assert.equal(row.correspondence.status,"matched");
+  assert.deepEqual(row.events,["Close"]);
+  assert.equal(row.before,4);
+  assert.equal(row.after,6);
+  assert.equal(row.end,"Closed");
 });

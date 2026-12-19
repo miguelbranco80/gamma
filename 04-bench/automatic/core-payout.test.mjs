@@ -7,7 +7,7 @@ import { policy, sent } from "../../compiler/bin/core/policy.mjs";
 import { issueObservation, issues, together } from "../../compiler/bin/core/observe.mjs";
 import { prove } from "../../compiler/bin/core/proof.mjs";
 import { questions, solve } from "../../compiler/bin/core/questions.mjs";
-import { executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
+import { budget, executable, matches, observation, replay } from "../../compiler/bin/core/replay.mjs";
 import { fixture, gamma } from "./choice-cases.mjs";
 
 const app = join(import.meta.dirname,"../exp2-payout");
@@ -32,7 +32,7 @@ async function check(file) {
   const p = await executable(gamma,file,graph.plan);
   async function execute(label) {
     const q = qs.find(q=>q.label === label);
-    const result = await replay(p,model,q,x=>matches(p,q,x));
+    const result = await replay(p,model,q,x=>matches(p,q,x),{...budget,cuts:true});
     assert.ok(result.observed,JSON.stringify({label,...result}));
     return { actual:result.observed, answer:observation(p,q,result.observed), q };
   }
@@ -77,7 +77,11 @@ test("a reset counter cannot hide the sixth committed command",async t => {
   const { actual,answer } = await execute("payment_limit");
   assert.equal(answer.holds,false);
   assert.ok(answer.atoms[0].observed >= 6);
-  assert.equal(actual.state.value.attempts,1);
+  // A longer witness can end after a reply. Read the exact publication
+  // which first exceeds the owner limit, even if a later state lost the counter.
+  const sixth = actual.checkpoints.find(c=>c.commands.filter(d=>d.kind === op).length === 6);
+  assert.equal(sixth.current.state.tag,"Paying");
+  assert.equal(sixth.current.state.value.attempts,1);
   assert.ok(actual.commands.filter(c=>c.kind === op).length >= 6);
 });
 

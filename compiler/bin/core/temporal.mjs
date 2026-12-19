@@ -11,7 +11,7 @@ import { response } from "./fair.mjs";
 import { transactions } from "./groups.mjs";
 import { races } from "./races.mjs";
 import { cycles } from "./cycles.mjs";
-import { propose,refinement } from "./separate.mjs";
+import { propose,refinement,replayScope,separateGuide } from "./separate.mjs";
 import { matchHistory } from "./history.mjs";
 import { schedule } from "./schedule.mjs";
 import { config,properties,render } from "./tla.mjs";
@@ -84,12 +84,14 @@ async function checkRound(unit,options,root,directory,prior,separator) {
   if (out) mkdirSync(out,{mode:0o700});
   const {table,proof,digest} = await finite(unit,out,{splits:separator?.splits});
   if (out) writeFileSync(join(out,"table.json"),JSON.stringify(table),{flag:"wx"});
-  const comparison = prior && refinement(prior.table,table,separator.rows);
-  const graph = schedule(table,options);
-  const tlc = checkModel(graph,render(table,options),out);
+  const replay = options.fifo && table.shape.deferred.length ? replayScope(unit,table,out) : undefined;
+  const scoped = {...options,freshOnly:replay?.excluded};
+  const comparison = prior && refinement(prior.table,table,separator.rows,separator.replays,scoped.freshOnly);
+  const graph = schedule(table,scoped);
+  const tlc = checkModel(graph,render(table,scoped),out);
   const projection = {digest,proof,states:table.states.length,rows:table.moves.length,
     overflowAfter:table.shape.counts,unsupported:table.shape.gaps};
-  return {graph,out,report:{directory,projection,comparison,...tlc}};
+  return {graph,out,report:{directory,projection,comparison,replay,...tlc}};
 }
 
 export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
@@ -101,6 +103,18 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
     const {graph,out,report} = round;
     const attempts = propose(unit,graph,report.results,out);
     report.separation = attempts;
+    if (fifo && !attempts.some(a=>a.splits)) {
+      const rows = report.transactions = await transactions(unit,graph,out);
+      // Never use a difference in an actual execution to justify
+      // trying a replacement model. Keep that difference for the gate.
+      if (rows.some(r=>r.status === "mismatch" || r.correspondence && r.correspondence.status !== "matched")) break;
+      for (const row of rows) {
+        if (row.status !== "unresolved" || row.guide.length > 24) continue;
+        const record = separateGuide(unit,graph.table,row.guide,out,"queue-"+row.index);
+        attempts.push({claim:"group-"+row.index,count:1,...record});
+        if (record.splits || attempts.length >= 8) break;
+      }
+    }
     const separator = attempts.find(a=>a.splits);
     if (!separator) break;
     prior.push(report);
@@ -118,7 +132,7 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0}={}) {
       "Successful publications, implicit stuttering and a single recovering owner. A reply choice can repeat forever.",
       "A local assignment has one or two tickets. No guarantee of external effects or actual receipt truth."],
     ...report,prior,histories:(unit.histories ?? []).map(({trace,run})=>({trace,...matchHistory(unit,graph,run)})),
-    transactions:await transactions(unit,graph,out),
+    transactions:report.transactions ?? await transactions(unit,graph,out),
     races:await races(unit,graph,out),cycles:await cycles(unit,peer,graph,report.results,out)
   };
 }

@@ -14,7 +14,7 @@ const literal = s=>{
   return JSON.stringify(s);
 };
 
-export function render(table,{ordered=false,fifo=0}={}) {
+export function render(table,{ordered=false,fifo=0,freshOnly=[]}={}) {
   const {shape,moves,states} = table;
   const operations = shape.operations.map(o=>o.operation);
   const events = [...new Set(shape.deferred.map(([,event])=>event))];
@@ -50,6 +50,7 @@ export function render(table,{ordered=false,fifo=0}={}) {
   const program = [
     "Ordered == "+bool(ordered),
     "Capacity == "+fifo,
+    "FreshOnly == "+set(freshOnly),
     "Deferred == "+sequence(events.map(literal)),
     "Operations == "+sequence(operations.map(literal)),
     "Kind == <<"+kinds.join(", ")+">>",

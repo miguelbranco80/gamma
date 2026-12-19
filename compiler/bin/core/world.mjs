@@ -36,6 +36,9 @@ export function world(plan) {
   const fired = h => timers.get(h.from) === h.event && !later.has(h.event) && !plan.callers.includes(h.event);
   const registers = {};
   for (const op of tracked) registers[pending(op)] = { type:"Int",initial:"0" };
+  // A deferred input can be handled in the transaction that entered
+  // its new state. Remember the clock without constraining any caller.
+  if (later.size) registers["@sample"] = { type:"Instant" };
   if (timers.size) registers["@armed"] = { type:"Bool",initial:"false" };
 
   function enabled(h,pre) {
@@ -51,6 +54,7 @@ export function world(plan) {
       const retained = r.entered ? "0" : replies.get(h.event) === op ? "(- "+old+" 1)" : old;
       updates[pending(op)] = increment(r,op,retained);
     }
+    if (later.size) updates["@sample"] = h.vars.now;
     if (timers.size) updates["@armed"] = r.entered ? String(timers.has(r.to)) :
       fired(h) ? "false" : pre["@armed"];
     return updates;

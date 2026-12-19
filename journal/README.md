@@ -988,3 +988,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 916. [Which end promised an answer?](2026-12-19-which-end-promised-an-answer.md) A local caller can depend on a fair answer even when its own worker admits indefinite delay.
 917. [When does the outside world see WaitingApproval?](2026-12-19-between-decisions-and-commits.md) TLC and the graph check disagree with treating every successful decision as a separate commit.
 918. [What survives a failure in the last replay?](2026-12-19-after-the-first-replay.md) The payment group rolls back all three decisions. A successful terminal replay in another program preserves the unused tail.
+919. [Can ninety seconds pass between two calls to the same handler?](2026-12-19-clock-at-release.md) A checked predicate excludes two impossible bike transfers and exposes a longer equipment loan history.

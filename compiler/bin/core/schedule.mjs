@@ -8,7 +8,7 @@ export const key = ({pc,work,band,online,last,inbox=[]})=>JSON.stringify([pc,wor
 const idle = 0, pending = 1, reserved = 2, sent = 3, abandoned = 4;
 export const abandonedAt = (s,i)=>s.work[i] === abandoned;
 
-export function schedule(table,{ordered=false,fifo=0}={}) {
+export function schedule(table,{ordered=false,fifo=0,freshOnly=[]}={}) {
   const {shape,moves} = table;
   requireThat(Number.isSafeInteger(fifo) && fifo >= 0 && fifo <= 4,"Invalid FIFO bound");
   const kinds = [...new Set(shape.deferred.map(([,event])=>event))];
@@ -92,8 +92,9 @@ export function schedule(table,{ordered=false,fifo=0}={}) {
     if (head >= 0) {
       const inbox = s.inbox.toSpliced(head,1), n = s.inbox[head];
       if (!handles(here.tag,n)) add("Ignore",{inbox});
-      else for (const choice of decisions[pc]) if (choice.m.event === kinds[n-1])
-        add("Replay",{...commit(s,choice),inbox});
+      else for (const choice of decisions[pc])
+        if (choice.m.event === kinds[n-1] && !freshOnly.includes(choice.index))
+          add("Replay",{...commit(s,choice),inbox});
       continue;
     }
     if (here.armed && band < 2) add("Tick",{band:band+1});
