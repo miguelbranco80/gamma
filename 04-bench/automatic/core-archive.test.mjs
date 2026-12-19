@@ -113,7 +113,17 @@ test("the original caller and the observed receipt both have to match",async t=>
   const queueTheorems = proof.queues.flatMap(q=>q.theorems);
   assert.equal(queueTheorems.length,6);
   assert.deepEqual(proof.requests.laws,["empty","select","retire","issue"].map(k=>"Gamma.Requests."+k));
-  assert.deepEqual(proof.theorems.slice(6).map(t=>t.name),[...queueTheorems,...proof.requests.laws]);
+  const workerLaws = ["retirements","handoffs","direct","triggered","noCall","repeatRead"].map(n=>"Worker."+n);
+  const outbox = ["excludesOld","final","path","simulation","write"].map(n=>"Gamma.Outbox."+n);
+  assert.deepEqual(proof.outbox.laws,outbox);
+  const observed = proof.outbox.histories.flatMap(h=>h.records);
+  assert.equal(observed.length,proof.outbox.attempts);
+  assert.ok(observed.length > proof.outbox.projections && proof.outbox.projections > 0);
+  const expected = Array.from({length:proof.outbox.projections},(_,i)=>
+    ["Attempt"+i+".observed","Attempt"+i+".counted"]).flat();
+  assert.deepEqual([...new Set(observed.flatMap(r=>r.theorems))],expected);
+  assert.deepEqual(proof.theorems.slice(6).map(t=>t.name),
+    [...queueTheorems,...proof.requests.laws,...workerLaws,...outbox,...expected]);
   assert.equal(proof.digest,hash(readFileSync(join(out,proof.file))));
   assert.equal(proof.output.digest,hash(readFileSync(join(out,proof.output.file))));
   const change = checked(t,out);
@@ -121,6 +131,9 @@ test("the original caller and the observed receipt both have to match",async t=>
   change((_,r)=>r.kernel.queues[0].published++,/published/);
   change((_,r)=>r.kernel.requests.admissions[0].width++,/width/);
   change((_,r)=>r.kernel.requests.laws.pop(),/laws.length/);
+  change((_,r)=>r.kernel.outbox.histories.pop(),/histories.length/);
+  change((_,r)=>r.kernel.outbox.histories[0].records[0].attemptId++,/attemptId/);
+  change((_,r)=>r.kernel.outbox.histories[0].records[0].theorems.reverse(),/theorems/);
   change((_,r)=>r.kernel.theorems.pop(),/theorems.length/);
   for (const file of [proof.file,proof.output.file]) change((dir,r)=>{
     appendFileSync(join(dir,file),"-- altered\n");
