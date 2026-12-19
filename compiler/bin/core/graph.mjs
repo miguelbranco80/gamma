@@ -133,10 +133,11 @@ export function product(graph, observer = {}) {
   }
   const inputs = new Map(graph.nodes.map(n =>
     [n, extend(n.h.from, { ...n.h.vars, ...(n.h.from === null ? initial : before) })]));
+  const admissions = new Map(graph.nodes.map(n=>[n,input.admission(n.h,inputs.get(n),fresh)]));
   const enabled = new Map(graph.nodes.map(n => {
     const pre = inputs.get(n);
     const live = runtime.enabled(n.h,pre);
-    const accepted = input.accepted(n.h,pre,fresh);
+    const accepted = admissions.get(n).test;
     return [n,accepted === "true" ? live : and([live,accepted])];
   }));
   const steps = graph.edges.map(edge => {
@@ -145,7 +146,7 @@ export function product(graph, observer = {}) {
     for (const [k,t] of Object.entries(fields(graph.states.get(r.to)))) post[k] = r.updates[k] ?? fresh(t);
     for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
     for (const k of Object.keys(before)) post[k] = pre[k];
-    Object.assign(post, runtime.move(edge,pre),input.move(edge,pre,fresh));
+    Object.assign(post, runtime.move(edge,pre),input.move(edge,pre,fresh,admissions.get(edge.node).index));
     const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh, Object.freeze({ ...post })) ?? {};
     for (const [k,value] of Object.entries(updates)) {
       requireThat(Object.hasOwn(observer.registers,k) && typeof value === "string", "Invalid observer update " + k);

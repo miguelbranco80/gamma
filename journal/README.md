@@ -1013,3 +1013,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 941. [Five queued, four answered](2026-12-19-five-queued-four-answered.md) Ask for a history at the boundary where the proof ends.
 942. [Two ways to finish a write](2026-12-19-two-ways-to-finish-a-write.md) A deadline can decide which examples a solver ever gets to try.
 943. [An error before the round ends](2026-12-19-an-error-before-the-round-ends.md) A failed reply can be visible to SQLite while another call still waits.
+944. [Which request is left?](2026-12-19-the-other-live-request.md) An echo rule proves a division safe only when retirement follows the same choice.

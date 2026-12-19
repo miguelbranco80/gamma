@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { review } from "../../compiler/bin/core/review.mjs";
+import { inspect } from "../../compiler/bin/core/load.mjs";
+import { queries } from "../../compiler/bin/core/proof.mjs";
+import { product,eq,not } from "../../compiler/bin/core/graph.mjs";
+import { and,or } from "../../compiler/bin/model/induction-logic.mjs";
 import { ArithmeticError,ContractError,SqliteGammaStore,createRunner } from "../../runtime/src/index.ts";
 import { gamma,fixture } from "./choice-cases.mjs";
 
@@ -62,7 +66,7 @@ test("retiring one of two siblings does not establish which request survived",as
   for (const order of [[0,1],[1,0]]) {
     const {site,store,claims,dispatch} = await run(t,
       source.replace("    enter Ready","    send Service.echo(0, timeout: 1s)\n    enter Ready"));
-    assert.ok(["possible","refuted"].includes(site.status));
+    assert.equal(site.status,"refuted");
     assert.equal(claims.length,2);
     const [first,last] = order.map(i=>claims[i]);
     dispatch(first);
@@ -91,4 +95,89 @@ test("a correctly addressed edit can still carry an inconsistent decision",async
   assert.equal(veto.refused,"decision_matches");
   assert.ok(veto.reopened);
   assert.ok(veto.waiting > 0);
+});
+
+function concurrent(numbers) {
+  const send = n=>`    send Service.echo(${n}, timeout: 1s)`;
+  return source.replace(send(1),numbers.map(send).join("\n"));
+}
+
+test("reply admission keeps every live value through four outstanding calls",async t=>{
+  for (const values of [[17,23],[3,3,3],[4,3,2,1]]) {
+    const {u,report,site} = await run(t,concurrent(values));
+    assert.equal(report.status,"met");
+    assert.equal(site.status,"proved");
+    assert.equal(u.delivery[0].width,values.length);
+    assert.equal(u.questions.find(q=>q.label === "repeat_number").status,"open");
+  }
+  const bad = await run(t,concurrent([4,3,2,0]));
+  assert.equal(bad.site.status,"refuted");
+  assert.equal(bad.site.executions[0].error.name,"ArithmeticError");
+  // A fifth request can still be chosen even though we retain four.
+  const more = await run(t,concurrent([1,2,3,4,0]));
+  assert.equal(more.u.delivery[0].width,4);
+  assert.equal(more.site.status,"refuted");
+  assert.throws(()=>more.dispatch(more.claims[4],0),ArithmeticError);
+});
+
+test("the argument used to admit the first reply must be the one retired",async t=>{
+  const program = concurrent([1,2])
+    .replace("Ready terminal","Ready(Int) terminal")
+    .replace("enter Ready","enter Ready(0)").replace("state Ready","state Ready(first)")
+    .replace("enter Done(100 / n)","{ if first == 0 { stay Ready(n) } else { enter Done(100 / (n - first)) } }")
+    .replace("stay Ready\n","stay Ready(first)\n");
+  for (const [i,j] of [[0,1],[1,0]]) {
+    const {report,site,dispatch,claims,store} = await run(t,program);
+    assert.equal(report.status,"met");
+    assert.equal(site.status,"proved");
+    assert.equal(dispatch(claims[i],i+1).state.value,i+1);
+    assert.ok(store.ownsClaim(claims[j]));
+    assert.throws(()=>dispatch(claims[j],i+1),ContractError);
+    assert.equal(dispatch(claims[j],j+1).state.value,100/(j-i));
+  }
+  for (const code of [program.replace("echo(2,","echo(1,"),program.replace("answer == sent","answer <= sent")]) {
+    const {site,u} = await run(t,code);
+    assert.equal(site.status,"refuted");
+    const [failure] = site.executions;
+    assert.equal(failure.error.name,"ArithmeticError");
+    assert.equal(failure.decision,3);
+    assert.deepEqual(u.traces[failure.trace].events,["init","Service.echo::Read","Service.echo::Read"]);
+  }
+});
+
+test("compare every possible removal and replacement against array deletion",t=>{
+  const source = concurrent([1,2,3,4]).replace("enter Done(100 / n)",
+    "{ send Service.echo(81, timeout: 1s) stay Ready }");
+  const {file} = fixture(t,source);
+  const {header,steps,registers} = product(inspect(gamma,file).graph);
+  const slots = registers.filter(k=>k.startsWith("@request/"));
+  const count = "@pending/Service.echo";
+  assert.equal(slots.length,4);
+  const jobs = [], expected = [];
+  function check(term,result) {
+    jobs.push({id:"choice/"+jobs.length,term});
+    expected.push(result);
+  }
+  function match(values,items) {
+    const keys = [count,...slots];
+    return and([items.length,...items.slice(0,slots.length)].map((n,i)=>eq(values[keys[i]],n)));
+  }
+  for (const {h,guard,pre,post} of steps.filter(s=>s.h.event)) {
+    const replace = h.event === "Service.echo::Read";
+    for (let size=0;size<=6;size++) {
+      const queue = Array.from({length:size},(_,i)=>17+i);
+      const given = and([guard,match(pre,queue)]);
+      const options = queue.map((n,i)=>{
+        const after = queue.toSpliced(i,1);
+        if (replace) after.push(81);
+        const outcome = and([replace ? eq(pre.input,n) : "true",match(post,after)]);
+        check(and([given,outcome]),"sat");
+        return outcome;
+      });
+      // Beyond four we need inclusion only. An unknown suffix may
+      // supply more replies, but it cannot make a legal move disappear.
+      if (size <= slots.length) check(and([given,not(or(options))]),"unsat");
+    }
+  }
+  assert.deepEqual(queries(header,jobs).answers,expected);
 });

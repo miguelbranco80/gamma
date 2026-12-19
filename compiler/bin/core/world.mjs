@@ -47,13 +47,15 @@ export function world(plan) {
     if (fired(h)) tests.push(pre["@armed"]);
     return and(tests);
   }
-  function move({h,r},pre) {
-    const updates = {};
-    for (const op of tracked) {
-      const old = pre[pending(op)];
-      const retained = r.entered ? "0" : replies.get(h.event) === op ? "(- "+old+" 1)" : old;
-      updates[pending(op)] = increment(r,op,retained);
-    }
+  const retiring = h=>replies.get(h.event);
+  function retained({h,r},pre,op) {
+    const old = pre[pending(op)];
+    return r.entered ? "0" : retiring(h) === op ? "(- "+old+" 1)" : old;
+  }
+  function move(edge,pre) {
+    const {h,r} = edge, updates = {};
+    for (const op of tracked)
+      updates[pending(op)] = increment(r,op,retained(edge,pre,op));
     if (later.size) updates["@sample"] = h.vars.now;
     if (timers.size) updates["@armed"] = r.entered ? String(timers.has(r.to)) :
       fired(h) ? "false" : pre["@armed"];
@@ -69,5 +71,5 @@ export function world(plan) {
     if (timers.size) for (const b of [true,false]) guesses.push({a:"@armed",op:"==",b});
     return guesses;
   }
-  return { registers,enabled,move,facts,exact,remote,local,tracked,capacities:closure?.capacities };
+  return { registers,enabled,move,facts,retiring,retained,exact,remote,local,tracked,capacities:closure?.capacities };
 }
