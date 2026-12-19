@@ -77,6 +77,9 @@ test("remove the entire Payout contract and still discover, attain and defend th
   assert.equal(report.status,"met");
   assert.equal(row.limit,5);
   assert.equal(row.observed.count,5);
+  assert.equal(row.worker.calls.count,5);
+  assert.equal(row.worker.settlements.count,5);
+  assert.equal(u.temporal.bounds.find(b=>b.operation === "Bank.bank_lookup").worker.settlements.count,5);
   assert.ok(report.kernel.bounds.some(b=>b.operation === op && b.limit === 5));
   const prior = u.temporal.prior;
   assert.equal(prior[0].bounds.find(b=>b.operation === op).status,"cycle");
@@ -86,4 +89,28 @@ test("remove the entire Payout contract and still discover, attain and defend th
   assert.ok(broken.row.observed.count > 5);
   assert.equal(broken.report.status,"unverified");
   assert.ok(broken.report.failures.some(f=>f.id===key && f.reason.includes("Recorded ")));
+});
+
+test("search for a later settlement by default while keeping mandatory expiry possible",async t=>{
+  const file = path("auto-holdout/radio/app.gamma");
+  const source = readFileSync(file,"utf8");
+  const check = f=>review(gamma,f,{temporal:true,monotone:true});
+  const result = await check(file);
+  assert.equal(result.status,"analyzed",JSON.stringify(result.failures));
+  const [u] = result.subjects;
+  const lookup = u.temporal.bounds.find(b=>b.operation === "Playout.lookup");
+  assert.equal(lookup.worker.settlements.count,1);
+  const trace = u.traces[lookup.worker.settlements.trace];
+  assert.ok(trace.events.some(e=>e.startsWith("Playout.queue::")));
+  assert.ok(trace.events.some(e=>e.startsWith("Playout.lookup::")));
+  const changed = source.replace("safe_until: air_time","safe_until: now");
+  assert.notEqual(source,changed);
+  const immediate = await check(fixture(t,changed).file);
+  assert.equal(immediate.status,"analyzed",JSON.stringify(immediate.failures));
+  const [v] = immediate.subjects;
+  const row = v.temporal.bounds.find(b=>b.operation === "Playout.queue");
+  assert.equal(row.observed.count,1);
+  assert.equal(row.worker.calls.count,0);
+  assert.equal(row.worker.settlements.count,1);
+  assert.ok(v.traces[row.worker.settlements.trace].events.includes("Playout.queue::Expired"));
 });

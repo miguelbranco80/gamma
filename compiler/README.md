@@ -1198,7 +1198,7 @@ compiler/bin/gamma verify "$app/payout.gamma" --core --policy "$app/payout.polic
   --require settlements/Bank.bank_payout/5 --require settlements/Bank.bank_lookup/5
 ```
 
-For a standalone program the search can target a later reply when reaching the last issue still leaves the request pending. This step only proposes an execution. The [independent reader](bin/core/transport.mjs) checks each actual claim, call and reply against the original commands and final statuses. For a linked program the same checks use the paired runs already collected. Use `peer/` to ask about the other endpoint.
+For a standalone program the search also targets later replies, even if no one requested a particular count. It tries explicit worker maxima first, then up to eight further targets. On a program with deadlines it first tries to issue while the cutoff is still ahead, tries [expiry](../journal/2026-12-19-two-ways-to-finish-a-write.md) as a possible final settlement, then retries without those preferences if needed. These choices guide execution only. The proof still has to cover expiry. The [independent reader](bin/core/transport.mjs) checks each actual claim, call and reply against the original commands and final statuses. For a linked program the same checks use the paired runs already collected. Use `peer/` to ask about the other endpoint.
 
 For a [reopened execution](bin/core/transport.mjs), compare `worker.claims`, `worker.calls` and `worker.settlements` on each remote row of `subjects[i].temporal.bounds`. A claim reserves work in SQLite. A call enters the adapter. A settlement retires the request with an answer. These are independent maxima. Follow each `trace` to find the actual history. A failed transaction can leave the earlier handoff visible.
 

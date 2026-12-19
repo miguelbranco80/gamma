@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { rowFilter } from "./finite.mjs";
 import { samplePath } from "./counts.mjs";
-import { product } from "./graph.mjs";
+import { and } from "../model/induction-logic.mjs";
+import { implies,product } from "./graph.mjs";
 import { committed } from "./questions.mjs";
 import { account } from "./transport.mjs";
 import { policy } from "./policy.mjs";
@@ -283,11 +284,31 @@ export async function measure(unit,table,rows,goals=[]) {
     if (r.status === "bounded" && r.observed?.count !== r.limit)
       keepTrial(r,await reachCount(unit,r),{kind:"total"});
   }
-  for (const {operation,counter,peak} of goals) {
-    const r = rows.find(b=>b.operation === operation && b.kind === "send");
-    if (!peak || r?.status !== "bounded" || r.limit !== peak || r.worker?.[counter]?.count === peak) continue;
-    if (counter === "calls" && unit.p.layout.operations[operation].mode === "read") continue;
-    keepTrial(r,await reachWorker(unit,r,counter),{kind:counter});
+  // Try a completed reply even when a launch or final send already
+  // reached the issue ceiling. Requested questions have first choice
+  // of the search budget, and any one sample can discharge both.
+  const aims = rows.filter(b=>b.kind === "send" && b.status === "bounded" && b.limit)
+    .flatMap(row=>["settlements","calls"].map(counter=>({row,counter})));
+  const explicit = ({row,counter})=>goals.some(g=>g.operation === row.operation &&
+    g.counter === counter && g.peak === row.limit);
+  const deadlines = unit.model.steps.some(s=>s.r.sends.some(x=>x.safeUntil));
+  let attempts = 0;
+  for (const aim of aims.sort((a,b)=>Number(explicit(b))-Number(explicit(a)))) {
+    const {row:r,counter} = aim;
+    if (r.worker?.[counter]?.count === r.limit) continue;
+    if (counter === "calls" && unit.p.layout.operations[r.operation].mode === "read") continue;
+    if (!explicit(aim) && attempts++ >= 8) {
+      (r.trials ??= []).push({kind:counter,reason:"worker replay budget"});
+      continue;
+    }
+    const profiles = [];
+    if (deadlines) profiles.push({prefer:"fresh issues",through:beforeDeadline});
+    if (counter === "settlements" && unit.model.steps.some(s=>s.h.event === r.operation+"::Expired"))
+      profiles.push({prefer:"expiry",expiry:true});
+    for (const profile of [...profiles,{}]) {
+      keepTrial(r,await reachWorker(unit,r,counter,profile),{kind:counter,prefer:profile.prefer});
+      if (r.worker?.[counter]?.count === r.limit) break;
+    }
   }
 }
 
@@ -304,10 +325,16 @@ function reachCount({p,model:{graph}},{operation,limit}) {
   return replay(p,model,q,matches,{...budget,cuts:true});
 }
 
+// A write can reach the adapter only before its cutoff. Use this
+// preference during search, never on the verified transition graph.
+function beforeDeadline({r,h}) {
+  return and(r.sends.filter(s=>s.safeUntil).map(s=>implies(s.when,"(< "+h.vars.now+" "+s.safeUntil+")")));
+}
+
 // Reply counts guide search only. An adapter may be called without
 // committing a reply, and a recovered write can settle without a call.
 // Only the measured worker history can establish attainment.
-function reachWorker({p,model:{graph}},{operation,limit},counter) {
+function reachWorker({p,model:{graph}},{operation,limit},counter,{through,expiry}) {
   const key = "@observed-reply";
   const selected = ({h})=>h.event?.startsWith(operation+"::") &&
     (counter !== "calls" || !h.event.endsWith("::Expired"));
@@ -316,8 +343,9 @@ function reachWorker({p,model:{graph}},{operation,limit},counter) {
     move:(step,pre)=>({updates:selected(step) ? {[key]:"(+ "+pre[key]+" 1)"} : {}})
   });
   const goal = {id:counter+"/"+operation,quantifier:"some",cases:model.steps.filter(selected)
+    .filter(s=>!expiry || s.h.event.endsWith("::Expired"))
     .map(s=>committed(s,"(= "+s.post[key]+" "+limit+")"))};
   const matches = run=>run.result === "failed" ||
     account(afterPump(run),p.layout).find(c=>c.operation === operation)?.[counter] === limit;
-  return replay(p,model,goal,matches,{...budget,cuts:true});
+  return replay(p,model,goal,matches,{...budget,cuts:true,through});
 }
