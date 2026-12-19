@@ -53,7 +53,7 @@ export function structural(compiler,file,{policy,fixed=[]}={}) {
   const local = plan.replySchema.operations.find(o=>o.mode === "local");
   const role = local ? task ? "task" : "worker" : "standalone";
   const report = {
-    file:basename(file),role,program:plan.digest,policy:policyDigest,effects:plan.checkedEffects,
+    file:basename(file),role,input:input.identity,program:plan.digest,policy:policyDigest,effects:plan.checkedEffects,
     declarations,windows,handlers:graph.nodes.length,transitions:graph.edges.length,sites:graph.sites.length,
     gaps:plan.gaps,unsupportedInputs:graph.nodes.flatMap(n=>n.h.admission.filter(g=>g.test === null)
       .map(g=>({handler:n.index,path:g.path}))),questions:[]

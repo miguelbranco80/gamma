@@ -990,3 +990,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 918. [What survives a failure in the last replay?](2026-12-19-after-the-first-replay.md) The payment group rolls back all three decisions. A successful terminal replay in another program preserves the unused tail.
 919. [Can ninety seconds pass between two calls to the same handler?](2026-12-19-clock-at-release.md) A checked predicate excludes two impossible bike transfers and exposes a longer equipment loan history.
 920. [The older input can run second](2026-12-19-older-input-later-handler.md) Reproduce the order of arrival even when the order of the handlers differs.
+921. [Which program was checked?](2026-12-19-which-program-was-checked.md) A comment in a transitive import can distinguish two source releases with the same executable.

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { checkSource,prepareSource } from "../model/induction.mjs";
 import { checkEffects } from "../model/decision-coverage.mjs";
-import { hash } from "../model/load.mjs";
+import { hash,requireThat } from "../model/load.mjs";
 import { attempts } from "./graph.mjs";
 
 // Keep the structural inventory separate from correspondence checks
@@ -10,7 +10,10 @@ export function inspect(compiler,file,policy,fixed=[]) {
   const args = ["__core-plan",file,...(policy ? ["--policy",policy] : []),
     ...fixed.flatMap(v=>["--fixed-window",v])];
   const source = execFileSync(compiler,args,{encoding:"utf8",timeout:20000,maxBuffer:16<<20,stdio:"pipe"});
-  const { plan:raw,resources,items,exchanges,windows,policy:text,offset } = JSON.parse(source);
+  const { plan:raw,resources,items,exchanges,windows,policy:text,offset,sources } = JSON.parse(source);
+  requireThat(sources?.length,"Missing parsed input inventory. Rebuild the Gamma compiler");
+  // Source text and checkout paths are unnecessary in a CI report.
+  const identity = {plan:hash(source),modules:sources.map(([name,body])=>({name,digest:hash(body)}))};
   // Keep the decision's existing IDs and share additional literals
   // across every incoming and outgoing predicate in a decision.
   const strings = [...new Set([...raw.strings,...exchanges.entries.flatMap(e=>e.predicate?.strings ?? [])])];
@@ -19,7 +22,7 @@ export function inspect(compiler,file,policy,fixed=[]) {
     const owner = offset > 0 && item.line > offset;
     return { ...item, origin:owner ? "policy" : "program",line:owner ? item.line - offset : item.line };
   });
-  return { graph:attempts(plan), declarations, windows, policy:text, policyDigest:text === null ? null : hash(text) };
+  return { graph:attempts(plan), identity, declarations, windows, policy:text, policyDigest:text === null ? null : hash(text) };
 }
 
 export function qualify(input,out) {

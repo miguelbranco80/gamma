@@ -27,6 +27,14 @@ use std::time::Instant;
 use usage::print_usage;
 
 fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Result<ast::Program, String> {
+    load_sources(path, visiting, &mut |_, _| {})
+}
+
+fn load_sources(
+    path: &Path,
+    visiting: &mut BTreeSet<PathBuf>,
+    observe: &mut dyn FnMut(&str, &str),
+) -> Result<ast::Program, String> {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if !visiting.insert(canonical.clone()) {
         return Err(format!("cyclic `use` import involving {}", path.display()));
@@ -34,12 +42,13 @@ fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Resu
     let src = fs::read_to_string(path).map_err(|e| format!("could not read {}: {}", path.display(), e))?;
     let mut prog = parser::Parser::parse_source(&src).map_err(|e| format!("parse error in {}: {}", path.display(), e))?;
 
+    observe(&prog.module_name, &src);
     prog.source_path = Some(canonical.clone());
     let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut loaded_mods = Vec::new();
     for imp in &prog.imports {
         let imp_path = base_dir.join(&imp.path);
-        let imp_prog = load_program_recursive(&imp_path, visiting)?;
+        let imp_prog = load_sources(&imp_path, visiting, observe)?;
         // Local calls are shared declarations. Remote transports stay private
         // to the machine that actually sends them.
         for port in imp_prog.externals.iter().filter(|ext| ext.is_local()) {
@@ -173,7 +182,14 @@ fn main() {
     let started = Instant::now();
 
     let mut visiting = BTreeSet::new();
-    let prog = match load_program_recursive(Path::new(input_path), &mut visiting) {
+    // Capture exactly what the parser read, including transitive imports.
+    // Only the private core plan carries these texts to the digest step.
+    let mut sources = Vec::new();
+    let prog = match load_sources(Path::new(input_path), &mut visiting, &mut |name, source| {
+        if cmd == "__core-plan" {
+            sources.push((name.to_owned(), source.to_owned()));
+        }
+    }) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("error: {}", e);
@@ -255,7 +271,7 @@ fn main() {
                 }
             }
         }
-        "__core-plan" => match verify::core_plan(&module, input_path, &args[3..]) {
+        "__core-plan" => match verify::core_plan(&module, input_path, &args[3..], &sources) {
             Ok(text) => println!("{text}"),
             Err(reason) => {
                 eprintln!("{input_path}: {reason}");

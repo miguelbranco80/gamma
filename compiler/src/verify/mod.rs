@@ -27,7 +27,12 @@ use std::path::{Path, PathBuf};
 
 // Project ordinary runtime code before attaching any independent policy.
 // Use the same checked contract AST and witness vocabulary as verification.
-pub(crate) fn core_plan(module: &Module, input: &str, args: &[String]) -> Result<String, String> {
+pub(crate) fn core_plan(
+    module: &Module,
+    input: &str,
+    args: &[String],
+    sources: &[(String, String)],
+) -> Result<String, String> {
     let plan = crate::refine::event_plan(
         module,
         Path::new(input)
@@ -50,11 +55,7 @@ pub(crate) fn core_plan(module: &Module, input: &str, args: &[String]) -> Result
     if let Some(ref file) = options.policy {
         let source =
             fs::read_to_string(file).map_err(|e| format!("cannot read policy {file}: {e}"))?;
-        base = fs::read_to_string(input)
-            .map_err(|e| e.to_string())?
-            .lines()
-            .count()
-            + 1;
+        base = sources[0].1.lines().count() + 1;
         let policy = policy::Policy {
             file: file.clone(),
             source,
@@ -81,8 +82,13 @@ pub(crate) fn core_plan(module: &Module, input: &str, args: &[String]) -> Result
     let items = declared::terms(program.contract.as_ref());
     let resources = codegen_tla::resource_inventory(module.program);
     let exchanges = crate::refine::guard_inventory(module.program)?;
+    let sources = sources
+        .iter()
+        .map(|(name, text)| format!("[{},{}]", crate::json::string(name), crate::json::string(text)))
+        .collect::<Vec<_>>()
+        .join(",");
     Ok(format!(
-        r#"{{"plan":{plan},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"sources":[{sources}],"plan":{plan},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
     ))
 }
 

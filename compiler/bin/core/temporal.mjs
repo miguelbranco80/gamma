@@ -45,6 +45,7 @@ export function checkModel(g,source,out) {
   try {
     const jar = resolve(process.env.TLC_JAR ?? fileURLToPath(new URL("../../../tools/tla2tools.jar",import.meta.url)));
     requireThat(existsSync(jar),"Missing TLC. Set TLC_JAR to a local tla2tools.jar");
+    const toolDigest = hash(readFileSync(jar));
     const module = archive("Core.tla",source);
     writeFileSync(join(dir,module.file),source);
     let version,graph;
@@ -73,7 +74,8 @@ export function checkModel(g,source,out) {
       results.push({...interpret(g,property,log,run.status,dot),input,output});
       rmSync(join(dir,"Graph.dot"));
     }
-    return {version,module,graph,results};
+    requireThat(hash(readFileSync(jar)) === toolDigest,"TLC changed during model checking");
+    return {version,toolDigest,module,graph,results};
   } finally {
     rmSync(dir,{recursive:true,force:true});
   }

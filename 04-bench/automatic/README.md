@@ -6460,6 +6460,8 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
 
+The [evidence tests](core-archive.test.mjs) compare `program.ts` with a separate ordinary build. A comment in a transitive import changes its source identity while leaving the executable identity unchanged. The report retains the module names and digests. It omits source bodies and checkout paths.
+
 ```sh
 npm ci
 npm run build:compiler

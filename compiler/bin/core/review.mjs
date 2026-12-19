@@ -2,6 +2,7 @@ import { mkdirSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { structural,prepare,certify,complete } from "./analysis.mjs";
 import { bind,demonstrate,demonstratePair } from "./evidence.mjs";
+import { archiveProgram,checkInputs,profile } from "./identity.mjs";
 import { temporal } from "./temporal.mjs";
 
 const aliases = {Inv:"invariant",Reach:"witness",Live:"liveness"};
@@ -99,6 +100,7 @@ export async function review(compiler,file,options={}) {
   let stage = "inventory",created = false;
   try {
     if (out) { mkdirSync(out,{mode:0o700}); created = true; }
+    report.profile = profile(options);
     const units = [structural(compiler,file,options)];
     if (peer) units.push(structural(compiler,peer));
     report.subjects.push(...units.map(u=>u.report));
@@ -108,6 +110,7 @@ export async function review(compiler,file,options={}) {
         if (i) mkdirSync(u.out,{mode:0o700});
       }
       prepare(u,units[1-i]);
+      archiveProgram(u);
     }
     stage = "certification";
     for (const u of units) certify(u,u.out);
@@ -137,8 +140,11 @@ export async function review(compiler,file,options={}) {
       for (const [i,u] of units.entries())
         u.report.temporal = await temporal(u,u.out,{ordered:options.monotone,peer:units[1-i],fifo:options.fifo});
     }
+    stage = "inputs";
+    checkInputs(compiler,units,options,report.profile);
     stage = "gate";
     Object.assign(report,gate(units,required));
+    report.completed = true;
   } catch (e) {
     const reason = (e.stderr?.toString().trim() || e.message).slice(0,600);
     report.failures.push({id:stage,reason});
