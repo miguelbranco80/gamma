@@ -10,8 +10,11 @@ const app = join(import.meta.dirname,"../exp4-payments");
 const worker = join(app,"writer.gamma"),peer = join(app,"payout-v2.gamma");
 function run(file,args=[],status=0,command=gamma,env=process.env) {
   const r = spawnSync(command,["verify",file,"--core","--json",...args],{
-    env,encoding:"utf8",maxBuffer:4<<20,timeout:60000
+    // A joint review runs multiple TLC checks and a Lean audit, each
+    // with its own 60 s limit. Allow time for the whole CLI invocation.
+    env,encoding:"utf8",maxBuffer:4<<20,timeout:180000
   });
+  if (r.error) throw r.error;
   assert.equal(r.status,status,r.stderr+" "+r.stdout?.slice(-600));
   return JSON.parse(r.stdout);
 }
