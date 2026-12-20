@@ -10,4 +10,6 @@ Before the change I saved the three [CI cases](../scripts/core-checks.mjs). Afte
 
 A separate regression run caught a missing local import in the earlier driver. After fixing it, all 104 checks in the combined selection passed. I also ran Writer with a module hook rejecting imports of the earlier verification drivers. Its subject and receipt checks both passed.
 
+GitHub caught a stale path in the [argument swap test](../04-bench/automatic/decision-translation.test.mjs). Its disposable copy now removes the check from the shared module. I reran the test locally. Each source check caught the swap independently. With both disabled, the proof succeeded and SQLite recorded the wrong arguments.
+
 This is evidence for a limited [retirement decision](../03-designs/verification-core/adoption.md#prototype-decision-20-december-2026). It leaves the existing outcome audits, ordinary verifier and historical tests in place. They ask additional questions. Removing a path requires accounting for its answers, including the failures it catches.

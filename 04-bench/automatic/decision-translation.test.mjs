@@ -107,7 +107,7 @@ test("a proof and its executable can both swap two arguments until the source is
   const copy=join(dir,"trial/compiler/bin/model");
   cpSync(join(compiler,"bin/model"),copy,{recursive:true});
   symlinkSync(resolve(compiler,"../runtime"),join(dir,"trial/runtime"),"dir");
-  const fileName=join(copy,"induction.mjs");
+  const fileName=join(copy,"checked-plan.mjs");
   writeFileSync(fileName,replace(readFileSync(fileName,"utf8"),
     "plan.assignments = checkSourceAssignments(plan,guardOut);",""));
   const trial=await import(join(copy,"induction.mjs"));
