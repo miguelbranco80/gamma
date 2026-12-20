@@ -1,7 +1,7 @@
 // Lower the checked policy vocabulary to passive history registers.
 // Neither a declared invariant nor an inferred field name is a premise.
 import { and, or, numeric, tagSlot } from "../model/induction-logic.mjs";
-import { countThresholds } from "../model/induction.mjs";
+import { countThresholds } from "../model/relations.mjs";
 import { same } from "../model/load.mjs";
 import { fields, implies, not } from "./graph.mjs";
 import { increment, pending } from "./world.mjs";

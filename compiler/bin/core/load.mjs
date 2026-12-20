@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { checkSource,prepareSource } from "../model/induction.mjs";
+import { checkSource,prepareSource } from "../model/checked-plan.mjs";
 import { checkEffects } from "../model/decision-coverage.mjs";
 import { hash,requireThat } from "../model/load.mjs";
 import { attempts } from "./graph.mjs";

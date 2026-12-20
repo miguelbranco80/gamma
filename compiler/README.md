@@ -1056,7 +1056,7 @@ With `--out` inspect `evaluations/checks.json` for the rows, assumptions, certif
 
 ## The verification core
 
-Experimental, alongside [the ordinary model check](#checking-a-contract). Requires a built compiler, Node 24 and `z3` on PATH. The following commands run from the repository root.
+Experimental, alongside [the ordinary model check](#checking-a-contract). See [what the prototype keeps, replaces and retires](../03-designs/verification-core/adoption.md#prototype-decision-20-december-2026). Requires a built compiler, Node 24 and `z3` on PATH. The following commands run from the repository root.
 
 ```sh
 app=04-bench/exp2-payout

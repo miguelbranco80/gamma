@@ -1,6 +1,6 @@
 # How Gamma should verify a program
 
-**Design and staged implementation, 19 December 2026.** The [experimental CLI](../../compiler/README.md#the-verification-core) and [first controls](../../04-bench/automatic/README.md#the-shared-verification-core) exercise the new path alongside the [existing checks](../../compiler/README.md). Treat the examples below as targets unless the implementation report names a result.
+**Prototype, 20 December 2026.** See [what changed and what remains separate](adoption.md#prototype-decision-20-december-2026). The [experimental CLI](../../compiler/README.md#the-verification-core) and [first controls](../../04-bench/automatic/README.md#the-shared-verification-core) exercise the new path alongside the [existing checks](../../compiler/README.md). Treat the examples below as targets unless the implementation report names a result.
 
 **Keep standalone Gamma and its state machines. Rebuild the verification layer in stages.** The first step needs no new language syntax.
 

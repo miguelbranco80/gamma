@@ -1,7 +1,7 @@
 // The store rechecks both request and reply predicates against the
 // retired row before the decision. A failed exchange is a veto. Never
 // apply a receiver's predicates to its own outbound proposal.
-import { relationCandidates } from "../model/induction.mjs";
+import { relationCandidates } from "../model/relations.mjs";
 import { and,holds } from "../model/induction-logic.mjs";
 import { requireThat } from "../model/load.mjs";
 import { apply,project } from "./exchange.mjs";

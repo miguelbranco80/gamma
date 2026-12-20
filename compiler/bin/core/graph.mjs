@@ -1,8 +1,8 @@
 // One attempted reaction at a time. Guards for a successful step must
 // never leak into the question "could evaluation fail at this site?".
 import { checkEffects } from "../model/decision-coverage.mjs";
-import { and, or, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
-import { relationCandidates } from "../model/induction.mjs";
+import { and, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
+import { relationCandidates } from "../model/relations.mjs";
 import { requireThat } from "../model/load.mjs";
 import { delivery } from "./delivery.mjs";
 import { world } from "./world.mjs";
@@ -29,7 +29,7 @@ export function attempts(plan) {
     const domain = and([h.domain, ...h.admission.map(g => g.test ?? "true")]);
     const node = { index, h, domain, edges: [] };
     nodes.push(node);
-    const prefixes = h.sites.map(() => new Set());
+    const covered = new Set();
     for (const r of h.routes) {
       requireThat(states.has(r.to) && Array.isArray(r.evaluations), "Missing exit or evaluation inventory");
       let last = -1;
@@ -38,7 +38,7 @@ export function attempts(plan) {
         requireThat(Number.isInteger(i) && last < i && i < h.sites.length, "Invalid evaluation index");
         last = i;
         const site = h.sites[i];
-        prefixes[i].add(and(done));
+        covered.add(i);
         // Unknown safety leaves both success and failure possible.
         if (site.safe !== null) done.push(implies(site.when, site.safe));
       }
@@ -48,12 +48,12 @@ export function attempts(plan) {
       node.edges.push(edge);
     }
     for (const [i, site] of h.sites.entries()) {
-      requireThat(prefixes[i].size > 0, "Lost an evaluation on every exit");
+      requireThat(covered.has(i), "Lost an evaluation on every exit");
       // Within a compound expression the scalar plan may list a record
       // validator before its members. Use the entry and evaluation guard
-      // alone for safety. Prefix success is useful to prioritize replay.
+      // alone for safety.
       sites.push({ node, site, id: `eval/${index}/${i}`, index: i,
-        at: and([domain, site.when]), prefix: or([...prefixes[i]]) });
+        at: and([domain, site.when]) });
     }
   }
   requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");

@@ -1,5 +1,5 @@
 import { and, or } from "../model/induction-logic.mjs";
-import { checkText, clock } from "../model/evaluations.mjs";
+import { checkText, clock } from "../model/evaluation-limits.mjs";
 import { requireThat } from "../model/load.mjs";
 import { not } from "./graph.mjs";
 import { premise, queries } from "./proof.mjs";

@@ -1,8 +1,21 @@
 # What I would keep, replace and retire
 
-[Design overview](README.md) · Decision proposal for the repository at `cc56aa9f`. All paths below refer to the existing implementation. This is a migration plan for the verifier, with no implementation changes.
+[Design overview](README.md) · [Run the prototype](../../compiler/README.md#the-verification-core) · [Release checks](../../scripts/core-checks.mjs)
 
-**Keep the programming language and the runtime. Rebuild the middle of the verifier in stages.** The valuable work is the connection between executable code, durable decisions and independent evidence. Reimplementing the language would throw away much of what makes a stronger verifier possible.
+## Prototype decision, 20 December 2026
+
+**Use `gamma verify FILE --core` for the new path.** It is opt-in. The compiler still emits the same executable state machines. No new language syntax is required.
+
+| Decision | What now runs |
+| --- | --- |
+| Keep | The Rust checker and decision tree, TypeScript output, SQLite runner, independent recipient audits and existing release checks. Both verifier profiles share the [source readers](../../compiler/bin/model/checked-plan.mjs), [candidate elimination](../../compiler/bin/model/relations.mjs) and [clock and text limits](../../compiler/bin/model/evaluation-limits.mjs). |
+| Replace | One [attempt graph](../../compiler/bin/core/graph.mjs) supplies the input domain, guards, successful steps and checks. [Questions](../../compiler/bin/core/questions.mjs) drive both [proof](../../compiler/bin/core/proof.mjs) and [replay](../../compiler/bin/core/replay.mjs). Counts and ticket comparisons are observations over these steps. A [single gate](../../compiler/bin/core/review.mjs) combines the requested evidence. |
+| Retire from this path | The earlier induction and evaluation drivers and their separate analyses of request totals, rankings and outstanding queues. The prototype also drops unused formulas for successful prefixes of sibling calculations. [Failure attribution](../../compiler/bin/core/failure.mjs) uses the arguments delivered to the actual decision. |
+| Delegate | Z3 checks implications. TLC explores the [selected schedule](models.md). Lean checks [reusable laws and their recorded instances](../../compiler/README.md#transaction-laws). An owner still decides what counts as a correct receipt. |
+
+**The prototype leaves the other entry points available.** The previous `review`, ordinary `verify` and outcome audits still cover distinct questions. Full retirement needs the [per-claim comparison](#retirement-criteria) below. In particular, a bound on payment commands cannot replace an audit of bank debits. A match on two tickets cannot establish progress for every possible batch.
+
+The rest of this document records the migration criteria proposed at `cc56aa9f`.
 
 ## Why change direction?
 

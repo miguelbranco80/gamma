@@ -1,6 +1,6 @@
 # One algorithm for safety questions
 
-[Design overview](README.md) · The mathematical rules here are proposed. The [current induction engine](../../compiler/bin/model/induction.mjs) already implements parts of this approach.
+[Design overview](README.md) · The [prototype](../../compiler/bin/core/questions.mjs) uses the shared [induction algorithm](../../compiler/bin/model/relations.mjs) and [checks the result separately](../../compiler/bin/core/proof.mjs). The mathematical rules below are the design target. For a compound expression the prototype conservatively uses the admitted inputs and branch guard. It does not assume a sibling calculation succeeded.
 
 For every question, record **where to check it**, **which inputs count**, **what must hold** and **which evidence would answer it**. For a division, the property is definedness. At a payment issue, it might be a bound on the observer's count. At a Writer reply, it might be agreement with the original ticket. Changing the question should not require a new interpretation of the program.
 

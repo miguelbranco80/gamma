@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkEffects } from "../model/decision-coverage.mjs";
-import { proposeRelations } from "../model/induction.mjs";
+import { proposeRelations } from "../model/relations.mjs";
 import { and, invariant } from "../model/induction-logic.mjs";
 import { hash, requireThat, same } from "../model/load.mjs";
 import { attempts, not, product } from "./graph.mjs";
