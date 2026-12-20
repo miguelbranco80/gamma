@@ -6,7 +6,7 @@ The agents seem perfectly happy with TypeScript. It's those of us reviewing thei
 
 Gamma is an experimental programming language built around **executable state machines, linear types and temporal logic**. A standalone Gamma program compiles to **TypeScript** you can run and a **TLA+ model** you can check in CI. We use **Lean** for [selected proofs](#what-can-we-prove).
 
-[Run the demo](#quickstart) · [Your first 15 minutes](FIRST_15_MINUTES.md) · [Language guide](QUICKSTART.md) · [What we broke](#what-we-broke) · [Docs and examples](#where-to-start)
+[Run the demo](#quickstart) · [Break two programs](#what-can-we-prove) · [Your first 15 minutes](FIRST_15_MINUTES.md) · [Language guide](QUICKSTART.md) · [What we broke](#what-we-broke) · [Docs and examples](#where-to-start)
 
 ## “I preserved the recovery logic.”
 
@@ -175,7 +175,25 @@ Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual
 
 ## What can we prove?
 
-[What does a passing check mean?](03-designs/verification-evidence.md) follows one running program through a TLA+ model, an inferred invariant and a failed transaction. The [verification core](03-designs/verification-core/README.md) uses Payout and Writer to separate what Gamma can check once from what each program has to show. See the [first executable checks](04-bench/automatic/README.md#the-shared-verification-core).
+**Try two one-line mistakes.** With the [quickstart](#quickstart) tools and Z3 on your path, run the [verification prototype](04-bench/automatic/core-demo.mjs). It edits temporary copies and checks both versions against the same requirements.
+
+```sh
+npm run --silent demo:core
+```
+
+```text
+Payout · Can it queue a sixth payment request?
+  Original       Proved at most 5. SQLite reached 5.
+  Reset to 1     SQLite queued request 6 on RetryNow at decision 19.
+
+Writer · Does the receipt match the waiting caller’s posting?
+  Original       Proved the caller’s rule. SQLite published both answers.
+  Omit posting   Right ticket, wrong receipt. The caller blocked publication.
+```
+
+[Writer](04-bench/exp4-payments/writer.gamma) can select the right ticket and still offer a receipt for another posting. The [calling task](04-bench/exp4-payments/payout-v2.gamma) checks the posting before it accepts the answer. That check caught the edit. The [adapter](04-bench/exp4-payments/providers.ts) still has to verify that the ledger entry exists.
+
+[How the verifier works](03-designs/verification-core/README.md) · [What changed](03-designs/verification-core/adoption.md#prototype-decision-20-december-2026) · [What does a passing check mean?](03-designs/verification-evidence.md)
 
 In the [larger payout program](04-bench/exp2-payout/payout.gamma), [linear types](QUICKSTART.md#layer-4--safety--verification) prevent a handler from silently dropping an unfinished budget or compliance check. After approval, this program can retry a payment following a lookup. Here are two lines from its [policy](04-bench/exp2-payout/payout.policy).
 

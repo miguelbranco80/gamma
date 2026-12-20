@@ -14,6 +14,7 @@
   "scripts": {
     "hello": "node scripts/hello.mjs",
     "demo": "cargo build --quiet --release --locked --manifest-path compiler/Cargo.toml && node --disable-warning=ExperimentalWarning 04-bench/exp2-payout/intro/demo.mjs",
+    "demo:core": "cargo build --quiet --release --locked --manifest-path compiler/Cargo.toml && node 04-bench/automatic/core-demo.mjs",
     "verify": "node scripts/verify.mjs",
     "tools:tlc": "node scripts/prepare-tlc.mjs",
     "tools:lean": "bash scripts/prepare-lean.sh",

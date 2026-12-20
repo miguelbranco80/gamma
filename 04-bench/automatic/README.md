@@ -6458,7 +6458,9 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 ## The shared verification core
 
-Run the first adoption controls from the repository root with Rust, Node 24 and Z3 on the path.
+Run `npm run --silent demo:core` from the repository root with Rust, npm, Node 24 and Z3 on the path. The [prototype demo](core-demo.mjs) builds the compiler and runs the public CLI on Payout and Writer. It resets the retry counter and drops the posting comparison in temporary copies. It exits successfully only if both originals pass and each edit fails for the expected reason. For the separate TLC and Lean checks see [the CI profiles](../../scripts/README.md).
+
+Run the following controls from the same checkout.
 
 Run `node --test 04-bench/automatic/core-failures.test.mjs` for [three failed calculations](core-failures.test.mjs) in one handler. Two divisions have the same source line and label. Each needs its own SQLite rollback and its own Z3 check over the delivered argument and saved state. A common zero divisor keeps two candidates open. Rechecking after editing just the delivered branch must fail.
 
