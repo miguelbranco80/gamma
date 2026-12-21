@@ -113,3 +113,11 @@ test("a plausible proof prefix from a failed process never counts",async()=>{
   assert.deepEqual(answers("sat\ntimeout",2,{partial:true}),["sat"]);
   assert.deepEqual(answers("unknown\nunsat",2),["unknown","unsat"]);
 });
+
+test("a failed obligation cannot make the next one vacuous",async()=>{
+  const { isolated,z3,answers } = await import("../../compiler/bin/core/solver.mjs");
+  const header = "(declare-const n Int)\n(assert (> n 0))\n";
+  const cases = ["(< n 0)","(= n 1)","(= n 2)","(= n 0)"];
+  assert.deepEqual(answers(z3(header+cases.map(isolated).join("")),4),["unsat","sat","sat","unsat"]);
+  assert.throws(()=>isolated(undefined),/Missing solver proposition/);
+});

@@ -1,6 +1,7 @@
 // The observation plan can suggest an equation over the inputs to a
 // decision. Check it against a separate lexical reading of the view on
 // that decision's *destination*, substituting every saved assignment.
+import { isolated as query } from "../core/solver.mjs";
 import {formulaReader} from "./decision-formula.mjs";
 import {expressionTerm,fieldType} from "./decision-rule.mjs";
 import {and,or} from "./induction-logic.mjs";
@@ -10,7 +11,6 @@ import {solve} from "./source-prefix.mjs";
 
 const no=x=>"(not "+x+")";
 const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const sort=t=>t==="String"?"string":t==="Bool"?"boolean":"number";
 const name=f=>[f.view,...f.to].join(".");
 const run=script=>solve(script,{bytes:4<<20});

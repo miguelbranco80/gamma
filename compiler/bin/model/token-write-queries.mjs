@@ -1,6 +1,7 @@
 // The two questions use different universes. Across runs each side
 // chooses any issuing site independently, including a retry. Within one
 // run an arbitrary earlier occurrence must survive every intervening step.
+import { isolated as test } from "../core/solver.mjs";
 import { and, or, invariant } from "./induction-logic.mjs";
 import { requireThat } from "./load.mjs";
 import { model as assignment } from "./solver-values.mjs";
@@ -9,7 +10,6 @@ import { before, marked, prior, sort, value } from "./token-write-history.mjs";
 
 const eq = (x,y)=>"(= "+x+" "+y+")";
 const neq = (x,y)=>"(distinct "+x+" "+y+")";
-const test = expr=>"(push 1)\n(assert "+expr+")\n(check-sat)\n(pop 1)\n";
 const label = ({h,r,s})=>(h.from===null ? "init" : h.from+" on "+h.event)+" -> "+r.to+" L"+s.line;
 const fits = ({h,r},run)=>h.from===run.from && h.event===run.event && r.to===run.to;
 

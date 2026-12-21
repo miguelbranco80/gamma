@@ -1,6 +1,7 @@
 // One ordinary caller, one saved number. Guess a floor and ceiling by
 // looking at *all* routes where the result exceeds or falls short of the
 // proposed value. Then check the complete formula from scratch.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -12,7 +13,6 @@ import { replayUpdates } from "./update-run.mjs";
 
 const bounds = {...prefixLimits,steps:5,perGoal:4,groups:6,routes:24,limits:24,stores:36};
 const relation = (x,op,y)=>"("+op+" "+x+" "+y+")";
-const test = t=>"(push 1)\n(assert "+t+")\n(check-sat)\n(pop 1)\n";
 const sort = type=>numeric(type) ? "integer" : type;
 const inRole = (key,role)=>key===role || key.startsWith(role+".");
 const label = k=>typeof k==="number" ? k : k==="saved" ? "the stored number" : k.replace(/^saved\./,"");

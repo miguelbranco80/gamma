@@ -1,5 +1,6 @@
 // Pair an entry alarm with the independently computed Instant saved on
 // this entry. Their offsets can differ. Neither one proves delivery time.
+import { isolated as query } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
@@ -21,7 +22,6 @@ import {solve} from "./source-prefix.mjs";
 
 const stamp=({evidence,...body})=>hash(JSON.stringify(body));
 const expected=["sat","unsat","sat","unsat","unsat"];
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const literal=x=>x<0?"(- "+(-x)+")":String(x);
 
 function opening(plan,p,init,launch) {

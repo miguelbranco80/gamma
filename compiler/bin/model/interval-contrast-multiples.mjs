@@ -1,5 +1,6 @@
 // A multiple seen on an outgoing request only suggests a factor. Prove
 // divisibility separately for every transition into the selected states.
+import { isolated as test } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
@@ -17,7 +18,6 @@ import {fault,substitute,valid} from "./source-inputs.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const MAX=Number.MAX_SAFE_INTEGER;
-const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const saved=(row,run)=>observed({saved:run.states.at(-1).value},row.field);
 const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
 

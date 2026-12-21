@@ -2,6 +2,7 @@
 // Import a complete, independently compiled old request validator, never
 // its expression in the new helper environment. The candidate's guard on
 // the request under consideration is not a premise.
+import { isolated as test } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {admittedReplies} from "./admitted-replies.mjs";
@@ -21,7 +22,6 @@ import {RequestMismatch} from "./replay-commands.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const bounds={occurrences:96,ms:10000,bytes:4<<20};
-const test=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const seal=({evidence,...report})=>hash(JSON.stringify(report));
 function check(ok,reason) { if (!ok) throw new CoverageError(reason); }
 

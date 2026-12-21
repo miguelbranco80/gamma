@@ -1,6 +1,6 @@
 // Candidate inference over a supplied transition relation. Neither the
 // state encoding nor the proof of the surviving conjunction lives here.
-import { invoke, z3, answers as readAnswers } from "../core/solver.mjs";
+import { invoke, isolated, z3, answers as readAnswers } from "../core/solver.mjs";
 import { requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
 
@@ -12,7 +12,7 @@ const saved = name => name === "saved" || name.startsWith("saved.");
 function solver(counters) {
   return function check(prefix, questions, { candidates = false } = {}) {
     requireThat((counters.checks += questions.length) <= caps.checks, "Too many inductive checks");
-    const body = prefix + questions.map(x => "(push 1)\n(assert " + x + ")\n(check-sat)\n(pop 1)\n").join("");
+    const body = prefix + questions.map(isolated).join("");
     requireThat(body.length < caps.bytes, "Inductive query too large");
     const answers = readAnswers(z3(body),questions.length,{partial:candidates});
     const decided = x => x === "sat" || x === "unsat";

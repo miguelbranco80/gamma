@@ -1,6 +1,7 @@
 // The sampler may have missed a stop. Check the whole reported event and
 // state sequence, not just the source branch that TLC happened to choose.
 // A satisfying assignment is only an input suggestion for guarded replay.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { induct, inductionPlan } from "./induction.mjs";
@@ -96,7 +97,6 @@ function assignment(q,path) {
   const zero = eq(path[0].now,0);
   const prompt = and(path.slice(1).map(({now,fire},i)=>eq(now,fire ? "due"+i : path[i].now)));
   const choices = [and([zero,prompt]),zero,prompt,"true"];
-  const test = s => "(push 1)\n(assert " + s + ")\n(check-sat)\n(pop 1)\n";
   const answers = solve(base+choices.map(test).join(""),limits).split("\n");
   const selected = choices.find((_,i)=>answers[i]==="sat");
   if (!selected) return;

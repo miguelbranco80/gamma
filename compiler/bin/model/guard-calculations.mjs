@@ -1,6 +1,7 @@
 // A rule may safely be false. Only ask if evaluating it can throw.
 // The request was admitted before a reply. On this invocation the
 // preceding rules must run successfully and accept, in source order.
+import { isolated as ask } from "../core/solver.mjs";
 import {constants} from "node:buffer";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
@@ -17,7 +18,6 @@ import {solve} from "./source-prefix.mjs";
 import {program} from "./upgrade-store.mjs";
 
 const limits={bytes:4<<20,rules:128,examples:4};
-const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const key=(r)=>[r.name,r.line];
 const stamp=({digest,rows,proof,replay})=>hash(JSON.stringify([digest,rows,proof,replay]));
 const answer=([active,bad,within])=>active==="unsat"?"excluded":bad==="unsat"?"proved":

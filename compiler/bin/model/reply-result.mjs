@@ -4,7 +4,7 @@ import {requireThat,wireKey} from "./load.mjs";
 
 export const wrong=(x,y)=>"(distinct "+x+" "+y+")";
 export const once=xs=>xs.length===1?xs[0]:"(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
-export const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
+export { isolated as query } from "../core/solver.mjs";
 
 export function typeAt(layout,shape,parts) {
   let budget=80;

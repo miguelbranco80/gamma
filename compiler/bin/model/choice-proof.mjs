@@ -2,6 +2,7 @@
 // records are present. In each other copy one saved Option becomes None.
 // "Eligible" is operational: that record alone would be taken unchanged.
 // Neither the selection order nor the conditions for eligibility are inputs.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { leaves, project } from "./whole-record.mjs";
@@ -13,7 +14,6 @@ import { rename, solve } from "./source-prefix.mjs";
 const eq = (x,y) => "(= "+x+" "+y+")";
 const not = x => "(not "+x+")";
 const implies = (x,y) => "(=> "+x+" "+y+")";
-const test = x => "(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const label = key => key.split(".").map(wireKey).join(".");
 const ordered = type => ["Int","Nat","Instant","Duration"].includes(type);
 export const marker = name => "saved."+name+".#isSome";

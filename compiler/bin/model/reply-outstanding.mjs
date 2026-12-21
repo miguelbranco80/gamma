@@ -7,10 +7,10 @@
 // Otherwise allow any number of siblings, even for the same operation.
 // The converse is deliberately absent. Reclaiming a command or changing
 // its claim generation cannot create a second outstanding command.
+import { isolated as query } from "../core/solver.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
 const no=x=>"(not "+x+")";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 function invariant(plan,state,operation,field,value=true,single=true) {
   const establish=[], conflicts=[];

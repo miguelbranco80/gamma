@@ -1,6 +1,7 @@
 // A refusal is a single execution. Separately ask whether *any* typed
 // request on this same source exit could pass all its executable checks.
 // Never use a sampled input, successful commit or prefix as a premise.
+import { isolated as query } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {wordTable} from "./guard-words.mjs";
@@ -11,7 +12,6 @@ import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
 
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 export function requestChecks(compiler,file,plan,{allRequests=false,local}={}) {
   const raw=allRequests ? requestPlan(compiler,file) : guardPlan(compiler,[file,file]);

@@ -1,6 +1,7 @@
 // Once a write timeout or uncertain crash was settled, can this public
 // answer still be read at completion? Mark the event, never a field of
 // the application. A later successful payment does not erase that event.
+import { isolated as query } from "../core/solver.mjs";
 import { sourceSteps } from "../core/graph.mjs";
 import { increment,retainedCount } from "../core/world.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
@@ -20,7 +21,6 @@ const limit={operations:8,states:48,steps:512,facts:1800,questions:128,bytes:4<<
 const stamp=({evidence,...data})=>hash(JSON.stringify(data));
 const literal=x=>typeof x==="string" || typeof x==="boolean" || Number.isSafeInteger(x);
 const loss=tag=>tag==="TimedOut" || tag==="UncertainCrash";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const artifact="loss-answers.smt2";
 
 // A separately checked whole read can rule out an alias even if an arm

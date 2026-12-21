@@ -1,6 +1,7 @@
 // A typed exchange can be broader than every issued request. Before
 // discharging that case, consider *all* sends on the same checked build.
 // The current predicate need not pass. Its earlier rules must accept.
+import { isolated as ask } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {checkEffects} from "./decision-coverage.mjs";
@@ -10,7 +11,6 @@ import {hash,requireThat,same} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const limits={bytes:4<<20,sites:48};
-const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const local=t=>t.replace(/\b([tx]\d+|oldTyped|oldAccepts|newAccepts)\b/g,"guard_$1");
 
 export function atEverySend(plan,check,test,out,index,inputs) {

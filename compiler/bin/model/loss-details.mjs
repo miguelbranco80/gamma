@@ -1,5 +1,6 @@
 // One field alone can be any text. In the same terminal read, does a
 // particular public label force the value of another public field?
+import { isolated as ask } from "../core/solver.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {CoverageError} from "./decision-coverage.mjs";
@@ -9,7 +10,6 @@ import {solve} from "./source-prefix.mjs";
 
 const artifact="loss-details.smt2";
 const cap=32;
-const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const chosen=(rows,op,selector)=>rows.find(r=>r.operation===op && !r.excluded && same(r.selector,selector));
 
 // Only suggest distinctions the program itself makes. Look for a

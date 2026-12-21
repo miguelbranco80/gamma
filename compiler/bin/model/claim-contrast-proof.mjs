@@ -1,6 +1,7 @@
 // Opening is the last arrival from another state, including init.
 // A same-state re-entry can reset an alarm while retaining a saved
 // instant. Prove the saved value itself on every incoming transition.
+import { isolated as query } from "../core/solver.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {bounds} from "./interval-contrast-proof.mjs";
@@ -8,7 +9,6 @@ import {hash,requireThat,same} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
 
 export const limits={...bounds,dates:4,elapsedMs:30*86400000};
-const query=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const integer=n=>n<0?"(- "+(-n)+")":String(n);
 const plus=(term,n)=>"(+ "+term+" "+integer(n)+")";
 const different=(a,b)=>a && b ? "(distinct "+a+" "+b+")" : "true";

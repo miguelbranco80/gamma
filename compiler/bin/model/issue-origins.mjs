@@ -1,6 +1,7 @@
 // When two events queue the same operation, a trace with tied clocks
 // cannot tell whether a cutoff was retained or set anew. Prove the
 // equation at each send, including all conditional and repeated sends.
+import { isolated as query } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, or } from "./induction-logic.mjs";
@@ -9,7 +10,6 @@ import { solve } from "./source-prefix.mjs";
 
 const bounds = { bytes:4 << 20, routes:1024, offsets:32, checks:2048 };
 const key = r => JSON.stringify([r.state,r.operation]);
-const query = test => "(push 1)\n(assert "+test+")\n(check-sat)\n(pop 1)\n";
 const plus = clock => clock && "(+ "+clock+" offset)";
 const different = (a,b) => a && b ? "(distinct "+a+" "+b+")" : "true";
 

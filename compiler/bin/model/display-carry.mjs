@@ -1,6 +1,7 @@
 // Mark the payload of one fresh request. Its entry replaces any older
 // work. A caller must stutter or stay, and every matching reply must
 // leave for a terminal. Nothing from the example search is a premise.
+import { isolated as query } from "../core/solver.mjs";
 import { mkdtempSync,rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +22,6 @@ import { handoff,retired } from "./write-observer.mjs";
 const bounds={...prefixLimits,steps:8,paths:12,perGoal:4,assignments:8,rows:8,events:16,stores:32};
 const kind=t=>numeric(t) ? "number" : t==="String" ? "string" : t==="Bool" ? "boolean" : undefined;
 const path=(prefix,parts)=>[prefix,...parts].join(".");
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const different=(a,b)=>{
   requireThat(a && b,"Missing scalar assignment");
   return "(distinct "+a+" "+b+")";

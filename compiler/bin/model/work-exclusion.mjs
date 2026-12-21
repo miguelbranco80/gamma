@@ -1,6 +1,7 @@
 // A structural invariant for gaps in liveWork. The existing closure
 // checker accepts alternatives that its discovery pass may miss. A
 // timer's delivery can also have a proved lower bound from saved data.
+import { isolated as query } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError,sameValue} from "../../../runtime/src/index.ts";
@@ -22,7 +23,6 @@ import {batchQuestion} from "./work-batches.mjs";
 const seal=({evidence,...r})=>hash(JSON.stringify(r));
 class WorkCounterexample extends Error {}
 const limits={bytes:16<<20};
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 // A fresh entry arms now + delay. A stay keeps that generation, except
 // when the current firing has consumed it. A replayed older firing would

@@ -3,6 +3,7 @@
 // uses saved updates and evaluation sites. Never let hints from one remove
 // an input from the other. In particular, a site's safe test alone cannot
 // justify the absence of a successful exit.
+import { isolated as test } from "../core/solver.mjs";
 import {assignmentQuery,assignments} from "./assignment-query.mjs";
 import {openingResidues,residueProof} from "./blocked-exit-residues.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
@@ -12,7 +13,6 @@ import {requireThat} from "./load.mjs";
 import {rename} from "./source-prefix.mjs";
 
 const primitive=t=>["Int","Nat","Bool","Duration","Instant","String"].includes(t);
-const test=term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const prior=i=>s=>rename(s.replace(/\bg(\d+)_/g,i?"p"+i+"_$1_":"p$1_"),i);
 const savedKey=k=>k==="saved" || k.startsWith("saved.");
 

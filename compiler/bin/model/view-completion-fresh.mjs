@@ -1,6 +1,7 @@
 // Refine an open literal comparison with actual assignments. Use only
 // the induction projection and direct lexical copies in checked views.
 // In particular the decision's view fields carry hints, never evidence here.
+import { isolated as trial } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { admittedReplies } from "./admitted-replies.mjs";
@@ -10,7 +11,6 @@ import { hash,requireThat,same,wireKey } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
 
 const limits = { fields:8,paths:1024,literals:48,bytes:4<<20,ms:5000 };
-const trial = x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const kind = {String:"string",Bool:"boolean"};
 
 function readField(plan,projection,path) {

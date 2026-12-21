@@ -1,6 +1,7 @@
 // A public view can copy the right saved field while the decision stored
 // the wrong value. Compose the lexical copy with every assignment entering
 // its terminal state in a named reply handler. No field names imply intent.
+import { isolated as query } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
@@ -18,7 +19,6 @@ import { prefixLimits,proposals,solve } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const limits={...prefixLimits,steps:7,paths:12,perGoal:4,assignments:10,rows:6,sources:18,stores:24};
-const query=goal=>"(push 1)\n(assert "+goal+")\n(check-sat)\n(pop 1)\n";
 const input=k=>k==="input" || k.startsWith("input.");
 const display=k=>k.replace(/^input\b/,"reply").replace(/^saved\b/,"prior");
 const path=(base,parts)=>[base,...parts].join(".");

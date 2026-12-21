@@ -1,3 +1,4 @@
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash, requireThat, same } from "./load.mjs";
@@ -5,7 +6,6 @@ import { requestFormula, requestSeeds } from "./order-request-formula.mjs";
 import { solve } from "./source-prefix.mjs";
 import { requestRanges } from "./order-ranges.mjs";
 
-const test = s=>"(push 1)\n(assert "+s+")\n(check-sat)\n(pop 1)\n";
 const observed = run=>({requests:run.outcome.requests,issued:run.issued,
   attempts:run.steps.map(s=>({attemptId:s.event.attemptId,status:s.status}))});
 

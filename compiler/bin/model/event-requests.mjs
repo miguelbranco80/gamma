@@ -1,5 +1,6 @@
 // Several guards can each admit a request, yet be incompatible on one
 // decision. Share the source inputs, never the guards' private variables.
+import { isolated as ask } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
@@ -15,7 +16,6 @@ import {observed} from "./invariant-samples.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
 
-const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const answers=text=>solve(text,{bytes:4<<20}).split("\n");
 
 // Use trial values only in the final replay checks, never as premises

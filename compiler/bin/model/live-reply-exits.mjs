@@ -4,6 +4,7 @@
 // including on same-tag reentry. New sends are always new base cases.
 // Stale replies don't run handlers. Ignoring and deferring do not change
 // saved fields. Treat every stay as a potential survivor, even on a reply.
+import { isolated as test } from "../core/solver.mjs";
 import { checkEffects } from "./decision-coverage.mjs";
 import { retryIssuance } from "./retry-issuance.mjs";
 import { and, holds, or } from "./induction-logic.mjs";
@@ -15,7 +16,6 @@ const limits={sites:8,exits:32,stays:32,fields:32,relations:32,pruneMs:2000,byte
 const after=x=>rename(x,"after"), change=x=>rename(x,"change"), final=x=>rename(x,"final");
 const equal=(a,b)=>"(= "+a+" "+b+")";
 const not=x=>"(not "+x+")";
-const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 function inventory(plan,h) {
   const [operation,reply]=h.event.split("::"),state=h.from;

@@ -1,12 +1,12 @@
 // Additional implications for exchange fields. A write may carry a
 // fixed literal or retain an input, a direct write field or a checked
 // starting value through an arbitrary number of later decisions.
+import { isolated as test } from "../core/solver.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {hash,same,wireKey} from "./load.mjs";
 import {exchangeValue} from "./exchange-replay.mjs";
 import {solve} from "./source-prefix.mjs";
 
-const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const enabled=(h,r)=>and([h.domain,r.when]);
 const differ=(x,y)=>x && y ? "(distinct "+x+" "+y+")" : "true";
 const writes=(r,op)=>r.sends.filter(s=>s.kind==="write" && s.operation===op);

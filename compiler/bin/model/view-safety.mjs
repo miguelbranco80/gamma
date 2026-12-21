@@ -4,6 +4,7 @@
 // preceding input or a history of service replies was actually feasible.
 // Successful fresh writes validate the state, including the active sum
 // payload. The separate arbitrary snapshot check cannot use that fact.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and,or } from "./induction-logic.mjs";
@@ -11,7 +12,6 @@ import { hash, requireThat } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
 
 const limits={bytes:4<<20,sites:32,paths:1024,ms:6000};
-const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 export function viewSites(plan,open) {
   const routes=Map.groupBy(plan.handlers.flatMap(h=>h.routes.map(r=>({h,r}))),x=>x.r.to);

@@ -1,6 +1,7 @@
 // A replacement can leave both the saved clock and the due date equal.
 // Track the original generation as well. If any edge can enter this tag
 // again, an equality between the two clocks would not settle the question.
+import { isolated as query } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {callerTable} from "./caller-actions.mjs";
@@ -16,7 +17,6 @@ import {solve} from "./source-prefix.mjs";
 
 const seal=({evidence,...body})=>hash(JSON.stringify(body));
 const bytes=4<<20;
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 // A date inside None has no value. Compare presence first, then the
 // payload only when both copies are present.

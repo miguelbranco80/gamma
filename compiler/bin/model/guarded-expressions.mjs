@@ -1,5 +1,6 @@
 // Safety of handler expressions *after* admission. A guard applied to
 // an outgoing command is too late to protect expressions producing it.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { admittedReplies } from "./admitted-replies.mjs";
@@ -9,7 +10,6 @@ import { hash,requireThat } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
 
 const limits={sites:64,bytes:4<<20};
-const test=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 export async function priorChecks(compiler,file,source,p,gaps) {
   let accepted,start;

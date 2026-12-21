@@ -21,6 +21,13 @@ export function z3(input,args=smt,timeout=12000,limit=bytes,outputLimit=limit) {
   return invoke("z3",args,input,timeout,outputLimit);
 }
 
+// A certificate may ask thousands of questions of one prefix. Each
+// question sees the prefix alone, regardless of earlier answers.
+export function isolated(term) {
+  requireThat(typeof term==="string" && term.length>0,"Missing solver proposition");
+  return "(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
+}
+
 // Speculative rounds can drop an undecided guess. A final check must
 // account for every question. No missing answer is ever 'unsat'.
 export function answers(text,count,{partial=false}={}) {

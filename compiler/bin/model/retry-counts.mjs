@@ -1,6 +1,7 @@
 // A number tested before another attempt need not count requests. Check
 // what the branch alone requires, what induction proves about the saved
 // number, and how many matching handoffs a fresh SQLite run can reach.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -12,7 +13,6 @@ import { repeatLookup } from "./retry-count-run.mjs";
 import { solve } from "./source-prefix.mjs";
 
 const bounds = {questions:6,limit:16,bytes:4<<20};
-const test = term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const eligible = s=>s.loss==="TimedOut" && s.read?.readonly && s.next?.event.timerId &&
   s.follow?.kind===s.write.kind && same(s.follow.payload,s.write.payload) &&
   s.trace.length<=16 && Buffer.byteLength(JSON.stringify(s))<=32768;

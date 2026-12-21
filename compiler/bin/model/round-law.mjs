@@ -1,6 +1,7 @@
 // Source constants suggest places to measure a ratio, never its value.
 // Check every send in the handler by an independent remainder interval.
 // A proof alone cannot establish even one reachable request.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -18,7 +19,6 @@ import { prefixLimits,proposals,solve } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = {...prefixLimits,steps:6,groups:4,parts:24,flags:2,probes:32,perGoal:3,assignments:24,stores:24};
-const test = goal=>"(push 1)\n(assert "+goal+")\n(check-sat)\n(pop 1)\n";
 const fields = shape=>Object.keys(shape).filter(k=>numeric(shape[k]) && !k.includes("#"));
 const modes = ["floor","ceil","trunc","nearest-ties-up"];
 const gcd = (a,b)=>b===0n ? a : gcd(b,a%b);

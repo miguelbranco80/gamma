@@ -1,6 +1,7 @@
 // Rule fields are hints only. Ask the source projection whether a
 // match pattern can take the action and whether it can avoid it. The
 // answers must be opposite for every pattern, including no matches.
+import { isolated as query } from "../core/solver.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {and,holds,or} from "./induction-logic.mjs";
 import {bounds} from "./interval-contrast-proof.mjs";
@@ -61,7 +62,6 @@ export function matchQuestion(plan,rule) {
     return {h,gates:[undefined,...gates.values()],claim:{state,event,line,fields,...action}};
 }
 
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const no=x=>"(not "+x+")";
 export function expectedMatches({fields,gate,accepted}) {
   const n=2**fields.length;

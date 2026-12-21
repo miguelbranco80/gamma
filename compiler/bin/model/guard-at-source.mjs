@@ -1,6 +1,7 @@
 // Ask about a program's own guards. An equivalent release can have
 // exactly the same unreachable request. Treat a solver model only as a
 // possibility. A committed or refused launch needs independent replay.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError,SqliteGammaStore } from "../../../runtime/src/index.ts";
@@ -19,7 +20,6 @@ import { solve } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds={arguments:24,bytes:4<<20,ms:8000};
-const test=t=>"(push 1)\n(assert "+t+")\n(check-sat)\n(pop 1)\n";
 
 function question(plan,target,out,index,until) {
   const {operation,reply,query}=target;

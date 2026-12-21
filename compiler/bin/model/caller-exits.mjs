@@ -1,6 +1,7 @@
 // A caller handler can exist without any sequence of calls able to
 // revive a particular idle instance. Search only proposes a checkpoint.
 // Require a guarded SQLite run there and closure under every future call.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { boundaryLimits, idleBoundaries } from "./caller-boundaries.mjs";
@@ -23,7 +24,6 @@ import { solve } from "./source-prefix.mjs";
 
 const limits = { tags:8, edges:64, samples:12, histories:2, flags:8, steps:16, runs:24, bytes:4<<20, fields:24, rounds:5, ms:5000 };
 const idle = frame => frame && !frame.pending.length && !frame.timers.length && !frame.waiting && !frame.deferred.length;
-const test = term => "(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const holds = (term,f) => term ? "("+(f.equal ? "=" : "distinct")+" "+term+" "+f.term+")" : "false";
 const number = n => n<0 ? "(- "+(-n)+")" : String(n);
 

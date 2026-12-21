@@ -1,6 +1,7 @@
 // Between two entries, the only changes to this queue are single reply
 // retirements. Test every order of those retirements. Equal operations
 // still have distinct slots. A new entry starts the argument over again.
+import { isolated as query } from "../core/solver.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {callerTable} from "./caller-actions.mjs";
 import {requireThat,same} from "./load.mjs";
@@ -9,7 +10,6 @@ import {rename} from "./source-prefix.mjs";
 import {decisions} from "../core/graph.mjs";
 
 const bytes=16<<20;
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
 // Requires the complete standalone, nondeferring inventory checked by
 // callerTable. No caller, alarm, ignored answer or explicit cancellation

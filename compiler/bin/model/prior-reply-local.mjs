@@ -1,6 +1,7 @@
 // In one transaction, the Writer must return the stored head subject.
 // Bind the result to the actual local reply expression on every exit.
 // Keep the incoming service guard, Writer guard and caller gate separate.
+import { isolated as query } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {CoverageError,checkEffects} from "./decision-coverage.mjs";
@@ -19,7 +20,6 @@ import {atoms,priorTerm} from "./source-product.mjs";
 import {exerciseLocalReplies} from "./prior-reply-run.mjs";
 import {deriveAssignment} from "./prior-reply-assignment.mjs";
 
-const query=t=>"(push 1)\n(assert "+t+")\n(check-sat)\n(pop 1)\n";
 const kind=t=>t==="string"?"String":t==="boolean"?"Bool":"Int";
 const names=prefix=>term=>rename(term,prefix)
   .replace(/\b(oldTyped|oldAccepts|newAccepts)\b/g,id=>prefix+"_"+id);

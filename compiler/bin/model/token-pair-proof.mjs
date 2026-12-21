@@ -1,6 +1,7 @@
 // An immediate write has a record argument and a separate scalar. Ask
 // whether equal records force equal scalars, even when the inputs differ.
 // Names never suggest a key, a permission, or a business rule.
+import { isolated as test } from "../core/solver.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
 import { model } from "./solver-values.mjs";
@@ -8,7 +9,6 @@ import { substitute } from "./source-inputs.mjs";
 import { rename } from "./source-prefix.mjs";
 
 const eq = (x,y)=>"(= "+x+" "+y+")";
-const test = term=>"(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const path = k=>k.split(".").slice(1).map(wireKey);
 const read = (record,k)=>path(k).reduce((v,x)=>v?.[x],record);
 const input = k=>k==="input" || k.startsWith("input.");

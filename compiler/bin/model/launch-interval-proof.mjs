@@ -1,5 +1,6 @@
 // Optimization proposes the next change of answer. Prove both inclusions
 // again with no objective, cursor, sampling assumptions or route conditions.
+import { isolated as ask } from "../core/solver.mjs";
 import {or} from "./induction-logic.mjs";
 import {hash,requireThat} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -7,7 +8,6 @@ import {solve} from "./source-prefix.mjs";
 export const limits = {types:8,intervals:6,bytes:2<<20,calls:48,searchMs:3000,callMs:1200};
 const max = Number.MAX_SAFE_INTEGER;
 const literal = n=>n<0 ? "(- "+(-n)+")" : String(n);
-const ask = test=>"(push 1)\n(assert "+test+")\n(check-sat)\n(pop 1)\n";
 
 export function intervalSolver(explored) {
   const deadline = performance.now()+limits.searchMs;

@@ -1,6 +1,7 @@
 // Derive a complete partition of the exits of one caller or timer
 // decision. Use the exact route index, since two exits entering the
 // same state may update different values or send different commands.
+import { isolated as query } from "../core/solver.mjs";
 import { and, or } from "./induction-logic.mjs";
 import {checkedExits} from "./decision-coverage.mjs";
 import {fieldType} from "./decision-rule.mjs";
@@ -25,7 +26,6 @@ import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionT
 const limits={bytes:2<<20,branches:8,values:48,requests:4};
 const no=x=>"(not "+x+")";
 const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const sorted=xs=>[...xs].sort();
 export const guard=(h,c,strings)=>c.condition ? conditionTerm(h,c.condition,strings) : "true";
 

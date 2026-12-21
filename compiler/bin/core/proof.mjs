@@ -1,6 +1,6 @@
 // Search and checking are deliberately separate. No answer from a
 // candidate round or a concrete execution is a premise of certification.
-import { z3, answers as readAnswers } from "./solver.mjs";
+import { isolated, z3, answers as readAnswers } from "./solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkEffects } from "../model/decision-coverage.mjs";
@@ -17,7 +17,7 @@ export { z3 };
 function scriptFor(header,jobs) {
   return header + jobs.map(({ id, term, note }) => {
     requireThat(/^[\w./-]+$/.test(id) && typeof term === "string", "Invalid obligation");
-    return `; ${note ?? id}\n(push 1)\n(assert ${term})\n(check-sat)\n(pop 1)\n`;
+    return `; ${note ?? id}\n` + isolated(term);
   }).join("");
 }
 

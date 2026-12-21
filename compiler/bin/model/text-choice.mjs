@@ -1,6 +1,7 @@
 // A finite vocabulary proposes explanations. The universal check starts
 // over with the original scalar translation, including every input and
 // every earlier value, and no observations or inferred invariants.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -13,7 +14,6 @@ import { replayChoices } from "./text-choice-run.mjs";
 
 const bounds = {...prefixLimits,steps:5,perGoal:3,groups:4,flags:3,numbers:3,limits:16,strings:24,
   probes:1024,stores:24};
-const test = x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const not = x=>"(not "+x+")";
 const equal = (x,y)=>"(= "+x+" "+y+")";
 

@@ -1,6 +1,7 @@
 // Infer when a write cannot be issued after a particular handler.
 // The graph proposes an invariant. A second pass checks initiation,
 // preservation and write exclusion against every source route in Z3.
+import { isolated as test } from "../core/solver.mjs";
 import { increment,retainedCount } from "../core/world.mjs";
 import { sourceSteps,not } from "../core/graph.mjs";
 import { inductiveStep } from "../core/preservation.mjs";
@@ -10,7 +11,6 @@ import { solve } from "./source-prefix.mjs";
 
 const limits = { bits: 3, counts: 16, questions: 2048, nodes: 4096, moves: 65536 };
 const eq = (x,y) => "(= " + x + " " + y + ")";
-const test = p => "(push 1)\n(assert " + p + ")\n(check-sat)\n(pop 1)\n";
 const key = x => JSON.stringify(x);
 
 // Restrict the abstraction to total Boolean fields and outer tags.

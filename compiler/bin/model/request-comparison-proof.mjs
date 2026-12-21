@@ -2,6 +2,7 @@
 // of the two operations, including retries and other handler branches.
 // They may be in different decisions, even invocations of the same
 // handler. Only the selected immutable starting number must agree.
+import { isolated as test } from "../core/solver.mjs";
 import { and, numeric, or } from "./induction-logic.mjs";
 import { methodOf, requireThat, same, wireKey } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
@@ -11,7 +12,6 @@ import { rename } from "./source-prefix.mjs";
 const wire = k => k.split(".").slice(1).map(wireKey).join(".");
 const plain = ([k,t]) => numeric(t) && !k.includes("#");
 const integer = n => n<0 ? "(- "+(-n)+")" : String(n);
-const test = goal => "(push 1)\n(assert "+goal+")\n(check-sat)\n(pop 1)\n";
 const diff = "(- x2_2 x2_1)";
 export const residue = (x,d) => Number((BigInt(x)%BigInt(d)+BigInt(d))%BigInt(d));
 

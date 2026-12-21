@@ -2,6 +2,7 @@
 // Minima propose boundaries. A second, optimization-free check covers
 // every source route and the whole displayed table, including both sides
 // of each cutoff. No candidate value is a reachability witness.
+import { isolated as check } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, holds, numeric, or } from "./induction-logic.mjs";
@@ -14,7 +15,6 @@ const limits = { handlers:4, routes:8, bytes:4<<20, ms:3000 };
 const isInput = k => k==="input" || k.startsWith("input.");
 const isStart = k => k.startsWith("start.");
 const negate = x => "(not "+x+")";
-const check = x => "(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const label = x => x.queue ? "queue "+x.queue : "stop at "+x.stop;
 const signature = (digest,claim) => hash(JSON.stringify([digest,claim]));
 

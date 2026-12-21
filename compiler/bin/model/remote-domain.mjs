@@ -1,6 +1,7 @@
 // Some typed payloads cannot occur with a pending request on a fresh
 // instance. Only narrow a reply if an induction over every incoming
 // transition removes an exit or an activation. Never use search failure.
+import { isolated as query } from "../core/solver.mjs";
 import {formulaReader} from "./decision-formula.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
@@ -9,7 +10,6 @@ import {conditionTerm} from "./reply-conditions.mjs";
 import {outstanding,pendingFlag} from "./reply-outstanding.mjs";
 import {solve} from "./source-prefix.mjs";
 
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const no=x=>"(not "+x+")";
 
 // No creation, entry or stay can be the first to set this tag. Include

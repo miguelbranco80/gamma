@@ -1,5 +1,6 @@
 // Symbolic results alone never supply an order difference. Execute both
 // schedules with the ordinary build, fresh stores and original attempts.
+import { isolated as test } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
@@ -16,7 +17,6 @@ import { model } from "./solver-values.mjs";
 
 const bounds = { bytes:8<<20, groups:8, routes:256, variables:96, executions:24, decisions:256, elapsedMs:30*86400000 };
 const expected = ["sat","unsat","sat","unsat","unsat"];
-const test = s => "(push 1)\n(assert "+s+")\n(check-sat)\n(pop 1)\n";
 const ordinary = e=>e.attemptId && !/::(TimedOut|Expired|UncertainCrash)$/.test(e.kind);
 
 function seeds(plan,p,scripts,gaps) {
