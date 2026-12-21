@@ -3,9 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
 import { brief } from "../../compiler/bin/model/brief.mjs";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
-import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { checkedInductionPlan,inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { proveLoss } from "../../compiler/bin/model/loss-proof.mjs";
 import { schedules } from "../auto-holdout/supply/schedules.mjs";
 import { play } from "../auto-holdout/supply/sqlite.mjs";
@@ -67,8 +68,18 @@ test("a different loss handler, alternate branch or omitted argument cannot prov
     "on Pool.move::UncertainCrash => { " + different + " }\n    on Pool.move::TimedOut => {");
   const right = "send Pool.receipt(transfer, timeout: 5s)\n      enter Checking(move)";
   const branch = source.replace(right,'if transfer == "rare" { ' + different + ' } else { ' + right + ' }');
-  const omitted = plan(source);
-  const lost = omitted.handlers.find(h=>h.event==="Pool.move::UncertainCrash");
-  delete lost.routes[0].sends[0].fields["sent.transfer"];
-  for (const p of [plan(split),plan(branch),omitted]) assert.deepEqual(links(proveLoss(p),true),[]);
+  function omit(p) {
+    const lost=p.handlers.find(h=>h.event==="Pool.move::UncertainCrash");
+    const fields=lost.routes[0].sends[0].fields;
+    assert.ok(Object.hasOwn(fields,"sent.transfer"));
+    delete fields["sent.transfer"];
+  }
+  const file=subject(t,source).file;
+  const stale=inductionPlan(gamma,file);
+  omit(stale);
+  assert.throws(()=>proveLoss(stale),/Decision coverage mismatch/);
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8"}));
+  omit(raw);
+  for (const p of [plan(split),plan(branch),checkedInductionPlan(raw,stale.digest)])
+    assert.deepEqual(links(proveLoss(p),true),[]);
 });

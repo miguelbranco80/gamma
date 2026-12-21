@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync,spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
-import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { checkedInductionPlan,inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { proveLoss } from "../../compiler/bin/model/loss-proof.mjs";
 import { checkBodies } from "../../compiler/bin/model/recovery-bodies.mjs";
 import { observeLoss } from "../../compiler/bin/model/loss-samples.mjs";
@@ -285,9 +285,12 @@ test("Payout retains the approval, amount and joined key across the lookup and r
   ]);
   // Remove the separate same-expression shortcut. The key must now
   // survive the loss, both lookups and the retry as a saved value.
-  const plan=inductionPlan(gamma,repo.file);
-  plan.exchangeTerms.all=[];
-  const carried=proveLoss(plan,repo.dir);
+  const stale=inductionPlan(gamma,repo.file);
+  stale.exchangeTerms.all=[];
+  assert.throws(()=>proveLoss(stale,repo.dir),/Decision coverage mismatch/);
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",repo.file],{encoding:"utf8"}));
+  raw.exchangeTerms.all=[];
+  const carried=proveLoss(checkedInductionPlan(raw,stale.digest),repo.dir);
   const bank=carried.rows.filter(item=>item.write==="Bank.bank_payout");
   assert.deepEqual(bank.map(item=>[item.operation,item.direct]),[
     ["Bank.bank_lookup",true],["Bank.bank_payout",false],["Bank.bank_lookup",false],

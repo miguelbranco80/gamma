@@ -139,6 +139,9 @@ test("a checked projection cannot silently lose a queued operation or change a f
       p=>p.digest="different source",
       p=>p.smt+="; different projection",
       p=>p.strings.push("not the same table"),
+      p=>p.context["start.id"]="Nat",
+      p=>p.constants.push(41),
+      p=>p.exchangeTerms.all.push({name:"Rack.put.id",term:["arg","other"]}),
     ]) {
       const copy=structuredClone(plan);
       edit(copy);
