@@ -148,7 +148,7 @@ external Ledger {
 
 Put this declaration and its types in a shared module. Import it with `use` in a task and a machine. Both list `Ledger` in `uses`. A task waits with `await Ledger.record(item) as Recording { Recorded(r) => resume r }`. The machine answers with `reply Ledger.record(original, evidence)`. The argument and reply must match the declared types (`E0110`). A local interface has a single operation with one input and one valued reply (`E0319`).
 
-The [runtime](runtime/README.md#one-local-writer) stores this call and checks the head of a batch before resuming its caller. There is no transport timeout for a local call. A remote `send` inside Writer still needs one.
+The [runtime](runtime/README.md#one-local-writer) stores this call and checks the head of a batch before resuming its caller. There is no transport timeout for a local call. A remote `send` inside Writer still needs one. The local runner starts the worker with a machine parameter `batch: String` and `init(head: T, tail: Option<T>)`, where `T` is the request type. These field names are part of the runner's input record. You choose the worker, interface and operation names.
 
 ---
 

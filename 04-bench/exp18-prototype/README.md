@@ -22,9 +22,12 @@ With Git history available, run the [path audit](inventory.mjs) from the root. [
 ```sh
 node 04-bench/exp18-prototype/inventory.mjs
 node 04-bench/exp18-prototype/inventory.mjs --paths
+node 04-bench/exp18-prototype/names.mjs
 ```
 
 The audit rejects unlisted, duplicate or unreachable files, retired command names, the selected application identifiers and a second direct Z3 invocation in the JavaScript modules. Source scanning is a regression check for known names. It cannot show that a future algorithm works on an unseen workflow. See [how verdicts are reached](../../03-designs/verification-core/adoption.md#decision-authority-21-december-2026).
+
+[The renaming test](names.mjs) changes module, operation, state, field, function and claim names in four examples. It checks both a good version and a version with the same fault in the new vocabulary. Only a possibility or refutation on the targeted question counts. One additional case deliberately breaks the [local queue's fixed input record](../../runtime/src/local.ts) and must fail at inventory. This distinguishes a required protocol field from a convention in a benchmark.
 
 ## Binary search
 

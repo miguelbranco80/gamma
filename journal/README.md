@@ -1064,3 +1064,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 992. [A result is a saved value on one exit](2026-12-21-one-exit-one-result.md) Removed a second interpretation of conditional replies.
 993. [A printed answer can outlive the solver](2026-12-21-interrupted-solver.md) Require a clean process exit before consuming evidence.
 994. [One decision, several histories](2026-12-21-one-decision-many-memories.md) Separated the shared step from what each check remembers.
+995. [What can a worker rename?](2026-12-21-vocabulary-and-queue-inputs.md) Four changed vocabularies and one deliberate break at the runtime boundary.
