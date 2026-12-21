@@ -29,6 +29,12 @@ The audit rejects unlisted, duplicate or unreachable files, retired command name
 
 [The renaming test](names.mjs) changes module, operation, state, field, function and claim names in four examples. It checks both a good version and a version with the same fault in the new vocabulary. Only a possibility or refutation on the targeted question counts. One additional case deliberately breaks the [local queue's fixed input record](../../runtime/src/local.ts) and must fail at inventory. This distinguishes a required protocol field from a convention in a benchmark.
 
+## Frozen edit transfer
+
+Run `node 04-bench/exp18-prototype/transfer.mjs` with Git history available. [The runner](transfer.mjs) refuses changes to the original [corpus](../exp16-transfer/results.md) or [38 required questions](../../scripts/core-checks.mjs) against `abd20a5f`. It runs the 216 independent SQLite histories and `gamma review OLD NEW --json` on all 24 programs. No policy or expected answer is supplied to the comparison. The three originals also have to compare equal to themselves.
+
+An edit only earns detection credit when the independent suite fails on it and a replay reports a concrete disagreement. There can be different witnesses. The comparison alone establishes a change, not its desirability. Safe rewrites are counted separately as proved, accused, unresolved or incomplete. Both original stock proofs must survive. The first directory printed contains `results.json` with paths to the individual comparisons and independent expectations.
+
 ## Binary search
 
 [Search](search.gamma) returns the first position where a key can be inserted in sorted order. [The executable test](search.mjs) compares it with an independent linear scan for 21,021 short inputs, then checks maximum keys, a 100,000-element array, invalid inputs, invalid bindings and a bad index. Entry validates and copies the list and checks sortedness. Only the loop itself has logarithmic search cost.
