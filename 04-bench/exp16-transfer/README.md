@@ -1,6 +1,40 @@
 # Three applications on a frozen verifier
 
-Freeze Gamma at `e46e4720`. Can it find consequential mistakes on programs its implementer has never seen? The earlier [warehouse](../auto-holdout/fresh/warehouse/README.md) counted stock. Here two desks compete to reserve it. The other briefs cover a metered charging session and a coordinator for dependent builds. These are new implementations of chosen problems. They are neither production systems nor a random sample.
+Freeze Gamma at `e46e4720`. Can it find consequential mistakes on programs its implementer has never seen? The earlier [warehouse](../auto-holdout/fresh/warehouse/README.md) counted stock. Here two desks compete to reserve it. The other briefs cover a metered charging session and a coordinator for dependent builds. These are new implementations of chosen problems, with simulated external services. The sample is small and deliberately selected.
+
+## What earned its place?
+
+**Keep both the older two-file review and the core.** The comparison was the strongest way to find unexpected behavior in a change. Arithmetic safety was the clearest gain from the new core. The comparison needs a reference. Arithmetic safety alone cannot tell us whether a bill is correct.
+
+The agents wrote 417 lines of Gamma and 20 lines of separate policies, counting comments and blank lines. Three other agents designed the edits and independent scenarios without reading those policies. All 24 programs passed ordinary checking and built. The independent drivers ran 216 scenarios across the variants. Each fault had an observed failure. The three originals and six intended rewrites passed every applicable scenario. No candidate was discarded. These are deliberately type-correct edits. This design gives the type system no opportunity to catch a syntax, ownership or type error.
+
+| Information available | Finding on the 15 faults | What it means |
+| --- | --- | --- |
+| One program, older review | All 15 returned analyzed | Some reports give direct evidence a reader can use. There is no automatic rejection here. |
+| One program, core without a policy | One edit stopped with a reproduced arithmetic error | Faulty stock refund. The calculation failed in the runner even though the exact site was ambiguous. |
+| Original policy, ordinary TLC | One new failure with a passing original policy | Second debit. The original stock and build policies already failed to clear the gate. |
+| Original policy, core | One newly failing complete policy, three concrete invariant refutations | Second debit, third assembly, ignored cancellation. The original build already lacked full source correspondence. |
+| Original executable as reference, no policy | All 15 edits changed an observed result on replay | A concrete difference is evidence for review. A requirement or a person decides whether the change was intended. |
+
+The rows overlap. Of six harmless rewrites, the two-file review proved both stock rewrites equivalent, left four unresolved and showed no spurious behavioral difference. Even swapping the factors of a bounded multiplication left the charger comparison open. A green calculation, a possible loop, an observed difference and an incorrect bill are four different statements. See the [per-edit results](results.md) and [what readers could infer](reading.md).
+
+### Arithmetic is useful even when the policy cannot see the result
+
+The earlier review established 150 of 156 listed calculations on the stock original. The core established all 156. Its inferred relationships discharged six obligations around two additions and the checks on their results. Of the 156 sites, 144 check validators. Counting them as independent business properties would badly overstate coverage. On the original charger both paths proved 60 of 62, with two clock conditions. On the original build both proved 145 of 153 and eight remained unresolved.
+
+The important stock test starts with ten units. Desk one asks for eleven and is refused. Desk two reserves one, then cancels. The refund edit uses the first desk's requested quantity. I ran this separately in SQLite. The stock count became **20**. With a first request of `Number.MAX_SAFE_INTEGER` the same mistake threw and left nine available and the second hold intact. The original restored ten both times. Gamma independently found overflowing executions. It supplied no conservation theorem. The policy's live result field was outside both supported projections.
+
+The other stock errors illustrate the limit. Discarding earlier fulfilled units makes the running total easier to keep in range. An exact arithmetic proof can coexist with missing inventory.
+
+### What the comparison actually buys
+
+For the stale cancellation edit the generated run changed an answer from Unknown to Closed. The [independent stock test](stock/cases.mjs) showed the more serious effect of cancelling a newer reservation. Both observations matter. For the charging tariff the comparison generated a 100 Wh example that changed the invoice from 4 cents to 3. Both complete policies still passed. For unequal build depths it showed packaging while a code stage was outstanding.
+
+A real release usually changes some behavior deliberately. The [combined edit](#a-correct-change-and-a-mistake-in-the-same-patch) is the strongest caution against interpreting the 15 replays as 15 recognizable regressions in ordinary development.
+
+### Decision
+
+Keep the old comparison and its independent execution evidence. Keep the core's arithmetic proofs and replay. Defer retiring either verifier. Prioritize making separate observable differences visible even after an expected change, reporting independent obligations separately, and validating the translation of the record comparisons the authors naturally wrote. The evidence for those three changes is stronger than the evidence for a new type system. This study cannot settle arbitrary dynamic fan-out, outcomes in a real payment provider, or how long humans take to review changes.
 
 ## Protocol
 
@@ -20,6 +54,8 @@ Use Node 24, Rust, Z3, Java and [TLC](../../scripts/README.md#tools). From the r
 
 ## Reproduce
 
+The [edits and driver](https://github.com/miguelbranco80/gamma/commit/842f747e) were committed before running the verifiers. The compiler, runtime and verification machinery remained at `e46e4720`. I used Node 24.22.1, Z3 4.16.0 and OpenJDK 25.0.1 locally. All 144 primary invocations returned reports within the two-minute limit. Median core times across the eight versions of each app were 0.7 seconds on stock, 1.1 on charging and 52 on builds. Two-version review medians were 3.6, 5.3 and 6.8 seconds respectively. The three applications ran concurrently, so treat these as rough timings.
+
 Run `npm ci` once at the root if dependencies are absent. With the CLI built and the tools above available, run
 
 ```sh
@@ -31,6 +67,12 @@ done
 Replace `test` with `study` to add the six CLI profiles in [the driver](run.mjs). Each invocation prints a fresh output path. Inspect `oracle.json` for the source fingerprints and first disagreement in each failing scenario. Each variant directory holds its executable and, in study mode, the raw reports, invocation arguments and exit codes. Even the original gets a two-file comparison against itself. The temporal profile assumes a nondecreasing clock. The other core call asks the default questions without temporal exploration.
 
 The independent tests cover [stock](stock/cases.mjs), [charging](charge/cases.mjs) and [builds](build/oracle.mjs) with [edits to job handling](build/cases.mjs). The stock test reopens the database after every event. The other two use simulated external services. A lost reply in a simulation is not a process kill.
+
+To regenerate the [table](results.md), pass the three printed study directories in order. The [table generator](table.mjs) checks the program and policy files before reporting the results.
+
+```sh
+node 04-bench/exp16-transfer/table.mjs "$STOCK_RUN" "$CHARGE_RUN" "$BUILD_RUN"
+```
 
 ## Follow-up checks
 

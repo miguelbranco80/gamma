@@ -12,7 +12,9 @@ const out = mkdtempSync(join(dir,"reading-"));
 console.log(out);
 // Same order in all three packets. No variant names, answers or case counts by kind.
 const order = [4,6,1,5,0,3,7,2];
-for (const profile of ["temporal","review","comparison"]) {
+const formats = ["review","comparison"];
+if (!process.argv.includes("--brief-only")) formats.unshift("temporal");
+for (const profile of formats) {
   const packet = [];
   for (const [index,i] of order.entries()) {
     const {id} = cases[i];

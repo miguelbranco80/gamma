@@ -28,3 +28,16 @@ node 04-bench/exp16-transfer/reading.mjs "$CHARGE_RUN"
 ```
 
 The [packet generator](reading.mjs) uses the existing brief renderer on the saved JSON. It runs the same temporal command again in text mode. Give each reader just one output file and the charging brief without following links. The previous answers are now public, so a reader familiar with them is no longer blind.
+
+## Extending the short-report check
+
+Two more agents read the [stock](stock/README.md) and [build](build/README.md) briefs with the same instructions. One received only the single-program reports for those services, the other only the two-file reports. They saw neither the sources nor the scoring key. We omitted the core temporal reports for this extension because the original build's temporal check could not run. Use the packet command above with the corresponding run directory and the extra flag `--brief-only`.
+
+| Service | Single-program reader | Two-file reader |
+| --- | --- | --- |
+| Stock | No concrete departures. Every brief described an open service with no pending work. | A, C, D, F, H. Missing refund, refusal of an exact fit, lost shipment count, unexpected response to stale cancellation and forgotten order number. |
+| Build | A and F. Wrong package accepted and repeat on successive timeouts. | C, D, F. Repeated stage, ignored cancellation and third assembly. H suggested early packaging but lacked input depths. A lacked the package contents. |
+
+Across the three applications I count five concrete departures identified from the earlier single-program briefs. From the two-file briefs I count twelve clear departures and two partial explanations. The charger receipt and the build with unequal depths lacked key values. A changed package outcome alone was insufficient. These are my retrospective classifications of the readers' answers, with a changed stock reply counting even when the reader missed the more serious effect on a later hold. There was no accusation on an unchanged program or rewrite.
+
+The blind readings only test what made it into the chosen reports. For example the changed build depth is present in the longer JSON trace. It gives code depth two, asset depth one and a transition to Packaging with the second code job still outstanding.
