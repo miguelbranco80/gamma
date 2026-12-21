@@ -1,2 +1,21 @@
-// @step
-  requires total(book) <= Max
+lemma conserve(b: @State, e: Input)
+  requires total(b) <= Max
+  ensures total(step(b,e)) == total(b)
+{
+  match e
+@Cases
+}
+
+// Apply the one-step result to all prefixes of any finite event sequence.
+function run(b: @State, history: seq<Input>): @State
+  requires total(b) <= Max
+  ensures total(run(b,history)) == total(b)
+  decreases |history|
+{
+  if |history| == 0 then b else
+    (conserve(b,history[0]); run(step(b,history[0]),history[1..]))
+}
+
+lemma batch(initial: G, history: seq<Input>)
+  ensures total(run(start(initial),history)) == initial
+{}

@@ -30,7 +30,7 @@ function check(name,src,{spec=contracts,client="",failure,location,step=false,al
   writeFileSync(join(cwd,name+".gamma"),src);
   run(join(root,"compiler/bin/gamma"),["check",name+".gamma"]);
   writeFileSync(join(cwd,name+".in"),spec);
-  const model=run(project,[name+".gamma",name+".in",...(step?["--step"]:[])])+client;
+  const model=run(project,[name+".gamma",name+".in",...(step?["--conserve"]:[])])+client;
   const file=name+".dfy";
   writeFileSync(join(cwd,file),model);
   const log=run("dafny",["verify","--cores","3","--verification-time-limit","8",file],failure?4:0);
@@ -79,9 +79,29 @@ check("loopStuck",source,{client:loop.replace("lo := checked(mid + 1)","lo := mi
 check("membershipOnly",edits.erase,{spec:contracts.replace(/^  ensures multiset.*\n/gm,"")});
 check("unboundedIntermediate",edits.overshoot,{spec:contracts.replace("requires -Max <= x <= Max","")});
 
+// The exact same proof template for a second single-state machine.
+const grains=readFileSync(join(here,"sand.dfy"),"utf8");
+const glass=readFileSync(join(here,"hourglass.gamma"),"utf8");
+for (const [name,src,location,expected] of [
+  ["sand",glass,null,[[10,0],[6,4],[4,6],[0,10]]],
+  ["empty",glass.replace("upper: grains","upper: 0"),"ensures total(r) == grains",[[0,0],[0,0],[0,0],[0,0]]],
+  ["spill",glass.replace("glass.lower + moved","glass.lower"),"total(step(b,e))",[[10,0],[6,0],[0,6],[0,6]]],
+  ["noFlip",glass.replace("e.invert == 1","e.invert == 0"),null,[[10,0],[6,4],[6,4],[0,10]]]
+]) {
+  check(name,src,{step:true,spec:numbers,client:grains,location,failure:location?post:null});
+  run(join(root,"compiler/bin/gamma"),["build",name+".gamma",name+".ts","--local"]);
+  const {createHourglass}=await import(pathToFileURL(join(cwd,name+".ts")));
+  const timer=createHourglass({db:":memory:",externals:{}});
+  try {
+    const trace=[timer.create("A",{grains:10}),timer.flow("A",{grains:4}),
+      timer.orient("A",{invert:1}),timer.flow("A",{grains:12})];
+    assert.deepEqual(trace.map(e=>e.state.value),expected.map(([upper,lower])=>({upper,lower})));
+  } finally {await timer.close();}
+}
+
 // Reuse the previous study's exact sources and SQLite oracle. Keep these
 // retrospective claims separate from the original blind trial.
-const stock=numbers+readFileSync(join(here,"step.dfy.in"),"utf8");
+
 const ledger=readFileSync(join(here,"stock.dfy"),"utf8");
 const tickets=readFileSync(join(here,"tickets.dfy"),"utf8");
 const defects={
@@ -99,7 +119,7 @@ for (const {id,source:src,kind} of [...variants,{id:"wrong-result",source:wrongR
   const alsoRange=id==="refund-first-quantity";
   for(const [label,client] of [["quantity",ledger],["both",ledger+tickets]]) {
     const fails=location && (label==="both" || location.startsWith("total("));
-    check(name+"-"+label,src,{step:true,spec:stock,client,location,alsoRange,failure:fails?post:null});
+    check(name+"-"+label,src,{step:true,spec:numbers,client,location,alsoRange,failure:fails?post:null});
   }
   const dir=join(cwd,name);
   mkdirSync(dir);

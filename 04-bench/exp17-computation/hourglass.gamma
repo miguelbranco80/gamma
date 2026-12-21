@@ -1,0 +1,30 @@
+module Sand
+version 1
+
+type Turn = Nat where self == 0 || self == 1
+type Glass { upper: Nat, lower: Nat }
+
+event {
+  Flow { grains: Nat }
+  Orient { invert: Turn }
+}
+
+states v1 { Running(Glass) }
+
+machine Hourglass(grains: Nat) {
+  init() => enter Running(Glass { upper: grains, lower: 0 })
+
+  state Running(glass) {
+    on Flow(e) => {
+      let moved = if e.grains > glass.upper { glass.upper } else { e.grains }
+      stay Running(Glass { upper: glass.upper - moved, lower: glass.lower + moved })
+    }
+    on Orient(e) => {
+      if e.invert == 1 {
+        stay Running(Glass { upper: glass.lower, lower: glass.upper })
+      } else {
+        stay Running(glass)
+      }
+    }
+  }
+}

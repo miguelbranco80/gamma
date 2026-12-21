@@ -42,9 +42,13 @@ fn block(b: &Block, state: &str) -> String {
     })
 }
 
-pub fn project(p: &Program, pre: &str) {
+pub fn project(p: &Program) {
     let m = p.machine.as_ref().unwrap();
     assert!(!m.is_task && m.service_key.is_none() && m.uses.is_empty() && m.init.params.is_empty());
+    let [quantity] = m.params.as_slice() else {
+        panic!("expected one initial quantity")
+    };
+    assert_eq!(ty(&quantity.ty), "G");
     let [version] = p.state_versions.as_slice() else {
         panic!("one version only")
     };
@@ -87,11 +91,18 @@ pub fn project(p: &Program, pre: &str) {
         events.values().cloned().collect::<Vec<_>>().join(" | ")
     );
     println!(
-        "function start({}): {} {{ {} }}",
+        "function start({}): (r: {}) ensures total(r) == {} {{ {} }}",
         fields(&m.params),
         ty(t),
+        quantity.name,
         block(&m.init.body, &s.tag)
     );
+    let pre = format!("  requires total({}) <= Max", h.binding.as_ref().unwrap());
+    let cases = events
+        .keys()
+        .map(|name| format!("  case {name}(payload) =>"))
+        .collect::<Vec<_>>()
+        .join("\n");
     println!(
         "function step({}: {}, input: Input): {}\n{pre}\n{{ match input",
         h.binding.as_ref().unwrap(),
@@ -114,4 +125,10 @@ pub fn project(p: &Program, pre: &str) {
     }
     assert!(events.is_empty());
     println!("}}");
+    println!(
+        "{}",
+        include_str!("step.dfy.in")
+            .replace("@State", ty(t))
+            .replace("@Cases", &cases)
+    );
 }

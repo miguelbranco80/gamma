@@ -84,7 +84,7 @@ A typed book can have the maximum free count and one held unit. The normal Gamma
 
 Does the same idea work on the [earlier warehouse](../exp16-transfer/stock/app.gamma)? The command above also runs the [original cases](../exp16-transfer/stock/cases.mjs), including their independent SQLite observer, without editing the program or the old study. The claims here were written **after** seeing the earlier errors. This measures expressibility and fault attribution. It provides no blind estimate of detection rates.
 
-The [single-state projection](step.rs) generates the initial record and one pure step from the parsed handlers, with the same expression translator and [numeric limits](numbers.dfy) as the functions. It includes the input refinements. The [step precondition](step.dfy.in) bounds the total. The [quantity proof](stock.dfy) establishes that condition initially and after each event. It then applies the step to any finite sequence of typed inputs. There is no bound on the number of events.
+The [single-state projection](step.rs) generates the initial record and one pure step from the parsed handlers, with the same expression translator and [numeric limits](numbers.dfy) as the functions. It includes the input refinements. The step precondition bounds the [total defined by the author](stock.dfy). The [shared proof](step.dfy.in) uses the initial guarantee and checks that condition after each event. It then applies the step to any finite sequence of typed inputs. There is no bound on the number of events.
 
 ```text
 available + fulfilled + held(first) + held(second) = initial
@@ -102,6 +102,16 @@ Only a ticket whose status is Held contributes units. The quantity on a refusal 
 | Accept an old cancellation | Proved | Wrong ticket changed | Cancelled instead of Unknown |
 | Additional edit changing only the busy answer | Proved | Proved | Short instead of Busy |
 
-Each of the nine versions ran eight scenarios, reopening SQLite between steps. The original had 14 verified tasks for quantity and 20 with ticket checks. Every passing model had zero audit findings. Failing rows required specific diagnostics and independent executable mismatches. The driver also requires both a range and a conservation diagnostic for the incorrect refund.
+Each of the nine versions ran eight scenarios, reopening SQLite between steps. The original had 13 verified tasks for quantity and 19 with ticket checks. Every passing model had zero audit findings. Failing rows required specific diagnostics and independent executable mismatches. The driver also requires both a range and a conservation diagnostic for the incorrect refund.
 
-The handwritten part for quantity is 35 lines including the induction over history. The ticket file adds 24. Count the cost of those claims separately from the one-off translation code. The projection covers this one-state shape and its pure updates. It omits the public view, persistence, dispatch, host callbacks and concurrency. A proof about the ticket ignores an incorrect answer even when the answer is present in the translated record. The last row demonstrates that distinction.
+The first handwritten quantity proof used 35 lines including the induction over history. After extraction the owner supplies five lines. The ticket file adds 24. Count the cost of those claims separately from the one-off translation code. The projection covers this one-state shape and its pure updates. It omits the public view, persistence, dispatch, host callbacks and concurrency. A proof about the ticket ignores an incorrect answer even when the answer is present in the translated record. The last row demonstrates that distinction.
+
+## Can the author skip the induction?
+
+In the bench, yes for a specific family of claims. Select conservation on a machine with one natural initial quantity, one data-carrying state and pure handlers. Supply a mathematical function named `total` over that state. The translator emits the initial guarantee and the step precondition. It fills in the state type and event cases of the same induction template for each machine. The generated proof still needs to succeed. The driver stores the full Dafny input next to each log.
+
+The [hourglass](hourglass.gamma) has different fields and events. Its entire [quantity definition](sand.dfy) is one line. Ten tasks verified and the audit was clean. Dropping all the grains at initialization fails the initial guarantee. Losing grains during a transfer fails the preservation step. Reversing the flip condition keeps the total, so that proof succeeds. The separately written execution trace expects the upper and lower quantities to swap from (6, 4) to (4, 6). The changed implementation stays at (6, 4).
+
+During development the empty initializer produced a timeout when the initial guarantee lived in a separate lemma. Moving the same equality onto the generated constructor gave a specific failed postcondition. This also changes the warehouse task counts from 14 and 20 to 13 and 19. The driver rejects timeouts. Neither a smaller task count nor a completed audit tells us whether an author chose a useful claim.
+
+This is a deliberately small experiment. The single-state projector assumes the naming and binding conventions of the fixtures. It neither translates arbitrary Gamma nor infers what is conserved. See the [decision brief](../../03-designs/computation.md) for the design implications.

@@ -119,7 +119,7 @@ fn emit(e: &Expr) -> String {
 fn main() {
     let args: Vec<_> = env::args().collect();
     let p = parser::Parser::parse_source(&fs::read_to_string(&args[1]).unwrap()).unwrap();
-    let machine = args.get(3).map(String::as_str) == Some("--step");
+    let machine = args.get(3).map(String::as_str) == Some("--conserve");
     assert!(
         p.imports.is_empty()
             && p.externals.is_empty()
@@ -180,9 +180,8 @@ fn main() {
         }
     }
     if machine {
-        let pre = specs.remove("step").expect("missing step contract");
         assert!(specs.is_empty());
-        return step::project(&p, pre);
+        return step::project(&p);
     }
     for f in &p.functions {
         let clauses = specs.remove(f.name.as_str()).expect("missing contract");
