@@ -224,7 +224,9 @@ test("a local answer after a send, an earlier caller release and tampered certif
   delete raw.routes[0].localAnswers;
   assert.throws(()=>entry.bound.rule(raw),/Incomplete paired handler/);
   const standard=inductionPlan(gamma,entry.file);
-  assert.ok(!standard.handlers.some(h=>h.routes.some(r=>r.localAnswers)));
+  const replies=one(standard,watch).routes.map(r=>r.localAnswers);
+  assert.deepEqual(replies,h.routes.map(r=>r.localAnswers));
+  assert.deepEqual(replies.flatMap(row=>row?.map(a=>a.before)??[]),[1,0]);
 });
 
 test("a missing sample keeps the entire row open, an impossible exit requires its own unsat result",async t=>{

@@ -14,6 +14,7 @@ impl Plan<'_> {
         }
         let end = self.q.lines.len();
         let words = self.q.strings.len();
+        let numbers = self.q.numbers.clone();
         let joins = self.q.text_joins.len();
         let comparisons = self.q.text_comparisons.len();
         let gaps = std::mem::take(&mut self.gaps);
@@ -31,6 +32,8 @@ impl Plan<'_> {
             })
             .collect::<Vec<_>>();
         let added = std::mem::replace(&mut self.gaps, gaps);
+        let extra = self.q.numbers.difference(&numbers).copied().collect::<Vec<_>>();
+        self.q.numbers = numbers;
         let joins = self
             .q
             .text_joins
@@ -48,13 +51,14 @@ impl Plan<'_> {
         format!(
             concat!(
                 r#"{{"smt":{},"strings":[{}],"joins":[{}],"textComparisons":[{}],"#,
-                r#""gaps":[{}],"rows":[{}]}}"#
+                r#""gaps":[{}],"constants":{:?},"rows":[{}]}}"#
             ),
             string(&self.q.lines.split_off(end)),
             strings(&self.q.strings.split_off(words)),
             joins.join(","),
             comparisons.join(","),
             strings(&added.into_iter().collect::<Vec<_>>()),
+            extra,
             rows.join(",")
         )
     }

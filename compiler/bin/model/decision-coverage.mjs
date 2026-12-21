@@ -73,7 +73,8 @@ export function withViews(plan) {
   })}));
   check(i===extra.rows.length,"extra public answer");
   const result={...plan,handlers,smt:plan.smt+extra.smt,observations:null};
-  for (const k of ["strings","joins","textComparisons","gaps"]) result[k]=[...plan[k],...extra[k]];
+  for (const k of ["strings","joins","textComparisons","gaps","constants"]) result[k]=[...plan[k],...extra[k]];
+  check(new Set(result.constants).size===result.constants.length,"ambiguous public number table");
   check(new Set(result.strings).size===result.strings.length,"ambiguous public string table");
   if (plan.checkedEffects) result.checkedEffects=effects(result);
   return result;

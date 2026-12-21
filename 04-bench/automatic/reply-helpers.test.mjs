@@ -143,7 +143,11 @@ view v1 -> Display {
 contract { enforce feasible on Rail.watch::Seen(d) => d.minutes <= 20 }`;
 
 test("new reply data reaches a helper through a fresh lexical scope, subject to the real guard",async t=>{
-  const {rows}=await analyze(t,rail);
+  const {rows,file,plan}=await analyze(t,rail);
+  const source=inductionPlan(gamma,file);
+  assert.ok(!source.constants.includes(9));
+  assert.deepEqual(plan.constants.slice(0,source.constants.length),source.constants);
+  assert.ok(plan.constants.includes(9),"The helper boundary must be available to view replay");
   assert.equal(rows.length,6);
   for (const row of rows) for (const e of row.examples) {
     const x=e.inputs.at(-1).event.payload??{stopCode:"?",minutes:0};
