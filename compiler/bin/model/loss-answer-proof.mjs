@@ -3,7 +3,7 @@
 // the application. A later successful payment does not erase that event.
 import { isolated as query } from "../core/solver.mjs";
 import { sourceSteps } from "../core/graph.mjs";
-import { increment,retainedCount } from "../core/world.mjs";
+import { increment,requestLifecycle,retainedCount } from "../core/world.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
@@ -112,14 +112,14 @@ function selectors(plan,p,fields,reads) {
 // what is live. Entry drops all the old attempts, even on re-entry.
 // Lease changes never issue a new attempt. Ordinary ignores can be
 // skipped because they only decrease the actual count.
-function requests(moves,operations) {
+function requests(moves,operations,{retiring}) {
   // Skip this extra bookkeeping on ordinary unconditional send/receive
   // paths. Omitting a counter only allows more replies in the model.
   const tracked=new Set();
   for (const [op,{silent}] of operations) if (silent.size) tracked.add(op);
   const incoming=Map.groupBy(moves,m=>m.r.to);
-  for (const {h} of moves) if (h.event?.includes("::")) {
-    const op=h.event.split("::")[0];
+  for (const {h} of moves) if (retiring(h)) {
+    const op=retiring(h);
     if ((incoming.get(h.from)??[]).some(({r})=>!r.entered ||
         !r.sends.some(s=>s.operation===op && s.when==="true"))) tracked.add(op);
   }
@@ -147,7 +147,7 @@ function requests(moves,operations) {
       const old=h.from===null?"0":variable;
       // An ignored loss before this decision and the reply handled by
       // this decision must have retired different matching attempts.
-      const take=Number(ignored===op)+Number(!!h.event?.startsWith(op+"::"));
+      const take=Number(ignored===op)+Number(retiring(h)===op);
       if (h.from!==null) guards.push("(>= "+old+" "+take+")");
       pre[key]=old;
       post[key]=increment(r,op,retainedCount(r,old,take));
@@ -167,7 +167,7 @@ function history(plan,operations) {
   const numbers=[...new Set([0,1,2,...plan.constants.filter(n=>n>=0 && n<=32).slice(0,8)])];
   let guesses=0;
   const moves=sourceSteps(plan);
-  const pending=requests(moves,operations), extra=[];
+  const pending=requests(moves,operations,requestLifecycle(plan)), extra=[];
   function state(op,tag) {
     const key=op?op+"/"+tag:tag;
     if (!states.has(key)) {

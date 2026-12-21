@@ -1,6 +1,8 @@
 // Some typed payloads cannot occur with a pending request on a fresh
 // instance. Only narrow a reply if an induction over every incoming
 // transition removes an exit or an activation. Never use search failure.
+import { sourceSteps,not as no } from "../core/graph.mjs";
+import { inductiveStep } from "../core/preservation.mjs";
 import { isolated as query } from "../core/solver.mjs";
 import {formulaReader} from "./decision-formula.mjs";
 import {and,or} from "./induction-logic.mjs";
@@ -10,18 +12,17 @@ import {conditionTerm} from "./reply-conditions.mjs";
 import {outstanding,pendingFlag} from "./reply-outstanding.mjs";
 import {solve} from "./source-prefix.mjs";
 
-const no=x=>"(not "+x+")";
 
 // No creation, entry or stay can be the first to set this tag. Include
 // even unreachable incoming routes and do not assume any other invariant.
 function absent(plan,h,field) {
   const enter=[],bad=[];
-  for (const k of plan.handlers) for (const r of k.routes) if (r.to===h.from) {
-    const prior=k.from===h.from, next=r.updates[field];
+  for (const {h:k,r,post,guard} of sourceSteps(plan)) if (r.to===h.from) {
+    const prior=k.from===h.from, next=post[field];
     if (!k.domain || !k.valid || !next || !r.when || prior && (!k.vars[field] || k.slots[field]!=="Bool")) return;
-    const enabled=and([k.domain,k.valid,r.when,prior?no(k.vars[field]):"true"]);
-    if (!prior) enter.push(enabled);
-    bad.push(and([enabled,next]));
+    const {at,good}=inductiveStep(prior?no(k.vars[field]):"true",and([guard,k.valid]),no(next));
+    if (!prior) enter.push(at);
+    bad.push(and([at,no(good)]));
   }
   if (enter.length) return "; Fresh only · no first "+field+" in "+h.from+"\n"+query(or(enter))+query(or(bad));
 }

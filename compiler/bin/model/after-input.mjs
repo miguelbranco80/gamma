@@ -2,7 +2,7 @@
 // The graph proposes an invariant. A second pass checks initiation,
 // preservation and write exclusion against every source route in Z3.
 import { isolated as test } from "../core/solver.mjs";
-import { increment,retainedCount } from "../core/world.mjs";
+import { increment,requestLifecycle,retainedCount } from "../core/world.mjs";
 import { sourceSteps,not } from "../core/graph.mjs";
 import { inductiveStep } from "../core/preservation.mjs";
 import { and, or } from "./induction-logic.mjs";
@@ -26,9 +26,11 @@ function dimensions(plan,machine) {
   const remote = e => machine.inputs.replies.has(e) && e !== machine.local?.reply;
   const op = e => e.split("::")[0];
   const omit = new Set(Object.values(machine.source.states).flatMap(s => s.defer.filter(remote).map(op)));
+  const {retiring,replies}=requestLifecycle(plan);
+  const immediate=new Set(replies.values());
   const ops = [...new Set(plan.handlers.flatMap(h => h.routes.flatMap(r => r.sends
-    .filter(s => s.kind !== "local" && !omit.has(s.operation)).map(s => s.operation))))].slice(0,limits.counts);
-  const consume = h => remote(h.event) ? ops.indexOf(op(h.event)) : -1;
+    .filter(s => s.kind !== "local" && immediate.has(s.operation) && !omit.has(s.operation)).map(s => s.operation))))].slice(0,limits.counts);
+  const consume = h => remote(h.event) ? ops.indexOf(retiring(h)) : -1;
   return { bits, ops, consume };
 }
 

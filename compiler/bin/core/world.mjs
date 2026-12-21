@@ -21,7 +21,10 @@ export function retainedCount(r,old,take) {
   return r.entered ? "0" : take ? "(- "+old+" "+take+")" : old;
 }
 
-export function world(plan) {
+// A reply consumed when queued must not consume a newer attempt
+// when its handler finally runs. Omit the whole operation if delivery
+// and handling can be separated for even one branch.
+export function requestLifecycle(plan) {
   const { operations,ignored,deferred } = plan.replySchema;
   requireThat(Array.isArray(deferred),"Missing deferral inventory");
   const remote = new Set(operations.filter(o=>["read","write"].includes(o.mode)).map(o=>o.operation));
@@ -40,6 +43,11 @@ export function world(plan) {
     if (!tracked.has(op) || [...later].some(e=>e.startsWith(op+"::"))) continue;
     for (const tag of tags) replies.set(op+"::"+tag,op);
   }
+  return {remote,local,tracked,later,exact,replies,retiring:h=>replies.get(h.event)};
+}
+
+export function world(plan) {
+  const {remote,local,tracked,later,exact,replies,retiring}=requestLifecycle(plan);
   const timers = new Map(plan.timers.map(t=>[t.state,t.event]));
   const fired = h => timers.get(h.from) === h.event && !later.has(h.event) && !plan.callers.includes(h.event);
   const registers = {};
@@ -55,7 +63,6 @@ export function world(plan) {
     if (fired(h)) tests.push(pre["@armed"]);
     return and(tests);
   }
-  const retiring = h=>replies.get(h.event);
   function retained({h,r},pre,op) {
     const old = pre[pending(op)];
     return retainedCount(r,old,Number(retiring(h)===op));

@@ -469,13 +469,13 @@ test("a fresh attempt proves exactly which cancellation requests can run after a
       assert.throws(()=>proveCases(plan,domain.handler,cells),/Changed|Missing|reordered/);
     }
   }
-  // The same invariant is unavailable if an incoming edge may issue
-  // two attempts for this operation.
+  // Injecting a second attempt after coverage must fail at the
+  // decision inventory, before the uniqueness proof gets a vote.
   const worse=structuredClone(plan);
   const init=worse.handlers.find(h=>h.from===null).routes[0];
   init.sends.push(init.sends.find(s=>s.operation==="Checks.run_budget"));
   const h=worse.handlers.find(h=>h.event==="Checks.run_budget::TimedOut");
-  assert.equal(freshDomain(worse,h,{bytes:2<<20}),undefined);
+  assert.throws(()=>freshDomain(worse,h,{bytes:2<<20}),/changed effects or terms/);
 });
 
 test("changing one incoming assignment swaps the fresh variant exclusion and the terminal reply",async t=>{

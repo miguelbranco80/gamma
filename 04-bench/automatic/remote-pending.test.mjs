@@ -5,6 +5,7 @@ import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {proveCases} from "../../compiler/bin/model/event-rules.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {readSafety} from "../../compiler/bin/model/read-safety.mjs";
+import {requestLifecycle} from "../../compiler/bin/core/world.mjs";
 import {freshDomain} from "../../compiler/bin/model/remote-domain.mjs";
 import {remoteLines} from "../../compiler/bin/model/remote-rule-text.mjs";
 import {checkedRemoteRules,remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
@@ -97,6 +98,12 @@ test("re-entry cancels duplicate attempts, a stay leaves the sibling eligible",a
   assert.deepEqual(deliver(m,true),[false,"Loading","Cancelled","Settled"]);
   const changed=await inspect(t,pair.replace("enter Loading(true)","stay Loading(true)"),event);
   assert.equal(changed.row.claim.fresh,undefined);
+  // A *new compilation* with exactly one request can still use
+  // uniqueness. The two-call version above cannot take that shortcut.
+  const alone=pair.replace("enter Loading(true)","stay Loading(true)")
+    .replace('send Map.tile("west", timeout: 2s)',"");
+  const single=await inspect(t,alone,event);
+  assert.deepEqual(single.row.claim.fresh.pending,[{field:"saved",value:false,single:true}]);
   assert.deepEqual(changed.row.examples.map(e=>e.state.tag),["Full","Loading"]);
   assert.deepEqual(deliver(changed.m),[true,"Full","Settled","Settled"]);
 });
@@ -107,9 +114,15 @@ test("a reply can retire the last attempt for its lane, provided uniqueness is p
   assert.match(lines,/matching reply requires saved is absent/);
   assert.deepEqual(deliver(m),[false,"Loading","Settled","Cancelled"]);
   assert.deepEqual(deliver(m,true),[true,"Full","Settled","Settled"]);
+  // A projection with a delayed arm must not consume a newer
+  // generation or exclude an outcome on the strength of a live flag.
+  const delayed=structuredClone(plan);
+  delayed.replySchema.deferred.push(["Loading","Map.tile.right::TimedOut",1]);
+  assert.equal(requestLifecycle(delayed).retiring(h),undefined);
+  assert.equal(requestLifecycle(delayed).retiring({event:"Map.tile.left::Here"}),"Map.tile.left");
   const init=plan.handlers.find(k=>k.from===null);
   init.routes[0].sends.push(init.routes[0].sends[1]);
-  assert.equal(freshDomain(plan,h,{bytes:2<<20}),undefined);
+  assert.throws(()=>freshDomain(plan,h,{bytes:2<<20}),/changed effects or terms/);
 });
 
 test("restoring a cancelled sibling in the store contradicts the committed example",async t=>{
