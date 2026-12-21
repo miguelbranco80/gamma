@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { attempts } from "../../compiler/bin/core/graph.mjs";
 import { prove, verifyInvariants } from "../../compiler/bin/core/proof.mjs";
 import { questions, solve } from "../../compiler/bin/core/questions.mjs";
-import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { inductionPlan,induct } from "../../compiler/bin/model/induction.mjs";
 import { fixture, gamma } from "./choice-cases.mjs";
 import { counts, rack, sound, broken, lots, kiln, decisions } from "./core-cases.mjs";
 
@@ -24,6 +24,24 @@ function check(t, source, archive = false) {
   }
   return { graph,model,rows,plan };
 }
+
+test("both verification profiles check the same sites before a failing commit", t => {
+  for (const divisor of ["s","s - s"]) {
+    const { plan,rows } = check(t,`module Gates
+version 1
+event { Read }
+states v1 { Waiting(Nat) terminal Done(Int) }
+machine Gates { init() => enter Waiting(1)
+  state Waiting(s) { on Read => enter Done(9 / (${divisor})) }
+}`);
+    const source = induct(plan,undefined,{evaluationsOnly:true}).evaluation.sites;
+    const runtime = rows.filter(row=>row.kind==="evaluation");
+    assert.deepEqual(source.map(q=>[q.event,q.line,q.kind,q.label]),
+      runtime.map(q=>[q.event,q.line,q.expression,q.label]));
+    assert.equal(source.find(q=>q.event==="Read").status,divisor==="s"?"proved":"open");
+    assert.equal(runtime.find(q=>q.event==="Read").status,divisor==="s"?"proved":"possible");
+  }
+});
 
 test("induction across arbitrarily many overwrites respects the actual input bound", t => {
   for (const limit of counts) for (const pair of [...sound,...broken]) {

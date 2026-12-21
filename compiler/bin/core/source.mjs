@@ -118,7 +118,8 @@ function prepare(plan, conditions) {
   const admissions = plan.handlers.filter(h => h.inputNumbers);
   requireThat(admissions.every(h => h.from !== null && plan.callers.includes(h.event) &&
     !plan.timers.some(t => t.event === h.event) && h.valid), "Expected a validated caller payload");
-  return { graph, inputs, header, states, steps, operations, numbers, guesses, hints, skippedTags, admissions,
+  const enabled = new Map(graph.nodes.map(n=>[n,n.h.valid]));
+  return { graph, inputs, enabled, header, states, steps, operations, numbers, guesses, hints, skippedTags, admissions,
     terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
 }
 

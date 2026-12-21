@@ -56,12 +56,26 @@ export function decisions(plan) {
       // Within a compound expression the scalar plan may list a record
       // validator before its members. Use the entry and evaluation guard
       // alone for safety.
-      sites.push({ node, site, id: `eval/${index}/${i}`, index: i,
-        at: and([domain, site.when]) });
+      sites.push(point(node,site,i));
     }
   }
   requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
   return { plan, nodes, edges, sites, states };
+}
+
+function point(node,site,index) {
+  return { node,site,index,id:`eval/${node.index}/${index}`,
+    at:and([node.domain,site.when]), source:and([node.h.domain,site.when]) };
+}
+
+// A view or migration can see arbitrary snapshots. It inherits neither a
+// state invariant nor any delivery premise from a fresh machine.
+export function snapshots(plan) {
+  const nodes = plan.handlers.map((h,index)=>({ h,index,domain:h.domain }));
+  const sites = nodes.flatMap(n=>n.h.sites.map((site,i)=>point(n,site,i)));
+  requireThat(sites.length<=2048,"Evaluation check budget exceeded");
+  return { graph:{ plan,nodes,sites }, states:new Map(), inputs:new Map(), header:plan.smt,
+    enabled:new Map(nodes.map(n=>[n,"true"])) };
 }
 
 export function attempts(plan) {

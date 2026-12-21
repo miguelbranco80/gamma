@@ -16,13 +16,7 @@ export function questions(model, extra = []) {
     { id: "start", kind: "commit", label: "initial commit", quantifier: "some",
       cases: steps.filter(s => s.node === launch).map(s => committed(s, "true")) }
   ];
-  for (const point of graph.sites) {
-    const { node, site, id, at } = point;
-    const { from,event } = node.h;
-    const { kind,label,line,safe } = site;
-    rows.push({ id, kind: "evaluation", expression: kind, from, event, label, line,
-      quantifier: "every", point, cases: [{ node, at:and([model.enabled.get(node),at]), good: safe }] });
-  }
+  rows.push(...evaluations(model));
   for (const { tag, terminal } of graph.states.values()) if (!terminal) {
     const leave = steps.filter(s => s.h.from === tag && s.r.to !== tag);
     rows.push({ id: "exit/" + tag, kind: "exit", from: tag, label: "can leave " + tag, quantifier: "some",
@@ -30,6 +24,18 @@ export function questions(model, extra = []) {
   }
   rows.push(...extra);
   requireThat(new Set(rows.map(r => r.id)).size === rows.length, "Duplicate question");
+  return rows;
+}
+
+export function evaluations(model,prefix=point=>point.at) {
+  const rows = [];
+  for (const point of model.graph.sites) {
+    const { node, site, id } = point;
+    const { from,event } = node.h;
+    const { kind,label,line,safe } = site;
+    rows.push({ id, kind: "evaluation", expression: kind, from, event, label, line,
+      quantifier: "every", point, cases: [{ node, at:and([model.enabled.get(node),prefix(point)]), good: safe }] });
+  }
   return rows;
 }
 
@@ -51,7 +57,9 @@ function interpret(row, trigger, answer) {
   return answer === "sat" ? "possible" : "open";
 }
 
-export function solve(model, inventory, out, prefix = "") {
+// One trigger, one polarity and one margin search for every consumer.
+// Keep the exact terms so a review can recheck a smaller certificate.
+export function assess(model, inventory, out, prefix = "") {
   let header = model.header;
   for (const n of model.graph.nodes)
     header += `(define-fun pre${n.index} () Bool ${premise(model,n)})\n`;
@@ -69,7 +77,7 @@ export function solve(model, inventory, out, prefix = "") {
     jobs.push({ id: row.id + "/trigger", term: before }, { id: row.id + "/goal", term: target });
   }
   const { proof, answers } = queries(header, jobs, prefix+"obligations", out);
-  const ms = [...new Set(model.graph.plan.constants.filter(x => Number.isSafeInteger(x) &&
+  const ms = [...new Set((model.graph.plan.constants ?? []).filter(x => Number.isSafeInteger(x) &&
     x > 0 && x < Number.MAX_SAFE_INTEGER))].sort((a,b) => a - b).slice(0,32);
   const margins = [];
   for (const item of work) {
@@ -96,7 +104,17 @@ export function solve(model, inventory, out, prefix = "") {
         clocks.answers[margin+2*i+1] === "unsat");
       if (delay) Object.assign(row,{ status: "clock-margin", marginMs: delay });
     }
-    if (question.point?.site.text) checkText({ row, text: question.point.site.text });
+    if (question.point?.site.text) {
+      item.text = question.point.site.text;
+      checkText(item);
+    }
+  }
+  return { rows, proofs, header, work };
+}
+
+export function solve(model, inventory, out, prefix = "") {
+  const { rows,proofs } = assess(model,inventory,out,prefix);
+  for (const row of rows) {
     if (["clock-margin","string-margin"].includes(row.status)) row.status = "conditional";
     if (row.status === "unsupported") Object.assign(row,{ status: "open", reason: "String limit unavailable" });
   }

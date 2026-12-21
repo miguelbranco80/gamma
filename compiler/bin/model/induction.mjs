@@ -8,7 +8,7 @@ import { outgoing } from "./outgoing-facts.mjs";
 import { requestLimits } from "./request-limits.mjs";
 import { replyTotals } from "./reply-totals.mjs";
 import { replyBalances } from "./reply-balances.mjs";
-import { evaluations } from "./evaluations.mjs";
+import { evaluationReport } from "./evaluation-certificate.mjs";
 import { ranking } from "./ranking.mjs";
 import { prepareSource, checkSource } from "./checked-plan.mjs";
 import { count, handled, invoke, solver, proposeRelations,
@@ -49,10 +49,9 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
   if (stats.prerequisites?.skippedImplications) gaps.push("Skipped " + stats.prerequisites.skippedImplications + " Boolean implications at the search limit");
   const all = [...states.values()];
   if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };
-  const checks = { checks: 0 };
   const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
-  const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
-  stats.evaluationChecks = checks.checks;
+  const evaluation = evaluationReport(plan,model,out,proof.digest);
+  stats.evaluationChecks = evaluation.checks;
   if (evaluationsOnly) return { status: "proved", digest: plan.digest, proof, evaluation, gaps, states:all,
     guards:plan.guards, assignments:plan.assignments };
   const requests = operations.map(({ operation, kind }) => {
@@ -71,7 +70,7 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
     if (n !== null && (item.upperBound === null || n < item.upperBound)) item.withSingleReply = { trigger, upperBound: n };
   }
   const snapshotEvaluation = plan.snapshots ?
-    evaluations(plan.snapshots, null, solver({ checks:0 }), solve, out) : undefined;
+    evaluationReport(plan.snapshots,null,out) : undefined;
   const progress = { checks: 0 };
   const ranked = ranking(plan, model, solver(progress), solve, out, proof.digest);
   ranked.checks = progress.checks;
