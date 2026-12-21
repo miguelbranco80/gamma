@@ -105,7 +105,7 @@ test("a proof and its executable can both swap two arguments until the source is
   // Keep the original negative control: remove the second check as
   // well in a scratch copy. There is no production switch for this.
   const copy=join(dir,"trial/compiler/bin/model");
-  cpSync(join(compiler,"bin/model"),copy,{recursive:true});
+  cpSync(join(compiler,"bin"),join(copy,".."),{recursive:true});
   symlinkSync(resolve(compiler,"../runtime"),join(dir,"trial/runtime"),"dir");
   const fileName=join(copy,"checked-plan.mjs");
   writeFileSync(fileName,replace(readFileSync(fileName,"utf8"),

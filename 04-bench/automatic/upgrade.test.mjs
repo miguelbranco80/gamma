@@ -363,7 +363,7 @@ test("the alarm was fired and buffered before upgrade, then replayed on the next
 
 test("a disposable store mutation that loses pending requests is visible before any continuation", async t => {
   const dir = scratch(t);
-  for (const path of ["compiler/bin/model", "runtime/src"]) cpSync(join(root, path), join(dir, path), { recursive: true });
+  for (const path of ["compiler/bin", "runtime/src"]) cpSync(join(root, path), join(dir, path), { recursive: true });
   const file = join(dir, "runtime/src/sqlite-store.ts");
   const original = readFileSync(file, "utf8");
   const marker = 'if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver';
