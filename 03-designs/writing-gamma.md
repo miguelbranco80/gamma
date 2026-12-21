@@ -269,6 +269,8 @@ The earlier [reusable induction](../04-bench/exp17-computation/step.dfy.in) prov
 
 ## 3. Payout
 
+**Implemented subset.** [The executable trial](../04-bench/exp18-prototype/README.md#payout) checks the current payment ceiling and a fifth request. It exercises all six orders of the three healthy inputs. The additional order fields and trace syntax below remain proposals.
+
 This is where I would insist on seeing the states. If the bank times out, an earlier request might already have moved money. Repeating a function call and issuing another bank request mean very different things.
 
 The design below follows the [current payout](../04-bench/exp2-payout/payout.gamma) through parallel checks, draining, approval, payment, lookup and retry. It sketches one new release. Logging, the old release's migration and the implementations of the imported protocols are outside this example. Migration would still have to preserve live work, including IDs, deadlines, evidence and attempt counts.

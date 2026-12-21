@@ -10,6 +10,7 @@ compiler/bin/gamma verify 04-bench/exp18-prototype/warehouse.gamma --core --requ
 node 04-bench/exp18-prototype/warehouse.mjs
 compiler/bin/gamma verify 04-bench/exp18-prototype/search.gamma --core
 node 04-bench/exp18-prototype/search.mjs
+node 04-bench/exp18-prototype/payout.mjs
 ```
 
 Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper](run.mjs) builds executable TypeScript, asks the public verifier for named evidence and rechecks the archive.
@@ -27,3 +28,17 @@ Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper
 [The runner](warehouse.mjs) pins all 16 names. Z3 established them and all 156 listed calculations on the original across fresh executions, under the scalar translation and runtime assumptions in the [compiler guide](../../compiler/README.md#commit-checks). Eight independent histories per version reopen SQLite and check the public view. The proof covers the saved fields. A deliberately wrong host display still needs those independent observations.
 
 Both harmless rewrites passed. Each of the five stock defects left at least one promise unproved. In two additional controls, conservation still held. Returning a shipment to the shelf broke `ship_units`. Saving the old hold while displaying Cancelled broke `cancel_units` and `cancel_ticket`. These examples are why the owner has to describe some intended changes.
+
+## Payout
+
+[The runner](payout.mjs) copies the [existing program](../exp2-payout/payout.gamma), [validator](../exp2-payout/approval.gamma) and [policy](../exp2-payout/payout.policy) into a fresh directory. It requires a proof of at most five payment requests and a concrete example of the fifth. It rechecks both from the archive. The [full CI profile](../../scripts/core-checks.mjs) separately checks the adapter call and settlement ceilings.
+
+A caller submits A, a valid approval for one order. B and C are correlated passes from the two checks. The test runs all six permutations at a fixed time in SQLite, drains the runner, advances a day and drains again. It checks the submitted identity, outgoing amount, payment key, token, call count and terminal receipt. This is finite evidence under [the original assumptions](../exp17-computation/review.md#3-payout-can-succeed-and-still-lose-an-approval). The fixture's validator and simulated bank are trusted for this experiment.
+
+| Version | Accepted approvals | Paid once | Ceiling and fifth request |
+| --- | --- | --- | --- |
+| Original | 6 | 6 | Both checked |
+| Ignore during checks | 6 | 2 | Both checked |
+| Host submits epoch zero | 6 | 0 | Original program unchanged |
+
+All six approvals can be accepted even when every one expires. No promise about the number of bank requests implies that a particular approval reaches payment. The six schedules are explicit application tests and require no handwritten formal model.

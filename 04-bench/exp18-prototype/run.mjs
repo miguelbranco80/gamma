@@ -24,8 +24,8 @@ export async function build(dir,source) {
   return import(pathToFileURL(out));
 }
 
-export function verify(dir,names,expected="met",recheck=false) {
-  const args = ["verify","app.gamma","--core","--json",...names.flatMap(s=>["--require",s]),
+export function verify(dir,names,expected="met",recheck=false,options=[]) {
+  const args = ["verify","app.gamma","--core","--json",...options,...names.flatMap(s=>["--require",s]),
     recheck?"--recheck":"--out","proof"];
   const r = spawnSync(gamma,args,{cwd:dir,encoding:"utf8",maxBuffer:32<<20,timeout:180000,
     env:{...process.env,TMPDIR:dir}});
