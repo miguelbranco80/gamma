@@ -1,5 +1,7 @@
 # Maintainability Benchmark (`04-bench/`)
 
+[Prototype acceptance](exp18-prototype/README.md) checks the frozen criteria against executable Gamma programs and independent examples.
+
 [Gamma, Part 2 — Every unit accounted for. Wrong order cancelled.](gamma-part-2.md) is a draft account of the experiments and their limits.
 
 [Can two correct implementations disagree?](exp17-computation/review.md) tests the proposed design with two successive searches, a shipment that puts goods back on the shelf and a lost early approval. [Measuring what the contract leaves open](exp17-computation/strength.md) uses 37 actual state changes and separate proofs for the whole answer and [the inventory over time](exp17-computation/strength.md#can-we-fix-stock-without-specifying-every-answer). [The Payout observer](exp17-computation/review.md#what-the-observer-can-see) compares submitted and handled approvals in TLC and SQLite.

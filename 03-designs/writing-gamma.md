@@ -100,6 +100,8 @@ The private invariant belongs to `Ready`. The checker can use it to justify `low
 
 ## 2. Warehouse
 
+**Implemented subset.** [The executable version](../04-bench/exp18-prototype/warehouse.gamma) uses `checks` on saved fields. [Tests](../04-bench/exp18-prototype/README.md#warehouse) exercise the initial values, movement, tickets and replies. The syntax and public-view scope below remain a proposal.
+
 One machine owns one batch. Two desks can each have one live reservation. A refused order is remembered so a duplicate cannot silently succeed after stock changes. The public view includes both tickets and the latest answer, as in the [existing warehouse](../04-bench/exp16-transfer/stock/app.gamma).
 
 This is the existing business logic. I added a contract to the desk selector and omitted versioning. A final expression can return a value in a pure function. The same selector can now be used in the owner rules. Its independent specification pins the meaning of desk one and desk two.
