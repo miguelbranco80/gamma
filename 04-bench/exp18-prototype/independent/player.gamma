@@ -1,0 +1,49 @@
+module Player
+version 1
+
+type Seconds = Nat where self > 0
+type Progress { resumeAt: Nat, furthest: Nat }
+
+event {
+  Seek { second: Nat }
+}
+
+states v1 {
+  Watching(Progress)
+}
+
+machine Player(duration: Seconds) {
+  init() => {
+    enter Watching(Progress { resumeAt: 0, furthest: 0 })
+  }
+
+  state Watching(p) {
+    on Seek(e) => {
+      if e.second > duration {
+        stay Watching(p)
+      } else {
+        let high = if e.second > p.furthest { e.second } else { p.furthest }
+        stay Watching(Progress { resumeAt: e.second, furthest: high })
+      }
+    }
+  }
+}
+
+view v1 -> Progress {
+  Watching(p) => p
+}
+
+checks {
+  invariant in_range in Watching:
+    saved.resumeAt <= saved.furthest && saved.furthest <= start.duration
+  on init to Watching {
+    ensures at_start: after.resumeAt == 0 && after.furthest == 0
+  }
+  on Seek in Watching {
+    let valid = input.second <= start.duration
+    ensures resume_position:
+      after.resumeAt == (if valid { input.second } else { before.resumeAt })
+    ensures record_position:
+      after.furthest == (if valid && input.second > before.furthest { input.second } else { before.furthest })
+  }
+}

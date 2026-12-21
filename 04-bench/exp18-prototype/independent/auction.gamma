@@ -1,0 +1,55 @@
+module Auction
+version 1
+
+type Positive = Nat where self > 0
+type Leader { paddle: Nat, cents: Nat }
+
+event {
+  Bid { paddle: Positive, cents: Positive }
+  Hammer
+}
+
+states v1 {
+  Open(Leader)
+  terminal Closed(Leader)
+}
+
+machine Auction() {
+  init() => { enter Open(Leader { paddle: 0, cents: 0 }) }
+
+  state Open(top) {
+    on Bid(b) => {
+      if b.cents > top.cents {
+        stay Open(Leader { paddle: b.paddle, cents: b.cents })
+      } else {
+        stay Open(top)
+      }
+    }
+    on Hammer => { enter Closed(top) }
+  }
+}
+
+view v1 -> Leader {
+  Open(top) => top
+  Closed(top) => top
+}
+
+view v2 -> String {
+  Open => "Bidding"
+  Closed => "Finished"
+}
+
+
+checks {
+  on init to Open {
+    ensures no_bid: after.cents == 0 && after.paddle == 0
+  }
+  on Bid in Open {
+    ensures highest: after.cents >= before.cents && after.cents >= input.cents
+      && (after.cents == before.cents || after.cents == input.cents)
+    ensures first_wins_ties: after.paddle == (if before.cents >= input.cents { before.paddle } else { input.paddle })
+  }
+  on Hammer in Open to Closed {
+    ensures final: after.cents == before.cents && after.paddle == before.paddle
+  }
+}

@@ -50,6 +50,10 @@ Run `node 04-bench/exp18-prototype/transfer.mjs` with Git history available. [Th
 
 An edit only earns detection credit when the independent suite fails on it and a replay reports a concrete disagreement. There can be different witnesses. The comparison alone establishes a change, not its desirability. Safe rewrites are counted separately as proved, accused, unresolved or incomplete. Both original stock proofs must survive. The first directory printed contains `results.json` with paths to the individual comparisons and independent expectations.
 
+## Independent applications
+
+[Three agents working from documentation alone](independent/README.md) supplied a charity auction, a cistern controller and an episode player after the candidate freeze. Their programs, tests and drivers are archived separately from the compiler and the original transfer inputs.
+
 ## Human comparison
 
 [The facilitator guide](readers/README.md) gives setup, timing, scoring and twelve matched edits. `node 04-bench/exp18-prototype/readers/trial.mjs check` runs both implementations on those edits and checks the six assignments. This validates the material only. It supplies zero human observations.

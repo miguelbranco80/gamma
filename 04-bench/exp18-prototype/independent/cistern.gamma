@@ -1,0 +1,46 @@
+module Cistern
+version 1
+
+type Percent = Nat where self <= 100
+type Control { pumping: Bool }
+
+event {
+  Sample { percent: Percent }
+}
+
+states v1 {
+  Monitoring(Control)
+}
+
+machine Cistern() {
+  init() => { enter Monitoring(Control { pumping: false }) }
+
+  state Monitoring(control) {
+    on Sample(reading) => {
+      if reading.percent <= 20 {
+        stay Monitoring(Control { pumping: true })
+      } else {
+        if reading.percent >= 80 {
+          stay Monitoring(Control { pumping: false })
+        } else {
+          stay Monitoring(control)
+        }
+      }
+    }
+  }
+}
+
+view v1 -> Bool {
+  Monitoring(control) => control.pumping
+}
+
+checks {
+  on init to Monitoring {
+    ensures starts_off: after.pumping == false
+  }
+  on Sample in Monitoring {
+    ensures refill: input.percent > 20 || after.pumping
+    ensures stop: input.percent < 80 || !after.pumping
+    ensures hold: input.percent <= 20 || input.percent >= 80 || after.pumping == before.pumping
+  }
+}

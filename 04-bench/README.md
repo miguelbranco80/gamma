@@ -1,6 +1,6 @@
 # Maintainability Benchmark (`04-bench/`)
 
-[Prototype acceptance](exp18-prototype/README.md) checks the frozen criteria against executable Gamma programs and independent examples.
+[Prototype acceptance](exp18-prototype/README.md) checks the frozen criteria against executable Gamma programs. [Three independent applications](exp18-prototype/independent/README.md) record what agents built using the public guides.
 
 [Gamma, Part 2 — Every unit accounted for. Wrong order cancelled.](gamma-part-2.md) is a draft account of the experiments and their limits.
 
