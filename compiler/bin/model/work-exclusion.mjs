@@ -12,14 +12,15 @@ import {checkEarly as check,decideEarly,replayEarly} from "./early-input-run.mjs
 import {and,or} from "./induction-logic.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {observed} from "./invariant-samples.mjs";
-import {liveCertificate,liveWork,missingWork} from "./live-work.mjs";
+import {workQuery,liveCertificate,liveWork,missingWork} from "./live-work.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault} from "./source-inputs.mjs";
 import {solve} from "./source-prefix.mjs";
-import {workBatches} from "./work-batches.mjs";
+import {batchQuestion} from "./work-batches.mjs";
 
 const seal=({evidence,...r})=>hash(JSON.stringify(r));
+class WorkCounterexample extends Error {}
 const limits={bytes:16<<20};
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
@@ -66,13 +67,13 @@ export function workCertificate(p,plan,{rows,clocks,callers,batches,coverage}) {
   requireThat(same(callers,waits(table,rows)),"Changed caller inventory");
   requireThat(coverage===undefined || coverage===(callers.length?"caller":"active"),"Changed coverage");
   if (batches) {
-    const r=workBatches(p,plan);
+    const r=batchQuestion(p,plan);
     requireThat(r && !clocks.length && same(r.rows,rows) && same(r.batches,batches),"Changed batch proof");
-    return {script:r.script,expected:r.expected};
+    return certifyCover(r.script,r.batches.length);
   }
   const checks=deadlines(plan,p);
   const init=plan.handlers.find(h=>h.from===null);
-  const timed=structuredClone(plan);
+  const premises=new Map();
   let script="; Fresh structural work · "+plan.digest+"\n"+plan.smt+
     query(and([init.domain,or(init.routes.map(r=>r.when))]));
   for (const clock of clocks) {
@@ -80,16 +81,25 @@ export function workCertificate(p,plan,{rows,clocks,callers,batches,coverage}) {
     requireThat(entry,"Missing deadline check");
     const {state,event,key}=clock;
     script+="; "+state+" · "+event+" · "+key+" exceeds the due time?\n"+query(entry.bad);
-    const h=timed.handlers.find(h=>h.from===state && h.event===event);
+    const h=plan.handlers.find(h=>h.from===state && h.event===event);
     requireThat(h?.vars[key] && h.vars.now,"Missing firing clock");
-    h.domain=and([h.domain,"(>= "+h.vars.now+" "+h.vars[key]+")"]);
+    if (!premises.has(h)) premises.set(h,[]);
+    premises.get(h).push("(>= "+h.vars.now+" "+h.vars[key]+")");
   }
   // The final query has its own header. It has no access to assertions
   // from the deadline checks, only the justified firing conditions.
   script+="(reset)\n; Can any fresh start or handler violate the work invariant?\n"+
-    liveCertificate(p,timed,rows);
-  const expected=["sat",...clocks.map(()=>"unsat"),"unsat"];
-  requireThat(same(solve(script,limits).split("\n"),expected),"Incomplete work certificate");
+    workQuery(p,plan,rows,premises);
+  return certifyCover(script,clocks.length+1);
+}
+
+function certifyCover(script,checks) {
+  const expected=["sat",...Array(checks).fill("unsat")];
+  const results=solve(script,limits).split("\n");
+  if (results.length===expected.length && results[0]==="sat" &&
+      results.every(r=>r==="sat" || r==="unsat") && results.slice(1).includes("sat"))
+    throw new WorkCounterexample("Live work is not preserved");
+  requireThat(same(results,expected),"Incomplete work certificate");
   return {script,expected};
 }
 
@@ -164,16 +174,23 @@ function proposal(p,plan,base) {
     const claim={rows:base.rows,clocks:[],callers:waits(table,base.rows)};
     return {...claim,...workCertificate(p,plan,claim)};
   }
+  // Distinguish individual slots before choosing a vocabulary. This
+  // fragment has only entry and retirement. Never retry a failed proof
+  // through a different checker.
+  const group=batchQuestion(p,plan);
+  if (group?.batches.some(b=>b.slots.length>1)) {
+    const claim={rows:group.rows,batches:group.batches,clocks:[],callers:[]};
+    try { return {...claim,...workCertificate(p,plan,claim)}; }
+    catch (e) { if (e instanceof WorkCounterexample) return; throw e; }
+  }
   const tests=deadlines(plan,p);
   const answers=tests.length?solve(plan.smt+tests.map(t=>query(t.bad)).join(""),limits).split("\n"):[];
   const clocks=tests.flatMap((t,i)=>answers[i]==="unsat"?[t.clock]:[]);
   for (const rows of guesses(plan,p,table,base.rows,clocks)) {
     const claim={rows,clocks,callers:waits(table,rows)};
     try { return {...claim,...workCertificate(p,plan,claim)}; }
-    catch (e) { if (e.message!=="Live work is not preserved") throw e; }
+    catch (e) { if (!(e instanceof WorkCounterexample)) throw e; }
   }
-  const batches=workBatches(p,plan);
-  if (batches) return {...batches,clocks:[],callers:[]};
 }
 
 export async function workExclusion(compiler,file,digest,out,previous) {

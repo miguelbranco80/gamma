@@ -99,6 +99,15 @@ export function bind(graph, inputs, decorate, fresh) {
   });
 }
 
+// A proof over source paths intentionally permits extra deliveries and
+// failed evaluations. Add observations to these copies, never edit a
+// handler guard or a saved update on the checked program itself.
+export function sourceSteps(plan) {
+  const graph=decisions(plan);
+  const inputs=new Map(graph.nodes.map(n=>[n,n.h.vars]));
+  return bind(graph,inputs,({route},pre)=>({guard:route,pre:{...pre}}));
+}
+
 // A conditional field need only agree when every enclosing constructor
 // is present. Register a Boolean predicate in the same candidate pool as
 // scalar relations. Evaluate it afresh on both sides of each edge.

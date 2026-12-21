@@ -4,6 +4,8 @@
 // delivery of that class can remove the entire credit.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sourceSteps, not } from "../core/graph.mjs";
+import { inductiveStep } from "../core/preservation.mjs";
 import { z3, answers } from "../core/solver.mjs";
 import { cycleLines } from "./caller-cycles.mjs";
 import { timerExitLines } from "./timer-exits.mjs";
@@ -53,7 +55,7 @@ function vocabulary(p, plan, tag) {
   return { known,timer, callers:plan.callers.filter(c => m.inputs.events.has(c) && !m.inputs.timers.has(c) && handles(c)) };
 }
 
-function model(p, plan) {
+function model(p, plan, premises=new Map()) {
   requireThat(p.info.digest === plan.digest,"Source changed before checking live work");
   const states = new Map(), routes = [];
   let header = plan.smt, n = 0;
@@ -67,9 +69,9 @@ function model(p, plan) {
       Object.fromEntries(keys.map((k,j) => [k,!!(i & (1<<j))])));
     states.set(s.tag,{ ...vocabulary(p,plan,s.tag), keys, options });
   }
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,post,guard:route} of sourceSteps(plan)) {
     if (p.machine.terminalTags.has(r.to)) continue;
-    const target = states.get(r.to), post = { ...r.updates };
+    const target = states.get(r.to);
     for (const k of target.keys) if (!post[k]) {
       post[k] = "work_bit_" + n++;
       header += "(declare-const " + post[k] + " Bool)\n";
@@ -79,7 +81,7 @@ function model(p, plan) {
     for (const [op,sends] of Map.groupBy(r.sends,s => s.operation)) {
       if (target.known.has(op)) supply.set(op,or(sends.map(s => s.when)));
     }
-    const guard = and([h.domain,r.when]);
+    const guard = premises.has(h) ? and([route,...premises.get(h)]) : route;
     routes.push({ h,r,guard,post,supply });
   }
   return { states,routes,header };
@@ -139,14 +141,13 @@ function closure({ states,routes,header },rows) {
       const kept = preserve(step,before);
       const fits = rows.filter(s => s.tag === r.to).map(s => and([value(s.flags,post),
         ...s.live.filter(t => !kept.includes(t)).map(t => supply.get(t) ?? "false")]));
-      const bad = violation([guard,value(before.flags,h.vars)],or(fits));
+      const {at,good}=inductiveStep(value(before.flags,h.vars),guard,or(fits));
+      const bad=and([at,not(good)]);
       requireThat((length += bad.length) < (16 << 20),"Live-work closure too large");
       checks.push(bad);
     }
   }
-  const query = or(checks);
-  requireThat(!solve(header,[query])[0],"Live work is not preserved");
-  return header + "\n(assert " + query + ")\n(check-sat)\n";
+  return header + "\n(assert " + or(checks) + ")\n(check-sat)\n";
 }
 
 // It suffices for one covered source per possible final configuration
@@ -178,8 +179,20 @@ function delivery(rows,gaps) {
   return { choices:choices.sort(prefer), complete };
 }
 
+// The caller must discharge every additional premise in the same
+// certificate. A query alone carries no positive evidence.
+export function workQuery(p,plan,rows,premises) {
+  return closure(model(p,plan,premises),rows);
+}
+
+function certify(m,rows) {
+  const script=closure(m,rows);
+  requireThat(z3(script)==="unsat","Live work is not preserved");
+  return script;
+}
+
 export function liveCertificate(p,plan,rows) {
-  return closure(model(p,plan),rows);
+  return certify(model(p,plan),rows);
 }
 
 export function liveWork(compiler,p,out) {
@@ -187,7 +200,7 @@ export function liveWork(compiler,p,out) {
     const plan = inductionPlan(compiler,p.info.file,p.info.digest);
     const m = model(p,plan);
     const rows = discover(m);
-    const script = closure(m,rows);
+    const script = certify(m,rows);
     const proof = {digest:hash(script),expected:["unsat"]};
     const gaps = [...new Set(rows.filter(r => !r.live.length).map(r => r.tag))].map(tag =>
       ({ tag,callers:m.states.get(tag).callers }));

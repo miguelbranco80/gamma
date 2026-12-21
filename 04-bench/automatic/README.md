@@ -3887,7 +3887,7 @@ If the last one answers, can the machine stay unfinished with nothing
 left to do?
 
 The [batch check](../../compiler/bin/model/work-batches.mjs) numbers the
-requests separately and tries every order of their legal answers. For
+requests separately and tries every order of their legal answers. The decision graph supplies the entry and each stay. The inventory selects this question before certification when several slots can coexist and only replies can retire them. The same checker verifies the nonempty launch and every exclusion. For
 each order it asks Z3 if a path through the handlers can stay in the
 state even after the last answer. Entering a state starts a new check.
 This argument covers up to four unconditional requests per entry,

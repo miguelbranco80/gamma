@@ -180,3 +180,11 @@ test("two alternative services cannot be printed as one joint obligation",()=>{
   assert.match(lines.join("\n"),/request on R.one eventually.*Alternative sets/s);
   assert.doesNotMatch(lines.join("\n"),/R.one, R.two/);
 });
+
+test("a changed firing guard cannot certify the original set of live requests",async t=>{
+  const {p,plan,proof}=await setup(t).run(alarm);
+  const other=structuredClone(plan);
+  other.handlers.find(h=>h.event==="Ring").domain="false";
+  assert.throws(()=>liveCertificate(p,other,proof.rows),/Decision coverage mismatch/);
+  assert.equal(hash(liveCertificate(p,plan,proof.rows)),proof.proof.digest);
+});
