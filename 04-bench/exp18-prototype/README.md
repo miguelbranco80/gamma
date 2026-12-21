@@ -35,6 +35,10 @@ Run `node 04-bench/exp18-prototype/transfer.mjs` with Git history available. [Th
 
 An edit only earns detection credit when the independent suite fails on it and a replay reports a concrete disagreement. There can be different witnesses. The comparison alone establishes a change, not its desirability. Safe rewrites are counted separately as proved, accused, unresolved or incomplete. Both original stock proofs must survive. The first directory printed contains `results.json` with paths to the individual comparisons and independent expectations.
 
+## Human comparison
+
+[The facilitator guide](readers/README.md) gives setup, timing, scoring and twelve matched edits. `node 04-bench/exp18-prototype/readers/trial.mjs check` runs both implementations on those edits and checks the six assignments. This validates the material only. It supplies zero human observations.
+
 ## Binary search
 
 [Search](search.gamma) returns the first position where a key can be inserted in sorted order. [The executable test](search.mjs) compares it with an independent linear scan for 21,021 short inputs, then checks maximum keys, a 100,000-element array, invalid inputs, invalid bindings and a bad index. Entry validates and copies the list and checks sortedness. Only the loop itself has logarithmic search cost.
