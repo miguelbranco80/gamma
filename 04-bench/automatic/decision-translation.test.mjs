@@ -87,7 +87,7 @@ test("a proof and its executable can both swap two arguments until the source is
   execFileSync(protectedBin,["check",other]);
   const ts=join(dir,"parcel.ts"),tla=join(dir,"formal");
   for (const args of [["check",file],["build",file,ts],["explain",file],["tla",file,tla],
-    ["__induction-plan",file],["__event-plan",file]]) {
+    ["__induction-plan",file],["__core-plan",file]]) {
     const result=spawnSync(protectedBin,args,{encoding:"utf8"});
     assert.equal(result.status,1,result.stderr);
     assert.equal(result.stdout,"");

@@ -45,7 +45,7 @@ const json=x=>JSON.parse(JSON.stringify(x));
 async function inspect(t,source=meter) {
   const {dir,file}=fixture(t,source);
   if (source.includes("approval.gamma")) writeFileSync(join(dir,"approval.gamma"),bench("../exp2-payout/approval.gamma"));
-  const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
   const digest=hash(raw.source), remote=json(await remoteRules(gamma,file,digest));
   const report=json(await followupAdmission(gamma,file,digest,dir,remote));
   assert.equal(report.status,"analyzed",report.error);

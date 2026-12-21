@@ -65,7 +65,7 @@ for (const [i,file] of files.entries()) {
   // ordinary remote answers count. Include guards on the assigned queue.
   const guards=(p.layout.rules??[]).filter(g=>!g.reply);
   if (guards.length) {
-    const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
+    const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20}));
     assert.equal(hash(raw.source),digest);
     const ordinary=new Set(raw.replySchema.operations.filter(op=>["read","write"].includes(op.mode))
       .flatMap(op=>op.tags.filter(t=>!["Expired","TimedOut","UncertainCrash"].includes(t)).map(t=>op.operation+"::"+t)));

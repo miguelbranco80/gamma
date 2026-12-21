@@ -25,6 +25,17 @@ machine Bins(size: Count) {
   }
 }`;
 
+test("review and mandatory proofs receive the same admissions, paths and assignments", t => {
+  for (const file of [fixture(t,source).file,join(import.meta.dirname,"../exp4-payments/writer.gamma")]) {
+    const read = flag => JSON.parse(execFileSync(gamma,[flag,file],{maxBuffer:16<<20}));
+    const ordinary = read("__induction-plan");
+    assert.deepEqual(read("__core-plan").plan,ordinary);
+    assert.ok(ordinary.handlers.every(h=>h.admission && h.routes.every(r=>r.evaluations)));
+    if (file.endsWith("writer.gamma"))
+      assert.ok(ordinary.handlers.some(h=>h.routes.some(r=>r.localAnswers?.length)));
+  }
+});
+
 function admitted(plan, h, inputs) {
   const tests = [h.domain, ...h.admission.map(x => x.test),
     ...Object.entries(inputs).map(([key, value]) => `(= ${h.vars[key]} ${value})`)];

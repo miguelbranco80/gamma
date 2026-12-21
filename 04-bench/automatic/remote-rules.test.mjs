@@ -69,7 +69,7 @@ async function inspect(t,text,imports={}) {
   const rows=checkedRemoteRules(report,digest);
   assert.equal(report.totals.complete,rows.length);
   assert.equal(report.totals.examples,rows.reduce((n,r)=>n+r.examples.length,0));
-  const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20}));
   const inputs=raw.coverage.filter(([,event])=>event?.includes("::"));
   assert.deepEqual(report.rows.map(r=>[r.state,r.event,r.line,r.exits]),inputs.map(x=>[...x.slice(0,3),x[5].length]));
   for (const r of rows) {

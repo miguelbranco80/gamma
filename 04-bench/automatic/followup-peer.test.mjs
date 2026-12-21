@@ -45,7 +45,7 @@ async function inspect(t,file,peer) {
   assert.equal(report.status,"analyzed",report.error);
   const rows=checkedFollowups(report,digest);
   assert.equal(rows.length,report.rows.filter(r=>r.status==="proved").length);
-  const {coverage}=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
+  const {coverage}=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20}));
   const plan=JSON.parse(execFileSync(gamma,["__request-plan",file],{maxBuffer:16<<20}));
   assert.ok(!plan.checks.some(c=>c.operation===rows[0]?.peer.operation));
   for (const r of rows) {

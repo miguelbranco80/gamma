@@ -190,12 +190,11 @@ enum Projection {
     Witnesses,
     Views,
     Receipts,
-    Events,
 }
 
 impl Projection {
     fn keeps_appends(self) -> bool {
-        matches!(self, Self::Standard | Self::Views | Self::Events)
+        matches!(self, Self::Standard | Self::Views)
     }
 }
 
@@ -520,7 +519,7 @@ impl Plan<'_> {
                     // Local sends queue a single argument. This opposite
                     // direction resumes a caller in the Writer commit.
                     // Keep its position among sends and both expressions.
-                    if matches!(self.projection, Projection::Events) {
+                    if matches!(self.projection, Projection::Standard) {
                         let subject = self.value("subject", &route.env, subject);
                         let answer = self.value("answer", &route.env, value);
                         route.local_answers.push(format!(
@@ -546,12 +545,7 @@ impl Plan<'_> {
         self.steps(&mut r, &d.steps, "true")?;
         // A sibling may use the same line and even the same expression.
         // Inherit the actual path, never infer membership from a label.
-        let events = matches!(self.projection, Projection::Events);
-        let record = |r: &mut Route, end| {
-            if events {
-                r.evaluations.extend(begin..end);
-            }
-        };
+        let record = |r: &mut Route, end| r.evaluations.extend(begin..end);
         match &d.exit {
             Exit::Commit {
                 target,
@@ -563,9 +557,7 @@ impl Plan<'_> {
             } => {
                 self.evaluate_target(&r, target, payload, *timer);
                 record(&mut r, self.sites.len());
-                let path = if events {
-                    format!(r#","evaluations":{:?}"#, r.evaluations)
-                } else { String::new() };
+                let path = format!(r#","evaluations":{:?}"#, r.evaluations);
                 let choices = self.receipt_variants(&r, target, payload)
                     .unwrap_or_else(|| vec![(and(&r.tests), *payload, String::new())]);
                 // Several receipt variants can represent one syntactic commit.
@@ -731,11 +723,7 @@ impl Plan<'_> {
                 valid = and(&tests);
             }
         }
-        let admission = if matches!(self.projection, Projection::Events) {
-            self.admission(&env, launch, if validated { payload } else { None })
-        } else {
-            String::new()
-        };
+        let admission = self.admission(&env, launch, if validated { payload } else { None });
         let start = self.word_tests.len();
         // An unsupported decision may admit every exit in *this* handler.
         // Unrelated handlers, even on the same line, can still be exact.
@@ -766,10 +754,6 @@ pub(crate) fn witness_plan(
 
 pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {
     build(module, label, &BTreeMap::new(), Projection::Views)
-}
-
-pub(crate) fn event_plan(module: &Module, label: &str) -> Check<String> {
-    build(module, label, &BTreeMap::new(), Projection::Events)
 }
 
 pub(crate) fn receipt_plan(module: &Module, label: &str) -> Check<String> {

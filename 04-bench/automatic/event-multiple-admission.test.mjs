@@ -20,7 +20,7 @@ const solve=text=>execFileSync("z3",["-in","-smt2"],{input:text,encoding:"utf8"}
 async function inspect(t,source=payout) {
   const {file,dir}=fixture(t,source);
   writeFileSync(join(dir,"approval.gamma"),read("approval"));
-  const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
   const digest=hash(raw.source);
   const report=JSON.parse(JSON.stringify(await eventMultiple(gamma,file,digest,dir)));
   const rows=checkedMultiple(report,digest), text=multipleLines(report,digest).join("\n");

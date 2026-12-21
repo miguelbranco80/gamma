@@ -33,7 +33,7 @@ pub(crate) fn core_plan(
     args: &[String],
     sources: &[(String, String)],
 ) -> Result<String, String> {
-    let plan = crate::refine::event_plan(
+    let plan = crate::refine::induction_plan(
         module,
         Path::new(input)
             .file_name()

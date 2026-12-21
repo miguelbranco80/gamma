@@ -1055,3 +1055,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 983. [The cancelled hold](2026-12-21-the-cancelled-hold.md) Two replies may differ throughout a sequence of requests while every stock count and ticket agrees.
 984. [What one call owes the next](2026-12-21-what-one-call-owes-the-next.md) Preserve the next call’s precondition and follow the customer from submission to the actual reply.
 985. [Freeze the finish line](2026-12-21-freeze-the-finish-line.md) A fixed baseline, ten criteria and one final decision.
+986. [One decision inventory](2026-12-21-one-decision-inventory.md) Ordinary review and mandatory checks see identical input rules, branch prefixes and replies.

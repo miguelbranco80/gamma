@@ -42,7 +42,7 @@ async function sample(t,source,helper) {
   const [row]=report.rows;
   // The independent lowered coverage list counts each commit and every
   // co-issued instruction, including alternate names of the same branch.
-  const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
   assert.equal(hash(raw.source),report.digest);
   const sites=raw.coverage.flatMap(([from,event,line,,,routes])=>routes.flatMap(([to,entered,exit,sends],route)=>
     sends.flatMap(([op,kind,write],index)=>op===row.operation && kind==="write" ?

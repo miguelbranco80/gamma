@@ -27,7 +27,7 @@ export function checkSourceAssignments(plan,out) {
   return withCoverage(()=>compare(plan,out));
 }
 
-// The event projection keeps the arguments of each local reply.
+// The decision projection keeps the arguments of each local reply.
 export function checkLocalReplies(plan,out) {
   return withCoverage(()=>compare(plan,out,true));
 }

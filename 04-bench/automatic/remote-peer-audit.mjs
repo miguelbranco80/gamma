@@ -37,7 +37,7 @@ export function solvePeer(dir,index,partition) {
 
 export async function auditPeer(file,peer) {
   const {plan,p,handlers,bound,search}=await inspectPeer(file,peer);
-  const {coverage}=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
+  const {coverage}=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20}));
   const inputs=coverage.filter(([,event])=>p.machine.inputs.replies.has(event));
   assert.deepEqual(handlers.map(h=>[h.from,h.event,h.line]),inputs.map(x=>x.slice(0,3)));
   assert.ok(inputs.length);

@@ -12,7 +12,7 @@ import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
 
 const app=join(import.meta.dirname,"../exp4-payments");
 const writer=join(app,"writer.gamma"),indexer=resolve(app,"../exp5-publish/indexer.gamma");
-const raw=file=>JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8"}));
+const raw=file=>JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8"}));
 const confirmed=p=>p.handlers.find(h=>h.event==="Storage.watch::Confirmed");
 const call="reply Ledger.record(s.head, receipt)";
 
@@ -100,7 +100,7 @@ test("an event projection disagreement stops single-file review",t=>{
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-if (args[0]==="__event-plan") {
+if (args[0]==="__induction-plan") {
   const p=JSON.parse(r.stdout);
   const h=p.handlers.find(h=>h.event==="Storage.watch::Confirmed");
   h.routes[0].localAnswers[0].answer["answer.entry"]=h.vars["input.operation"];

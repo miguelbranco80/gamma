@@ -65,7 +65,7 @@ async function pair(t,replacement) {
       assert.equal(head(),blocked?"A":"B");
     } finally {db.close();}
   }
-  const events=JSON.parse(execFileSync(gamma,["__event-plan",file],{encoding:"utf8"}));
+  const events=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8"}));
   return {plan,h,domain,result,exercise,events};
 }
 

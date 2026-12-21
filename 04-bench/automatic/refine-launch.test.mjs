@@ -64,7 +64,7 @@ function archive(before, after, count) {
     assert.equal(item.digest, hash(smt));
     assert.equal(solve(smt), "sat\nunsat");
     const file = item.side === "before" ? before : after;
-    const plan = JSON.parse(execFileSync(gamma, ["__event-plan", file], text));
+    const plan = JSON.parse(execFileSync(gamma, ["__induction-plan", file], text));
     assert.equal(hash(plan.source), proof[item.side].digest);
     // The independent transition inventory retains both stays and entries.
     const incoming = plan.coverage.flatMap(([from, event, line, , , exits]) =>

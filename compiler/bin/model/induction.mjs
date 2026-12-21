@@ -26,7 +26,7 @@ const answer = event => event?.includes("::") ? event.split("::")[0] : null;
 export function inductionPlan(compiler, file, digest, options = {}) {
   const {exchange,views,receipts,events}=options;
   requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
-  const cmd = events ? "__event-plan" : receipts ? "__receipt-plan" : views ? "__observation-plan" :
+  const cmd = receipts ? "__receipt-plan" : views ? "__observation-plan" :
     exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
@@ -310,21 +310,10 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
 export function sourceFacts(compiler, file, out) {
   let plan;
   try {
-    plan = inductionPlan(compiler, file, undefined, {guardOut:out});
+    plan = inductionPlan(compiler, file, undefined, {events:true,guardOut:out});
     const result={...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
-    if (plan.handlers.some(h=>h.routes.some(r=>r.localReplies.length))) {
-      try {
-        const events=inductionPlan(compiler,file,plan.digest,{events:true,replyOut:out});
-        const sites=p=>p.handlers.flatMap(h=>h.routes.map(r=>
-          [h.from,h.event,h.line,r.to,r.line,r.localReplies.length]));
-        if (!same(sites(plan),sites(events)))
-          throw new CoverageError("Event projection has different local reply sites");
-        result.localReplyValues=events.localReplyValues;
-      } catch (error) {
-        if (error instanceof CoverageError) throw error;
-        result.localReplyValues={status:"unverified",error:error.message.slice(0,300)};
-      }
-    }
+    if (plan.handlers.some(h=>h.routes.some(r=>r.localReplies.length)))
+      result.localReplyValues=plan.localReplyValues;
     if (plan.replySchema.views.length) {
       try {
         const alternate={};
