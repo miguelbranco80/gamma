@@ -29,6 +29,21 @@ The audit rejects unlisted, duplicate or unreachable files, retired command name
 
 [The renaming test](names.mjs) changes module, operation, state, field, function and claim names in four examples. It checks both a good version and a version with the same fault in the new vocabulary. Only a possibility or refutation on the targeted question counts. One additional case deliberately breaks the [local queue's fixed input record](../../runtime/src/local.ts) and must fail at inventory. This distinguishes a required protocol field from a convention in a benchmark.
 
+## Release regression
+
+Use the [CI prerequisites](../../scripts/README.md) for TLC, Lean and Z3. Use one clean checkout and record `git rev-parse HEAD` before and after. Each command below prints its own evidence directory. Use the first one as `MODELS_DIR`.
+
+```sh
+npm run verify -- --group models
+node 04-bench/exp18-prototype/release.mjs "$MODELS_DIR"
+npm run verify -- --group applications
+npm run verify -- --group inference
+npm run verify -- --group reviews
+npm run verify -- --group recovery
+```
+
+[The reader](release.mjs) enumerates the original [required jobs](../../scripts/core-checks.mjs) without launching a second evaluation. It checks the presence of each named requirement, its gate result and the corresponding recheck in that models run. Payout has three additional deadline checks implied by the fixed-window option. These cannot replace any of the eleven specified ones. A summary alone is never a proof. Retain the original archives and command logs.
+
 ## Frozen edit transfer
 
 Run `node 04-bench/exp18-prototype/transfer.mjs` with Git history available. [The runner](transfer.mjs) refuses changes to the original [corpus](../exp16-transfer/results.md) or [38 required questions](../../scripts/core-checks.mjs) against `abd20a5f`. It runs the 216 independent SQLite histories and `gamma review OLD NEW --json` on all 24 programs. No policy or expected answer is supplied to the comparison. The three originals also have to compare equal to themselves.
