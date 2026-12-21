@@ -1,0 +1,7 @@
+# Freeze one Gamma candidate
+
+This commit is the candidate for the [criteria frozen before implementation](../03-designs/prototype-criteria.md). Its parent contains the code, independent controls, [inventory](../04-bench/exp18-prototype/inventory.md), [human review materials](../04-bench/exp18-prototype/readers/README.md) and commands. Record the exact Git revision and tool versions for the evaluation.
+
+The architectural claim is limited. The [authoritative decisions](../03-designs/verification-core/adoption.md#decision-authority-21-december-2026) and their preservation checks are shared. A proof about calculations before commit can allow more transitions than a promise about committed changes. A schedule still needs a finite model or another argument about time. Removing duplicate logic did not make this a small verifier. The original 679 JavaScript paths became 686. The count includes 539 unchanged paths, 139 revised, one removed and eight new.
+
+Run the three programs, all five verification groups, the unchanged edit corpus, the vocabulary controls and a separate documentation-only build. Keep the original release requirements and rechecks. No edits to the candidate after seeing results. If anything fails, record the failure. No participant may be counted as human on the basis of an agent run. The six-person gate remains unmeasured until actual reviews, explanations and authoring times exist.
