@@ -2,6 +2,8 @@
 
 **Decision brief, 21 December 2026.** Keep the machine model. Test a smaller, explicit computational core underneath it before deciding on a rewrite. The [bench](../04-bench/exp17-computation/README.md) ran the current language and an experimental Dafny translation. Nothing on this page changes the language or its CI guarantees.
 
+[Read the proposed source](writing-gamma.md) for binary search, the warehouse and Payout, including what the author and the checker each supply.
+
 ## A line worth keeping
 
 ```gamma
