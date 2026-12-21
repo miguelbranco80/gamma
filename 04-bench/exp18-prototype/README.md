@@ -8,9 +8,14 @@ From the repository root use Node 24, npm, Rust with Cargo and Z3 on `PATH`. Ins
 npm run build:compiler
 compiler/bin/gamma verify 04-bench/exp18-prototype/warehouse.gamma --core --require check/stock
 node 04-bench/exp18-prototype/warehouse.mjs
+node 04-bench/exp18-prototype/search.mjs
 ```
 
 Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper](run.mjs) builds executable TypeScript, asks the public verifier for named evidence and rechecks the archive.
+
+## Binary search
+
+[Search](search.gamma) returns the first position where a key can be inserted in sorted order. [The executable test](search.mjs) compares it with an independent linear scan for 21,021 short inputs, then checks maximum keys, a 100,000-element array, invalid inputs, invalid bindings and a bad index. Entry validates and copies the list and checks sortedness. Only the loop itself has logarithmic search cost.
 
 ## Warehouse
 

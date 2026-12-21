@@ -46,8 +46,28 @@ pub struct FnDecl {
     pub name: String,
     pub params: Vec<FieldDecl>,
     pub ret_ty: TypeRef,
+    pub iteration: Option<Iteration>,
+    /// The result expression, after the loop if one is present.
     pub body: Expr,
     pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Iteration {
+    pub requires: Vec<Expr>,
+    pub ensures: Vec<Expr>,
+    pub initial: Vec<FnLet>,
+    pub condition: Expr,
+    pub invariants: Vec<Expr>,
+    pub decreases: Expr,
+    pub steps: Vec<LocalStep>,
+}
+
+#[derive(Debug, Clone)]
+pub enum LocalStep {
+    Let(FnLet),
+    Assign(FnLet),
+    If { condition: Expr, yes: Vec<LocalStep>, no: Vec<LocalStep> },
 }
 
 #[derive(Debug, Clone, PartialEq)]

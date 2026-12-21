@@ -1,0 +1,26 @@
+module Search
+version 1
+
+fn lowerBound(xs: List<Nat>, key: Nat) -> Nat
+  requires sorted(xs)
+  ensures result <= xs.length
+  ensures forall i in 0 ..< result => xs[i] < key
+  ensures forall i in result ..< xs.length => xs[i] >= key
+{
+  var lo = 0
+  var hi = xs.length
+  while lo < hi
+    invariant 0 <= lo && lo <= hi && hi <= xs.length
+    invariant forall i in 0 ..< lo => xs[i] < key
+    invariant forall i in hi ..< xs.length => xs[i] >= key
+    decreases hi - lo
+  {
+    let mid = lo + (hi - lo) / 2
+    if xs[mid] < key {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  return lo
+}

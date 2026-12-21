@@ -60,6 +60,27 @@ Generated functions validate parameters and results, including nested records an
 
 For a small straight-line subset, [`gamma lean`](compiler/README.md#exporting-a-pure-function) emits the function and separate conditions for safe arithmetic. A proof must establish both the conditions and a requirement for the result. [`--argument Bank.post.order`](compiler/README.md#checking-an-outgoing-argument) checks which values a task supplies to that calculation.
 
+### A local loop
+
+```gamma
+fn count(n: Nat) -> Nat
+  ensures result == n
+{
+  var i = 0
+  while i < n
+    invariant 0 <= i && i <= n
+    decreases n - i
+  {
+    i = i + 1
+  }
+  return i
+}
+```
+
+A `var` changes only inside its loop. A `let` stays fixed. A [binary search](04-bench/exp18-prototype/search.gamma) uses `xs.length` and `xs[i]` on a `List<Nat>`. `requires sorted(xs)` validates nondecreasing order at the public entry. `forall i in 0 ..< k => ...` ranges over integers from zero up to, but excluding, `k`.
+
+Loop functions currently live in their own pure module. Their inputs are `Int`, `Nat` or lists of those types. Their results and mutable locals are integers. `gamma check` checks scope and types. `gamma build` emits a synchronous loop, including input and subscript checks. The proof clauses do not run.
+
 ---
 
 ## Layer 2 — Wall to the outside world

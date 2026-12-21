@@ -3,6 +3,7 @@
 //! every character must be consumed. Never call the expression printer.
 pub(super) mod commands;
 pub(super) mod control;
+mod iteration;
 
 use crate::ast::{Expr, TransitionPayload};
 use std::collections::BTreeSet;
@@ -268,7 +269,9 @@ impl<'a> Reader<'a> {
                 args,
                 ..
             } => {
-                if self.owner.is_some() || module.is_some() {
+                if callee == "$index" || callee == "$sorted" {
+                    self.take(if callee == "$index" { "$at" } else { "$sorted" })?;
+                } else if self.owner.is_some() || module.is_some() {
                     self.take("$lib$")?;
                     if let Some(owner) = self.owner {
                         self.take(owner)?;
@@ -283,7 +286,9 @@ impl<'a> Reader<'a> {
                 } else {
                     self.take("$fn$")?;
                 }
-                self.public(callee, true)?;
+                if callee != "$index" && callee != "$sorted" {
+                    self.public(callee, true)?;
+                }
                 self.take("(")?;
                 for (i, arg) in args.iter().enumerate() {
                     if i != 0 {

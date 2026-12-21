@@ -2,6 +2,8 @@ use crate::ast::*;
 
 #[path = "task.rs"]
 mod task;
+#[path = "iteration.rs"]
+mod iteration;
 
 #[derive(Debug, Clone, PartialEq)]
 enum TokKind {
@@ -13,6 +15,9 @@ enum TokKind {
     RBrace,
     LParen,
     RParen,
+    LBracket,
+    RBracket,
+    Range,
     LAngle,
     RAngle,
     Colon,
@@ -146,6 +151,11 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             let ch = src[i..].chars().next().unwrap();
             return Err(format!("line {line}: unexpected character '{ch}' outside a string or comment"));
         }
+        if bytes[i..].starts_with(b"..<") {
+            out.push(Tok { kind: TokKind::Range, line });
+            i += 3;
+            continue;
+        }
         if bytes[i..].starts_with(b"==>") {
             out.push(Tok { kind: TokKind::Implies, line });
             i += 3;
@@ -172,6 +182,8 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             '}' => TokKind::RBrace,
             '(' => TokKind::LParen,
             ')' => TokKind::RParen,
+            '[' => TokKind::LBracket,
+            ']' => TokKind::RBracket,
             '<' => TokKind::LAngle,
             '>' => TokKind::RAngle,
             ':' => TokKind::Colon,
@@ -445,8 +457,13 @@ impl Parser {
         let params = self.parse_param_list()?;
         self.expect(TokKind::Arrow)?;
         let ret_ty = self.parse_type_ref()?;
-        let body = self.parse_expr_block()?;
-        Ok(FnDecl { name, params, ret_ty, body, line })
+        let (iteration, body) = if self.is_kw("requires") || self.is_kw("ensures") {
+            let (iter, result) = self.parse_iteration()?;
+            (Some(iter), result)
+        } else {
+            (None, self.parse_expr_block()?)
+        };
+        Ok(FnDecl { name, params, ret_ty, iteration, body, line })
     }
 
     fn parse_expr_block(&mut self) -> Result<Expr, String> {
@@ -1506,6 +1523,11 @@ impl Parser {
             if self.eat(TokKind::Dot) {
                 let (field, line) = self.expect_ident()?;
                 expr = Expr::Field { base: Box::new(expr), field, line };
+            } else if self.peek().kind == TokKind::LBracket {
+                let line = self.bump().line;
+                let index = self.parse_expr()?;
+                self.expect(TokKind::RBracket)?;
+                expr = Expr::Call { module: None, callee: "$index".into(), args: vec![expr,index], line };
             } else if self.is_kw("with") {
                 let line = self.bump().line;
                 let updates = self.parse_record_fields()?;
@@ -1547,6 +1569,18 @@ impl Parser {
     }
 
     fn parse_primary(&mut self) -> Result<Expr, String> {
+        if self.is_kw("forall") && matches!(self.peek_n(1).kind, TokKind::Ident(_)) {
+            let line = self.bump().line;
+            let (name, _) = self.expect_ident()?;
+            self.expect_kw("in")?;
+            let lo = self.parse_expr()?;
+            self.expect(TokKind::Range)?;
+            let hi = self.parse_expr()?;
+            self.expect(TokKind::FatArrow)?;
+            let body = self.parse_expr()?;
+            return Ok(Expr::Call { module: None, callee: "$forall".into(),
+                args: vec![Expr::Ident { name, line },lo,hi,body], line });
+        }
         let t = self.peek().clone();
         match t.kind {
             TokKind::Int(v) => { self.bump(); Ok(Expr::IntLit(v, t.line)) }

@@ -24,6 +24,8 @@ The proposed `contract` attaches to the executable by name. It can live alongsid
 
 ## 1. Binary search
 
+**Implemented subset.** [The executable search](../04-bench/exp18-prototype/search.gamma) uses inline quantified ranges in a standalone pure function. [Execution tests](../04-bench/exp18-prototype/README.md#binary-search) include an invalid subscript. The reusable predicate and invocation from a machine below are design sketches.
+
 I want the insertion position **before** equal keys. On `[4, 4, 9]`, searching for 4 gives 0, for 6 gives 2, and for 10 gives 3. Empty input gives 0.
 
 ```gamma
@@ -65,7 +67,7 @@ Read `partition` as “everything before lo is too small, everything from hi onw
 
 Changing `<` to `<=` moves past equal elements. Changing `mid + 1` to `mid` can leave a one-element interval unchanged. The first breaks the partition. The second can preserve the partition forever.
 
-**Evidence.** The [recursive Gamma search](../04-bench/exp17-computation/pure.gamma) ran. The [iterative Dafny search](../04-bench/exp17-computation/loop.dfy) and the translated recursive function were proved to agree after sorting. An indexed Gamma loop, internal reuse of validation and stack-safe lowering are proposed. In the tested linked representation, counting 512 elements submitted 131,328 nonempty cells for copying.
+**Evidence.** The [recursive Gamma search](../04-bench/exp17-computation/pure.gamma) ran. The [iterative Dafny search](../04-bench/exp17-computation/loop.dfy) and the translated recursive function were proved to agree after sorting. The [indexed Gamma loop](../04-bench/exp18-prototype/search.gamma) now runs iteratively. Internal reuse of validation remains a proposal. In the tested linked representation, counting 512 elements submitted 131,328 nonempty cells for copying.
 
 ### Who keeps the list sorted?
 

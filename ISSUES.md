@@ -95,6 +95,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Local loop boundaries.** [Search](04-bench/exp18-prototype/search.gamma) runs in an isolated pure module. The current checker rejects importing a loop into a machine. Carrying list invariants through internal calls and restarts remains open. Entry snapshots and sortedness validation cost linear time.
+
 - [ ] **Commit scope.** [Commit checks](compiler/README.md#commit-checks) cover fresh state and handled caller events with one destination. They read individual saved fields. They cannot yet establish the same promise on an imported checkpoint, a transformed public view, or a call that is deferred or ignored before reaching the handler. Keep these claims separate from externally observed outcomes.
 
 - [ ] **Can a proved handler invalidate the next call?** [Two bin requests](04-bench/exp17-computation/review.md#1-binary-search-inside-a-machine) preserve the correct quantities on the first debit while destroying the order needed by the next search. The proof experiment can check closure with an explicit invariant. Gamma has no integrated proof of this call boundary, and two-file review cannot compare this recursive state shape.

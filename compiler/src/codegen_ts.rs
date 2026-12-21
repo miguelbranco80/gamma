@@ -1,4 +1,5 @@
 mod field_reads;
+mod iteration;
 pub(crate) mod modules;
 mod protocol;
 mod readback;
@@ -168,6 +169,9 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     // 2. Emit current module types & refinement assertions
     emit_type_decls(&mut out, &prog.types, source_filename, &sealed_records, None);
 
+    if prog.functions.iter().any(|f| f.iteration.is_some()) {
+        out.push_str(iteration::LISTS);
+    }
     // 3. Emit current module pure `fn` helpers
     for f in &prog.functions {
         let params_s: Vec<String> = f
@@ -896,6 +900,9 @@ fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: 
         let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{field}\");",
             protocol::shape(&param.ty), f.name);
     }
+    if let Some(iter) = &f.iteration {
+        iteration::emit(out,iter,indent,sealed_records);
+    }
     let names = f.params.iter().map(|p| p.name.clone()).collect();
     emit_fn_body(out, f, &f.body, indent, sealed_records, scope, names);
 }
@@ -1542,6 +1549,8 @@ fn render_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&st
         }
         Expr::Call { module, callee, args, .. } => {
             let as_s: Vec<String> = args.iter().map(|a| emit(a)).collect();
+            if callee == "$index" { return format!("$at({})", as_s.join(", ")); }
+            if callee == "$sorted" { return format!("$sorted({})", as_s.join(", ")); }
             let receiver = module.as_deref().map(|m| modules::qualify(scope, m));
             match receiver.as_deref().or(scope) {
                 Some(m) => format!("$lib${}.{}({})", m, to_lower_camel(callee), as_s.join(", ")),

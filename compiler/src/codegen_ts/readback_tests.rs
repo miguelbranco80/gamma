@@ -98,3 +98,42 @@ fn decode_literals_without_the_printers_escaping_function() {
         assert!(!Reader::new(&actual.replace(old, wrong), &sealed, None).expression(&expr));
     }
 }
+
+#[test]
+fn iteration_checks_statements_including_the_destination_of_an_assignment() {
+    let source = r#"module Walk
+version 1
+fn last(xs: List<Nat>) -> Nat
+  requires sorted(xs)
+  ensures result <= xs.length
+{
+  var offset = 0
+  var last = xs.length
+  while offset < last
+    invariant offset <= last
+    decreases last - offset
+  {
+    let x = xs[offset]
+    if x == 0 { last = offset } else { offset = offset + 1 }
+  }
+  return offset
+}"#;
+    let p = Parser::parse_source(source).unwrap();
+    assert!(Checker::check(&p).is_empty());
+    let iter = p.functions[0].iteration.as_ref().unwrap();
+    let sealed = BTreeSet::new();
+    let mut code = String::new();
+    super::iteration::emit(&mut code, iter, 2, &sealed);
+    assert!(Reader::new(&code, &sealed, None).iteration(iter));
+    for (from, to) in [
+        ("g$last = g$offset", "g$offset = g$offset"),
+        ("g$offset < g$last", "g$offset <= g$last"),
+        ("$at(g$xs, g$offset)", "$at(g$xs, g$last)"),
+        ("$sorted(g$xs)", "true"),
+        ("while", "if"),
+    ] {
+        let bad = code.replacen(from, to, 1);
+        assert_ne!(bad,code);
+        assert!(!Reader::new(&bad, &sealed, None).iteration(iter));
+    }
+}

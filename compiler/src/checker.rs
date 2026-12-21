@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::*;
 pub(crate) mod equalities;
 mod checks;
+mod iteration;
 
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -137,6 +138,7 @@ pub struct Checker<'a> {
     /// Current version's states: tag -> StateVariantDecl
     cur_states: BTreeMap<String, &'a StateVariantDecl>,
     comparisons: Option<equalities::Index<'a>>,
+    local_mode: Option<iteration::Mode>,
     pub errors: Vec<Diagnostic>,
 }
 
@@ -168,11 +170,13 @@ impl<'a> Checker<'a> {
             all_reply_keys: BTreeSet::new(),
             cur_states: BTreeMap::new(),
             comparisons: comparisons.is_some().then(Default::default),
+            local_mode: None,
             errors: Vec::new(),
         };
         c.errors.extend(crate::ambiguity::check(prog));
         c.index();
         c.check_type_rules();
+        c.check_iteration_scope();
         c.check_functions();
         c.check_externals();
         c.check_views();
@@ -567,6 +571,10 @@ impl<'a> Checker<'a> {
                 self.check_binding(&p.name, p.line);
                 env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
                 self.track_binding(&p.name, &self.resolve_type_ref(&p.ty), p.line, &mut live);
+            }
+            if let Some(iter) = &f.iteration {
+                self.check_iteration(f,iter,&mut env);
+                continue;
             }
             let body_ty = self.check_expr(&f.body, &env, &mut live, &mut consumed, None, None, f.line);
             let expected_ret = self.resolve_type_ref(&f.ret_ty);
@@ -2006,6 +2014,11 @@ impl<'a> Checker<'a> {
         state_fields: Option<&[FieldDecl]>,
         _ctx_line: usize,
     ) -> Ty {
+        if let Some(mode) = self.local_mode {
+            if let Some(ty) = self.iteration_intrinsic(expr,env,mode) {
+                return ty;
+            }
+        }
         match expr {
             Expr::IntLit(_, _) => Ty::Int,
             Expr::BoolLit(_, _) => Ty::Bool,

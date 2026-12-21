@@ -194,6 +194,9 @@ impl<'a> Export<'a> {
 }
 
 pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
+    if let Some(f) = module.program.functions.iter().find(|f| f.iteration.is_some()) {
+        return Err(unsupported(f.line,"local loops (use gamma verify --core)"));
+    }
     project(module.program, name, None)
 }
 
