@@ -95,6 +95,10 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Can a proved handler invalidate the next call?** [Two bin requests](04-bench/exp17-computation/review.md#1-binary-search-inside-a-machine) preserve the correct quantities on the first debit while destroying the order needed by the next search. The proof experiment can check closure with an explicit invariant. Gamma has no integrated proof of this call boundary, and two-file review cannot compare this recursive state shape.
+
+- [ ] **Can two outcomes satisfy the same rule?** The [shipment control](04-bench/exp17-computation/review.md#2-a-shipment-that-restocks-the-shelf) leaves the Fulfilled ticket intact while making its units available again. [Payout](04-bench/exp17-computation/review.md#3-payout-can-succeed-and-still-lose-an-approval) still has a successful witness after losing early approvals. Separate agreement on a caller-visible result, the reachability of its trigger and progress on every eligible submission from validity of the stated invariants.
+
 - [ ] **Does comparing whole records cost source coverage?** In the [build diagnostic](04-bench/exp16-transfer/README.md#what-blocks-the-build-check), three natural comparisons to record-valued helpers leave three handlers and 84 assignments unchecked. Comparing every field restores all checks and makes the assembly peak verifiable in the schedule. Both forms should preserve the same checks, including failures on the third attempt.
 
 - [ ] **What changed beyond the change I asked for?** When a [charger timeout changes](04-bench/exp16-transfer/README.md#a-correct-change-and-a-mistake-in-the-same-patch), the first replay shows the approved edit. Four of five faulty combinations give exactly the same brief as the timeout alone. Full reports contain additional facts. Can we separately account for independent changes to results, commands and schedules without forcing a reviewer to audit every JSON field?
