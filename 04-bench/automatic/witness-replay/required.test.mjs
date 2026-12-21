@@ -860,3 +860,27 @@ test("the saved validator at a retry must hold at launch and survive each edit",
     assert.equal(step.state.tag,"Open");
   } finally { db.close(); }
 });
+
+test("an interrupted exclusion certificate remains unavailable on the original premises",t=>{
+  const {dir,save,run}=workspace(t);
+  save("owner.policy",opening);
+  save("office.gamma",event(limited,"Knock","ignore Knock"));
+  // Interrupt the very first certification after candidate discovery.
+  // A retry would get a fully working solver and hide this interruption.
+  save("z3",`#!/bin/sh
+PATH=\${PATH#*:}
+if [ "$1" != "-in" ]; then exec z3 "$@"; fi
+query=$(cat)
+case "$query" in
+  *"Is there an abstract initial decision?"*)
+    echo attempt >> "$TEST_LOG"
+    if [ "$(wc -l < "$TEST_LOG")" -eq 1 ]; then exit 9; fi ;;
+esac
+printf '%s\\n' "$query" | z3 "$@"
+`,0o755);
+  const log=join(dir,"log");
+  const r=run(["Reach_opens"],0,[],{...process.env,PATH:dir+":"+process.env.PATH,TEST_LOG:log});
+  assert.equal(readFileSync(log,"utf8"),"attempt\n");
+  assert.equal(r.witnesses[0].modelStatus,"reached");
+  assert.equal(r.witnesses[0].sourceCheck?.status??"unavailable","unavailable");
+});

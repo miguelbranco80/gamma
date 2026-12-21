@@ -40,7 +40,7 @@ export function admittedReplies(compiler,file,plan,p,{task=false,bindings}={}) {
 // The witness projection comes from a single checked module. Cross-check
 // every guard against the separate wire inventory before using it. A local
 // queue or paired machine needs a different induction.
-export function witnessReplies(plan,{initial=false,live=false}={}) {
+export function witnessReplies(plan) {
   const {operations,task}=plan.replySchema;
   if (!plan.replyGuards?.length || task || operations.some(o=>o.mode==="local")) return;
   const checks=plan.replyGuards.map(c=>{
@@ -49,16 +49,13 @@ export function witnessReplies(plan,{initial=false,live=false}={}) {
       "Missing guarded reply in the witness inventory");
     return {...c,readonly:targets[0].mode==="read"};
   });
-  const launch=initial && initialRequest(plan);
-  if (initial && !launch) return;
-  const result=projectReplies(plan,checks,true,launch);
-  if (initial && !result?.evidence.sites.some(s=>s.initial)) return;
-  if (live && result?.evidence.sites.some(s=>!s.initial)) {
-    const stronger=liveReplyExits(plan,result,({state,operation,reply,fields})=>
-      projectReplies(plan,checks.filter(c=>c.operation===operation && c.reply===reply),true,{state,operation,fields}));
-    return stronger ?? (initial ? result : undefined);
-  }
-  return result;
+  // Build one set of justified premises before asking any induction
+  // question. An absent link leaves its value unconstrained.
+  const result=projectReplies(plan,checks,true,initialRequest(plan));
+  if (!result?.evidence.sites.some(s=>!s.initial)) return result;
+  const linked=liveReplyExits(plan,result,({state,operation,reply,fields})=>
+    projectReplies(plan,checks.filter(c=>c.operation===operation && c.reply===reply),true,{state,operation,fields}));
+  return linked ?? result;
 }
 
 function projectReplies(plan,checks,witness=false,launch,bindings) {
