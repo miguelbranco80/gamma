@@ -75,3 +75,32 @@ Each Paid outcome came with one observed bank call. All rejections had zero. All
 The bounded result keeps the approval value choice abstract. Both core reports leave ten calculation checks conditional and progress open beyond a model. The comparison and the [existing FIFO test](../exp2-payout/tests/torture-and-parity.test.ts) have a different purpose from the selected gates. This experiment does not show that a release with that edit would pass all CI.
 
 The healthy case in the [earlier Payout contract](../../03-designs/payout-contract.md) starts with a submission and an environment that would respond properly if called. That is stronger than reachability of a payment plus eventual termination. The new design had lost that distinction in its sample claims. The six schedules demonstrate one missing obligation. They cover neither arbitrary data nor all possible interleavings.
+
+## What the observer can see
+
+Would another TLA+ property catch the missed approvals? I ran [a separate observer](reproduce.md#what-the-observer-can-see) over the actions exported by `gamma tla`. It fixes each of the six orders **before** running the application. The approval counts as offered even if nothing handles it. The observer offers the two successful replies, allows one deferred replay, supplies a successful bank response if requested and lets the approval deadline expire if still waiting. Missing work leaves the application unchanged during that opportunity. Every schedule must reach its final observation.
+
+The exported model keeps both outcomes of `Approval.verify` possible. I tested it with that choice open, with the `Ok` arm selected when a handler runs and with the `Err` arm selected instead. I inspected the mapping by hand. I separately ran the exported validator on the two fixed inputs. A third implementation keeps the `Ok` guard but replaces the whole body of that arm with `enter Rejected("declined")`. Selecting the guard must leave the outcome up to the code.
+
+| Check at the end of every schedule | Original | Ignore early approvals | Reject in the Ok arm |
+| --- | --- | --- | --- |
+| Every offered approval was handled, across all three settings | Pass | Fail | Pass |
+| With Ok selected, **if handled**, the request was paid | Pass | Pass | Fail |
+| With Ok selected, the submitted request was paid | Pass | Fail | Fail |
+| With either validation result possible, the submitted request was paid | Fail | Fail | Fail |
+| Orders paid in actual SQLite runs with epoch 1 | 6/6 | 2/6 | 0/6 |
+
+TLC explored 146, 134 and 140 distinct states respectively across the three guard settings. A separate check of the final states accounted for all 18 combinations in each model. The first two properties each miss one error. The third catches both, conditional on a fact about a local calculation. The last property demands payment even in the invalid branch. Its failure on the original is **no evidence** of a problem on the valid input.
+
+### Identical model, opposite answer
+
+I changed only the [validator](../exp2-payout/approval.gamma) from `epoch > 0` to `epoch > 1`. I kept the same source filename in another directory. Both generated files, `PayoutFlow.tla` and `PayoutFlow.cfg`, were byte-for-byte identical to the original. The validator returned Err instead of Ok for the same caller. All six SQLite runs now rejected at expiry. Reusing the old choice of Ok would still yield a successful model check about an inapplicable branch.
+
+| Existing evidence | Reject in the Ok arm | Require epoch above 1 |
+| --- | --- | --- |
+| Core gate for the limit and reaching five | UNVERIFIED, fifth request excluded | MET, other inputs still work |
+| Two-file review against the original | CHANGED, rejection after approval | CHANGED, epoch 1 no longer opens a payment |
+
+This is an intentional abstraction of the data choice. The existing report flags the open choice. A stronger conclusion needs a checked connection from the actual caller input through validation to the selected branch, including imported code and its version. The raw model alone cannot supply it.
+
+This test covers six short schedules after instance creation. The driver restricts the generated actions to those opportunities. It replaces the general scheduler and fairness assumptions. The assertions are bounded safety checks at the end of the schedule. They give no proof of liveness, admission, general approval validity or correctness of the provider. The concrete runs use a simulated bank.

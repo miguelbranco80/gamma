@@ -340,9 +340,19 @@ for version in queue drop; do
     --require Inv_payment_limit --require Reach_fifth_payment_request > "$stem-core.log"
   cat "$stem-core.log"
 done
+# Two more controls for the independent observer below.
+sed '/^        Ok(token) => {$/,/^        }$/c\
+        Ok(token) => enter Rejected("declined")
+' "$scratch/queue.gamma" > "$scratch/refuse.gamma"
+build_fixture refuse
+mkdir -p "$scratch/changed"
+cp "$scratch/queue.gamma" "$scratch/changed/queue.gamma"
+sed 's/epoch > 0/epoch > 1/' "$scratch/approval.gamma" > "$scratch/changed/approval.gamma"
+"$gamma" check "$scratch/changed/queue.gamma"
+"$gamma" build "$scratch/changed/queue.gamma" "$scratch/changed.ts" --local
 ```
 
-Hold the clock still. Claim both checks and deliver their successful replies using the actual attempt IDs and claim generations. Change only the position of the approval. Pump the runner to quiescence. Advance past the approval timeout to distinguish waiting from eventual rejection. For the separate host control use the original program throughout and change just the epoch in a simulated input adapter.
+Hold the clock still. Claim both checks and deliver their successful replies using the actual attempt IDs and claim generations. Change only the position of the approval. Pump the runner to quiescence. Advance past the approval timeout to distinguish waiting from eventual rejection. For the separate host control use the original program throughout and change just the epoch in a simulated input adapter. The last two versions keep the original inputs. One rejects the valid result directly. The other changes the validator itself.
 
 ```sh
 node --input-type=module <<'JS'
@@ -350,7 +360,7 @@ import {createRunner,SqliteGammaStore} from "./runtime/src/index.ts";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
 import {join} from "node:path";
-for(const name of ["queue","drop","host"]) {
+for(const name of ["queue","drop","host","refuse","changed"]) {
   const {payoutFlowMachine}=await import(pathToFileURL(join(process.env.TMPDIR,(name==="host"?"queue":name)+".ts")));
   for(const sequence of ["ABC","ACB","BAC","CAB","BCA","CBA"]) {
     let time=1000000, paid=0;
@@ -389,9 +399,11 @@ for(const name of ["queue","drop","host"]) {
       await r.pumpUntilQuiescent("p1");
       const state=r.getState("p1").state;
       console.log(name,sequence,approval.accepted,approval.deferred,phase,state.tag,paid);
-      const missed=name==="host" || (name==="drop" && !sequence.endsWith("A"));
-      assert.deepEqual(state,missed ? {tag:"Rejected",value:"approval_expired"} : {tag:"Paid",value:"receipt"});
-      assert.equal(paid,missed?0:1);
+      const missed=name==="host" || name==="changed" || (name==="drop" && !sequence.endsWith("A"));
+      const expected=name==="refuse" ? {tag:"Rejected",value:"declined"}
+                    : missed ? {tag:"Rejected",value:"approval_expired"} : {tag:"Paid",value:"receipt"};
+      assert.deepEqual(state,expected);
+      assert.equal(paid,expected.tag==="Paid"?1:0);
     }finally{store.close()}
   }
 }
@@ -642,4 +654,133 @@ console.log(verdict);
 assert.equal(verdict.failures.length,1);
 assert.match(verdict.failures[0],/expected Conflict, observed Duplicate/);
 JS
+```
+
+## What the observer can see
+
+For the [Payout comparison](review.md#what-the-observer-can-see), run Setup and An early approval and a late one first. These commands use the checkout's TLC jar and its state dump format. The generated modules stay unchanged. The wrapper uses the action names of this version. In each fixture I checked that Approve branch 0 is the source `Ok` arm and branch 1 is `Err`. A change to arm ordering or to the number of flattened leaves needs a fresh check. The tests below would be unsafe as a general way to extract that correspondence.
+
+```sh
+for version in queue drop refuse; do
+  d="$scratch/$version-observe"
+  mkdir -p "$d"
+  "$gamma" tla "$scratch/$version.gamma" "$d"
+  (
+    cd "$d"
+    cat > Observer.tla <<'TLA'
+---- MODULE Observer ----
+EXTENDS PayoutFlow
+VARIABLES order, turn, guard
+Orders == {s \in [1..3 -> {"A","B","C"}] : {s[1],s[2],s[3]} = {"A","B","C"}}
+Begin == Init /\ order \in Orders /\ turn = 1 /\ guard \in {"Open","Ok","Err"}
+Budget == Step_Checking_Checks_run_budget__Pass_0
+       \/ Step_Checking_Checks_run_budget__Pass_1
+       \/ Step_Checking_Checks_run_budget__Pass_2
+Compliance == Step_Checking_Checks_run_compliance__Pass_0
+           \/ Step_Checking_Checks_run_compliance__Pass_1
+           \/ Step_Checking_Checks_run_compliance__Pass_2
+Handle(ok,err) == (guard # "Err" /\ ok) \/ (guard # "Ok" /\ err)
+Direct == Handle(Step_WaitingApproval_Approve_0, Step_WaitingApproval_Approve_1)
+TLA
+    if grep -q '^Defer_Checking_Approve ==' PayoutFlow.tla; then
+      cat >> Observer.tla <<'TLA'
+Offer == Defer_Checking_Approve \/ Direct
+Replay == Handle(Replay_WaitingApproval_Approve_0, Replay_WaitingApproval_Approve_1)
+TLA
+    else
+      printf 'Offer == Direct\nReplay == FALSE\n' >> Observer.tla
+    fi
+    cat >> Observer.tla <<'TLA'
+Input(e) == CASE e = "A" -> Offer [] e = "B" -> Budget [] OTHER -> Compliance
+Service == CASE turn <= 3 -> Input(order[turn])
+             [] turn = 4 -> Replay
+             [] turn = 5 -> Step_Paying_Bank_bank_payout__Paid
+             [] OTHER -> Step_WaitingApproval_ApprovalExpired
+Run == IF turn = 7 THEN UNCHANGED <<order,turn,guard,vars>>
+       ELSE /\ turn' = turn + 1 /\ UNCHANGED <<order,guard>>
+            /\ IF ENABLED Service THEN Service ELSE UNCHANGED vars
+Handled == turn = 7 => "Approve" \in seen
+Honored == turn = 7 /\ guard = "Ok" => state = "Paid"
+Weak == turn = 7 /\ guard = "Ok" /\ "Approve" \in seen => state = "Paid"
+Unconstrained == turn = 7 /\ guard = "Open" => state = "Paid"
+====
+TLA
+    printf 'INIT Begin\nNEXT Run\nINVARIANT TypeOK\n' > Observer.cfg
+    tlc() {
+      java -XX:+UseParallelGC -cp "$TLC_JAR" tlc2.TLC -workers 1 \
+        -metadir model -noGenerateSpecTE "$@" Observer
+    }
+    tlc -dump reached > all.log
+    grep 'distinct states' all.log
+    python3 - "$version" <<'PY'
+from pathlib import Path
+from itertools import permutations
+import re,sys
+runs={}
+for snapshot in Path("reached.dump").read_text().split("State ")[1:]:
+    s=dict(re.findall(r'(\w+) = (.*)',snapshot))
+    if s["turn"]!="7": continue
+    key=s["guard"].strip('"'),"".join(re.findall(r'[ABC]',s["order"]))
+    runs.setdefault(key,set()).add((s["state"].strip('"'),'"Approve"' in s["seen"]))
+for g in ["Open","Ok","Err"]:
+    for a in map("".join,permutations("ABC")):
+        ignored=sys.argv[1]=="drop" and not a.endswith("A")
+        expected=set()
+        for r in (["Ok","Err"] if g=="Open" else [g]):
+            paid=r=="Ok" and not ignored and sys.argv[1]!="refuse"
+            expected.add(("Paid" if paid else "Rejected",not ignored))
+        assert runs[g,a]==expected, (g,a,runs[g,a],expected)
+assert len(runs)==18
+PY
+    for claim in Handled Weak Honored Unconstrained; do
+      echo "INVARIANT $claim" | cat Observer.cfg - > "$claim.cfg"
+      rc=0
+      tlc -config "$claim.cfg" > "$claim.log" 2>&1 || rc=$?
+      echo "$version $claim $rc"
+      case "$version/$claim" in
+        */Unconstrained|drop/Handled|drop/Honored|refuse/Weak|refuse/Honored)
+          test "$rc" = 12
+          grep -F "Invariant $claim is violated" "$claim.log" ;;
+        *) test "$rc" = 0; grep -F 'No error has been found' "$claim.log" ;;
+      esac
+    done
+  )
+done
+```
+
+Check what the modified helper does, compare its exported model with the original and run two existing reviews. The generated model retains both choices at the validation site. The fixed `Ok` results above cannot be transferred to the changed helper.
+
+```sh
+"$gamma" tla "$scratch/changed/queue.gamma" "$scratch/changed"
+for ext in tla cfg; do
+  cmp "$scratch/queue-observe/PayoutFlow.$ext" "$scratch/changed/PayoutFlow.$ext"
+done
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+for (const n of ["queue","drop","refuse","changed"]) {
+  const {Approval}=await import(pathToFileURL(process.env.TMPDIR+"/"+n+".ts"));
+  assert.equal(Approval.verify("p1","bob","sig:p1:bob",1).tag,n==="changed"?"Err":"Ok");
+  assert.equal(Approval.verify("p1","bob","sig:p1:bob",0).tag,"Err");
+}
+JS
+for name in changed refuse; do
+  stem="$scratch/$name"
+  if [ "$name" = changed ]; then stem="$stem/queue"; fi
+  rc=0
+  "$gamma" review "$scratch/queue.gamma" "$stem.gamma" --brief > "$scratch/$name-diff.log" 2>&1 || rc=$?
+  test "$rc" = 1
+  grep '^CHANGED' "$scratch/$name-diff.log"
+  grep -F 'Only the previous version had Bank.bank_payout' "$scratch/$name-diff.log"
+  rc=0
+  "$gamma" verify "$stem.gamma" --core --policy "$scratch/payout.policy" \
+    --require Inv_payment_limit --require Reach_fifth_payment_request > "$scratch/$name-gate.log" 2>&1 || rc=$?
+  if [ "$name" = changed ]; then
+    test "$rc" = 0
+    grep 'MET requested checks' "$scratch/$name-gate.log"
+  else
+    test "$rc" = 1
+    grep 'fifth_payment_request .* excluded' "$scratch/$name-gate.log"
+  fi
+done
 ```
