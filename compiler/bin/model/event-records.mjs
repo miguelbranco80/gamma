@@ -106,7 +106,7 @@ export async function recordMatches(compiler,file,digest,e={},out) {
     limits:"Bounded SQLite histories. Ambiguous mappings omitted. "+
       "No assertion about intended pairings, provenance, delivery or recipients."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     let p,fresh,groups=0;
     for (const job of jobs) {
       const original=plan.handlers.find(x=>x.from===job.state && x.event===job.event && x.line===job.line);

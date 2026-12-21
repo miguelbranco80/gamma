@@ -139,7 +139,7 @@ test("a failed job retains the job ID but copies the rejection reason from the c
   assert.equal(e.request.kind,"Compliance.cancel");
   assert.equal(e.request.payload.id,e.context.id);
   assert.deepEqual(e.state.value.target,{tag:"ToRejected",value:e.inputs.at(-1).event.payload});
-  const plan=inductionPlan(bin,file,undefined,{events:true}),h=plan.handlers.find(h=>h.event==="Failed");
+  const plan=inductionPlan(bin,file),h=plan.handlers.find(h=>h.event==="Failed");
   for (const change of [x=>x.from="saved.job.id",x=>x.tag="ToCancelled",x=>delete x.leaves]) {
     const cells=structuredClone(row.claim.cells);
     change(cells[0].tags[0]);
@@ -159,7 +159,7 @@ test("a cancelled result needs a complete layout even for the inactive payload",
   const {file,text,rows}=await run(t,pocket);
   assert.match(text,/next = Cancelled/);
   assert.deepEqual(rows.find(r=>r.event==="Cancel").examples[0].state.value,{tag:"Cancelled"});
-  const p=await enforcedProgram(bin,file),plan=inductionPlan(bin,file,undefined,{events:true});
+  const p=await enforcedProgram(bin,file),plan=inductionPlan(bin,file);
   const h=plan.handlers.find(r=>r.event==="Cancel");
   const dest=plan.states.find(s=>s.tag==="Finished");
   assert.equal(dest.slots["saved.#as_Ready.recipe.format"],"String");

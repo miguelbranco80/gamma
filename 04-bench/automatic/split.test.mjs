@@ -16,7 +16,7 @@ const edit=name=>applyEdit(source,edits.find(([k])=>k===name));
 
 async function rule(t,code) {
   const {file}=fixture(t,code);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}),h=plan.handlers.find(x=>x.event);
+  const plan=inductionPlan(gamma,file),h=plan.handlers.find(x=>x.event);
   const p=await enforcedProgram(gamma,file);
   const {claim,script,expected,questions}=eventRule(plan,p,h);
   const cells=claim.cells;

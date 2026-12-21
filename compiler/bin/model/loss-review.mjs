@@ -5,7 +5,7 @@ import { observeLoss } from "./loss-samples.mjs";
 export function afterLoss(compiler,file,facts,recovery,out) {
   if (facts?.status !== "proved" || !facts.requests.some(r => r.kind === "write")) return;
   try {
-    const plan = inductionPlan(compiler,file,facts.digest,{exchange:true});
+    const plan = inductionPlan(compiler,file,facts.digest);
     const result = proveLoss(plan,out);
     if (result && recovery?.status === "sampled") {
       try { observeLoss(result,recovery); }

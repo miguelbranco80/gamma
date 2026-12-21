@@ -46,7 +46,7 @@ const either="desk == e.badge.desk_id || number == e.badge.number";
 
 async function inspect(t,body=arrival) {
   const {file,dir}=fixture(t,body);
-  const {digest}=inductionPlan(gamma,file,undefined,{events:true});
+  const {digest}=inductionPlan(gamma,file);
   const evidence={eventRules:await eventRules(gamma,file,digest)};
   assert.equal(evidence.eventRules.status,"analyzed",evidence.eventRules.error);
   const run=out=>matchContrast(gamma,file,digest,evidence,out);

@@ -22,7 +22,7 @@ function temp(t,source) {
   return {file,dir};
 }
 async function review(file) {
-  const plan=inductionPlan(bin,file,undefined,{events:true}),p=await enforcedProgram(bin,file);
+  const plan=inductionPlan(bin,file),p=await enforcedProgram(bin,file);
   const d=plan.digest;
   const e={eventRules:await eventRules(bin,file,d,undefined,{direct:true}),eventMultiple:await eventMultiple(bin,file,d)};
   e.eventCoverage=countEvents(plan,p,e);

@@ -85,7 +85,7 @@ export async function repeated(file) {
   const cuts = cases.filter(c=>c.cut==="after-write" && (!p.local || c.machine===program));
   if (!cuts.length) report.skipped.push("No sampled write interruption");
   const digest = p.local?.[role].compiled ?? p.digest;
-  report.proof = proveLoss(inductionPlan(gamma,file,digest,{exchange:true}));
+  report.proof = proveLoss(inductionPlan(gamma,file,digest));
   for (const target of cuts) {
     const root = mkdtempSync(join(tmpdir(),"gamma-twice-"));
     try {

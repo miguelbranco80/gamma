@@ -14,10 +14,10 @@ export function prepareSource(plan,digest) {
   return plan;
 }
 
-export function checkSource(plan,{events,views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut=guardOut}) {
+export function checkSource(plan,{views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut=guardOut,replyOut=guardOut}) {
   plan.guards = checkSourceGuards(plan,guardOut);
   plan.assignments = checkSourceAssignments(plan,guardOut);
-  if (events) plan.localReplyValues = checkLocalReplies(plan,replyOut);
+  plan.localReplyValues = checkLocalReplies(plan,replyOut);
   if ((views || checkViews) && plan.replySchema.views.length) {
     const display = withViews(plan);
     if (views) plan = display;

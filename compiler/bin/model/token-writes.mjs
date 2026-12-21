@@ -123,7 +123,7 @@ export async function tokenWrites(compiler,exchange,x,p,out) {
     return solve(script,bounds,Math.min(left,bounds.callMs));
   }
   try {
-    const plan=inductionPlan(compiler,p.info.file,p.info.digest,{events:true});
+    const plan=inductionPlan(compiler,p.info.file,p.info.digest);
     requireThat(plan.digest===exchange.digest && (!x || x.program?.digest===plan.digest && x.status==="analyzed") &&
       !p.info.ignoredEnforcements && same(inventory(plan),inventory(exchange)),"Different build or write inventory");
     const jobs=writeJobs(plan,p,bounds,gaps);

@@ -47,7 +47,7 @@ machine Lantern uses Lamp {
 
 async function inspect(t,body=lantern) {
   const {file,dir}=fixture(t,body);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}), {digest}=plan;
+  const plan=inductionPlan(gamma,file), {digest}=plan;
   const evidence={eventRules:await eventRules(gamma,file,digest,undefined,{direct:true})};
   assert.equal(evidence.eventRules.status,"analyzed",evidence.eventRules.error);
   const run=out=>claimContrast(gamma,file,digest,evidence,out);

@@ -62,7 +62,7 @@ machine Relay(site: String, alternate: String) uses Desk, Printer {
 async function inspect(t,text,imports={}) {
   const {file,dir}=fixture(t,text);
   for (const [name,source] of Object.entries(imports)) writeFileSync(join(dir,name),source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}), {digest}=plan;
+  const plan=inductionPlan(gamma,file), {digest}=plan;
   const report=archive(await remoteRules(gamma,file,digest,dir));
   assert.equal(report.status,"analyzed",report.error);
   assert.ok(checkedRemoteCoverage(report,digest));

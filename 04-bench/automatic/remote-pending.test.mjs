@@ -55,7 +55,7 @@ view v1 -> String { Loading => "waiting" Full => "done" Empty => "failed" }`;
 
 async function inspect(t,source,event) {
   const {file,dir}=fixture(t,source), p=await enforcedProgram(gamma,file);
-  const plan=inductionPlan(gamma,file,p.info.digest,{events:true});
+  const plan=inductionPlan(gamma,file,p.info.digest);
   const report=JSON.parse(JSON.stringify(await remoteRules(gamma,file,plan.digest,dir)));
   const row=checkedRemoteRules(report,plan.digest).find(r=>r.event===event);
   assert.ok(row,JSON.stringify(report.rows?.find(r=>r.event===event)??report.error));

@@ -117,7 +117,7 @@ export async function startRules(compiler,file,digest,out,{direct=false,peer}={}
     scope:"Fresh starts that commit. Start fields include init-only arguments. Assumes the checked projection, Z3 and runtime.",
     assumptions:"No guarantee of admission, successful evaluation, delivery or later effects. Host emissions are examples. Initial views need the separate whole-read proof."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     if (!direct && !plan.handlers.some(h=>h.from===null && h.routes.length>1)) return;
     requireThat(digest===plan.digest,"Missing start digest");
     const p=await enforcedProgram(compiler,file);

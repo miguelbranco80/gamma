@@ -62,7 +62,7 @@ machine Assay() uses Lab {
 const sourceOf=cells=>cells.find(c=>c.queue).values.find(v=>v.field==="sent.source")?.value;
 const kept=cells=>cells.flatMap(c=>c.options??[]).find(o=>o.kind==="build");
 async function inspect(t,code=assay) {
-  const {file,dir}=fixture(t,code),plan=inductionPlan(gamma,file,undefined,{events:true});
+  const {file,dir}=fixture(t,code),plan=inductionPlan(gamma,file);
   const {digest}=plan;
   const run=JSON.parse(JSON.stringify(await eventRules(gamma,file,digest,dir)));
   const [row]=checkedRules(run,digest);

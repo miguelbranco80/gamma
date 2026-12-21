@@ -39,7 +39,7 @@ machine Ledger {
 
 async function trial(t,source) {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true});
+  const plan=inductionPlan(gamma,file);
   const p=await enforcedProgram(gamma,file);
   const report=JSON.parse(JSON.stringify(await eventRules(gamma,file,plan.digest,dir,{direct:true})));
   assert.equal(report.status,"analyzed",report.error);

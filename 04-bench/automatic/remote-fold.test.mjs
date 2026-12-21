@@ -134,7 +134,7 @@ test("a partial signed update cannot earn the uniform proof",async t=>{
 
 test("a changed projection cannot substitute its own rule for the SQLite examples",async t=>{
   const {file,row,report:{digest,bounds}}=await inspect(t);
-  const plan=inductionPlan(gamma,file,digest,{events:true});
+  const plan=inductionPlan(gamma,file,digest);
   const p=await enforcedProgram(gamma,file), fresh=await enforcedProgram(gamma,file,p);
   const reply=plan.handlers.find(h=>h.event===row.event);
   plan.handlers.find(h=>h.event==="Jog").routes[0].updates["saved.frame"]="0";

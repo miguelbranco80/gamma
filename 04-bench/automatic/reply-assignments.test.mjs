@@ -81,7 +81,7 @@ test("independently recheck every exit and change one operand without changing t
   assert.deepEqual(await measure(t,file),["Retint","Retint","pine",43]);
   assert.deepEqual(await measure(t,file,{daylight:22,shop:18}),["SignOff","Sign off","pine",22]);
   assert.deepEqual(await measure(t,file,{daylight:0,shop:0}),["SignOff","Sign off","pine",0]);
-  const plan=inductionPlan(gamma,file,digest,{events:true});
+  const plan=inductionPlan(gamma,file,digest);
   const h=plan.handlers.find(h=>h.event===measured.event);
   for (const [field,key] of [["saved.worst","input.daylight"],["saved.chip","start.batch"]]) {
     const bad=structuredClone(measured.claim.cells);
@@ -287,7 +287,7 @@ test("one return chooses both the status and the constructed description, includ
       assert.ok(line.includes("if input = start.operation"));
       assert.ok(line.endsWith(changed ? '" for " + start.slot.' : '" for " + start.customer.'));
     }
-    const plan=inductionPlan(gamma,file,digest,{events:true});
+    const plan=inductionPlan(gamma,file,digest);
     const [row]=holders,h=plan.handlers.find(x=>x.event===row.event && x.from===row.state);
     const bad=structuredClone(row.claim.cells);
     bad[0].values.find(x=>x.field==="saved.detail").value=bad[1].values.find(x=>x.field==="saved.detail").value;

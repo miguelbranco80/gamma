@@ -10,7 +10,7 @@ import { counts, rack, broken, lots, kiln, decisions } from "./core-cases.mjs";
 
 async function run(t,source,event,limits) {
   const { file } = fixture(t,source);
-  const plan = inductionPlan(gamma,file,undefined,{events:true});
+  const plan = inductionPlan(gamma,file);
   const { model } = prove(attempts(plan));
   const p = await executable(gamma,file,plan);
   const q = questions(model).find(q => q.event === event);

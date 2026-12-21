@@ -73,7 +73,7 @@ function validate(r,digest) {
 export async function followupAdmission(compiler,file,digest,out,remote,peerFile) {
   const rows=[];
   try {
-    const raw=inductionPlan(compiler,file,digest,{events:true});
+    const raw=inductionPlan(compiler,file,digest);
     digest=raw.digest;
     if (!raw.handlers.some(h=>ordinary(h) && h.routes.some(r=>r.sends.length))) return;
     const p=await enforcedProgram(compiler,file), m=p.machine;

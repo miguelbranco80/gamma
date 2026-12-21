@@ -13,7 +13,7 @@ import { counts, rack, sound, broken, lots, kiln, decisions } from "./core-cases
 function check(t, source, archive = false) {
   const { dir,file } = fixture(t,source);
   const out = archive ? dir : undefined;
-  const plan = inductionPlan(gamma,file,undefined,{ events:true });
+  const plan = inductionPlan(gamma,file);
   const graph = attempts(plan);
   const { model,proof } = prove(graph,undefined,out);
   const { rows,proofs } = solve(model,questions(model),out);

@@ -35,7 +35,7 @@ view v2 -> String { Ready(s) => match s { None => "none" Some(r) => r.short_id }
 
 async function trial(t,source,status="proved") {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}),{digest}=plan;
+  const plan=inductionPlan(gamma,file),{digest}=plan;
   const result=await startRules(gamma,file,digest,dir,{direct:true});
   const reads=await readSafety(gamma,file,digest,dir);
   const e=JSON.parse(JSON.stringify({startRules:result,readSafety:reads,currentInduction:{digest}}));

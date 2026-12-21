@@ -846,7 +846,7 @@ fn build(
     Ok(format!(
         concat!(
             r#"{{{}"guardSource":{},"assignmentSource":{},"guardFunctions":{},"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"observations":{},"snapshots":{}}}"#
+            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"observations":{},"snapshots":{},"exchangeTerms":{}}}"#
         ),
         if matches!(projection, Projection::Standard) {
             view_expressions::read(p) + &view_reads::read(p)
@@ -875,6 +875,7 @@ fn build(
         joins,
         strings(&plan.gaps.into_iter().collect::<Vec<_>>()),
         reads,
-        snapshots
+        snapshots,
+        crate::verify::exchange_terms(machine, p)
     ))
 }

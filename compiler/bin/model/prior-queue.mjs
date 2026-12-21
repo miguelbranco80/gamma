@@ -53,7 +53,7 @@ export async function priorQueue(compiler,files,old,current,report,out,peer) {
   if (!same([hash(raw.after),hash(raw.before)],report.digests))
     throw new CoverageError("Changed Writer during earlier request comparison");
   guardCoverage(pair,raw.checks);
-  const plan=inductionPlan(compiler,after,current.info.digest,{exchange:true});
+  const plan=inductionPlan(compiler,after,current.info.digest);
   requireThat(!plan.gaps.length && same(old.machine.local,current.machine.local),"Incomplete Writer projection");
   const rules=(old.layout.rules??[]).map(({operation,name,line,from,reply})=>({operation,name,line,from,reply}));
   const relevant=r=>r.reply===undefined && ["write","read"].includes(old.layout.operations[r.operation]?.mode);

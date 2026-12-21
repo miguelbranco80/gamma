@@ -64,7 +64,7 @@ export function launchQueries(compiler, pair, queries) {
   requireThat(left.length && left.length <= 16 && queries.length === 2 * left.length &&
     new Set(queries.map(q => q.label)).size === queries.length && same(left, facts(sides[1])) &&
     left.every(q => q.kind === "launch-field"), "Unpaired fresh field obligations");
-  const plans = pair.map(({ info }) => inductionPlan(compiler, info.file, info.digest, { events: true }));
+  const plans = pair.map(({ info }) => inductionPlan(compiler, info.file, info.digest));
   return queries.map(q => {
     const i = sides.indexOf(q.side);
     return launchQuery(plans[i], pair[i], q);

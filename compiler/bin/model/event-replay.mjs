@@ -328,7 +328,7 @@ export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}
     scope:"Each caller or timer decision in a committed transaction. Values use the input, state and clock at that decision. Later FIFO replays may change the state and retire its requests or timers before commit.",
     assumptions:"Trust the checked projection, Z3 and runtime. A firing requires a live timer. FIFO replay uses its original ID and due time at the new decision clock. Runtime guards can block the transaction. Emissions are compared on examples only. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true}), jobs=eventJobs(plan);
+    const plan=inductionPlan(compiler,file,digest), jobs=eventJobs(plan);
     let model,fresh,raw;
     const program=()=>model??=enforcedProgram(compiler,file);
     const verified=async()=>fresh??=enforcedProgram(compiler,file,await program());

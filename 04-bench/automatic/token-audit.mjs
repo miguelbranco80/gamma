@@ -15,7 +15,7 @@ const totals={files:files.length,nested:0,exchange:0,selected:0,rows:0,open:0,de
 const writes={programs:0,operations:0,stores:0,noPair:0,within:{},across:{}};
 function count(group,status) { group[status]=(group[status]??0)+1; }
 for (const file of files) {
-  const plan=inductionPlan(gamma,file,undefined,{exchange:true});
+  const plan=inductionPlan(gamma,file);
   const candidates=new Set();
   for (const h of plan.handlers) for (const r of h.routes) for (const s of r.sends)
     if (s.kind==="write" && Object.keys(s.shape).some(k=>/^sent\.\w+\./.test(k))) candidates.add(s.operation);

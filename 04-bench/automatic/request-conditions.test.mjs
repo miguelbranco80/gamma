@@ -134,7 +134,7 @@ test("lost source, mismatched evidence and missing send projections decline the 
     edit(copy.currentExchanges.requestConditions);
     assert.deepEqual(explain(copy),[replay]);
   }
-  const plan = inductionPlan(gamma,file,digest,{exchange:true});
+  const plan = inductionPlan(gamma,file,digest);
   for (const edit of [
     (s)=>delete s.fields["sent.piece_count"],
     (s)=>s.fields["sent.piece_count"]="3",

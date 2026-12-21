@@ -23,7 +23,7 @@ const show=(r,digest=r.digest)=>startRuleLines({startRules:r,currentInduction:{d
 
 async function trial(t,source,status="proved") {
   const {dir,file}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true});
+  const plan=inductionPlan(gamma,file);
   const r=JSON.parse(JSON.stringify(await startRules(gamma,file,plan.digest,dir)));
   assert.equal(r.status,status,r.error);
   assert.equal(existsSync(join(dir,"start-rule.smt2")),status==="proved");

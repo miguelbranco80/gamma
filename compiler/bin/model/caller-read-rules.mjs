@@ -44,7 +44,7 @@ export async function certifyReads(compiler,file,p,fresh,report,out) {
       const sample=samples.find(s=>s.cell===i);
       requireThat(sample,"No committed example");
       requireThat(++jobs<=8,"Direct read budget");
-      plan??=inductionPlan(compiler,file,digest,{events:true});
+      plan??=inductionPlan(compiler,file,digest);
       const h=plan.handlers.find(h=>h.from===row.state && h.event===row.event);
       requireThat(h?.line===row.line && h.routes.length===1,"Expected one exit at this caller");
       const {claim,script,expected}=eventRule(plan,p,h);

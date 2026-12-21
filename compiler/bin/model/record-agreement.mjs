@@ -52,7 +52,7 @@ export async function recordAgreement(compiler,file,digest,e,out) {
   try {
     const rules=decisions(e,digest);
     if (!rules.length) return;
-    const plan=inductionPlan(compiler,file,digest,{events:true}), p=await enforcedProgram(compiler,file);
+    const plan=inductionPlan(compiler,file,digest), p=await enforcedProgram(compiler,file);
     requireThat(p.info.digest===digest && !plan.gaps.length,"Missing or changed record projection");
     const rows=[], gaps=new Set(), explored={decisions:0,stores:0};
     const report={status:"analyzed",digest,rows,explored,bounds:agreementBounds,

@@ -33,7 +33,7 @@ async function sample(t,source,helper) {
   assert.equal(x?.status,"analyzed",x?.error);
   const prior = await program(gamma,file);
   const p = await beforeHandoff(gamma,file,await enforcedProgram(gamma,file,prior));
-  const plan = inductionPlan(gamma,file,p.info.digest,{exchange:true});
+  const plan = inductionPlan(gamma,file,p.info.digest);
   const report = x.tokenPairs;
   assert.equal(report?.status,"analyzed",report?.error);
   assert.ok(report.explored.replays<=report.bounds.replays && report.explored.decisions<=report.bounds.decisions);

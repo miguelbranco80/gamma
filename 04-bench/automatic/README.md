@@ -3409,8 +3409,8 @@ exercise the direct and recovered text. A wrong detail can pass a
 faithful copy into the final view. This is why we compare assignments
 and views separately.
 
-A computed string has a slot and a list of operands in both the scalar
-and event plans. The slot alone makes no claim about the content.
+A computed string has a slot and a list of operands in the decision
+plan. The slot alone makes no claim about the content.
 In [the scanner](record-conditions.test.mjs), the two sides append
 `"x"` and `"y"` to identical inputs. The scalar comparison permits both
 answers while SQLite rejects equality. Changing both suffixes to `"x"`
@@ -3601,7 +3601,7 @@ correctness of an actual host rendering.
 
 A solver can return a valid answer about an incomplete set of paths. In a test, keeping just the branch taken on one input hid an alternative retry count. The TypeScript executable was unchanged.
 
-A [second compiler walk](../../compiler/src/refine/scalar/induction/coverage.rs) lists the commits in every lowered handler before filtering by any conditions. The [reader](../../compiler/bin/model/decision-coverage.mjs) checks the order and number of exits, destination, entry versus stay, request names, kinds, locations, whether sends and local replies are conditional, and the first attempt binding and cancellation site in each handler. It also compares the name and delay of every timer that an entry arms to the destination's declaration. A stay must arm none. Every receipt occupies one commit. Conditional results use the ordinary saved tag and payload fields. Agreement requires exactly one active tag per reply and all of its fields.
+A [second compiler walk](../../compiler/src/refine/scalar/induction/coverage.rs) lists the commits in every lowered handler before filtering by any conditions. The [reader](../../compiler/bin/model/decision-coverage.mjs) checks the order and number of exits, destination, entry versus stay, request names, kinds, locations, whether sends and local replies are conditional, and the first attempt binding and cancellation site in each handler. It also compares the name and delay of every timer that an entry arms to the destination's declaration. A stay must arm none. Local answers are checked on every read of this plan. Field origins for requests are attached to the same build. Every receipt occupies one commit. Conditional results use the ordinary saved tag and payload fields. Agreement requires exactly one active tag per reply and all of its fields.
 
 Run `node --test 04-bench/automatic/decision-coverage.test.mjs`. Deleting either side of a branch, unconditionally issuing a conditional send, changing the destination or losing one part of a receipt prevents a proof. Both walks start at the same checked decisions. The [source check](../../compiler/README.md#checking-the-translation) now checks their construction first. A structural comparison can still miss an incorrect formula for a guard.
 

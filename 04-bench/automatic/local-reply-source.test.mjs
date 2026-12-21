@@ -110,7 +110,7 @@ process.stdout.write(r.stdout);
 process.stderr.write(r.stderr);
 process.exitCode=r.status;
 `,{mode:0o755});
-  assert.throws(()=>inductionPlan(bad,writer,undefined,{events:true}),CoverageError);
+  assert.throws(()=>inductionPlan(bad,writer),CoverageError);
   const cli=resolve(import.meta.dirname,"../../compiler/bin/review.mjs");
   const r=spawnSync(process.execPath,[cli,bad,writer,"--json"],{encoding:"utf8",maxBuffer:16<<20});
   assert.equal(r.status,1,r.stderr);

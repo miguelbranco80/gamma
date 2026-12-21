@@ -335,7 +335,7 @@ test("a direct implication can survive retries only when each next send and save
 
   // Neither a missing direct implication nor an abandoned induction
   // counts as a proof. Rebuild groups from the same source for each run.
-  const plan=inductionPlan(gamma,file,undefined,{exchange:true}), compiled=await program(gamma,file);
+  const plan=inductionPlan(gamma,file), compiled=await program(gamma,file);
   const gaps=new Set(), groups=withDecisionScopes(exchangeGroups(plan,compiled,r.bounds,gaps),r.bounds,gaps);
   const {proof}=proveExchanges(plan,groups,r.bounds);
   for (const [i,g] of groups.entries()) g.row=structuredClone(r.rows[i]);

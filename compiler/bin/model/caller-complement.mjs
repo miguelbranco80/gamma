@@ -43,7 +43,7 @@ export async function callerComplement(compiler,file,p,fresh,row,until,out,index
   // defer, including the destination. Exclude emissions and local work.
   if (!when || m.local || m.keyedReplies?.size || m.source.states[tag].defer.length ||
       Object.values(layout.operations).some(o=>!["read","write"].includes(o.mode))) return;
-  const plan=inductionPlan(compiler,file,digest,{events:true});
+  const plan=inductionPlan(compiler,file,digest);
   requireThat(fresh.info.digest===digest && !plan.gaps.length,"Incomplete caller complement inventory");
   let checks;
   const requests=()=>checks??=requestChecks(compiler,file,plan,{allRequests:true});

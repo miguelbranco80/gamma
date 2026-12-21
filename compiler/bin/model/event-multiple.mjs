@@ -154,7 +154,7 @@ export async function eventMultiple(compiler,file,digest,out) {
     scope:"Ordered active requests, timing and saved values at one committed caller or alarm decision. A deferred alarm keeps its fired ID and due time. Later FIFO replays can change the state and requests. Fresh exclusions apply only from init in this version, without migration or restored state.",
     assumptions:"Trust the checked projection, Z3 and runtime. An admission proof, where present, covers the payload and immutable context checks of active requests built on fresh runs, excluding migration and restoration. Other checks, evaluation errors or later FIFO decisions can still prevent commit. Emissions are sampled. No delivery or progress guarantee."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const jobs=plan.handlers.filter(h=>h.routes.length===1 && h.routes[0].sends.length>1 &&
       (plan.callers.includes(h.event) || plan.timers.some(t=>t.event===h.event)));
     if (!jobs.length) return;

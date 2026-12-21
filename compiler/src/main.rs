@@ -278,8 +278,7 @@ fn main() {
                 process::exit(1);
             }
         },
-        "__induction-plan" | "__exchange-plan"
-        | "__launch-plan" | "__input-plan" => {
+        "__induction-plan" | "__launch-plan" | "__input-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
             let plan = match cmd {
                 "__launch-plan" => refine::launch_plan,
@@ -287,11 +286,6 @@ fn main() {
                 _ => refine::induction_plan,
             };
             match plan(&module, label) {
-                Ok(text) if cmd == "__exchange-plan" => {
-                    let machine = module.machine.as_ref().expect("plan needs a machine");
-                    let terms = verify::exchange_terms(machine, module.program);
-                    println!(r#"{{"plan":{text},"terms":{terms}}}"#);
-                }
                 Ok(text) => println!("{text}"),
                 Err(reason) => { eprintln!("{reason}"); process::exit(2); }
             }

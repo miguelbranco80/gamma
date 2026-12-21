@@ -71,7 +71,7 @@ export async function replyAssignments(compiler,file,digest,projection,tables,ou
     scope:"Direct public copies after this matching remote reply commits and the view succeeds. saved is the prior payload, next is the committed payload, input is the reply and start is the immutable context.",
     limits:"Individual handler proofs and fresh SQLite examples. No claim about delivery, eligibility, reachability of every value, later inputs or host formatting. Excludes deferred replay, local peers and keyed replies."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     report.digest=plan.digest;
     // Tests and the standalone audit can pass a second induction plan.
     // The ordinary CLI instead supplies the independent control table.

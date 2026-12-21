@@ -106,7 +106,7 @@ test("a changed timeout, the old chip sent, and the old chip saved have distinct
     const {dir,file}=fixture(t,edited(id)), out=join(dir,"review");
     const text=execFileSync(gamma,["review",file,"--brief","--out",out],{encoding:"utf8",timeout:120000});
     const r=JSON.parse(readFileSync(join(out,"report.json"))), report=r.evidence.callerActions;
-    const plan=inductionPlan(gamma,file,report.digest,{events:true});
+    const plan=inductionPlan(gamma,file,report.digest);
     const [group]=readGroups(report,plan.digest);
     assert.equal(group.length,id==="95c7519bf715" ? 1 : 2);
     assert.match(group.join("\n"),rule);

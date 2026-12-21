@@ -96,7 +96,7 @@ export async function siblingContrast(compiler,file,digest,e) {
     scope:"Three fresh SQLite runs per example. Change one field of the last caller input. Compare saved state and adapter calls to the original run. Change a different field of the original input and compare the state tag.",
     assumptions:"Bounded examples with simulated replies. A field can matter on other paths. No claim about delivery or which checks are required."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     let p,fresh;
     for (const {pair,shape,seeds} of candidates(plan,rules)) {
       if (explored.pairs===limits.pairs || explored.stores+3>limits.stores) {gaps.add("Pair or SQLite budget");break;}

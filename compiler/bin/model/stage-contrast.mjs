@@ -105,7 +105,7 @@ export async function stageContrast(compiler,file,digest,e) {
     scope:"Two checked caller rules. Four fresh SQLite histories at time zero differ only in one caller field and whether the intervening input ran.",
     limits:"Direct caller decisions without outstanding work. A field comparison does not identify a person or establish who ought to act."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
     requireThat(p.info.digest===digest && !p.machine.local,"Changed program or local peer");
     const verified=new Set();

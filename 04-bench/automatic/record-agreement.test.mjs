@@ -160,7 +160,7 @@ test("two returns to the same state with the same operation still select differe
 
 test("either output missing one projected leaf blocks the entire record",async t=>{
   const {file,digest,e}=await inspect(t,sources.original);
-  const p=await enforcedProgram(gamma,file), plan=inductionPlan(gamma,file,digest,{events:true});
+  const p=await enforcedProgram(gamma,file), plan=inductionPlan(gamma,file,digest);
   const rule=e.eventRules.rows.find(r=>r.event==="Notice");
   for (const side of ["saved","sent"]) {
     const h=archive(plan.handlers.find(h=>h.event==="Notice")), r=h.routes[0], gaps=new Set();

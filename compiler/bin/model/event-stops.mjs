@@ -161,7 +161,7 @@ export async function eventStops(compiler,file,digest,e) {
   try {
     const jobs=[...suggestions(e,digest)];
     if (!jobs.length || e.current?.assumptions?.length) return;
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
     inventory(plan,p,fresh,e);
     for (const job of jobs) {

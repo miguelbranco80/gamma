@@ -213,7 +213,7 @@ test("ignored and disconnected replies stay in the denominator, even when both a
   } finally {db.close();}
   assert.equal(plan.timers.length,1);
   assert.deepEqual(plan.entryTimers,[]);
-  const eventPlan=inductionPlan(gamma,file,p.info.digest,{events:true});
+  const eventPlan=inductionPlan(gamma,file,p.info.digest);
   const h=eventPlan.handlers.find(h=>h.event==="Sensor.open::TimedOut");
   for (const mutate of [x=>x.timers.pop(),x=>x.entryTimers.push(x.timers[0]),x=>x.timers[0].event="Other"]) {
     const copy=structuredClone(eventPlan);

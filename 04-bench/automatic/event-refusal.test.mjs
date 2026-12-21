@@ -128,7 +128,7 @@ test("the saved query checks all exits before the three branch questions",async 
   const broken=script.replaceAll(/\(= x\d+ xg0_\d+\)/g,"true");
   assert.notEqual(broken,script);
   assert.equal(run(broken).at(-1),"sat");
-  const plan=inductionPlan(bin,file,digest,{events:true}),p=await enforcedProgram(bin,file);
+  const plan=inductionPlan(bin,file,digest),p=await enforcedProgram(bin,file);
   const [h]=eventJobs(plan),partition=eventRule(plan,p,h);
   const ask=()=>branchConflict(bin,file,p,plan,h,partition,index,refusal);
   assert.equal(ask().proof.digest,proof.digest);

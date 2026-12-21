@@ -132,7 +132,7 @@ export async function eventOpening(compiler,file,digest,e={},out) {
     scope:"Fresh starts that commit. Alarm due date and saved Instant are relative to the start clock. Required launch and caller fields, with exact integer validation sets when other fields are valid.",
     limits:"Trusts checked decisions, scalar declarations, Z3 and runtime semantics. No guarantee of successful execution, commit, alarm delivery or later state. Views and caller outcomes are SQLite examples."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const [init,other]=plan.handlers.filter(h=>h.from===null);
     if (other || init?.routes.length!==1 || plan.callers.length!==1 ||
       !plan.entryTimers.some(t=>t.state===init.routes[0].to)) return;

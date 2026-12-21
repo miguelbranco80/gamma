@@ -18,7 +18,7 @@ export const corpus=["payout","payout-v2","writer","publish","indexer"];
 const archive=r=>JSON.parse(JSON.stringify(r));
 
 export async function inspectPeer(file,peer) {
-  const plan=inductionPlan(gamma,file,undefined,{events:true});
+  const plan=inductionPlan(gamma,file);
   const p=await enforcedProgram(gamma,file);
   const search={explored:{decisions:0,stores:0},cache:[],traces:[]};
   const bound=await remotePeer(gamma,file,plan,p,peer,search);

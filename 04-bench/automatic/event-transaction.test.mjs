@@ -32,7 +32,7 @@ async function fixture(t,source,helper=approval) {
   const file=join(dir,"app.gamma");
   writeFileSync(file,source);
   writeFileSync(join(dir,"approval.gamma"),helper);
-  const plan=inductionPlan(bin,file,undefined,{events:true}), p=await enforcedProgram(bin,file);
+  const plan=inductionPlan(bin,file), p=await enforcedProgram(bin,file);
   const report=await eventRules(bin,file,plan.digest);
   const rows=checkedRules(JSON.parse(JSON.stringify(report)),plan.digest);
   const text=eventRuleLines(report,plan.digest).join("\n");

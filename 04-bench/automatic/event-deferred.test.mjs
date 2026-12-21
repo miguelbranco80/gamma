@@ -40,7 +40,7 @@ machine Release() {
 
 async function inspect(t,source) {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}),{digest}=plan;
+  const plan=inductionPlan(gamma,file),{digest}=plan;
   const report=JSON.parse(JSON.stringify(await eventRules(gamma,file,digest,dir,{direct:true})));
   const rules=checkedRules(report,digest,{direct:true});
   const row=rules.find(r=>r.event==="Check");

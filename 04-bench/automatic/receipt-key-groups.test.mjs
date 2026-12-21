@@ -61,7 +61,7 @@ test("the first lookup keeps the transfer ID even when a later poll asks for the
 });
 
 test("a different loss handler, alternate branch or omitted argument cannot prove a common first key", t=>{
-  const plan = text=>inductionPlan(gamma,subject(t,text).file,undefined,{exchange:true});
+  const plan = text=>inductionPlan(gamma,subject(t,text).file);
   const different = "send Pool.receipt(order.origin, timeout: 5s) enter Checking(move)";
   const split = source.replace("on Pool.move::{TimedOut | UncertainCrash} => {",
     "on Pool.move::UncertainCrash => { " + different + " }\n    on Pool.move::TimedOut => {");

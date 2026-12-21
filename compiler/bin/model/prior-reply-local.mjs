@@ -150,8 +150,8 @@ export async function localReplies(compiler,file,current,jobs,report,options) {
     if (pair.local?.[role]?.compiled!==current.info.digest) throw new CoverageError("Changed local endpoint");
     report.local=pair.local;
     const p=await ordinary(compiler,pair);
-    const task=inductionPlan(compiler,pair.file,p.info.digest,{events:true});
-    const writer=inductionPlan(compiler,pair.writer.file,p.writer.info.digest,{events:true});
+    const task=inductionPlan(compiler,pair.file,p.info.digest);
+    const writer=inductionPlan(compiler,pair.writer.file,p.writer.info.digest);
     const ws=[pair.writer.file,pair.writer.file], raw=guardPlan(compiler,ws), local=priorReplyPlan(compiler,ws);
     if (![raw.before,raw.after,local.before,local.after].every(x=>hash(x)===writer.digest))
       throw new CoverageError("Different Writer at reply check");

@@ -30,7 +30,7 @@ export function inspect(compiler,file,policy,fixed=[]) {
 
 export function qualify(input,out) {
   const plan = input.graph.plan;
-  checkSource(plan,{events:true,guardOut:out});
+  checkSource(plan,{guardOut:out});
   checkEffects(plan);
   return input;
 }

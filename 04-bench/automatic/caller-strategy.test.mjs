@@ -82,7 +82,7 @@ async function inspect(t,source,status="proved") {
   assert.equal(r.status,status,JSON.stringify(r));
   if (status!=="proved") assert.equal(checkedCallerStrategies(r,digest),undefined);
   const rebuild=claim=>{
-    const plan=inductionPlan(gamma,file,digest), events=inductionPlan(gamma,file,digest,{events:true});
+    const plan=inductionPlan(gamma,file,digest), events=inductionPlan(gamma,file,digest);
     return callerStrategyCertificate(p,plan,events,()=>requestChecks(gamma,file,events,{allRequests:true}),claim);
   };
   if (status==="proved") {

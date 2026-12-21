@@ -32,7 +32,7 @@ async function fixture(t,body=source) {
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,"input.gamma");
   writeFileSync(file,body);
-  const plan=inductionPlan(bin,file,undefined,{events:true}), d=plan.digest;
+  const plan=inductionPlan(bin,file), d=plan.digest;
   const report=JSON.parse(JSON.stringify(await eventRules(bin,file,d,dir,{direct:true})));
   const [row]=checkedRules(report,d);
   return {plan,dir,file,d,row,report};

@@ -30,7 +30,7 @@ function scratch(t) {
 function trial(t,source) {
   const dir = scratch(t), file = join(dir,"subject.gamma");
   writeFileSync(file,source);
-  const prove = () => proveLoss(inductionPlan(gamma,file,undefined,{exchange:true}));
+  const prove = () => proveLoss(inductionPlan(gamma,file));
   function run(args) {
     const call = invoke(dir,gamma,args);
     assert.equal(call.status,0,call.stderr + call.stdout.slice(-350));
@@ -285,7 +285,7 @@ test("Payout retains the approval, amount and joined key across the lookup and r
   ]);
   // Remove the separate same-expression shortcut. The key must now
   // survive the loss, both lookups and the retry as a saved value.
-  const plan=inductionPlan(gamma,repo.file,undefined,{exchange:true});
+  const plan=inductionPlan(gamma,repo.file);
   plan.exchangeTerms.all=[];
   const carried=proveLoss(plan,repo.dir);
   const bank=carried.rows.filter(item=>item.write==="Bank.bank_payout");
@@ -402,7 +402,7 @@ test("one proposal pair fixes the receipt text, a second occurrence with the sam
     on Tools.review::Checked(items) => {
       send Tools.receipt(id, message(items), timeout: 5s)`);
   const {file,prove} = trial(t,again);
-  const inputs = inductionPlan(gamma,file,undefined,{exchange:true}).exchangeTerms.all.filter(f=>f.name.endsWith(".text"));
+  const inputs = inductionPlan(gamma,file).exchangeTerms.all.filter(f=>f.name.endsWith(".text"));
   assert.equal(inputs.length,2);
   assert.deepEqual(inputs[0].term,inputs[1].term);
   assert.deepEqual(links(prove(),"Tools.receipt","text"),[]);
@@ -413,7 +413,7 @@ test("a changed revision really can flip both unproved fields in a new Indexer w
   const call = invoke(dir,gamma,["recover","indexer.gamma","--json"]);
   assert.equal(call.status,0,call.stderr+call.stdout.slice(-310));
   const recovery = JSON.parse(call.stdout);
-  const proof = proveLoss(inductionPlan(gamma,join(dir,"indexer.gamma"),recovery.local.writer.compiled,{exchange:true}));
+  const proof = proveLoss(inductionPlan(gamma,join(dir,"indexer.gamma"),recovery.local.writer.compiled));
   observeLoss(proof,recovery);
   const row = select(proof,"Repository.apply");
   const {caseIndex,outcomeIndex,stepIndex,unmatched,beforeReply} = row.sample;

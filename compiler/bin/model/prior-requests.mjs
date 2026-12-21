@@ -122,22 +122,21 @@ export async function priorRequests(compiler,files,{digests,out,peer}={}) {
       return report;
     }
     const raw=requestPlan(compiler,before);
-    const source=inductionPlan(compiler,after,current.info.digest,{events:true});
+    const source=inductionPlan(compiler,after,current.info.digest);
     const replies=admittedReplies(compiler,after,source,current,{task:true});
     const plan=replies?.plan??source;
     if (replies) report.afterAdmission=replies.evidence;
-    const exchange=inductionPlan(compiler,after,current.info.digest,{exchange:true});
     const {rows,excluded}=inventory(old,current,raw,plan);
     report.excluded=excluded;
     report.rows=rows.map(g=>g.row);
-    requireThat(!plan.gaps.length && !exchange.gaps.length,"Incomplete candidate projection");
+    requireThat(!plan.gaps.length && !source.gaps.length,"Incomplete candidate projection");
     const until=performance.now()+bounds.ms;
     let index=0;
     for (const group of rows) {
       const {row,target,jobs}=group;
       if (row.reason) continue;
       try {
-        const eq=target.local?{strings:target.query.strings,assertions:[],fields:[]}:guardEquations(exchange,target);
+        const eq=target.local?{strings:target.query.strings,assertions:[],fields:[]}:guardEquations(source,target);
         if (eq.lines) check(same(eq.lines,[...new Set(jobs.map(j=>j.s.line))].sort((a,b)=>a-b)),
           "Different candidate sites in the two projections");
         row.common=eq.fields;

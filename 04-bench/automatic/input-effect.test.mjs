@@ -21,7 +21,7 @@ const independent=pairs=>pairs.filter(t=>!t.changed).map(t=>t.field);
 
 async function run(t,source) {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}), p=await enforcedProgram(gamma,file);
+  const plan=inductionPlan(gamma,file), p=await enforcedProgram(gamma,file);
   const h=plan.handlers.find(x=>x.routes.some(r=>p.machine.terminalTags.has(r.to)));
   const {digest}=plan,direct=true;
   const report=await eventRules(gamma,file,digest,dir,{direct});
@@ -101,7 +101,7 @@ test("an unused but potentially failing calculation, or a broken validator, bloc
   const unsafe=gate.replace("fixed: Fixed","fixed: Nat").replace("if e.swap","let unneeded = e.fixed + 1\n    if e.swap");
   for (const source of [unsafe,gate.replace("Done(Nat)","Done(Fixed)")]) {
     const {file}=fixture(t,source);
-    const plan=inductionPlan(gamma,file,undefined,{events:true}),p=await enforcedProgram(gamma,file);
+    const plan=inductionPlan(gamma,file),p=await enforcedProgram(gamma,file);
     const h=plan.handlers.at(-1);
     assert.equal(proveInputEffects(plan,p,h),undefined);
   }

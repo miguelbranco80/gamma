@@ -47,7 +47,7 @@ function build(dir,source,label) {
 }
 
 async function compare(dir,bin,file,swapped,read=inductionPlan,prove=startRules) {
-  const plan=read(bin,file,undefined,{events:true});
+  const plan=read(bin,file);
   checkEffects(plan);
   const out=mkdtempSync(join(dir,"proof-"));
   const proof=await prove(bin,file,plan.digest,out,{direct:true});
@@ -98,8 +98,8 @@ test("a proof and its executable can both swap two arguments until the source is
     "let _ = validate::validate(program, machine.as_ref());"),"unchecked");
   // Even if the first check disappears, the independent source
   // comparison should reject the two swapped payload fields.
-  for (const events of [true,false]) {
-    assert.throws(()=>inductionPlan(unchecked,file,undefined,{events}),
+  for (const views of [true,false]) {
+    assert.throws(()=>inductionPlan(unchecked,file,undefined,{views}),
       /Solver values disagree.*Lift\.move(?=.*sent\.pickup)(?=.*sent\.dropoff)/);
   }
   // Keep the original negative control: remove the second check as

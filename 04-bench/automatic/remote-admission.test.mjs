@@ -240,7 +240,7 @@ test("changed admission rules, sources, exits or solver results withdraw the fin
 
 test("admission cannot erase a contradictory SQLite commit from the first search",async t=>{
   const {file}=fixture(t,ticket), p=await enforcedProgram(gamma,file), fresh=await enforcedProgram(gamma,file,p);
-  const plan=inductionPlan(gamma,file,p.info.digest,{events:true}),h=plan.handlers.find(x=>x.event==="Desk.inspect::Seen");
+  const plan=inductionPlan(gamma,file,p.info.digest),h=plan.handlers.find(x=>x.event==="Desk.inspect::Seen");
   // Make both running validators invert the rule. They agree with
   // each other and lack one branch, but contradict the source proof.
   for (const m of [p.machine,fresh.machine]) {

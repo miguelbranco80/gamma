@@ -108,7 +108,7 @@ export async function guardsAtSource(compiler,file,info,out) {
     // source projection and the later all-sites guard questions.
     const refused=await refusedReplies(compiler,file,p,raw.checks,out);
     if (refused) result.refusedReplies=refused;
-    const plan=inductionPlan(compiler,file,info.digest,{exchange:true});
+    const plan=inductionPlan(compiler,file,info.digest);
     result.digest=plan.digest;
     // The compiler emits every arm of an unknown match, with weaker
     // conditions. Request equations independently cover *all* sites.

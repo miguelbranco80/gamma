@@ -35,7 +35,7 @@ export async function claimContrast(compiler,file,digest,e,out) {
     scope:"From a fresh start with ordered clocks, opening means initialization in this state or the last arrival from a different state. In this state each listed date stays at its offset from opening. When this handler queues the named write, safe_until minus the saved date is shiftMs for a saved cutoff. For a cutoff measured from queue time, add the elapsed time since opening.",
     assumptions:"Trust the checked projection, Z3 and runtime. No upgrades. Two direct caller times, isolated writes, one worker, simulated times and replies. SQLite observations concern adapter starts and expiry, with no recipient or policy guarantee."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const questions=rules.flatMap(r=>claimQuestions(plan,r));
     if (!questions.length) return;
     const p=await enforcedProgram(compiler,file);

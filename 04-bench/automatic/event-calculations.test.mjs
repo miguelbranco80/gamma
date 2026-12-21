@@ -22,7 +22,7 @@ const max=Number.MAX_SAFE_INTEGER;
 
 async function trial(t,source) {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true});
+  const plan=inductionPlan(gamma,file);
   const report=await eventRules(gamma,file,plan.digest,dir);
   assert.equal(report.status,"analyzed",report.error);
   const rows=checkedRules(JSON.parse(JSON.stringify(report)),plan.digest);

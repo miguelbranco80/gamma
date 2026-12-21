@@ -53,7 +53,7 @@ const reply=r=>r.rows.find(x=>x.event===event);
 const solve=input=>execFileSync("z3",["-in","-smt2"],{input,encoding:"utf8"}).trim().split(/\s+/);
 async function inspect(t,text=source) {
   const {file,dir}=fixture(t,text), p=await enforcedProgram(gamma,file);
-  const plan=inductionPlan(gamma,file,p.info.digest,{events:true});
+  const plan=inductionPlan(gamma,file,p.info.digest);
   const remote=JSON.parse(JSON.stringify(await remoteRules(gamma,file,plan.digest,dir)));
   assert.ok(checkedRemoteCoverage(remote,plan.digest),remote.error);
   const reads=await readSafety(gamma,file,plan.digest);

@@ -93,7 +93,7 @@ export async function blockedAlarms(compiler,file,digest,multiple,out) {
     const jobs=checkedJointRefusals(multiple,digest).filter(({refusal:r})=>
       ["ContractError","RefinementError"].includes(r.rule.error) && r.inputs.at(-1).event?.timerId);
     if (!jobs.length) return;
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
     const checks=requestChecks(compiler,file,plan,{allRequests:true});
     guardCoverage([p,p],checks,{allRequests:true});

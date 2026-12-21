@@ -110,7 +110,7 @@ function validate(row,digest) {
 export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
   const explored={decisions:0,stores:0};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     digest=plan.digest;
     if (!plan.replySchema.operations.some(op=>op.mode!=="local")) return;
     const p=await enforcedProgram(compiler,file), jobs=inventory(plan,p);

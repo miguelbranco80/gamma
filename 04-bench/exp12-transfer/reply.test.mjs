@@ -99,7 +99,7 @@ for (const {id,source} of programs(original)) test(id+" · the reply, replay and
     assert.deepEqual(receipt.claim.cells.map(c=>bikes(c).value),
       [{key:id==="m05"?"input.order.bikes":"saved.bikes"},{literal:0}]);
     if (id==="original") {
-      const full=inductionPlan(gamma,file,plan.digest,{events:true});
+      const full=inductionPlan(gamma,file,plan.digest);
       const cells=structuredClone(receipt.claim.cells);
       bikes(cells[1]).value={key:"saved.bikes"};
       assert.throws(()=>proveCases(full,full.handlers.find(h=>h.event===name),cells),/conflicting/);

@@ -44,7 +44,7 @@ function admitted(plan, h, inputs) {
 }
 
 test("the same value crosses launch and caller gates independently of saved data", t => {
-  const plan = inductionPlan(gamma, fixture(t, source).file, undefined, { events: true });
+  const plan = inductionPlan(gamma, fixture(t, source).file);
   const [start, replace, read] = plan.handlers;
   assert.deepEqual(start.admission.map(x => x.path), ["start.size", "init.spare.#Some"]);
   assert.deepEqual(replace.admission.map(x => x.path), ["start.size", "input"]);
@@ -58,7 +58,7 @@ test("the same value crosses launch and caller gates independently of saved data
 });
 
 test("two exits on one line inherit just their shared prefix", t => {
-  const plan = inductionPlan(gamma, fixture(t, source).file, undefined, { events: true });
+  const plan = inductionPlan(gamma, fixture(t, source).file);
   const h = plan.handlers.find(x => x.event === "Read");
   assert.deepEqual(h.sites.map(x => x.label), ["let a", "Done", "Done"]);
   assert.deepEqual(h.routes.map(x => x.evaluations), [[0, 1], [0, 2]]);
@@ -69,7 +69,7 @@ test("the matched adapter payload crosses the same validator before dispatch and
   const {bindings:{finishMachine:m}} = await compile(gamma,file);
   const store = new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>0});
   const r = createRunner(m,store,{});
-  const plan = inductionPlan(gamma,file,undefined,{events:true});
+  const plan = inductionPlan(gamma,file);
   try {
     r.create("race",{heat:"a"});
     const [left,right] = store.claimPendingOutbox("race",0);

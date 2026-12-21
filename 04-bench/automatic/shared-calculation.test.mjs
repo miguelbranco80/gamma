@@ -20,7 +20,7 @@ const radio=readFileSync(new URL("../exp13-radio/original.gamma",import.meta.url
 
 async function open(t,source,event) {
   const {file,dir}=fixture(t,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}), p=await enforcedProgram(gamma,file);
+  const plan=inductionPlan(gamma,file), p=await enforcedProgram(gamma,file);
   const h=plan.handlers.find(h=>h.event===event);
   const report=JSON.parse(JSON.stringify(await eventRules(gamma,file,plan.digest,dir,{direct:h.routes.length===1})));
   const row=checkedRules(report,plan.digest,{direct:true}).find(r=>r.event===event);
@@ -218,7 +218,7 @@ test("repeated arithmetic stays linear in depth and cannot conceal a possible ov
   assert.equal(new Set(claim.cells[0].equations.lets.map(x=>x.name)).size,8);
   const unsafe=packing.replace("Nat where self <= 3000","Nat");
   const {file:other}=fixture(t,unsafe);
-  const check=inductionPlan(gamma,other,undefined,{events:true}), run=await enforcedProgram(gamma,other);
+  const check=inductionPlan(gamma,other), run=await enforcedProgram(gamma,other);
   const incomplete=eventRule(check,run,check.handlers.find(x=>x.event==="Pack")).claim.cells[0];
   assert.ok(!incomplete.equations && incomplete.unknown.includes("saved.pieces"));
 });

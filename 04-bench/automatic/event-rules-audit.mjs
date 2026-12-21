@@ -168,7 +168,7 @@ for (const file of process.argv.slice(2)) {
       singles.conflicts++;
     }
     const e={eventRules:run,eventMultiple:multi};
-    e.eventCoverage=countEvents(inductionPlan(bin,file,digest,{events:true}),await enforcedProgram(bin,file),e);
+    e.eventCoverage=countEvents(inductionPlan(bin,file,digest),await enforcedProgram(bin,file),e);
     const covered=checkedEvents(JSON.parse(JSON.stringify(e)),digest);
     assert.equal(covered.totals.handlers,jobs.length);
     assert.equal(covered.totals.exits,jobs.reduce((n,r)=>n+r[5].length,0));

@@ -117,7 +117,7 @@ export function countEvents(plan,p,e) {
 
 export async function eventCoverage(compiler,file,digest,e) {
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const result=countEvents(plan,await enforcedProgram(compiler,file),e);
     if (result.totals.handlers) return result;
   } catch (error) {

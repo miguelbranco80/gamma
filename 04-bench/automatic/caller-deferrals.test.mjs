@@ -129,7 +129,7 @@ test("scheduler and payout expose all direct inputs, preserving the stricter cal
     for (const event of table.callers) assert.equal(kind(table,"Draining",event),"ignore");
     assert.equal(kind(table,"WaitingApproval","Approve"),"handler");
     assert.equal(kind(table,"WaitingApproval","Cancel"),"handler");
-    const plan=inductionPlan(gamma,file,report.digest,{events:true});
+    const plan=inductionPlan(gamma,file,report.digest);
     const p=await enforcedProgram(gamma,file);
     assert.throws(()=>callerTable(plan,p),/deferred replay/);
   }
@@ -183,7 +183,7 @@ test("an empty payload type gives no caller sample even with a definite dispatch
 
 test("an incomplete plan, changed switch metadata or stale sample cannot close a caller cell",async()=>{
   const {report:r}=await tableFor(recall,6);
-  const plan=inductionPlan(gamma,recall,r.digest,{events:true});
+  const plan=inductionPlan(gamma,recall,r.digest);
   const p=await enforcedProgram(gamma,recall), fresh=await enforcedProgram(gamma,recall,p);
   assert.throws(()=>deferralInventory({...plan,handlers:plan.handlers.slice(1)},p,fresh),/handler inventory/);
   assert.throws(()=>deferralInventory({...plan,callers:["Move"]},p,fresh),/caller alphabet/);

@@ -309,7 +309,7 @@ test("an unrelated partial update and two agreeing constructors are allowed, a c
 test("the induction independently catches an omitted predecessor and a changed update in the scalar plan", async t => {
   const a = fixture(t, forward), b = fixture(t, saved(forward));
   const { queries } = JSON.parse(execFileSync(gamma, ["__refine-plan", a, b], text));
-  const plan = inductionPlan(gamma, a, undefined, { events: true });
+  const plan = inductionPlan(gamma, a);
   const { bindings: { forwardMachine: machine }, digest } = await compile(gamma, a);
   const p = { machine, info: { digest, file: a } };
   const [q] = queries;

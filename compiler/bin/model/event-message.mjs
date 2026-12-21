@@ -21,7 +21,7 @@ export async function messagePairs(compiler,file,digest,report) {
     if (![...report.rows,...(report.direct??[])].some(r=>r.status==="proved" && !joins(r.claim).next().done)) return;
     const jobs=checkedRules(report,digest,{direct:true}).filter(r=>!joins(r.claim).next().done);
     if (!jobs.length) return;
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const p=await enforcedProgram(compiler,file),fresh=await enforcedProgram(compiler,file,p);
     for (const row of jobs) {
       if (explored.rules>=bounds.rules || explored.stores>=bounds.stores ||

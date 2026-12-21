@@ -39,7 +39,7 @@ async function inspect(t,source,status="proved") {
   const r=archive(await callerStrategies(gamma,file,digest,work,dir));
   assert.equal(r.status,status,r.error??r.reason);
   const rebuild=claim=>{
-    const plan=inductionPlan(gamma,file,digest), events=inductionPlan(gamma,file,digest,{events:true});
+    const plan=inductionPlan(gamma,file,digest), events=inductionPlan(gamma,file,digest);
     return callerStrategyCertificate(p,plan,events,()=>requestChecks(gamma,file,events,{allRequests:true}),claim);
   };
   if (status==="proved") {

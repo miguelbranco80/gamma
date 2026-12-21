@@ -93,7 +93,7 @@ async function search(p,fresh,claim,explored,gaps) {
 export async function callerDeferrals(compiler,file,digest) {
   const explored={decisions:0,stores:0}, gaps=new Set();
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     digest=plan.digest;
     if (!plan.callers.length) return;
     const p=await enforcedProgram(compiler,file);

@@ -100,7 +100,7 @@ export async function fixedAlarm(compiler,file,digest,e={},out) {
     scope:"After a fresh start, whenever the initial timed state is stored, is its original alarm active with the same ID and due date, with all saved Instants unchanged?",
     limits:"Successful commits, one owner, same program and durable database across restarts. Trusts lowering, scalar terms, Z3 and SQLite timer, rollback and reopen semantics. The dates need not agree. No guarantee of firing, service time, priority or upgrades."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     const [init,other]=plan.handlers.filter(h=>h.from===null);
     const timer=plan.entryTimers.find(t=>init?.routes.some(r=>r.to===t.state));
     if (!timer) return;

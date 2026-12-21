@@ -67,7 +67,7 @@ function trialFor(p,h,frame) {
 export async function blockedReplies(compiler,file,digest,out) {
   const rows=[], explored={decisions:0,proofs:0}, gaps=new Set();
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     digest=plan.digest;
     const jobs=plan.handlers.filter(h=>h.event?.includes("::") && !h.event.endsWith("::Expired") &&
       h.routes.some(r=>r.sends.length));

@@ -34,7 +34,7 @@ machine Station() uses Air {
 
 test("reply, stay, same-state entry and timer consumption share a runtime relation", t => {
   const file = fixture(t,machine).file;
-  const graph = attempts(inductionPlan(gamma,file,undefined,{events:true}));
+  const graph = attempts(inductionPlan(gamma,file));
   const model = product(graph);
   const live = pending("Air.probe"), armed = "@armed";
   const step = trigger => model.steps.find(s=>s.h.event===trigger);

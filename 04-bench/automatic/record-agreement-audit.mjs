@@ -31,7 +31,7 @@ function ordinary(layout,t,result=[]) {
 const get=(value,key)=>key.split(".").slice(1).reduce((v,k)=>v[k],value);
 for (const [i,file] of files.entries()) {
   const p=await enforcedProgram(gamma,file),{layout,machine:m}=p,digest=p.info.digest;
-  const plan=inductionPlan(gamma,file,digest,{events:true}), matches=[];
+  const plan=inductionPlan(gamma,file,digest), matches=[];
   for (const h of plan.handlers) {
     if (!h.from || !(m.inputs.events.has(h.event) || m.inputs.replies.has(h.event))) continue;
     for (const [index,r] of h.routes.entries()) for (const [ordinal,s] of r.sends.entries()) {

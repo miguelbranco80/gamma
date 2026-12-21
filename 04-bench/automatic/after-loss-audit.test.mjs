@@ -25,7 +25,7 @@ async function subject(t,source) {
   const file = join(scratch(t),"observation.gamma");
   writeFileSync(file,source);
   const {bindings:{observatoryMachine:machine},digest} = await compile(gamma,file);
-  const proof = proveLoss(inductionPlan(gamma,file,digest,{exchange:true}));
+  const proof = proveLoss(inductionPlan(gamma,file,digest));
   assert.equal(proof.status,"analyzed");
   const read = proof.rows.find(r=>r.operation==="Camera.inspect" && !r.direct);
   const repeat = proof.rows.find(r=>r.operation==="Camera.expose" && !r.direct);

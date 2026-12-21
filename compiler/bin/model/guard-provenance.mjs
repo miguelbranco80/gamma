@@ -167,7 +167,7 @@ export function guardProvenance(compiler,files,admission,out) {
     const raw=guardPlan(compiler,files);
     report.digests=[hash(raw.before),hash(raw.after)];
     requireThat(same(report.digests,admission.digests),"Build changed before provenance check");
-    const plan=inductionPlan(compiler,files[0],report.digests[0],{exchange:true});
+    const plan=inductionPlan(compiler,files[0],report.digests[0]);
     const key=({operation,reply})=>[operation,reply];
     requireThat(same(raw.checks.map(key),admission.checks.map(key)),"Inconsistent admission targets");
     const dir=out && join(out,"guard-provenance");

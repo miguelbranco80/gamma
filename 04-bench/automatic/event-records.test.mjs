@@ -53,7 +53,7 @@ machine Inventory(batch: String) uses Desk {
 const mixed=base.replace("item.depot_id","r.first.depot_id");
 
 async function prepare(t,code) {
-  const {dir,file}=fixture(t,code),plan=inductionPlan(gamma,file,undefined,{events:true});
+  const {dir,file}=fixture(t,code),plan=inductionPlan(gamma,file);
   const {digest}=plan;
   const e={eventRules:await eventRules(gamma,file,digest,dir,{direct:true})};
   assert.equal(e.eventRules.status,"analyzed",e.eventRules.error);

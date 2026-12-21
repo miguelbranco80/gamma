@@ -43,7 +43,7 @@ function inspect(file,dir) {
   }
   if (values.assignments) auditAssignments(input,p.assignments,dir,values.mutate,summary.assignments);
   if (values.replies && p.handlers.some(h=>h.routes.some(r=>r.localReplies.length))) {
-    const events=inductionPlan(gamma,file,p.digest,{events:true,replyOut:dir});
+    const events=inductionPlan(gamma,file,p.digest,{replyOut:dir});
     const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
     assert.equal(hash(raw.source),p.digest);
     checkDecisions(raw);

@@ -60,7 +60,7 @@ async function trial(t,source) {
   const dir=mkdtempSync(join(tmpdir(),"gamma-activation-")),file=join(dir,"switch.gamma");
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   writeFileSync(file,source);
-  const plan=inductionPlan(gamma,file,undefined,{events:true}),{digest}=plan;
+  const plan=inductionPlan(gamma,file),{digest}=plan;
   const report=JSON.parse(JSON.stringify(await eventRules(gamma,file,digest,dir)));
   const rows=checkedRefusals(report,digest), lines=eventRuleLines(report,digest);
   const script=({refusal:{conflict:{proof}}})=>{

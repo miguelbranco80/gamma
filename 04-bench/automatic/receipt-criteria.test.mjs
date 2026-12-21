@@ -37,7 +37,7 @@ test("a job and a nonempty code suffice on both paths only in the partial versio
     '  input.order.job = saved.job and input.code ≠ "". Omits bikes, dock, revision, van. Loss/timeouts keep saved.job.',
   ]);
   assert.ok([...edit.lines,...full.lines].every(x=>x.length<=118));
-  const plan=inductionPlan(gamma,edit.file,edit.report.digest,{events:true});
+  const plan=inductionPlan(gamma,edit.file,edit.report.digest);
   for (const event of ["Fleet.hold::Issued","Fleet.lookup::Found"]) {
     for (const x of [full,edit]) rerunProof(x.rule(event),x.dir,["sat","sat","unsat"]);
     // A complete guard borrowed from the original no longer characterizes this exit.

@@ -74,7 +74,7 @@ test("each lowered branch, borrow arm, handler and send must still be represente
   checkDecisions(original);
   assert.equal(original.coverage,undefined);
   assert.equal(initial(original).commit,undefined);
-  for (const mode of [{},{views:true},{exchange:true}])
+  for (const mode of [{},{views:true},{checkViews:true}])
     assert.deepEqual(initial(inductionPlan(bin,file,undefined,mode)).sends.map(c=>c.operation),["Rack.put","Rack.put"]);
 });
 
@@ -127,7 +127,7 @@ test("every entry must arm its declared timer, and a stay must leave it alone",t
 
 test("a checked projection cannot silently lose a queued operation or change a field",t=>{
   const file=fixture(t);
-  for (const options of [{},{events:true},{views:true}]) {
+  for (const options of [{},{checkViews:true},{views:true}]) {
     const plan=inductionPlan(bin,file,undefined,options);
     checkEffects(structuredClone(plan));
     for (const edit of [

@@ -140,7 +140,7 @@ test("changing one site cannot be hidden by the other site's fields or by a matc
   const [e]=row.examples;
   assert.deepEqual(e.requests[1].payload.run,e.prior.value.run);
   assert.notDeepEqual(e.requests[0].payload.run,e.requests[1].payload.run);
-  const plan=inductionPlan(gamma,file,digest,{events:true}), p=await enforcedProgram(gamma,file);
+  const plan=inductionPlan(gamma,file,digest), p=await enforcedProgram(gamma,file);
   const h=plan.handlers.find(h=>h.event==="Revise");
   assert.throws(()=>multipleProof(plan,p,h,original.claim.cells[0]),/conflicting/);
 });
@@ -160,7 +160,7 @@ test("a blocked pair on one handler cannot use accepted subsets as joint evidenc
 
 test("edited propositions and incomplete schema projections fail before playback",async t=>{
   const {file,digest,rows:[timeout]}=await inspect(t,payout);
-  const plan=inductionPlan(gamma,file,digest,{events:true}), p=await enforcedProgram(gamma,file);
+  const plan=inductionPlan(gamma,file,digest), p=await enforcedProgram(gamma,file);
   const handler=x=>x.handlers.find(h=>h.event==="CheckTimedOut");
   for (const edit of [
     c=>c.requests.reverse(),c=>c.requests.pop(),c=>c.requests[0].values.pop(),

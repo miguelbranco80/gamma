@@ -26,7 +26,7 @@ export async function matchContrast(compiler,file,digest,e,out) {
     scope:"In a committed caller decision, the named write is queued or the named state reached exactly for the listed match patterns under the clock guard, if any. Bit j matches field j. Each pattern also has a fresh SQLite run at one common clock with the same prefix and observed adapter calls.",
     assumptions:"Trust the checked projection, Z3 and runtime. Guards can prevent a commit. Later replays can retire requests. Examples use direct inputs, simulated replies and isolated writes. No guarantee of delivery, progress or business intent."};
   try {
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     let p,fresh;
     for (const rule of rules) {
       const question=matchQuestion(plan,rule);

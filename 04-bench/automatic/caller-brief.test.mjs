@@ -24,7 +24,7 @@ function program(id) {
 
 async function report(t,source) {
   const {file,dir}=fixture(t,source);
-  const {digest}=inductionPlan(gamma,file,undefined,{events:true});
+  const {digest}=inductionPlan(gamma,file);
   const e={startRules:await startRules(gamma,file,digest,dir),eventRules:await eventRules(gamma,file,digest,dir)};
   return {e,digest,text:callerChoices(e,digest).join("\n")};
 }

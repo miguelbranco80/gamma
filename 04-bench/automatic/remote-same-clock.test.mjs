@@ -61,7 +61,7 @@ const event="Desk.check::Pin";
 
 async function inspect(t,text=source) {
   const {dir,file}=fixture(t,text), p=await enforcedProgram(gamma,file);
-  const plan=inductionPlan(gamma,file,p.info.digest,{events:true});
+  const plan=inductionPlan(gamma,file,p.info.digest);
   const report=JSON.parse(JSON.stringify(await remoteRules(gamma,file,plan.digest,dir)));
   assert.ok(checkedRemoteCoverage(report,plan.digest),report.error);
   const read=await readSafety(gamma,file,plan.digest);

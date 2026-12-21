@@ -30,7 +30,7 @@ async function sample(t,source,helper) {
   if (helper) writeFileSync(join(dir,"approval.gamma"),helper);
   if (source.includes("./protocol.gamma")) for (const name of ["protocol","writer"])
     writeFileSync(join(dir,name+".gamma"),stripped("04-bench/exp4-payments/"+name+".gamma"));
-  const plan=inductionPlan(gamma,file,undefined,{exchange:true});
+  const plan=inductionPlan(gamma,file);
   const x=await exchanges(gamma,file,plan.digest,dir);
   if (x) assert.equal(x.status,"analyzed",x.error);
   const prior=await program(gamma,file),p=await beforeHandoff(gamma,file,await enforcedProgram(gamma,file,prior));
@@ -322,7 +322,7 @@ test("an unprojected optional field and a guard-blocked pair cannot yield a proo
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=join(dir,"main.gamma");
   writeFileSync(file,optional);
-  const plan=inductionPlan(gamma,file,undefined,{exchange:true});
+  const plan=inductionPlan(gamma,file);
   const p=await enforcedProgram(gamma,file,await program(gamma,file));
   const blocked=await tokenWrites(gamma,plan,undefined,p);
   assert.equal(blocked.status,"unverified");

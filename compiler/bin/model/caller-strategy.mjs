@@ -85,7 +85,7 @@ export async function callerStrategies(compiler,file,digest,work,out) {
       "Different live-work proof");
     const tags=empty(base.rows);
     requireThat(tags.length && tags.length<=12,"Need one to twelve possible idle tags");
-    const plan=inductionPlan(compiler,file,digest,{events:true});
+    const plan=inductionPlan(compiler,file,digest);
     let checks;
     const requests=()=>checks??=requestChecks(compiler,file,plan,{allRequests:true});
     const proof=strategyProof(p,plan,requests);

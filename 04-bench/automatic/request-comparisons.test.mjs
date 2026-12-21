@@ -176,7 +176,7 @@ test("a matching replay with unrelated names still reveals a separating input, i
   assert.deepEqual(row.rule,{delta:1,divisor:137,remainder:136});
   assert.equal(row.write.lines.length,2);
   const p = await enforcedProgram(gamma,file);
-  const plan = inductionPlan(gamma,file,p.info.digest,{exchange:true});
+  const plan = inductionPlan(gamma,file,p.info.digest);
   // Give the check just one real matching exchange. No prior differing
   // amounts, proposed modulus or sampled input from a second release.
   const matching = row.examples.find(e=>e.before===e.after).run;
@@ -258,7 +258,7 @@ for (const layer of ["adapter","store"]) test("a changed "+layer+" at the separa
   const {file} = fixture(t,press);
   const seed = await exchanges(gamma,file);
   const p = await enforcedProgram(gamma,file);
-  const plan = inductionPlan(gamma,file,p.info.digest,{exchange:true});
+  const plan = inductionPlan(gamma,file,p.info.digest);
   const proto = SqliteGammaStore.prototype, original = proto.claimPendingOutbox;
   t.mock.method(proto,"claimPendingOutbox",function(...args) {
     const claims = original.apply(this,args);

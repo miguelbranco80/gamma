@@ -69,7 +69,7 @@ for (const {app,id,sourceSHA256,group} of manifest) {
   const file=join(dir,"single",app,id,"app.gamma");
   assert.equal(hash(readFileSync(file)),sourceSHA256);
   sum.files++;
-  const source=inductionPlan(gamma,file,undefined,{exchange:true});
+  const source=inductionPlan(gamma,file);
   if (!source.handlers.some(h=>h.routes.some(r=>r.sends.some(s=>s.kind==="write")))) continue;
   const {digest}=source;
   const out=mkdtempSync(join(tmpdir(),"gamma-exchange-audit-"));
