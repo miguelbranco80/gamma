@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Combining local loop proofs with a machine.** [Binary search](04-bench/exp18-prototype/search.gamma) checks a validated list in a standalone pure module. A call from a handler would also need a check of the callee's precondition on that path, plus a checked connection between the returned value and the saved state. [The current loop checker](compiler/README.md#local-loop-proofs) keeps the two scopes separate.
+
 - [ ] **Who checks the input to a proved helper?** The [computation trial](04-bench/exp17-computation/README.md#what-remains-trusted) proves release safe when the total fits. A book with maximum free stock plus one held unit passes the generated shape check and overflows on release. An integrated proof would need to establish this precondition at each internal call and validate it or prevent such construction at public entry.
 
 - [ ] **Which internal calls need a fresh host snapshot?** [Ordinary recursive functions](04-bench/exp17-computation/README.md#where-it-costs) compute list length with a quadratic number of copied cells. A 2,048-element lower-bound search exhausted the local host stack. Keep entry validation and snapshot semantics for untrusted values. Separately account for trusted immutable values, recursive stack use and the absence of indexed access in the tested language fragment.

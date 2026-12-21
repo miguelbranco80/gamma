@@ -4,7 +4,7 @@
 
 The agents seem perfectly happy with TypeScript. It's those of us reviewing their work who could use a little language support.
 
-Gamma is an experimental programming language built around **executable state machines, linear types and temporal logic**. A standalone Gamma program compiles to **TypeScript** you can run and a **TLA+ model** you can check in CI. We use **Lean** for [selected proofs](#what-can-we-prove).
+Gamma is an experimental programming language built around **executable state machines, linear types and temporal logic**. It compiles to **TypeScript**. CI uses **Z3** to check individual decisions and loops, **TLA+** to explore schedules of supported machines and **Lean** for [selected proofs](#what-can-we-prove).
 
 [Run the demo](#quickstart) · [Break two programs](#what-can-we-prove) · [Your first 15 minutes](FIRST_15_MINUTES.md) · [Language guide](QUICKSTART.md) · [What we broke](#what-we-broke) · [Docs and examples](#where-to-start)
 
@@ -239,6 +239,25 @@ compiler/bin/gamma audit "$app/payout.outcomes.json" gamma-reports/payment/outco
 [Verification](compiler/README.md#checking-a-business-outcome) explores lost replies and delayed writes for the supplied orders. It also runs the compiled client against SQLite, once normally and once across a restart. The audit compares the order, recipient rows and caller's receipt. For a live service, supply the recipient's own records.
 
 </details>
+
+## Every unit accounted for. Still the wrong shipment.
+
+A warehouse holds three units for a customer. The shipping handler puts all three back on the shelf. The stock invariant passes. The same three units are available for another order.
+
+The [warehouse program](04-bench/exp18-prototype/warehouse.gamma) also says what a shipment must **change**. This is one of its checks.
+
+```gamma
+let ship = input.order == old.order && old.status == "Held"
+ensures ship_units:
+  after.fulfilled == before.fulfilled + (if ship { old.units } else { 0 })
+    && after.available == before.available
+```
+
+```sh
+compiler/bin/gamma verify 04-bench/exp18-prototype/warehouse.gamma --core --require check/ship_units
+```
+
+[Run the bad edit](04-bench/exp18-prototype/README.md#warehouse) or try a [binary search](04-bench/exp18-prototype/search.gamma). Change `lo = mid + 1` to `lo = mid` and the verifier can no longer establish that the loop finishes.
 
 ## Try it in a new directory
 

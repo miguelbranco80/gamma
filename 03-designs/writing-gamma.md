@@ -2,6 +2,8 @@
 
 **Language proposal · 21 December 2026.** The Gamma below is a design sketch. None of this proposed source was compiled. The [existing language](../QUICKSTART.md), [computation experiments](../04-bench/exp17-computation/README.md) and [Payout program](../04-bench/exp2-payout/payout.gamma) are separate evidence.
 
+[Run the implemented examples](../04-bench/exp18-prototype/README.md). Search now has a checked local loop. The warehouse has named commit checks. Payout uses its existing owner policy and executable approval schedules. The richer forms below remain design proposals.
+
 [Binary search](#1-binary-search) · [Warehouse](#2-warehouse) · [Payout](#3-payout) · [CI](#what-ci-owes-the-reader) · [What changed](#what-changed)
 
 I would keep Gamma standalone. I want to see ordinary code where the program calculates something, and a named state where it can wait, recover or take a different input. Removing the proof annotations on paper should leave the program's behaviour on valid inputs easy to follow.
