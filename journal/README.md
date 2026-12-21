@@ -1044,3 +1044,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 972. [One difference is not a review](2026-12-21-one-difference-is-not-a-review.md) An intentional timeout change dominated four short reports that also contained faulty edits.
 973. [Same record, different evidence](2026-12-21-same-record-different-evidence.md) Three field expansions restored source coverage and enabled a checked assembly ceiling.
 974. [What we should keep](2026-12-21-what-we-should-keep.md) Fifteen replayed differences and one automatic arithmetic failure changed the retirement decision.
+975. [Count the copies](2026-12-21-count-the-copies.md) A recursive Gamma implementation exposes the cost of validating every suffix.

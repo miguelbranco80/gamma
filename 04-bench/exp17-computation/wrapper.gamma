@@ -1,0 +1,7 @@
+module Example
+version 1
+use "./pure.gamma"
+states v1 { terminal Done(Nat) }
+machine Example(n: Nat) {
+ init() => enter Done(Computing.root(n))
+}

@@ -1,5 +1,7 @@
 # Maintainability Benchmark (`04-bench/`)
 
+[Ordinary computation](exp17-computation/README.md) tests recursion, variable-length inputs, sorting, search and inventory inside pure functions.
+
 [Three new applications](exp16-transfer/README.md) compare the previous verifier and the new core on reservations, charging and distributed builds.
 
 [What can Gamma check on its own?](automatic/README.md) removes all user assertions from 22 executable programs. It separates implementation facts, service promises and comparisons against a previous release. [Two reads](automatic/lanes/README.md) shows how a saved lane identifies a payload-free reply.

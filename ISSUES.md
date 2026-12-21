@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Which internal calls need a fresh host snapshot?** [Ordinary recursive functions](04-bench/exp17-computation/README.md#where-it-costs) compute list length with a quadratic number of copied cells. A 2,048-element lower-bound search exhausted the local host stack. Keep entry validation and snapshot semantics for untrusted values. Separately account for trusted immutable values, recursive stack use and the absence of indexed access in the tested language fragment.
+
 - [x] **Updating a value under another record's schema.** (`58d6690`) [An inline update](04-bench/automatic/bindings.test.mjs) accepted a host field spelling and changed an unrelated value. [Ownership tests](compiler/src/ownership_tests.rs) caught a replaced linear job. Check every update against the actual operand and reject non-records.
 - [x] **Decision clock domain.** (`7abb793`) A fractional store clock reached a branch between 0 and 1 even though an `Instant` must be an integer. The [clock check](04-bench/automatic/bindings.test.mjs) covers both generated decisions and a SQLite store with an injected clock.
 - [x] **A primitive took its size from an alias** (`11fefcf`). A declaration of `type String = Bool` reduced the inferred request limit to two. SQLite accepted three distinct strings. [Reproduction](04-bench/automatic/recipient.test.mjs).

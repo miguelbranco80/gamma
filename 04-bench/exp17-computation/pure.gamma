@@ -1,0 +1,74 @@
+module Computing
+version 1
+
+type Chain = End | More(Cell)
+type Cell { item: Nat, tail: Chain }
+type Book { free: Nat, held: Chain, shipped: Nat }
+
+fn narrow(n: Nat, lo: Nat, hi: Nat) -> Nat {
+  if hi - lo <= 1 { lo } else {
+    let mid = lo + (hi - lo) / 2
+    if mid <= n / mid { narrow(n, mid, hi) }
+    else { narrow(n, lo, mid) }
+  }
+}
+
+fn root(n: Nat) -> Nat { narrow(n, 0, 94906266) }
+
+fn size(xs: Chain) -> Nat {
+  match xs { End => 0 More(c) => 1 + size(c.tail) }
+}
+
+fn atIndex(xs: Chain, i: Nat) -> Nat {
+  match xs {
+    End => 0
+    More(c) => if i == 0 { c.item } else { atIndex(c.tail, i - 1) }
+  }
+}
+
+fn findSlot(xs: Chain, key: Nat, lo: Nat, hi: Nat) -> Nat {
+  if lo == hi { lo } else {
+    let mid = lo + (hi - lo) / 2
+    if atIndex(xs, mid) < key { findSlot(xs, key, mid + 1, hi) }
+    else { findSlot(xs, key, lo, mid) }
+  }
+}
+
+fn lowerBound(xs: Chain, key: Nat) -> Nat {
+  findSlot(xs, key, 0, size(xs))
+}
+
+fn push(x: Nat, xs: Chain) -> Chain {
+  More(Cell { item: x, tail: xs })
+}
+
+fn insert(x: Nat, xs: Chain) -> Chain {
+  match xs {
+    End => push(x, End)
+    More(c) => if x <= c.item { push(x, xs) }
+               else { push(c.item, insert(x, c.tail)) }
+  }
+}
+
+fn sort(xs: Chain) -> Chain {
+  match xs { End => End More(c) => insert(c.item, sort(c.tail)) }
+}
+
+fn reserve(b: Book, units: Nat) -> Book {
+  if units == 0 || units > b.free { b }
+  else { Book { free: b.free - units, held: push(units, b.held), shipped: b.shipped } }
+}
+
+fn release(b: Book) -> Book {
+  match b.held {
+    End => b
+    More(c) => Book { free: b.free + c.item, held: c.tail, shipped: b.shipped }
+  }
+}
+
+fn ship(b: Book) -> Book {
+  match b.held {
+    End => b
+    More(c) => Book { free: b.free, held: c.tail, shipped: b.shipped + c.item }
+  }
+}
