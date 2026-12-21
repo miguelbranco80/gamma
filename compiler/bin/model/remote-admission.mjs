@@ -1,28 +1,32 @@
 // Keep the ordinary partition and search first. If a case is missing,
 // the executable checks on the incoming exchange can guide a second
 // search. Only an unsatisfiable exit can be removed from the proof.
+import { isolated } from "../core/solver.mjs";
 import {admittedReplies} from "./admitted-replies.mjs";
-import {CoverageError} from "./decision-coverage.mjs";
 import {remoteRule} from "./event-rules.mjs";
 import {and} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
 import {shorterAssignments} from "./remote-assignments.mjs";
-import {remoteBounds,remoteExamples} from "./remote-examples.mjs";
+import {MissingReplyExamples,remoteBounds,remoteExamples} from "./remote-examples.mjs";
 import {replayRemote} from "./remote-replay.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {textChoice} from "./reply-assignments.mjs";
 import {solve} from "./source-prefix.mjs";
 
 export function standaloneReply(plan,p,h) {
-  const rule=refine=>remoteRule(plan,p,h,refine,{standalone:true});
+  return partitionFor(plan,p,h);
+}
+
+function partitionFor(source,p,h,admission) {
+  const rule=refine=>remoteRule(source,p,h,refine,{standalone:true,admission});
   const first=rule();
   const partition=first.claim.cells.some(c=>c.unknown.length) ? rule((plan,h,cells)=>textChoice(plan,h,cells,true)) : first;
-  const result=shorterAssignments(plan,h,partition,rule);
+  const result=shorterAssignments(admission?.plan??source,admission?.handler??h,partition,rule);
   if (result.excluded) result.claim.excluded=result.excluded;
   return result;
 }
 
-const query=(h,r)=>"(push 1)\n(assert "+and([h.domain,h.valid,r.when])+")\n(check-sat)\n(pop 1)\n";
+const query=(h,r)=>isolated(and([h.domain,h.valid,r.when]));
 
 // The admitted projection includes an alternative for *each* issuing
 // site, including retries, linked only by request and immutable context.
@@ -52,7 +56,7 @@ export function standaloneExamples(compiler,file,source,p,search) {
     // Replay the original satisfiability questions in the same archive.
     // The ordinary decision proof checks each removed exit separately
     // under the new precondition and checks every remaining assignment.
-    const partition=standaloneReply(plan,p,handler);
+    const partition=partitionFor(source,p,h,{plan,handler});
     const {claim,excluded}=partition;
     requireThat(claim.cells.every(c=>!c.unknown.length) &&
       blocked.every(b=>excluded?.some(x=>x.index===b.index && x.line===b.line)),
@@ -78,7 +82,7 @@ export function standaloneExamples(compiler,file,source,p,search) {
     const examples=(plan,h)=>remoteExamples(plan,p,fresh,h,partition.claim,search,gaps,replay);
     try { return {examples:await examples(source,h),partition}; }
     catch (e) {
-      if (e instanceof RequestMismatch || e instanceof CoverageError) throw e;
+      if (!(e instanceof MissingReplyExamples)) throw e;
       const alt=retry(h);
       if (!alt) throw e;
       partition=alt.partition??partition;

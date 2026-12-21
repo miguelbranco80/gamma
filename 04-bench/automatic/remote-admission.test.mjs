@@ -277,3 +277,16 @@ for (const kind of ["adapter","store"]) test("a changed "+kind+" on replay remai
   assert.equal(report.status,"disagreement",report.error);
   assert.deepEqual(checkedRemoteRules(report,report.digest),[]);
 });
+
+test("a failed search cannot silently restart under different assumptions",async t=>{
+  const {file}=fixture(t,ticket),p=await enforcedProgram(gamma,file),fresh=await enforcedProgram(gamma,file,p);
+  const plan=inductionPlan(gamma,file,p.info.digest),h=plan.handlers.find(x=>x.event==="Desk.inspect::Seen");
+  const fault=new Error("interrupted search");
+  let reads=0;
+  const search={explored:{decisions:0,stores:0},cache:[],
+    get traces(){if (++reads===1) throw fault; return [];}};
+  const run=standaloneExamples(gamma,file,plan,p,search);
+  await assert.rejects(run(fresh,h,standaloneReply(plan,p,h),new Set()),e=>e===fault);
+  assert.equal(reads,1);
+  assert.equal(search.explored.stores,0);
+});

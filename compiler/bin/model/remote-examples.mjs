@@ -15,6 +15,10 @@ import {withKey} from "./reply-text-value.mjs";
 import {rebootInputs,valid} from "./source-inputs.mjs";
 import {prefixLimits,proposals,rename} from "./source-prefix.mjs";
 
+// Only a missing concrete example justifies searching again under
+// checked reply admission. A solver or inventory error must survive.
+export class MissingReplyExamples extends Error {}
+
 export const remoteBounds={...prefixLimits,rows:32,steps:24,paths:36,perGoal:6,assignments:20,decisions:1600,stores:96};
 
 // Use the cell ordinal in addition to the route index. Two text choices
@@ -150,6 +154,6 @@ export async function remoteExamples(plan,p,fresh,h,claim,search,gaps,replay=rep
     }
   }
   if (full()) gaps.add("budget");
-  requireThat(found.size===jobs.length,"Committed examples for "+found.size+" of "+jobs.length+" reply cases");
+  if (found.size!==jobs.length) throw new MissingReplyExamples("Committed examples for "+found.size+" of "+jobs.length+" reply cases");
   return jobs.map(({target})=>found.get(target));
 }

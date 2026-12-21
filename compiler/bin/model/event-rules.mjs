@@ -256,14 +256,24 @@ export function eventRule(plan,p,h) {
   return result;
 }
 
-export function remoteRule(plan,p,h,refine,{standalone=false}={}) {
+export function remoteRule(plan,p,h,refine,{standalone=false,admission}={}) {
   if (standalone) requireThat(same(h,plan.handlers.find(k=>k.from===h.from && k.event===h.event)),
     "Changed remote handler");
   const inputs=inventory(plan,p,h,true,standalone);
   // Decision effects can differ from the end of a FIFO transaction.
   const fifo=standalone && remoteBoundary(plan,p,h);
+  // An incoming guard can narrow this decision only. First prove
+  // pending flags over the unmodified graph, including earlier replies
+  // to this same operation. Never narrow the induction hypotheses.
   const domain=standalone && freshDomain(plan,h,limits);
-  const result=decisionCases(plan,p,domain?.handler??h,{...inputs,refine,variableDivisors:standalone});
+  let selected=domain?.handler??h;
+  if (admission) {
+    requireThat(standalone && admission.plan.digest===plan.digest && admission.plan.smt.startsWith(plan.smt)
+      && same({...admission.handler,valid:h.valid},h),"Different admitted decision");
+    selected={...selected,valid:and([selected.valid,admission.handler.valid])};
+  }
+  const scope=admission?{...plan,smt:admission.plan.smt,strings:admission.plan.strings}:plan;
+  const result=decisionCases(scope,p,selected,{...inputs,refine,variableDivisors:standalone});
   if (domain) {
     result.claim.fresh=domain.fresh;
     result.script=plan.smt+domain.proof+"(reset)\n"+result.script;
