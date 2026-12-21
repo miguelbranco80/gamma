@@ -17,3 +17,17 @@ Use Node 24, Rust, Z3, Java and [TLC](../../scripts/README.md#tools). From the r
 - [Competing stock reservations](stock/README.md) with cancellation, fulfilment and duplicate requests
 - [EV charging](charge/README.md) with metering, a one-hour limit and uncertain settlement
 - [Distributed builds](build/README.md) with variable chain lengths, retry, cancellation and a join
+
+## Reproduce
+
+Run `npm ci` once at the root if dependencies are absent. With the CLI built and the tools above available, run
+
+```sh
+for app in stock charge build; do
+  node 04-bench/exp16-transfer/run.mjs "$app" test
+done
+```
+
+Replace `test` with `study` to add the six CLI profiles in [the driver](run.mjs). Each invocation prints a fresh output path. Inspect `oracle.json` for the source fingerprints and first disagreement in each failing scenario. Each variant directory holds its executable and, in study mode, the raw reports, invocation arguments and exit codes. Even the original gets a two-file comparison against itself. The temporal profile assumes a nondecreasing clock. The other core call asks the default questions without temporal exploration.
+
+The independent tests cover [stock](stock/cases.mjs), [charging](charge/cases.mjs) and [builds](build/oracle.mjs) with [edits to job handling](build/cases.mjs). The stock test reopens the database after every event. The other two use simulated external services. A lost reply in a simulation is not a process kill.

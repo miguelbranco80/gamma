@@ -83,3 +83,5 @@ record updates. I found no example of accumulating a variable number
 of dependencies by key. This design varies the number of jobs at launch
 and keeps two fixed chains. It stores the latest bundle on each chain
 and leaves recipe lookup and intermediate storage to the farm.
+
+Run the [independent scenarios](../README.md#reproduce) from the repository root.

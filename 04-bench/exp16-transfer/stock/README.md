@@ -90,3 +90,5 @@ unsupported. The syntax guide gave no keyed collection example, which led
 to the two fixed desks. The runtime guide clarified how to read a result
 at the time of dispatch. I checked and built the Gamma file locally. The
 example also ran locally. See the [trial](../README.md) for policy results.
+
+Run the [independent scenarios](../README.md#reproduce) from the repository root.
