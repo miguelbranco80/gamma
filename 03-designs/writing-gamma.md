@@ -4,7 +4,9 @@
 
 [Binary search](#1-binary-search) · [Warehouse](#2-warehouse) · [Payout](#3-payout) · [CI](#what-ci-owes-the-reader) · [What changed](#what-changed)
 
-I would keep Gamma standalone. I want to see ordinary code where the program calculates something, and a named state where the program can go to sleep, crash, or take a different input. A reviewer should be able to delete the proof annotations on paper and still follow exactly what the application does on valid inputs.
+I would keep Gamma standalone. I want to see ordinary code where the program calculates something, and a named state where it can wait, recover or take a different input. Removing the proof annotations on paper should leave the program's behaviour on valid inputs easy to follow.
+
+I tried to break the [first sketch](https://github.com/miguelbranco80/gamma/blob/83d161bb/03-designs/writing-gamma.md). [All three examples exposed a gap](../04-bench/exp17-computation/review.md). In this revision the programmer has to maintain the facts the **next call** needs. The owner can specify **what changed** as well as what stayed true. A promise to a customer starts with **what they submitted**, even if the program ignores it.
 
 Here are the rules I would teach first.
 
@@ -13,8 +15,8 @@ Here are the rules I would teach first.
 | `fn` | A local calculation on immutable values. A loop may change local variables. | Every permitted input gives a result, without a bad index, arithmetic error or endless local loop, within the proved fragment. |
 | `machine` | Each handler calculates one change. State, consumed input, timers and outgoing work commit together. | Each decision is safe and accounts for the work it owns. |
 | `requires` | Internal callers supply the condition. Public entry validates the incoming snapshot or requires a validated value. | Every internal call satisfies the condition. Reject a public interface with an unchecked precondition. |
-| `ensures` | No branch. A statement about the result of a call or one accepted event. | Every return or committed outcome in scope satisfies the statement. |
-| `invariant` | No branch. A fact at the head of a loop or after each machine commit, including initialization. | Establish it once and preserve it for an arbitrary next iteration or input. |
+| `ensures` | No branch. A statement about a call, action or event. | Check every matching outcome, including a refusal or an unchanged result when in scope. |
+| `invariant` | No branch. At a loop head, on entry to a private state, or at every public commit including creation, according to scope. | Establish it on entry and preserve it at every next point in its scope. |
 | `decreases` | No branch. A measure of remaining local work. | The measure is well founded and strictly smaller on each return to the loop head. |
 | `eventually` and `witness` | No branch. Claims about traces. | Explain progress under named assumptions, or show one execution respectively. |
 
@@ -64,6 +66,37 @@ Read `partition` as “everything before lo is too small, everything from hi onw
 Changing `<` to `<=` moves past equal elements. Changing `mid + 1` to `mid` can leave a one-element interval unchanged. The first breaks the partition. The second can preserve the partition forever.
 
 **Evidence.** The [recursive Gamma search](../04-bench/exp17-computation/pure.gamma) ran. The [iterative Dafny search](../04-bench/exp17-computation/loop.dfy) and the translated recursive function were proved to agree after sorting. An indexed Gamma loop, internal reuse of validation and stack-safe lowering are proposed. In the tested linked representation, counting 512 elements submitted 131,328 nonempty cells for copying.
+
+### Who keeps the list sorted?
+
+Suppose a service stores anonymous bin capacities and takes a request from the smallest bin that fits. Starting at `[1, 2]`, taking 2 can leave `[1, 0]`. The quantities are right. A second search for 1 can miss the unit. [That happened after reopening SQLite](../04-bench/exp17-computation/review.md#1-binary-search-inside-a-machine).
+
+Here is the additional code I would write. `withIndex` returns an immutable list with one cell replaced.
+
+```gamma
+event { Take { units: Nat } }
+states { Ready(List<Nat>) }
+
+machine Bins(initial: List<Nat>) {
+  init() => enter Ready(sort(initial))
+
+  state Ready(xs) {
+    invariant sorted(xs)
+
+    on Take(e) => {
+      let i = lowerBound(xs, e.units)
+      if i == xs.length {
+        stay Ready(xs)
+      } else {
+        let next = xs.withIndex(i, xs[i] - e.units)
+        stay Ready(sort(next))
+      }
+    }
+  }
+}
+```
+
+The private invariant belongs to `Ready`. The checker can use it to justify `lowerBound` only if every way into `Ready` establishes it, including `stay`, migration and recovery. Here `sort` must promise nondecreasing output and preservation of the multiset of capacities. A faithful reload can inherit the original proof. An imported snapshot needs validation or separate evidence. Delete the second sort and CI should point at the state being saved. Sorting on every debit is a simple control with a cost. The owner need only ask which quantities moved. A different implementation could maintain an index instead.
 
 ## 2. Warehouse
 
@@ -181,37 +214,54 @@ contract Warehouse {
     view.available + view.fulfilled
       + held(view.first) + held(view.second) == initial
 
+  on init {
+    ensures after.available == initial && after.fulfilled == 0
+    ensures after.first == Ticket { order: 0, units: 0, status: "Empty" }
+    ensures after.second == after.first && after.result == "Ready"
+  }
+
+  on input(e) {
+    let old = current(before, e.desk)
+    let matchingHold = old.status == "Held" && e.order == old.order
+    let shipped = e is Fulfil && matchingHold
+
+    ensures after.fulfilled == before.fulfilled + (if shipped { old.units } else { 0 })
+    ensures e.desk == 1 => after.second == before.second
+    ensures e.desk == 2 => after.first == before.first
+
+    ensures current(after, e.desk) == match e {
+      Reserve(r) =>
+        if r.order > old.order && old.status != "Held" {
+          let status = if r.units <= before.available { "Held" } else { "Short" }
+          Ticket { order: r.order, units: r.units, status: status }
+        } else { old }
+      Cancel(_) => if matchingHold { old with { status: "Cancelled" } } else { old }
+      Fulfil(_) => if matchingHold { old with { status: "Fulfilled" } } else { old }
+    }
+  }
+
   on Reserve(e) {
     let old = current(before, e.desk)
-    let next = current(after, e.desk)
-
-    ensures e.order > old.order && old.status != "Held" &&
-            e.units <= before.available
-         => next == Ticket { order: e.order, units: e.units, status: "Held" }
-
-    ensures e.order > old.order && old.status != "Held" &&
-            e.units > before.available
-         => next == Ticket { order: e.order, units: e.units, status: "Short" }
-
-    ensures e.order > old.order && old.status == "Held"
-         => after.result == "Busy" && next == old
+    ensures e.order > old.order && old.status == "Held" => after.result == "Busy"
   }
 
   on Cancel(e) {
-    ensures e.order != current(before, e.desk).order
-         => after.first == before.first && after.second == before.second &&
-            after.result == "Unknown"
+    ensures e.order != current(before, e.desk).order => after.result == "Unknown"
   }
 }
 ```
 
-`view` means the current committed public projection. `before` and `after` are that projection on either side of the named event. Inside a claim `=>` means implication. All matching claims apply together. The owner can put the equation alone in the first version. The answer and identity claims add guarantees that no equation about units can imply.
+`view` means the current committed public projection. In this warehouse each event commits separately, so `before` and `after` are that projection on either side of the event. `on input(e)` covers each Reserve, Cancel and Fulfil, including an event that changes nothing. `on init` sees the first public record. Inside a claim `=>` means implication. All matching rules apply together. Changing a field the contract never mentions is allowed if the other claims still hold.
 
 **What CI supplies.** Establish total equals initial on creation. Suppose it holds for any admitted snapshot. Examine each event, including every unchanged outcome. For a successful cancellation the held ticket's quantity moves from the sum of holds to available, so the final total stays the same. Since the quantities are nonnegative and initial fits, this also gives a bound for the checked addition. The compiler still needs a separate proof for any temporary expression, such as adding one before subtracting it. Each event leaves a state satisfying the same equation. By induction all finite prefixes do. The warehouse may remain open indefinitely.
 
-**What the equation misses.** The wrong refund and replacing the running shipment total both failed conservation in the [retrospective trial](../04-bench/exp17-computation/README.md#back-to-the-two-desks). The exact-fit refusal, forgotten refusal and stale cancellation needed ticket conditions. The original proof still accepted Busy becoming Short. The new Busy claim above is deliberately stronger. A similar extension requires a decision by the owner about which answers matter. These few claims leave other behaviours unspecified, including the precise reply to every duplicate.
+**Why add movement?** [One edit](../04-bench/exp17-computation/review.md#2-a-shipment-that-restocks-the-shelf) returned a shipped item to available stock. Both versions said Fulfilled and met the original proposal, including the equation and Busy rule. The second desk could reserve the same unit again. The movement rule catches this even if the answer string stays correct. The two equalities about the other desk protect an unrelated customer.
 
-The [reusable induction](../04-bench/exp17-computation/step.dfy.in) ran on two one-state machines. The direct public-view contract above is a design choice. The experiment took five lines of external Dafny to define warehouse quantity and another 24 for three ticket rules. The equation in Gamma is the proposed way to remove the ceremony of invoking that proof.
+**Why name every ticket transition?** A [false cancellation](../04-bench/exp17-computation/strength.md#can-we-fix-stock-without-specifying-every-answer) kept the old count and the old hold together. Movement and conservation still passed. The `match` above states what replaces the addressed ticket, including when it stays unchanged. A newer order at a busy desk and cancellation of an unknown order both leave the tickets untouched. The separate reply rules still require Busy and Unknown.
+
+**What remains a choice?** The [Dafny experiment](../04-bench/exp17-computation/strength.md#can-we-fix-stock-without-specifying-every-answer) proved that the same starting inventory and the same requests determine both counts and both tickets after every step. This holds even when the last reply differs. The proof deliberately allows Conflict to become Duplicate. A caller who relies on that distinction needs another rule or an independent expectation. If the reply changes the customer's next request, the two input histories can diverge. The independent data rules took 41 lines of Dafny before naming which fields to compare or checking replies. Specifying the complete answer took 52 for 65 lines of corresponding Gamma logic. These counts exclude proof code.
+
+The earlier [reusable induction](../04-bench/exp17-computation/step.dfy.in) proved conservation on two one-state machines. The direct public-view contract here is a design choice. The underlying proofs still use an experimental translation and hand-written Dafny.
 
 ## 3. Payout
 
@@ -282,7 +332,7 @@ machine Payout(order: Order) keyed by (order.caller, order.request)
     enter Checking(jobs)
   }
 
-  state Checking(jobs) after 30s => CheckExpired {
+  state Checking(jobs) expires after 30s => CheckExpired {
     defer Approve
 
     on jobs.Passed(proof) => enter WaitingApproval(proof)
@@ -312,7 +362,7 @@ machine Payout(order: Order) keyed by (order.caller, order.request)
       }
   }
 
-  state WaitingApproval(checks) after 24h => ApprovalExpired {
+  state WaitingApproval(checks) expires after 24h => ApprovalExpired {
     on Cancel => enter Cancelled
     on ApprovalExpired => enter Rejected("approval expired")
 
@@ -390,7 +440,9 @@ view Payout -> Outcome {
 
 The proposed group is a way to reuse a machine. Both Group and Drain are linear. The evidence of success can be retained across retries. Its expansion must be available for inspection. For each of budget and compliance it keeps a live handle or a recorded pass. A failing reply closes its own job. A timeout or uncertain outcome produces Failed with that job still outstanding. A fail-fast transition transfers all unclosed handles into draining. A cancellation reply for the wrong job closes nothing. The group consumes each live handle exactly once. If these transitions cannot be exposed to the verifier, keep the [explicit handlers](../04-bench/exp2-payout/payout.gamma).
 
-`stay` preserves an existing deadline. `enter` starts the new state's timer. The proposed scheduler processes deferred approvals in admission order at the join before accepting a newer event. It checks expiry before consuming an approval, including at equality. The first valid approval opens the payment and records its first command in the same decision. A cancellation processed earlier wins. Once payment opens, cancellation cannot promise that money did not move. Give competing external inputs a per-instance admission order. The join drains earlier deferred approvals within the same atomic decision. An already committed cancellation takes precedence. Bound the deferred queue at admission and expose a full queue to the caller. Adding a scheduling opportunity at the join changes the answer.
+There are two timing rules here. `after 5s` makes a retry eligible. Service can be late. The proposed `expires after` makes a deadline take precedence at the next decision, even if the timer worker is late. At or past the deadline the dispatcher runs expiry first, then rechecks the incoming input against the resulting state. This applies to the 30-second check join and to the 24-hour approval wait. `enter` fixes the deadline. `stay`, including an invalid approval, leaves it alone. This explicit difference matters because [an ordinary timer can lose to a late approval](../journal/2026-12-19-the-clock-and-the-pump.md).
+
+Give competing inputs a durable order per request. At the join, replay earlier deferred approvals in that order before admitting a newer event. The join and replays publish together. The first valid approval opens the payment and records its first command. A cancellation accepted before that wins. Once payment opens, a cancellation is too late. Bound the queue at admission and expose a full queue to the caller. A second scheduling point inside the join could change the answer.
 
 A late timer can fire well beyond the five-second wait. That is why there is a second cutoff check. `now` denotes the sampled decision time. CI must also establish the representable range of `now + 6d` and other deadlines or require explicit handling of time overflow. An unconstrained clock leaves that check open.
 
@@ -447,12 +499,34 @@ contract Payout {
 }
 ```
 
-This is proposed owner notation. The history bindings are evaluated at each relevant step, per instance. Receipt and lookup facts include their correlated request and key. The notation elides those fields when the correlation is unique. `on send` quantifies over each committed outbox command, including commands on the first transition. `firstSent` includes the current commitment, so retries must preserve the first command's **whole payment**, including the original cutoff. A separate equality pins the first cutoff. The retry rule restricts the history to the interval after the immediately preceding payment request and before the new one. A lookup from two attempts ago cannot justify another attempt. `sent` counts distinct committed requests per instance, regardless of delivery retries. `received` ranges over accepted, correlated results of this instance. `uncertainPayment` abbreviates “there has been a payment timeout or uncertain crash”. `terminal` means the instance reached a terminal state. `forall r where` binds the payload of a matching public variant.
+The history bindings are evaluated at each relevant step, per instance. A transaction may run several decisions. Check the relevant input and proposed commands at each one. Publish their history in order only on commit. Rollback publishes none of them. A public state invariant observes the committed result. A private condition needed by a replay must hold before that replay, even if the intermediate state is invisible to a caller.
+
+Receipt and lookup facts include their correlated request and key. The notation elides those fields when the correlation is unique. `on send` quantifies over each committed outbox command, including commands on the first transition. `firstSent` includes the current commitment, so retries must preserve the first command's **whole payment**, including the original cutoff. A separate equality pins the first cutoff. The retry rule restricts the history to the interval after the immediately preceding payment request and before the new one. A lookup from two attempts ago cannot justify another attempt.
+
+`sent` counts distinct committed requests per instance, regardless of delivery retries. `received` ranges over accepted, correlated results of this instance. `uncertainPayment` abbreviates “there has been a payment timeout or uncertain crash”. `terminal` means the instance reached a terminal state. `forall r where` binds the payload of a matching public variant.
 
 For a useful review I would also require the rules at the service boundary. The examples below distinguish a runtime gate from proof-only annotations. A failed gate blocks the action and reports the failure. A failed gate on an already committed payment cannot silently abandon the pending obligation.
 
 ```gamma
 boundary Payout {
+  on submit(q) {
+    eventually (wasAdmitted(q) && outcome(q) is Paid) under HealthySubmission(q)
+  }
+
+  on requestCancel(q) {
+    ensures acceptedCancel(q) == cancellable(q)
+  }
+
+  on acceptedCancel(q) {
+    eventually outcome(q) is Cancelled under WorkerProgress, CheckDrainProgress
+  }
+
+  on report(q, revision, answer) {
+    ensures wasAdmitted(q) && answer == viewAt(q, revision)
+  }
+
+  invariant calls: issued(Bank.pay) <= 5
+
   enforce on issue Bank.pay(p) {
     require p == committed.argument
     require p.order == admitted.order
@@ -466,23 +540,39 @@ boundary Payout {
       entry.order == order && entry.key == Bank.key(order)
     invariant forall r where view == Paid(r) =>
       exists entry in postings where entry.receipt == r
+    invariant forall r where outcome(order) == Paid(r) =>
+      exists entry in postings where entry.receipt == r
   }
 }
 ```
 
+The boundary can observe a submission **before a machine exists**. `q` denotes the caller's original order, including its scoped identifier. `wasAdmitted(q)` records admission of that very order. `outcome(q)` is the status available to the caller for that order. It starts absent. The promise requires a result available for retrieval even if the caller has disconnected. The ledger audit checks the receipt.
+
+For an authenticated cancellation at its place in the durable input order, `cancellable` means that the order is live, the check or approval window is still open, and no earlier failure, expiry, cancellation or payment opening has won. Reconstruct this from the ordered evidence. `acceptedCancel` records the business decision for that particular input. Checking both directions prevents a program from meeting the progress rule by refusing all cancellations. A transport acknowledgement alone establishes neither admission nor cancellation.
+
+`report` observes a status actually returned to the caller. Admission errors are a separate response. `viewAt` reads the committed revision used to produce the answer, including the request identity. It checks agreement at that revision. It gives no freshness guarantee. In [a two-caller control](../04-bench/exp17-computation/review.md#who-got-the-receipt), swapping only the receipts presented to callers left every database entry unchanged.
+
+`HealthySubmission(q)` fixes an eligible fresh order, available capacity, one timely valid approval and no cancellation. It gives workers prompt opportunities to act and fixes external service times well within the stated deadlines. If the code stalls, the schedule still counts. Checks pass if requested. The bank would settle and return the matching receipt on a timely request. Include every permitted placement of the approval relative to the two replies. Eligibility and validity come from the caller's requirements. Assuming the application admitted the order, handled the approval or asked the bank would remove precisely the runs in question.
+
+`issued` counts actual mutating adapter calls per scoped request, including retries inside the transport. The adapter must reserve the right to issue at most once per durable command and expose every call. A crash can spend that right without issuing. A network copy is a separate event. Without such evidence the call bound remains open even with a proof of the command bound.
+
 `committed` refers to the durable command being issued and `admitted` to a separately retained original order. The first send time uses the same decision clock as the calculation of the cutoff. Expiry before issuance records Expired for the corresponding attempt. Corrupt data must quarantine the work for recovery and prevent issuance. A rejection is observable. CI should test the error paths as well as the green one.
 
-`audit` evaluates independent provider evidence at a consistent observation point. It needs complete records for that request through that point. An unavailable or lagging feed leaves the result open. It establishes facts about the observed history. It cannot rule out a future late copy.
+`audit` evaluates independent provider evidence at a consistent observation point. It needs complete records through that point. Account for every entry in the audited scope before grouping by request. A debit under the wrong key must not disappear from the audit. An unavailable or lagging feed, or a missing link between operation and entry, leaves the result open. It establishes facts about the observed history. It cannot rule out a future late copy.
 
 **Five committed requests is a different claim from one actual debit.** To argue for uniqueness, the bank must atomically bind key to intent, reject expired copies at acceptance, and deduplicate for at least the agreed retention window. The proposed six-day cutoff assumes a bank retaining keys for at least seven days, compatible clocks or a safety margin and no outside reuse. Paid and Found must refer to this operation. Fatal on the first attempt must rule out a posting by any copy of that attempt. Fatal on a retry says nothing about an earlier uncertain request. Without those commitments, keep the ledger claim conditional and reconciliation explicit.
 
 `WorkerProgress` requires eventual recovery, advancing time, service of pending work, replies or timeout, and ability to commit a required handoff. `CheckDrainProgress` requires eventual final cancellation evidence under repeated requests. Neither requires a human to approve. Progress permits expiry or review. The three witnesses ask for actual paths, including one that reaches the fifth request. A witness of success cannot establish that every eligible approval will be paid.
 
-The [owner policy](../04-bench/exp2-payout/payout.policy) already asks about intervening lookups and honoring receipts. Here the retry rule covers every repeated request. The receipt rule compares the actual receipt. A full replacement would still need the remaining witnesses, a checked protocol implementation and live upgrade verification.
+The [earlier caller contract](payout-contract.md) already required healthy success. I dropped it from the first sketch. In [six concrete schedules](../04-bench/exp17-computation/review.md#3-payout-can-succeed-and-still-lose-an-approval), replacing `defer` with `ignore` kept a successful witness and lost four payments. The [observer experiment](../04-bench/exp17-computation/review.md#what-the-observer-can-see) starts after creation and tests just those schedules. The stronger, submission-level claim above remains open.
+
+Keep the rest of the caller requirements in force, including the first eligible approval, no later posting or live job after a definitive negative, and no further automatic payment after handoff. A replacement still owes these checks, the [existing policy's witnesses](../04-bench/exp2-payout/payout.policy), verified subprotocols and live upgrades. A guarantee that assumes an honest final negative must say who can rule out every delayed copy.
 
 ## What CI owes the reader
 
 For both a loop and a machine, the checker asks whether entry establishes the invariant and whether a legal step from a state satisfying it preserves it. For a loop the checker also proves that stopping implies the promised result and that continuing decreases the measure. For a machine, it checks the public response to each event, even an event that leaves the state unchanged. A machine only owes progress when the owner asks for it.
+
+The owner's claim can be true without being strong enough to use as the induction hypothesis. Imagine entering RetryWait with five requests already committed. The public bound still holds. An on-time retry would break it. [The actual argument](verification-core/payout.md#4-prove-the-bound-by-induction) also proves that the saved count equals the number committed and that RetryWait is entered with at most four. A checker can try to infer those facts. It must prove them, ask the programmer for help or leave the result open.
 
 I would give each claim a result with its scope. Below is an illustrative report layout, **not output from the proposed language**.
 
@@ -491,9 +581,24 @@ I would give each claim a result with its scope. Below is an illustrative report
 | `lowerBound` returns the first legal index | Deductive proof on every sorted input of representable length, plus evidence that public entry checks or preserves sortedness | An unchecked caller, a missing termination argument or a collection operation with unknown semantics |
 | Stock equals the original batch | Initial and preservation proofs over exact event semantics, followed by induction | An unmodelled handler, a migration that can violate the equation or a store that can admit arbitrary state |
 | A busy desk answers Busy | A before/after property of the public answer plus a separately written SQLite expectation | A projection that hides or rewrites the answer |
-| Payout issues at most five committed commands | A bound on the number of matching outbox insertions in the decision graph and a replay reaching five | Counting only a mutable application field |
+| Payout commits at most five payment commands | A bound on the number of matching outbox insertions in the decision graph and a replay reaching five | Counting only a mutable application field |
+| Every eligible order is paid under the healthy profile | Observe offers independently, justify the validation branch and check all schedules in scope | A test that starts only when the program chooses to open the payment |
 | Payout reaches a terminal outcome | Temporal check with explicit schedules, bounds, failure choices and progress assumptions | A fair retry cycle, a missing branch of the drain protocol, or an unjustified assumption |
 | One bank posting | Independent ledger observations for a named period. A universal claim also needs a provider model and a demonstrated connection to the provider. | Only local command data, a partial audit, or delayed copies that can outlive deduplication |
+
+### Could the answer still change?
+
+For a deterministic decision, let `C(x,y)` mean the independent contract permits answer `y` for input and prior state `x`. Ask for two permitted answers that disagree on a field the caller cares about.
+
+```text
+eligible(x) and C(x,y) and C(x,z) and observed(y) != observed(z)
+```
+
+Use a reachable input first. Leave the implementation's assignments out of `C`. An example is a question for the owner, since the difference might be intentional. Two permitted replies do not establish that either will be produced. Failure to find a difference on a sample establishes very little. Even a proof of uniqueness needs separate evidence that legal inputs exist and have an answer. If the customer cares about a later decision, compare histories. For a bank-supplied receipt ask if the answer agrees with that bank's response. Different receipts on different runs are legitimate.
+
+For the [paired warehouse proof](../04-bench/exp17-computation/strength.md#can-we-fix-stock-without-specifying-every-answer), the two prior records can already differ in their replies. The stronger question asks whether two steps starting with equal inventory and the same request can end with different inventory. Ruling that out means that a difference in replies cannot change the next stock decision on those same inputs.
+
+I would make this an optional review aid. The [warehouse trial](../04-bench/exp17-computation/strength.md#a-unique-answer-can-still-be-wrong) also changed code and contract together. Both conformance and uniqueness passed. A pre-existing test disagreed. Show changes to the rules, the projection, the eligible inputs, assumptions and any helpers they depend on, even if the text of the contract is unchanged. Keep independent expectations and comparison with the previous release.
 
 ### Where TLA+ fits
 
@@ -515,6 +620,8 @@ There is deliberately **no** guard `attempts < 5` on this action. The code tests
 
 Some local calculations can be represented by their verified contracts. A summary that permits more results than the code may invent a trace. Reproduce it against the executable before calling it a bug. A summary that drops possible behaviours can hide a bug. Keep the claim open without a justification of coverage. Progress additionally needs a justification that abstraction preserves the relevant infinite behaviours and fairness. A bounded TLC run has precisely the scope of its model.
 
+In [the validator control](../04-bench/exp17-computation/review.md#identical-model-opposite-answer), changing a helper made epoch 1 invalid. The exported TLA+ and configuration stayed identical. Both branches were always possible in the model. A result restricted to one branch must name the caller inputs, the checked guard, the imported definitions and the source branch it uses. Changing those dependencies reopens the result. An unexplained numerical branch index is insufficient.
+
 I'd keep arithmetic and implication solving behind the compiler. Dafny is a useful experimental backend here. Lean can independently check mathematical lemmas or evidence about an exported graph. Neither a generated proof nor a second solver establishes by itself that the runtime executed the same decisions.
 
 ## What changed
@@ -528,4 +635,4 @@ I'd keep arithmetic and implication solving behind the compiler. Dafny is a usef
 
 The mathematical idea is ordinary induction. Its value here is how little of the argument the application author might have to write. The two-machine result supports generating conservation arguments for that family. It gives no general method for discovering desired outcomes. The warehouse rules were written after seeing the faults. The new direct source syntax, the stronger approval and payment interfaces, the typed connection between execution and proofs, and the proposed CI report remain designs.
 
-**My decision would be to keep the machine model.** Replace the parts of local computation that make iteration expensive or prevent a caller from relying on a proved result. Keep the existing comparison, replay and temporal checks. If computing the next decision and proving it safe still require two independent definitions of the language, rebuild that shared layer before adding more surface features.
+**Keep the machine model and the existing release checks. Defer a rewrite.** The [decision brief](computation.md#which-part-earned-its-place) explains why. The next test is whether the compiler can connect a checked local function to the next durable decision without asking the author to write that decision twice.

@@ -1,0 +1,7 @@
+# What one call owes the next
+
+The first version of [the design](../03-designs/writing-gamma.md) gave binary search a precondition and the warehouse a stock equation. I thought the shared idea was induction. The better test is what a caller can safely do with yesterday's result. A search can trust the stored order if someone established it when saving the bins. A customer can trust a shipment count if the rule singles out the movement that changes it.
+
+I also left a stronger [Payout requirement](../03-designs/payout-contract.md) out of the first sketch. An eligible customer with a valid approval ought to get paid under prompt service. A successful example and eventual termination leave room to drop that customer's request. Restoring the requirement moved the start of the observation out to submission. A similar issue arises at the end. Two callers can receive [each other's receipts](../04-bench/exp17-computation/review.md#who-got-the-receipt) while the ledger remains correct.
+
+I would keep the standalone language and existing release checks. The [decision test](../03-designs/computation.md#decision-test-for-a-rebuild) now asks whether the compiler can connect the proof of a function to a real durable caller without another implementation. All the evidence so far comes from existing Gamma, experiments and independent checks. We still have to demonstrate that this makes a change easier for a person to review.

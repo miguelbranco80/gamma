@@ -56,8 +56,32 @@ Ordinary functions are harder. The proof of sorting and search used structural a
 - **Lean** remains useful for reusable mathematical results and independent checking of exported evidence. This trial did not establish equivalence between generated code and any proof model.
 - **Independent execution** still checks observable answers, adapters, recovery and cost. Replaying a witness in SQLite makes a failure inspectable. A clean replay cannot establish correctness for all inputs.
 
+## Which part earned its place?
+
+The [follow-up review](../04-bench/exp17-computation/review.md) tested what the [first sketch](https://github.com/miguelbranco80/gamma/blob/83d161bb/03-designs/writing-gamma.md) missed. I would keep one language with two kinds of step. Only a durable commit publishes a change to the machine. The proof that a helper can run safely may depend on what the preceding commit saved.
+
+| Candidate | What it bought in these tests | Where it ran out |
+| --- | --- | --- |
+| Current automatic checks, release comparison and replay | The comparison exposed the restocked shipment, the ignored approval and the changed validator. | It could not compare the two recursive bin states. A first release has no reference version. |
+| A proof of each function by itself | Correct search on sorted input. Correct quantities after one debit. | The next debit could start with an unsorted list. The caller must preserve what the callee needs. |
+| Full independent specification of every public result | A unique answer for every input in the warehouse model. | [52 lines for 65 lines of logic](../04-bench/exp17-computation/strength.md). A mistaken joint edit still verified. |
+| Agreement on selected fields | [Any two allowed histories](../04-bench/exp17-computation/strength.md#can-we-fix-stock-without-specifying-every-answer) agree on both stock counts and both tickets for the same initial inventory and requests. | Different replies can influence the next request. The description of inventory alone still took 41 lines. |
+| A temporal model of the machine | TLC distinguished an ignored offer from a handled rejection when the observer supplied the inputs. | [Identical exported models](../04-bench/exp17-computation/review.md#identical-model-opposite-answer) could represent opposite answers on one concrete input. |
+
+Here is the kind of explanation I would want to read in review. This example is proposed wording for the faulty bin program.
+
+> The next search needs sorted bins. After taking 2 from [1, 2], this change saves [1, 0]. Ask for 1 next and the search misses it. Both quantities were accounted for.
+
+The smallest useful addition would connect the existing checks. Give each fact a precise place where the program establishes it and where another check uses it. For example, a proved sort establishes ordering, a saved-state invariant carries it, and the next call can rely on it. For Payout a checked validator result could narrow a model branch for the corresponding inputs. Until then, keep both alternatives and show the uncertainty. An owner can ask whether a caller would see a different answer under the same rules. Keep that separate from proving the code follows the rules.
+
+Owning the source is useful if the compiler can do that bookkeeping while preserving the actual scheduling and failure behaviour. All the new experiments used the existing language, external checks or both. They establish neither a need for new syntax nor a reduction in human review time. The extra work a programmer would have to do is the main unresolved question.
+
 ## Decision test for a rebuild
 
-Try one vertical change before replacing the implementation. Have a real handler invoke an indexed search over immutable input. Require the execution path and proof path to agree on bounds, ordering, errors and the chosen occurrence. Check the caller that constructs the input and an external caller with a malformed one. Require stack-safe iteration and count the copies. Reject a changed duplicate policy and a nondecreasing iteration. Keep the warehouse, Payout and Writer regressions unchanged.
+Use [the two consecutive bin requests](writing-gamma.md#who-keeps-the-list-sorted) as a test of integration. The earlier trial already ran a real handler with a recursive search. The remaining question is whether the compiler can derive the obligations of that caller from the code it executes. The [current decision tree](../compiler/src/decision.rs) shares control flow and borrows checked expressions. Start there.
+
+1. Let the author state the search result, the order of saved bins and the movement of quantities. Generate call, initialization and preservation checks from the program. If the author must also write the surrounding induction or a second handler, the proposed convenience has failed on its first example.
+2. Check a malformed external list, a changed duplicate policy, a nondecreasing iteration and omission of the final sort. Point at the first invalid commitment. Preserve the original failing two-request execution as an independent check. Require stack-safe iteration and count the copies.
+3. Check that a helper change invalidates the dependent proof or model restriction even when the machine source stays the same. Keep the warehouse, Payout and Writer regressions unchanged. Ask a new reader to identify the wrong outcome from each report before claiming a usability gain.
 
 If this fits the existing decision representation with a single account of calls and failure, evolve that representation. If execution and verification still need separate definitions of the same operation, replace that layer. The experiment offers no reason to discard explicit machines, adopt general dependent types, or implement a new theorem prover.
