@@ -1,6 +1,7 @@
 // Control only. Plan::walk in refine/scalar/induction.rs visits both exits
 // of every branch and all case arms. Never prune a route by its predicate,
 // by its projected values, or by the path taken on the sampled start.
+import { decisions } from "../core/graph.mjs";
 import { batchHandles } from "./batch-handles.mjs";
 import { batchOrigins } from "./batch-origins.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
@@ -32,15 +33,17 @@ function controls({machine:m,layout},plan) {
   need(plan.gaps.every(g=>/^(Either test result|Unknown match arm|Either borrow arm) at L\d+$/.test(g)),
     "Unknown source projection gap");
 
-  const unseen = new Set(plan.handlers);
+  const {nodes} = decisions(plan);
+  const unseen = new Set(nodes);
   function decision(from,event,line) {
-    const h = plan.handlers.find(h=>h.from===from && h.event===event);
-    requireThat(h && unseen.delete(h) && h.line===line && Array.isArray(h.routes) && h.routes.length,
+    const node = nodes.find(({h})=>h.from===from && h.event===event);
+    requireThat(node && unseen.delete(node) && node.h.line===line && node.edges.length,
       "Missing decision at L"+line);
+    const {h,edges} = node;
     // The scalar solver may have to admit both outcomes. This graph
     // already counts every exit, including both sides of such a test.
     const marker=h.openGuard===true?["openGuard"]:[];
-    keys(h,["from","event","line","domain","valid","shape","slots","vars","routes","sites","names","ambient",...marker],"Decision");
+    keys(h,["from","event","line","domain","valid","admission","shape","slots","vars","routes","sites","names","ambient",...marker],"Decision");
     // Arithmetic names label existing terms only. Do not interpret
     // their spelling as a condition, data source or queue operation.
     requireThat(h.names && typeof h.names==="object" && !Array.isArray(h.names) &&
@@ -49,8 +52,9 @@ function controls({machine:m,layout},plan) {
       "Malformed calculation names at L"+line);
     need(same(h.ambient,{clock:null,bind:null,cancel:null}),"Clock, bound attempt or cancellation at L"+line);
     let choice;
-    for (const r of h.routes) {
-      keys(r,["to","entered","line","when","updates","sends","localReplies"],"Commit");
+    for (const {r} of edges) {
+      const display = plan.replySchema.views.length ? ["views"] : [];
+      keys(r,["to","entered","line","when","updates","sends","localReplies","evaluations",...display],"Commit");
       requireThat(typeof r.to==="string" && Object.hasOwn(states,r.to) &&
         typeof r.entered==="boolean" && (r.entered || r.to===from),
         "Unknown entry or stay at L"+r.line);
@@ -67,7 +71,7 @@ function controls({machine:m,layout},plan) {
       need(!choice || same(choice,next),"Different control outcomes at L"+line);
       choice = next;
     }
-    return {line,routes:h.routes.length,...choice};
+    return {line,routes:edges.length,...choice};
   }
   const initial = decision(null,null,m.source.init), handlers = [];
   need(initial.entered && initial.sends>=2,"Expected an overlapping launch");
