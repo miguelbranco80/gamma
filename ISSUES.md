@@ -97,6 +97,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Duplicate reply proof in the source audit.** At [e6117d9a](04-bench/exp18-prototype/results.md#verification-run), requesting a second plan in the same directory collides with the local reply certificate already written by the first. The complete translation audit stopped at `EEXIST`. Keep exclusive file creation and the independent mutations.
+- [ ] **Human review remains unmeasured.** The [three agent builds](04-bench/exp18-prototype/independent/README.md) supply zero human readings. The [matched trial](04-bench/exp18-prototype/readers/README.md) requires six people, correct explanations and time spent maintaining the checks for both tools.
+
 - [ ] **Local loop boundaries.** [Search](04-bench/exp18-prototype/search.gamma) runs in an isolated pure module. The current checker rejects importing a loop into a machine. Carrying list invariants through internal calls and restarts remains open. Entry snapshots and sortedness validation cost linear time.
 
 - [ ] **Commit scope.** [Commit checks](compiler/README.md#commit-checks) cover fresh state and handled caller events with one destination. They read individual saved fields. They cannot yet establish the same promise on an imported checkpoint, a transformed public view, or a call that is deferred or ignored before reaching the handler. Keep these claims separate from externally observed outcomes.

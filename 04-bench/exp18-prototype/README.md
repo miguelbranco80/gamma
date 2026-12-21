@@ -1,6 +1,6 @@
 # Gamma prototype acceptance
 
-These are executable controls for the [frozen criteria](../../03-designs/prototype-criteria.md). Development results are separate from the final evaluation. The programs do not need handwritten TLA+, Lean or Dafny.
+[One frozen evaluation](results.md) records the failed source audit and the absence of human measurements. These are the executable controls for the [criteria](../../03-designs/prototype-criteria.md). The programs do not need handwritten TLA+, Lean or Dafny.
 
 From the repository root use Node 24, npm, Rust with Cargo and Z3 on `PATH`. Install the workspace once with `npm ci`. Build and run with the following commands.
 
