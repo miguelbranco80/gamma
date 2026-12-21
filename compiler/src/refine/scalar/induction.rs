@@ -188,7 +188,6 @@ fn name(e: &Expr) -> Option<String> {
 enum Projection {
     Standard,
     Witnesses,
-    Receipts,
 }
 
 impl Projection {
@@ -205,7 +204,6 @@ struct Plan<'a> {
     q: Query,
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
-    paths: usize,
     commits: usize,
     public_reads: Vec<(String, Env)>,
     sites: Vec<String>,
@@ -233,7 +231,6 @@ impl<'a> Plan<'a> {
             q,
             rows: vec![],
             gaps: Default::default(),
-            paths: 0,
             commits: 0,
             public_reads: vec![],
             sites: vec![],
@@ -395,8 +392,8 @@ impl Plan<'_> {
             _ => {
                 // A fresh result per append keeps the scalar projection
                 // unconstrained. A separate comparison links it to the
-                // source words. Witness and receipt queries use their
-                // own treatment of text shared across executions.
+                // source words. Witness queries track text
+                // along a particular execution.
                 let append = self.projection.keeps_appends()
                     && self.text.is_none()
                     && matches!(expr, Expr::BinOp { op, .. } if op == "+");
@@ -559,58 +556,39 @@ impl Plan<'_> {
                 self.evaluate_target(&r, target, payload, *timer);
                 record(&mut r, self.sites.len());
                 let path = format!(r#","evaluations":{:?}"#, r.evaluations);
-                let choices = self.receipt_variants(&r, target, payload)
-                    .unwrap_or_else(|| vec![(and(&r.tests), *payload, String::new())]);
-                // Several receipt variants can represent one syntactic commit.
                 let commit = self.commits;
                 self.commits += 1;
-                self.paths += choices.len();
-                ensure(self.paths <= 1024, "Too many source paths")?;
-                let parts = choices.len();
-                for (i, (when, payload, variant)) in choices.into_iter().enumerate() {
-                    let partition = if parts > 1 {
-                        format!(r#","partition":[{i},{parts}]"#)
-                    } else { String::new() };
-                    // Only the receipt query links joins across different
-                    // executions. Restrict this to the terminal expression.
-                    let receipt = target.is_terminal && matches!(self.projection, Projection::Receipts);
-                    if receipt {
-                        self.text = Some(text::Text::default());
+                ensure(self.commits <= 1024, "Too many source paths")?;
+                let mut updates = match payload {
+                    TransitionPayload::Unit => Env::new(),
+                    TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
+                    TransitionPayload::Fields(fields) => {
+                        let mut result = Env::new();
+                        self.fields("saved", &mut result, &r.env, fields);
+                        result
                     }
-                    let mut updates = match payload {
-                        TransitionPayload::Unit => Env::new(),
-                        TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
-                        TransitionPayload::Fields(fields) => {
-                            let mut result = Env::new();
-                            self.fields("saved", &mut result, &r.env, fields);
-                            result
-                        }
-                    };
-                    if receipt {
-                        self.text = None;
-                    }
-                    if let (Some(names), TransitionPayload::Expr(value)) =
-                        (self.results.get(&target.tag), payload)
-                    {
-                        updates.extend(self.returned_bits(names, &r.env, value, 0));
-                    }
-                    if matches!(self.projection, Projection::Standard) && !self.p.views.is_empty() {
-                        self.public_reads.push((target.tag.clone(), updates.clone()));
-                    }
-                    let answers = if r.local_answers.is_empty() {
-                        String::new()
-                    } else {
-                        format!(r#","localAnswers":[{}]"#, r.local_answers.join(","))
-                    };
-                    routes.push(format!(
-                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{variant}{path}}}"#,
-                        string(&target.tag),
-                        string(&when),
-                        terms(&updates),
-                        r.sends.join(","),
-                        strings(&r.local_replies)
-                    ));
+                };
+                if let (Some(names), TransitionPayload::Expr(value)) =
+                    (self.results.get(&target.tag), payload)
+                {
+                    updates.extend(self.returned_bits(names, &r.env, value, 0));
                 }
+                if matches!(self.projection, Projection::Standard) && !self.p.views.is_empty() {
+                    self.public_reads.push((target.tag.clone(), updates.clone()));
+                }
+                let answers = if r.local_answers.is_empty() {
+                    String::new()
+                } else {
+                    format!(r#","localAnswers":[{}]"#, r.local_answers.join(","))
+                };
+                routes.push(format!(
+                    r#"{{"commit":{commit},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{path}}}"#,
+                    string(&target.tag),
+                    string(&and(&r.tests)),
+                    terms(&updates),
+                    r.sends.join(","),
+                    strings(&r.local_replies)
+                ));
             }
             Exit::Branch { cond, yes, no } => {
                 self.evaluate_condition(&r, cond);
@@ -709,12 +687,7 @@ impl Plan<'_> {
         self.sites.clear();
         self.names.clear();
         let (mut valid, numbers) = self.validated(&inputs, &env);
-        let input_numbers = if caller
-            && !numbers.is_empty()
-            && matches!(
-                self.projection,
-                Projection::Standard | Projection::Witnesses
-            ) {
+        let input_numbers = if caller && !numbers.is_empty() {
             format!(r#""inputNumbers":{},"#, string(&and(&numbers)))
         } else {
             String::new()
@@ -753,10 +726,6 @@ pub(crate) fn witness_plan(
     results: &BTreeMap<String, Vec<String>>,
 ) -> Check<String> {
     build(module, label, results, Projection::Witnesses)
-}
-
-pub(crate) fn receipt_plan(module: &Module, label: &str) -> Check<String> {
-    build(module, label, &BTreeMap::new(), Projection::Receipts)
 }
 
 fn build(
@@ -881,10 +850,8 @@ fn build(
         ),
         if matches!(projection, Projection::Standard) {
             view_expressions::read(p) + &view_reads::read(p)
-        } else if matches!(projection, Projection::Witnesses) {
-            reply_schema::witness_guards(p)
         } else {
-            String::new()
+            reply_schema::witness_guards(p)
         },
         crate::decision::guards::references(p, true),
         crate::decision::guards::assignments(p),

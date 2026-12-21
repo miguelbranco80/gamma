@@ -27,7 +27,7 @@ test("a stripped transfer preserves the saved approval and the fresh receipt aft
   const inputs = [{init:{id:"transfer-27",gross:300},atMs:0},
     {atMs:0,event:{kind:"Bank.approve::Approved",attemptId:1,claimGen:1,payload:"permit-92"}}];
   const seeds = {groups:new Map([[0,[inputs]]]),gaps:[]};
-  const plan = inductionPlan(bin,file,p.info.digest,{receipts:true});
+  const plan = inductionPlan(bin,file,p.info.digest,{});
   for (const loss of ["TimedOut","UncertainCrash"]) {
     const r = await receiptPaths(bin,file,p.info.digest,seeds,undefined,dir,loss);
     assert.equal(r.status,"sampled",r.error);
@@ -52,13 +52,24 @@ test("a stripped transfer preserves the saved approval and the fresh receipt aft
     delete route(partial,q.loss).updates["saved.proof"];
     assert.equal(checkEquation(p,partial,q).status,"open");
     for (const damage of [
-      r=>delete r.variant, r=>r.variant.tag="Unknown", r=>delete r.updates["saved.receipt"],
-      r=>delete r.variant.shape["saved.proof"], r=>r.variant.shape["saved.proof"]="Int",
+      r=>delete r.updates["saved.#is_Paid"], r=>r.updates["saved.#is_Unknown"]="true",
+      r=>delete r.updates["saved.#as_Paid.receipt"],
+      (_,s)=>delete s.slots["saved.#as_Paid.proof"], (_,s)=>s.slots["saved.#as_Paid.proof"]="Int",
+      (_,s)=>delete s.slots["saved.#is_Cancelled"],
       r=>r.sends.push({}), r=>r.localReplies.push("true")
     ]) {
       const bad = structuredClone(plan);
-      damage(route(bad,q.recovered));
+      damage(route(bad,q.recovered),bad.states.find(s=>s.tag==="Returned"));
       assert.throws(()=>checkEquation(p,bad,q),/fully represented|Incomplete/);
+    }
+    // Even identical malformed replies cannot prove agreement.
+    for (const flag of ["true","(= 1 2)"]) {
+      const bad=structuredClone(plan);
+      for (const event of [q.direct,q.recovered]) {
+        const values=route(bad,event).updates;
+        values["saved.#is_Paid"]=values["saved.#is_Cancelled"]=flag;
+      }
+      assert.notEqual(checkEquation(p,bad,q).status,"proved");
     }
   }
 });
@@ -174,14 +185,14 @@ test("an expression choosing a terminal constructor must preserve every guarded 
   assert.equal(opaque.agreement.rows[0].status,"unsupported");
 });
 
-test("matching assembled room details need every join in both scalar and receipt projections",async t=>{
+test("matching assembled room details need every join in the same plan with and without public reads",async t=>{
   const dir = scratch(t), file = join(dir,"rooms.gamma");
   writeFileSync(file,stripped("04-bench/exp6-first-use/rooms/main.gamma"));
   const p = await enforcedProgram(bin,file);
   const init = {operation:JSON.stringify(["scope","test-42"]),room:"Séance β",slot:"15:00",customer:"Pat"};
   const inputs = [{init,atMs:0},{atMs:0,event:{kind:"Calendar.check::Known",attemptId:1,claimGen:1}}];
   const seeds = {groups:new Map([[0,[inputs]]]),gaps:[]};
-  const plan = inductionPlan(bin,file,p.info.digest,{receipts:true});
+  const plan = inductionPlan(bin,file,p.info.digest,{views:true});
   const prior = inductionPlan(bin,file,p.info.digest);
   for (const loss of ["TimedOut","UncertainCrash"]) {
     const r = await receiptPaths(bin,file,p.info.digest,seeds,undefined,dir,loss);

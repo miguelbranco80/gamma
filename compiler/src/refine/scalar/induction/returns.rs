@@ -2,53 +2,10 @@
 //! asks whether a successful commit can select this particular constructor.
 //! No saved input is constrained by these terms. A missing bit cannot
 //! establish an exclusion, even if another path always chooses one arm.
-use super::{primitives, shape, string, variants, Env, Kind, Plan, Projection};
-use crate::ast::{Expr, StateVariantDecl, TransitionPayload, VariantPayload};
+use super::{Env, Kind, Plan};
+use crate::ast::Expr;
 
 impl Plan<'_> {
-    // Only receipt comparisons unwrap a terminal constructor. Keep both
-    // sides of a conditional. If any guard or constructor is unknown, the
-    // whole result stays opaque, including previously collected leaves.
-    pub(super) fn receipt_variants<'a>(
-        &mut self,
-        route: &super::Route,
-        target: &StateVariantDecl,
-        value: &'a TransitionPayload,
-    ) -> Option<Vec<(String, &'a TransitionPayload, String)>> {
-        let VariantPayload::Single(ty) = &target.payload else { return None };
-        if !matches!(self.projection, Projection::Receipts) || !target.is_terminal || !ty.args.is_empty() {
-            return None;
-        }
-        let TransitionPayload::Expr(expr) = value else { return None };
-        let arms = variants::named(self.p, &ty.name)?;
-        let mut pending = vec![(expr.as_ref(), super::and(&route.tests), 0)];
-        let mut choices = Vec::new();
-        while let Some((e, when, depth)) = pending.pop() {
-            if depth >= 24 || choices.len() >= 256 {
-                return None;
-            }
-            match e {
-                Expr::Variant { tag, payload, .. } => {
-                    let arm = arms.iter().find(|a| a.tag == *tag)?;
-                    let fields = shape(self.p, "saved", &arm.payload);
-                    let label = format!(
-                        r#","variant":{{"tag":{},"shape":{{{}}}}}"#,
-                        string(tag),
-                        primitives(self.p, &fields)
-                    );
-                    choices.push((when, payload, label));
-                }
-                Expr::If { cond, then_expr, else_expr, .. } => {
-                    let bit = self.scalar(&route.env, cond).filter(|v| v.kind == Kind::Boolean)?.term;
-                    pending.push((else_expr, format!("(and {when} (not {bit}))"), depth + 1));
-                    pending.push((then_expr, format!("(and {when} {bit})"), depth + 1));
-                }
-                _ => return None,
-            }
-        }
-        Some(choices)
-    }
-
     pub(super) fn returned_bits(
         &mut self,
         names: &[String],

@@ -22,6 +22,39 @@ function slot(p,plan,from,event,index) {
   return copy(h,index);
 }
 
+// The same post-state slots used for induction also describe a returned
+// sum. Read each active payload against its runtime declaration. Exactly
+// one tag must hold. Its absence or ambiguity is a failure of the proof.
+function terminal(p,states,side) {
+  const {machine,layout}=p;
+  const invalid=[];
+  side.routes=side.routes.flatMap(r=>{
+    const state=states.get(r.to);
+    const ty=layout.states[machine.version][r.to];
+    const variants=typeof ty==="string" && layout.types[ty];
+    if (variants?.[0]!=="variants") return [r];
+    const tags=Object.keys(variants[1]).sort();
+    const markers=fields=>Object.keys(fields).filter(k=>k.startsWith("saved.#is_")).sort();
+    const keys=tags.map(tag=>"saved.#is_"+tag);
+    requireThat(tags.length && same(keys,markers(state.slots)) && same(keys,markers(r.updates)) &&
+      keys.every(k=>state.slots[k]==="Bool" && typeof r.updates[k]==="string"),"Incomplete terminal tags");
+    const active=keys.map(k=>r.updates[k]);
+    const total="(+ "+active.map(v=>"(ite "+v+" 1 0)").join(" ")+")";
+    invalid.push(and([r.when,"(distinct "+total+" 1)"]));
+    return tags.flatMap((tag,i)=>{
+      if (active[i]==="false") return [];
+      const prefix="saved.#as_"+tag;
+      const payload=fields=>Object.fromEntries(Object.entries(fields)
+        .filter(([k])=>k===prefix || k.startsWith(prefix+"."))
+        .map(([k,v])=>["saved"+k.slice(prefix.length),v]));
+      return [{...r,variant:{tag,shape:payload(state.slots)},updates:payload(r.updates),
+        when:and([r.when,active[i]])}];
+    });
+  });
+  requireThat(side.routes.length,"Incomplete terminal alternatives");
+  return invalid;
+}
+
 function branch(p,states,r) {
   const state = states.get(r.to);
   requireThat(r.entered && !r.localReplies.length && complete(p,state,r,r.variant),
@@ -53,8 +86,9 @@ export function receiptEquation(p,plan,q) {
     reads:r.sends.filter(s=>s.kind==="read" && s.operation===read).map(s=>rename(s.when,b.index)),
   }));
   requireThat(edges.some(e=>e.reads.length),"No lookup on this path");
-  requireThat(a.routes.length*c.routes.length*edges.length<=receiptBounds.routes,"Too many receipt branches");
   const states = new Map(plan.states.map(s=>[s.tag,s]));
+  const invalid = [...terminal(p,states,a),...terminal(p,states,c)];
+  requireThat(a.routes.length*c.routes.length*edges.length<=receiptBounds.routes,"Too many receipt branches");
   const fields = new Map([...a.routes,...c.routes].map(r=>[r,branch(p,states,r)]));
   const common = and([a.domain,b.domain,c.domain,link(a.vars,b.vars,k=>start(k)||saved(k)),
     link(a.vars,c.vars,k=>start(k)||input(k)),or(edges.map(e=>e.transfer))]);
@@ -69,7 +103,7 @@ export function receiptEquation(p,plan,q) {
   const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan,3,receiptBounds.bytes);
   const issued = or(edges.map(e=>and([e.transfer,or(e.reads)])));
   const possible = and([common,issued,...[a,c].map(d=>or(d.routes.map(r=>r.when)))]);
-  return { header,a,b,c,common,possible,different:and([common,or(comparisons)]) };
+  return { header,a,b,c,common,possible,different:and([common,or([...invalid,...comparisons])]) };
 }
 
 export function question(sample,loss) {
@@ -122,7 +156,7 @@ export function agreement(p,plan,samples,out) {
 
 export function receiptAgreement(compiler,file,p,samples,out) {
   try {
-    const plan = inductionPlan(compiler,file,p.info.digest,{receipts:true});
+    const plan = inductionPlan(compiler,file,p.info.digest);
     return agreement(p,plan,samples,out);
   } catch (e) { return { rows:[],error:e.message.slice(0,240) }; }
 }

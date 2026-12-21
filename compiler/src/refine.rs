@@ -12,7 +12,7 @@ mod scalar;
 pub(crate) use normalize::projected::plan as projected_plan;
 pub(crate) use scalar::induction::launch::{inputs as input_plan, plan as launch_plan};
 pub(crate) use scalar::induction::{
-    plan as induction_plan, receipt_plan, witness_plan,
+    plan as induction_plan, witness_plan,
 };
 pub(crate) use scalar::validators::query as validator_query;
 pub(crate) use scalar::guards::{inventory as guard_inventory, query as guard_query};

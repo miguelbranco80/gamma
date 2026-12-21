@@ -78,19 +78,25 @@ test("each lowered branch, borrow arm, handler and send must still be represente
     assert.deepEqual(initial(inductionPlan(bin,file,undefined,mode)).sends.map(c=>c.operation),["Rack.put","Rack.put"]);
 });
 
-test("several receipt alternatives can account for one source commit, each exactly once",t=>{
-  const file=fixture(t), original=raw(file,"__receipt-plan");
+test("conditional receipts use one commit with guarded tags and fields",t=>{
+  const file=fixture(t), original=raw(file);
   const parts=p=>event(p,"Ok").routes;
-  assert.deepEqual(parts(original).map(r=>r.partition),[[0,2],[1,2]]);
-  for (const edit of [r=>r.shift(),r=>r.pop(),r=>r.reverse(),r=>r.push(r[1]),r=>delete r[1].variant]) {
+  assert.equal(parts(original).length,1);
+  assert.deepEqual(Object.keys(parts(original)[0].updates).sort(),
+    ["saved.#as_Chosen","saved.#is_Chosen","saved.#is_Missing"]);
+  for (const edit of [r=>r.shift(),r=>r.push(r[0]),r=>r[0].partition=[0,1],r=>r[0].variant={tag:"Chosen"}]) {
     const changed=structuredClone(original);
     edit(parts(changed));
-    assert.throws(()=>checkDecisions(changed,true),CoverageError);
+    assert.throws(()=>checkDecisions(changed),CoverageError);
   }
-  assert.throws(()=>checkDecisions(original),CoverageError);
-  checkDecisions(original,true);
-  assert.deepEqual(parts(original).map(r=>r.variant.tag),["Missing","Chosen"]);
-  assert.deepEqual(parts(inductionPlan(bin,file,undefined,{receipts:true})),parts(original));
+  checkDecisions(original);
+  const plan=inductionPlan(bin,file);
+  assert.deepEqual(parts(plan),parts(original));
+  for (const key of Object.keys(parts(plan)[0].updates)) {
+    const changed=structuredClone(plan);
+    delete parts(changed)[0].updates[key];
+    assert.throws(()=>checkEffects(changed),CoverageError);
+  }
 });
 
 test("every entry must arm its declared timer, and a stay must leave it alone",t=>{
@@ -121,7 +127,7 @@ test("every entry must arm its declared timer, and a stay must leave it alone",t
 
 test("a checked projection cannot silently lose a queued operation or change a field",t=>{
   const file=fixture(t);
-  for (const options of [{},{events:true},{receipts:true}]) {
+  for (const options of [{},{events:true},{views:true}]) {
     const plan=inductionPlan(bin,file,undefined,options);
     checkEffects(structuredClone(plan));
     for (const edit of [

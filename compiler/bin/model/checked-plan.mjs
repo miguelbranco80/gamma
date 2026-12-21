@@ -7,9 +7,9 @@ import { hash, requireThat } from "./load.mjs";
 
 // Structural inventory is available even if a solver needed for a
 // correspondence check is missing. Only the second stage enables proofs.
-export function prepareSource(plan,digest,receipts=false) {
+export function prepareSource(plan,digest) {
   plan.digest = hash(plan.source);
-  checkDecisions(plan,receipts);
+  checkDecisions(plan);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   return plan;
 }

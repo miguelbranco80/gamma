@@ -17,9 +17,8 @@ import { count, handled, invoke, solver, proposeRelations,
 export { prepareSource, checkSource, proposeRelations, candidates as relationCandidates, thresholds as countThresholds };
 
 export function inductionPlan(compiler, file, digest, options = {}) {
-  const {exchange,views,receipts,events}=options;
-  requireThat(!receipts || !(exchange || views || events),"Receipt hints require terminal alternatives");
-  const cmd = receipts ? "__receipt-plan" : exchange ? "__exchange-plan" : "__induction-plan";
+  const {exchange}=options;
+  const cmd = exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
   return checkedInductionPlan(plan,digest,options);
@@ -27,10 +26,10 @@ export function inductionPlan(compiler, file, digest, options = {}) {
 
 // A public verification can pass the checked snapshot directly. Rebuilding
 // the root file after TLC could otherwise mix two different programs.
-export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,checkViews=false,
+export function checkedInductionPlan(plan,digest,{ events=false,views=false,checkViews=false,
     keepGuardSource=false,keepAssignmentSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
-  prepareSource(plan,digest,receipts);
-  return checkSource(plan,{receipts,events,views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut});
+  prepareSource(plan,digest);
+  return checkSource(plan,{events,views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut});
 }
 
 // Report composition only. Source and runtime evidence share the graph,

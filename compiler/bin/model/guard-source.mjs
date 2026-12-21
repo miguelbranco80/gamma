@@ -75,9 +75,8 @@ function compare(plan,out) {
     const name=key(source.state,source),h=remaining.get(name);
     if (!h) throw new CoverageError("Missing or repeated branch at L"+source.line);
     remaining.delete(name);
-    // Receipt alternatives partition a single source exit. Deliberate
-    // overapproximations may admit both arms. Leave those checks open.
-    if (h.openGuard || h.routes.some(r=>r.variant)) continue;
+    // A deliberate overapproximation can admit both arms.
+    if (h.openGuard) continue;
     const row=guardQuery(reference,sorts,h,source);
     if (row) rows.push(row);
   }
