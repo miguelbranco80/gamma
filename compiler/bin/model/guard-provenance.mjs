@@ -1,7 +1,7 @@
 // Which narrowed guards must still accept every command the previous
 // program could have issued? An equation must hold at *all* sends on
 // that route. An omitted equation leaves the field unconstrained.
-import { spawnSync } from "node:child_process";
+import { invoke, z3 as runZ3 } from "../core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -12,13 +12,6 @@ import { model } from "./solver-values.mjs";
 const wire = name=>name.split(".").slice(1).map(wireKey).join(".");
 const primitive = t=>t==="String" ? "string" : t==="Bool" ? "boolean" :
   ["Int","Nat","Duration","Instant","AttemptId"].includes(t) ? "number" : undefined;
-
-function invoke(cmd,args,input) {
-  const p = spawnSync(cmd,args,{ input, encoding:"utf8", timeout:input ? 3000 : 15000, maxBuffer:16<<20 });
-  if (p.error) throw p.error;
-  requireThat(p.status===0 && !p.stderr.trim(),p.stderr.trim() || cmd+" failed");
-  return p.stdout.trim();
-}
 
 // Evaluate in the guard query's namespace, never by equating literal
 // indices or argument positions across two different compiler queries.
@@ -111,7 +104,7 @@ function check(plan,target,dir,index,deadline) {
       row.file="issued-"+(index+1)+".smt2";
       writeFileSync(join(dir,row.file),script,{flag:"wx"});
     }
-    const answers=invoke("z3",["-in","-smt2","-T:2"],script).split(/\r?\n/);
+    const answers=runZ3(script,["-in","-smt2","-T:2"],3000).split(/\r?\n/);
     const questions=assigned ? ["initial","invariant","previous","lost"] : ["previous","lost"];
     requireThat(answers.length===questions.length && answers.every(x=>x==="sat"||x==="unsat"),"Incomplete solver result");
     row.answers=Object.fromEntries(questions.map((name,i)=>[name,answers[i]]));
@@ -124,7 +117,7 @@ function check(plan,target,dir,index,deadline) {
       // must pass both generated protocols and a real old history check.
       if (performance.now()<deadline) try {
         const ids=query.variables.map(v=>v.id).join(" ");
-        const r=invoke("z3",["-in","-smt2","-T:2"],script+"(get-value ("+ids+"))\n").replaceAll("\r","");
+        const r=runZ3(script+"(get-value ("+ids+"))\n",["-in","-smt2","-T:2"],3000).replaceAll("\r","");
         const prefix=answers.join("\n")+"\n";
         requireThat(r.startsWith(prefix),"Inconsistent proposal query");
         row.proposal=model({...query,strings},r.slice(prefix.length));
@@ -140,19 +133,19 @@ function check(plan,target,dir,index,deadline) {
 }
 
 export function priorReplyPlan(compiler,files) {
-  return JSON.parse(invoke(compiler,["__prior-reply-plan",...files]));
+  return JSON.parse(invoke(compiler, ["__prior-reply-plan",...files], undefined, 15000));
 }
 
 export function calculationPlan(compiler,file) {
-  return JSON.parse(invoke(compiler,["__calculation-plan",file]));
+  return JSON.parse(invoke(compiler, ["__calculation-plan",file], undefined, 15000));
 }
 
 export function requestPlan(compiler,file) {
-  return JSON.parse(invoke(compiler,["__request-plan",file]));
+  return JSON.parse(invoke(compiler, ["__request-plan",file], undefined, 15000));
 }
 
 export function guardPlan(compiler,files) {
-  return JSON.parse(invoke(compiler,["__guard-plan",...files]));
+  return JSON.parse(invoke(compiler, ["__guard-plan",...files], undefined, 15000));
 }
 
 export function guardProvenance(compiler,files,admission,out) {
@@ -172,7 +165,7 @@ export function guardProvenance(compiler,files,admission,out) {
     requireThat(same(raw.checks.map(key),admission.checks.map(key)),"Inconsistent admission targets");
     const dir=out && join(out,"guard-provenance");
     if (dir) mkdirSync(dir);
-    report.solver=invoke("z3",["--version"]);
+    report.solver=runZ3("",["--version"],15000);
     const deadline=performance.now()+8000;
     for (const [i,row] of admission.checks.entries()) if (row.status==="loss")
       report.checks.push(check(plan,raw.checks[i],dir,i,deadline));

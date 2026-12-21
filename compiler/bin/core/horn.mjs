@@ -1,7 +1,7 @@
 // Speculative invariant discovery. No Horn answer is a proof, a concrete
 // trace or a reason to restrict the decision graph. The ordinary edge
 // checker must certify every returned predicate on the original model.
-import { spawnSync } from "node:child_process";
+import { z3 } from "./solver.mjs";
 import { and } from "../model/induction-logic.mjs";
 import { requireThat } from "../model/load.mjs";
 import { fields, sort } from "./graph.mjs";
@@ -137,11 +137,8 @@ export function pathClauses(model,path,options) {
 }
 
 export function suggest(script) {
-  const r = spawnSync("z3",["-in","-smt2","-model"],{encoding:"utf8",timeout:3000,maxBuffer:2<<20,input:script});
-  if (r.error) throw r.error;
-  const text = r.stdout.trim();
-  if (!r.status && !r.stderr.trim() && /^(?:unsat|unknown)$/.test(text)) return {answer:text};
-  requireThat(!r.status && !r.stderr.trim() && text.startsWith("sat\n"),
-    (r.stderr || text || "Horn search failed").slice(0,240));
+  const text=z3(script,["-in","-smt2","-model"],3000,undefined,2<<20);
+  if (/^(?:unsat|unknown)$/.test(text)) return {answer:text};
+  requireThat(text.startsWith("sat\n"),(text || "Horn search failed").slice(0,240));
   return {answer:"sat",interpretation:text.slice(4).trim()};
 }

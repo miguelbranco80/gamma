@@ -1,6 +1,6 @@
 // An independent admission check. A satisfying model is an exchange that
 // passed a generated guard. Only a separate history can show a saved call.
-import { spawnSync } from "node:child_process";
+import { invoke, z3 as runZ3 } from "../core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
@@ -8,13 +8,6 @@ import { hash, requireThat, same } from "./load.mjs";
 import { model, wire } from "./solver-values.mjs";
 import { program } from "./upgrade-store.mjs";
 import { joinedWitness } from "./guard-joins.mjs";
-
-function invoke(command, args, input, timeout = 15000) {
-  const r = spawnSync(command, args, { input, timeout, encoding: "utf8", maxBuffer: 16 << 20 });
-  if (r.error) throw r.error;
-  requireThat(r.status === 0 && !r.stderr.trim(), r.stderr.trim() || command + " failed");
-  return r.stdout.trim();
-}
 
 // Reconstruct the exact set of retained guarded routes a second time
 // from the generated protocols. Always include the request for a reply.
@@ -178,7 +171,7 @@ export async function guardEvidence(compiler, files, { out, digests } = {}) {
   };
   try {
     requireThat(files.length === 2, "Expected two Gamma sources");
-    const plan = JSON.parse(invoke(compiler, ["__guard-plan", ...files]));
+    const plan = JSON.parse(invoke(compiler, ["__guard-plan", ...files], undefined, 15000));
     const pair = await Promise.all(files.map(async file => program(compiler, file, await program(compiler, file))));
     report.digests = pair.map(p => p.info.digest);
     requireThat(same(report.digests, [hash(plan.before), hash(plan.after)]) && (!digests || same(report.digests, digests)) &&
@@ -190,8 +183,8 @@ export async function guardEvidence(compiler, files, { out, digests } = {}) {
     const deadline = performance.now() + 12000;
     const solve = script => {
       requireThat(performance.now() < deadline, "Guard solver budget exhausted");
-      report.solver ??= invoke("z3", ["--version"], undefined, 3000);
-      return invoke("z3", ["-in", "-smt2", "-T:2"], script, 3000);
+      report.solver ??= runZ3("",["--version"],3000);
+      return runZ3(script,["-in","-smt2","-T:2"],3000);
     };
     report.checks = plan.checks.map((check, i) => prove(check, pair, i, dir, solve));
     const has = status => report.checks.some(r => r.status === status);

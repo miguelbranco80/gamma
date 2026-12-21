@@ -99,3 +99,17 @@ machine Trial(n: E) {
   assert.equal(site.label,"End");
   assert.ok(site.reason);
 });
+
+test("a plausible proof prefix from a failed process never counts",async()=>{
+  const { invoke, answers } = await import("../../compiler/bin/core/solver.mjs");
+  const child = end => invoke(process.execPath,["-e",
+    'require("node:fs").writeSync(1,"unsat\\n");'+end]);
+  assert.equal(child("process.exit(0)"),"unsat");
+  assert.throws(()=>child("process.exit(9)"),/failed/);
+  assert.throws(()=>child('process.kill(process.pid,"SIGTERM")'),/interrupted|failed/);
+  assert.throws(()=>child('console.error("first error")'),/first error/);
+  for (const text of ["unsat","unsat\ntimeout","unsat\nunsat\nsat","unsat\nerror"])
+    assert.throws(()=>answers(text,2));
+  assert.deepEqual(answers("sat\ntimeout",2,{partial:true}),["sat"]);
+  assert.deepEqual(answers("unknown\nunsat",2),["unknown","unsat"]);
+});

@@ -1,6 +1,6 @@
 // Compare a checked common program, discharge scalar cut points, and insist
 // on a second, concrete execution before reporting an observable difference.
-import { spawnSync } from "node:child_process";
+import { invoke, z3 as runZ3 } from "./core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,13 +29,6 @@ const report = {
   ],
 };
 let out;
-
-function invoke(command, args, input) {
-  const result = spawnSync(command, args, { input, encoding: "utf8", timeout: 10000, maxBuffer: 16 * 1024 * 1024 });
-  if (result.error) throw result.error;
-  requireThat(result.status === 0 && !result.stderr.trim(), result.stderr.trim() || "Unexpected " + command + " failure");
-  return result.stdout.trim();
-}
 
 async function load(file, expected, includeRules) {
   const runtime = new URL("./model/compare-runtime.mjs", import.meta.url).href;
@@ -117,10 +110,10 @@ function solve(query, index) {
     writeFileSync(join(out, item.file), query.smt, { flag: "wx" });
   }
   if (!report.solver) {
-    report.solver = invoke("z3", ["--version"]);
+    report.solver = runZ3("",["--version"],10000);
     report.limits.push("Scalar proofs trust Z3 and the compiler's translation to integer and Boolean formulas.");
   }
-  const z3 = script => invoke("z3", ["-in", "-smt2", "-T:6"], script);
+  const z3 = script => runZ3(script,["-in","-smt2","-T:6"],10000);
   const response = z3(query.smt);
   // First check non-vacuity. Ask whether the order could change the
   // first error, or a replaced computation can fail or disagree.
@@ -273,7 +266,7 @@ try {
     report.limits.unshift("Owner rules are excluded. The deployed programs may accept different requests or replies.");
   }
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
-  const plan = JSON.parse(invoke(compiler, ["__refine-plan", ...positionals]));
+  const plan = JSON.parse(invoke(compiler, ["__refine-plan", ...positionals], undefined, 10000));
   const pair = await Promise.all([
     load(positionals[0], plan.before, includeRules), load(positionals[1], plan.after, includeRules),
   ]);

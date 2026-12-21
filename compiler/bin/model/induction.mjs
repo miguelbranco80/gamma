@@ -1,3 +1,4 @@
+import { z3 as solve } from "../core/solver.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
 import { requireThat } from "./load.mjs";
 import { inductRelations } from "../core/proof.mjs";
@@ -43,7 +44,6 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
   if (stats.prerequisites?.skippedImplications) gaps.push("Skipped " + stats.prerequisites.skippedImplications + " Boolean implications at the search limit");
   const all = [...states.values()];
   if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };
-  const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
   const evaluation = evaluationReport(plan,model,out,proof.digest);
   stats.evaluationChecks = evaluation.checks;
   if (evaluationsOnly) return { status: "proved", digest: plan.digest, proof, evaluation, gaps, states:all,
@@ -110,7 +110,6 @@ export function recheckRequestLimits(compiler, file, digest, changes, out) {
   if (!retry.length) return;
   try {
     const plan = inductionPlan(compiler,file,digest);
-    const solve = script => invoke("z3",["-in","-smt2","-T:8"],script);
     return { digest, requested:retry.length,
       ...requestLimits(plan,solver({ checks:0 }),solve,out,inductRelations,retry) };
   } catch (error) {

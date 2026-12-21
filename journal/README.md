@@ -1062,3 +1062,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 990. [One number for each word](2026-12-21-one-number-for-each-word.md) Retire the separate decision plan for public reads.
 991. [A view cannot spend a decision budget](2026-12-21-a-view-cannot-spend-a-decision-budget.md) Preserve the original proof bytes and input candidates when attaching a display.
 992. [A result is a saved value on one exit](2026-12-21-one-exit-one-result.md) Removed a second interpretation of conditional replies.
+993. [A printed answer can outlive the solver](2026-12-21-interrupted-solver.md) Require a clean process exit before consuming evidence.

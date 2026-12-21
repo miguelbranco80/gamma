@@ -1,7 +1,7 @@
 // An additive check for unresolved E0417s. The question is one scalar's
 // admission at a time, irrespective of which values reach a deployment.
 // Keep this separate from whole-program equivalence and migration proofs.
-import { spawnSync } from "node:child_process";
+import { invoke, z3 as runZ3 } from "../core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
@@ -13,13 +13,6 @@ const sets = {
   lost: ["(and oldAccepts (not newAccepts))", true, false],
   added: ["(and (not oldAccepts) newAccepts)", false, true],
 };
-
-function invoke(command, args, input, timeout = 15000) {
-  const r = spawnSync(command, args, { input, timeout, encoding: "utf8", maxBuffer: 16 << 20 });
-  if (r.error) throw r.error;
-  requireThat(r.status === 0 && !r.stderr.trim(), r.stderr.trim() || command + " failed");
-  return r.stdout.trim();
-}
 
 function admission(check) {
   try { check(); }
@@ -108,7 +101,7 @@ export async function validatorEvidence(compiler, files, evidence, out) {
   try {
     requireThat(c.status === "unverified" && c.diagnostics.every(d => d.code === "E0417") &&
       same(files, [c.previous, c.candidate]), "Expected an isolated validator comparison");
-    const plan = JSON.parse(invoke(compiler, ["__validator-plan", ...files]));
+    const plan = JSON.parse(invoke(compiler, ["__validator-plan", ...files], undefined, 15000));
     const diagnoses = c.diagnostics.map(({ code, line, message }) => ({ code, line, message }));
     requireThat(same(plan.versions, c.versions) && same(plan.diagnostics, diagnoses) &&
       plan.roots.length === diagnoses.length && plan.roots.every((r, i) => r.line === diagnoses[i].line),
@@ -123,8 +116,8 @@ export async function validatorEvidence(compiler, files, evidence, out) {
     const deadline = performance.now() + 10000;
     const solve = script => {
       requireThat(performance.now() < deadline, "Validator solver budget exhausted");
-      report.solver ??= invoke("z3", ["--version"], undefined, 3000);
-      return invoke("z3", ["-in", "-smt2", "-T:2"], script, 3000);
+      report.solver ??= runZ3("",["--version"],3000);
+      return runZ3(script,["-in","-smt2","-T:2"],3000);
     };
     report.checks = plan.checks.map((check, i) => prove(check, programs, i, dir, solve));
     if (report.checks.some(r => r.status === "disagreement")) report.status = "disagreement";

@@ -1,13 +1,14 @@
 // Passive counters for conservative source claims. Spurious deliveries
 // and failed decisions may widen this projection. Its entry and updates
 // come from the same graph as the runtime product.
+import { z3 } from "./solver.mjs";
 import { bind, decisions } from "./graph.mjs";
 import { inductRelations, relationCertificate } from "./proof.mjs";
 import { hash, requireThat, same } from "../model/load.mjs";
 import { and, numeric, invariant, tagSlot } from "../model/induction-logic.mjs";
 import { thresholds as numericThresholds } from "../model/numeric-thresholds.mjs";
 import { prerequisites } from "../model/prerequisites.mjs";
-import { caps, count, handled, saved, invoke,
+import { caps, count, handled, saved,
   relationCandidates as candidates, countThresholds as thresholds } from "../model/relations.mjs";
 
 const answer = event => event?.includes("::") ? event.split("::")[0] : null;
@@ -69,7 +70,7 @@ function prepare(plan, conditions) {
     states.set(tag, { tag, excluded: true, facts });
   }
   requireThat(states.size === plan.states.length && !states.has(null), "Ambiguous state schema");
-  const hints = numericThresholds(plan,numbers,script => invoke("z3",["-in","-smt2","-T:2"],script));
+  const hints = numericThresholds(plan,numbers,script => z3(script,["-in","-smt2","-T:2"]));
   const incoming = Map.groupBy(edges,s => s.r.to);
   for (const { tag, shape } of plan.states) {
     if (!operations.length && !Object.values(shape).some(numeric)) continue;

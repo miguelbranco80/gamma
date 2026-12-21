@@ -1296,7 +1296,7 @@ The [checker](bin/core/archive.mjs) rebuilds in a temporary directory using the 
 
 - `reproduced` means the evidence check succeeded. An original failed requirement still exits nonzero.
 - `mismatch` fails the check. Look at the file or report field it names. A different tool version, search result or valid counterexample can require a fresh archive.
-- `incomplete` means the fresh run failed before the gate. A saved success cannot replace a missing solver.
+- `incomplete` means the fresh run failed before the gate. A saved success cannot replace a missing solver. The [shared solver runner](bin/core/solver.mjs) requires a clean exit even if all expected answers appeared before an interruption.
 
 This is strict reproducibility under the recorded profile. It trusts the checker, projection and tools. The report digest identifies the supplied record. Reproduction alone cannot authenticate its publisher, prove that a particular binary was deployed or establish that the recipient performed an effect.
 

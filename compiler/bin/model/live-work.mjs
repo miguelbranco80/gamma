@@ -4,7 +4,7 @@
 // delivery of that class can remove the entire credit.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { z3, answers } from "../core/solver.mjs";
 import { cycleLines } from "./caller-cycles.mjs";
 import { timerExitLines } from "./timer-exits.mjs";
 import { callerWaitText } from "./caller-exits.mjs";
@@ -23,10 +23,8 @@ function solve(prefix, terms) {
   requireThat(terms.length <= 12000, "Too many live-work checks");
   const input = prefix + terms.map(x => "(push 1)\n(assert " + x + ")\n(check-sat)\n(pop 1)\n").join("");
   requireThat(input.length < (16 << 20), "Live-work query too large");
-  const p = spawnSync("z3",["-in","-smt2","-T:8"],{input, encoding:"utf8", timeout:11000});
-  const results = p.stdout?.trim().split(/\s+/);
-  requireThat(p.status === 0 && !p.stderr.trim() && results.length === terms.length &&
-    results.every(x => x === "sat" || x === "unsat"),"Live-work queries incomplete");
+  const results = answers(z3(input,undefined,11000,undefined,1<<20),terms.length);
+  requireThat(!results.includes("unknown"),"Live-work queries incomplete");
   return results.map(x => x === "sat");
 }
 

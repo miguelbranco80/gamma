@@ -3,7 +3,7 @@
 // necessary startup conditions to refine an otherwise rejected input.
 // A model is only a test input. An unsatisfiable query proves nothing
 // about paths beyond this search or the reachability of the goal.
-import { spawnSync } from "node:child_process";
+import { z3 } from "../core/solver.mjs";
 import { and } from "./induction-logic.mjs";
 import { model } from "./solver-values.mjs";
 import { hash, requireThat } from "./load.mjs";
@@ -121,11 +121,7 @@ export function query(path, plan, bounds) {
 
 export function solve(script, bounds, timeout = 7000) {
   requireThat(script.length <= bounds.bytes, "Source path query too large");
-  const r = spawnSync("z3", ["-in", "-smt2", "-T:5"], { input: script, encoding: "utf8",
-    timeout, maxBuffer: bounds.bytes });
-  if (r.error) throw r.error;
-  requireThat(r.status === 0 && !r.stderr.trim(), "Source path solver did not finish");
-  return r.stdout.trim().replaceAll("\r","");
+  return z3(script,["-in","-smt2","-T:5"],timeout,bounds.bytes).replaceAll("\r","");
 }
 
 export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, restrict) {

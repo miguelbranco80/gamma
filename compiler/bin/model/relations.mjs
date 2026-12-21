@@ -1,6 +1,6 @@
 // Candidate inference over a supplied transition relation. Neither the
 // state encoding nor the proof of the surviving conjunction lives here.
-import { spawnSync } from "node:child_process";
+import { invoke, z3, answers as readAnswers } from "../core/solver.mjs";
 import { requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
 
@@ -9,27 +9,14 @@ const count = name => "queued(" + name + ")";
 const handled = name => "handled(" + name + ")";
 const saved = name => name === "saved" || name.startsWith("saved.");
 
-function invoke(command, args, input) {
-  const r = spawnSync(command, args, { encoding: "utf8", timeout: 12000, maxBuffer: caps.bytes, input });
-  if (r.error) throw r.error;
-  requireThat(r.status === 0 && !r.stderr.trim(), r.stderr.trim() || command + " did not complete");
-  return r.stdout.trim();
-}
-
 function solver(counters) {
   return function check(prefix, questions, { candidates = false } = {}) {
     requireThat((counters.checks += questions.length) <= caps.checks, "Too many inductive checks");
     const body = prefix + questions.map(x => "(push 1)\n(assert " + x + ")\n(check-sat)\n(pop 1)\n").join("");
     requireThat(body.length < caps.bytes, "Inductive query too large");
-    const answers = invoke("z3", ["-in", "-smt2", "-T:8"], body).split(/\r?\n/);
-    // Candidate pruning only. Discard an unresolved guess, including
-    // unasked questions after a timeout. Certification still requires
-    // exact answers for the final conjunction over every incoming step.
-    const partial = candidates && answers.at(-1) === "timeout" && answers.length <= questions.length;
-    if (partial) answers.pop();
+    const answers = readAnswers(z3(body),questions.length,{partial:candidates});
     const decided = x => x === "sat" || x === "unsat";
-    requireThat((partial || answers.length === questions.length) && answers.some(decided) &&
-      answers.every(x => decided(x) || (candidates && x === "unknown")),
+    requireThat(answers.some(decided) && (candidates || answers.every(decided)),
       "Inductive solver returned an incomplete answer");
     return questions.map((_,i) => decided(answers[i]) ? answers[i] === "sat" : null);
   };

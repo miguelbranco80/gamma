@@ -1,7 +1,7 @@
 // Compare both directions of each conditional with an independent
 // translation of the source. Never let a projected premise hide a case.
 import {AsyncLocalStorage} from "node:async_hooks";
-import {spawnSync} from "node:child_process";
+import { z3 } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {CoverageError} from "./decision-coverage.mjs";
@@ -19,8 +19,8 @@ export function archiveSourceCheck(dir,kind,proof,script) {
   }
 }
 export function scalarAnswers(script) {
-  const r=spawnSync("z3",["-in","-smt2","-T:3"],{input:script,encoding:"utf8",timeout:5000,maxBuffer:1<<20});
-  if (!r.error && !r.status && !r.stderr.trim()) return r.stdout.trim();
+  try { return z3(script,["-in","-smt2","-T:3"],5000,undefined,1<<20); }
+  catch { return undefined; }
 }
 
 function mismatch(header,row) {
