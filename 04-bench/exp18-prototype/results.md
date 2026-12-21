@@ -1,6 +1,6 @@
 # One evaluation of Gamma v1
 
-**The candidate did not pass.** All 38 release requirements passed with rechecks. A separate source audit stopped before it could finish. There were no human reviews. The [frozen criteria](../../03-designs/prototype-criteria.md) require evidence on every item.
+**The candidate did not pass.** All 38 release requirements passed with rechecks. A separate source audit stopped before it could finish. There were no human reviews. The [frozen criteria](../../03-designs/prototype-criteria.md) require evidence on every item. See the [later driver repair](#after-the-decision) separately.
 
 [Baseline abd20a5f](https://github.com/miguelbranco80/gamma/tree/abd20a5f) · [Criteria 19d3b5fe](https://github.com/miguelbranco80/gamma/blob/19d3b5fe/03-designs/prototype-criteria.md) · [Candidate e6117d9a](https://github.com/miguelbranco80/gamma/tree/e6117d9a) · [Commands](README.md)
 
@@ -60,3 +60,7 @@ The [release reader](release.mjs) counted 38/38 named checks and exited 1 becaus
 The [matched review materials](readers/README.md) ran on both implementations for twelve edits and six balanced schedules. The decision threshold is 33/36 correct Gamma explanations plus either a 20% time saving including authoring and maintenance or four more correct answers than TypeScript. There are zero observations on each side. No percentages or time savings can be estimated.
 
 The candidate ran on arm64 macOS using Node 24.22.1, npm 11.19.1, Rust 1.93.1, Z3 4.16.0, Lean 4.22.0, OpenJDK 25.0.1 and TLC 2026.12.06.053005 (`ee917f6`). All five groups ran once, between 16:13 and 16:37 UTC, on a clean checkout at the same revision. The [test commands](README.md#release-regression) print fresh local evidence directories. Use the pinned revision to reproduce the original result.
+
+## After the decision
+
+The [scored run](https://github.com/miguelbranco80/gamma/blob/2ecc7a87/04-bench/exp18-prototype/results.md) is final. [A subsequent test driver fix](https://github.com/miguelbranco80/gamma/commit/4dc58712) reads the first certificate and checks a separate compiler output against it. [The standalone audit](../../journal/2026-12-21-one-copy-of-a-reply-proof.md) then rejected all 1,129 mutations across the same six programs. The compiler, runtime, original criteria, release list and transfer inputs stayed unchanged. The full evaluation was not repeated.

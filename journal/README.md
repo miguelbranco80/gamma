@@ -1068,3 +1068,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 996. [A guard belongs to one reply](2026-12-21-a-guard-belongs-to-one-reply.md) A retry example exposed a projection being used as the underlying program.
 997. [Freeze one Gamma candidate](2026-12-21-freeze-the-candidate.md) Pin the code and measurements before scoring.
 998. [What the frozen candidate showed](2026-12-21-what-the-frozen-candidate-showed.md) All 38 release requirements passed. A separate audit stopped and human results are missing.
+999. [One copy of a reply proof](2026-12-21-one-copy-of-a-reply-proof.md) After scoring, a driver repair restored all 1,129 independent mutations.
