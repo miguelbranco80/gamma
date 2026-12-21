@@ -40,3 +40,42 @@ There is a second cost. Generated helpers call [value validation](../../runtime/
 These are single observations with a host-dependent failure point. Computing the length alone snapshots each suffix, giving n(n+1)/2 nonempty cells. A getter on the original input would have missed subsequent copies. The direct library call and the internal recursive call both pay for protection from changing host values.
 
 The native Lean export refused the six public computations with E0810. The machine returned 9 for 81 in SQLite, while `verify --core --require calculations` left its arithmetic open. These are results for this fragment and this compiler revision.
+
+## What the proof covers
+
+Put Dafny 4.11.0 on PATH (tested with its bundled Z3 4.12.1). After the build above, run from the root
+
+```sh
+node 04-bench/exp17-computation/prove.mjs
+```
+
+The [driver](prove.mjs) runs Gamma's public checker on each source. A [small projector](project.rs) reuses the Rust parser to render the twelve function bodies, records and tagged values in Dafny. The [mathematics](contracts.dfy.in) comes from a person. It includes preconditions, postconditions, what gets smaller, views of a chain as a sequence or a sum, and two lemmas. A caller can use a function's contract without unfolding its body. The first transparent version also timed out in the caller of an intentionally broken square-root helper. Keeping bodies opaque to callers made that failure local.
+
+| Computation | Claim under the stated preconditions | What decreases |
+| --- | --- | --- |
+| Square root | For every Gamma natural n, r² ≤ n < (r+1)². The implementation uses division to avoid squaring large values. | Width of an interval bracketing the answer |
+| Lower bound | On ordered input of representable length, all earlier values are smaller than the key and all remaining values are at least the key | Interval width, chain suffix for indexing and counting |
+| Insertion sort | Output ordered with exactly the same multiplicities on any finite chain | Remaining chain for sort and insert |
+| Inventory | Starting total within range. Each operation preserves free + held + shipped and changes the specified fields. Undoing a successful reservation restores the exact book. | Remaining chain for the mathematical sum |
+
+The [separate Dafny control](loop.dfy) uses the very same partition predicate as the recursive search. A client proves that sorting satisfies the input conditions and both searches agree, including at duplicate keys. That loop is handwritten in Dafny. Gamma still has no corresponding loop in this trial.
+
+Locally Dafny reported **27 verified, zero errors** for the original and its clients. These are verification tasks, including well-formedness checks. Audit reported zero findings. The driver also checks the particular failed condition in each changed program and rejects timeouts.
+
+| Edit | Which obligation failed |
+| --- | --- |
+| Strict comparison in square root | Preserve the square bracket on the recursive call |
+| Move past equal keys | Preserve the left partition |
+| Collapse equal values | Preserve multiplicities |
+| Drop a refund | Conserve units |
+| Recur on the same interval | Strictly decrease the interval |
+| Add one then subtract one before a debit | Stay in range at the addition |
+| Advance the loop to mid instead of mid + 1 | Strictly decrease the loop interval |
+
+Two intentionally weakened specifications are tested in isolation on the corresponding faulty bodies. Keeping order and bidirectional membership while dropping both multiplicity clauses **verified the duplicate loss**. Removing the intermediate range requirement **verified the overflowing debit**. Each gave 23 verified and a clean audit. Both omit the separate clients, just as the corresponding failing mutations do. Audit cannot judge whether a claim expresses the intended behavior.
+
+## What remains trusted
+
+This is a bench translation for these files, outside the compiler. It models nonnegative division by a positive divisor, bounds the result of each addition and subtraction to the signed safe range, and bounds natural arguments and results to 0 through 2⁵³−1. Compare [runtime arithmetic](../../runtime/src/arithmetic.ts). The proof assumes finite mathematical values, ideal stack space and the correspondence of two different translations. It says nothing about elapsed time, SQLite or external events. The independent executable tests above still matter.
+
+A typed book can have the maximum free count and one held unit. The normal Gamma entry point accepts its shape and release raises an arithmetic error. The proof excludes this book. Gamma neither enforces the handwritten preconditions at public entry nor restricts helper access here. The inventory result covers anonymous holds in a stack. It does not establish ownership, or conservation across two independently committing stores.

@@ -1,0 +1,122 @@
+// Handwritten specifications, lemmas and model of numerical safety.
+const Max: int := 9007199254740991
+type G = x: int | 0 <= x <= Max witness 0
+
+function checked(x: int): int
+  requires -Max <= x <= Max
+{ x }
+
+lemma compare(x: int, d: int)
+  requires 0 <= x && d > 0
+  ensures d <= x/d <==> d*d <= x
+{
+  var q := x/d;
+  assert x == q*d + x%d;
+  if d <= q {
+    assert d*d <= q*d;
+  } else {
+    assert (q+1)*d <= d*d;
+  }
+}
+
+function quotient(x: int, d: int): (r: int)
+  requires 0 <= x <= Max && 0 < d <= Max
+  ensures d <= r <==> d*d <= x
+{ compare(x,d); x / d }
+
+function values(xs: Chain): seq<int>
+  decreases xs
+{ match xs case End => [] case More(c) => [c.item] + values(c.tail) }
+
+predicate ordered(s: seq<int>) {
+  forall i,j :: 0 <= i < j < |s| ==> s[i] <= s[j]
+}
+
+predicate split(s: seq<int>, k: int, lo: int, hi: int) {
+  0 <= lo <= hi <= |s| &&
+  (forall i :: 0 <= i < lo ==> s[i] < k) &&
+  (forall i :: hi <= i < |s| ==> s[i] >= k)
+}
+
+predicate tidy(xs: Chain)
+  decreases xs
+{
+  match xs
+  case End => true
+  case More(c) => tidy(c.tail) && (forall v :: v in values(c.tail) ==> c.item <= v)
+}
+
+lemma toOrder(xs: Chain)
+  requires tidy(xs)
+  ensures ordered(values(xs))
+  decreases xs
+{
+  match xs
+  case End =>
+  case More(c) =>
+    toOrder(c.tail);
+    var s := values(xs);
+    forall i,j | 0 <= i < j < |s|
+      ensures s[i] <= s[j]
+    {
+      assert s[j] == values(c.tail)[j-1];
+      if i > 0 { assert s[i] == values(c.tail)[i-1]; }
+      else { assert s[j] in values(c.tail); }
+    }
+}
+
+function heldUnits(xs: Chain): nat
+  decreases xs
+{ match xs case End => 0 case More(c) => c.item + heldUnits(c.tail) }
+
+function total(b: Book): nat { b.free + b.shipped + heldUnits(b.held) }
+
+// @narrow
+  requires lo < hi && lo * lo <= n < hi * hi
+  ensures r * r <= n < (r+1) * (r+1)
+  decreases hi - lo
+// @root
+  ensures r * r <= n < (r+1) * (r+1)
+// @size
+  requires |values(xs)| <= Max
+  ensures r == |values(xs)|
+  decreases xs
+// @atIndex
+  requires i < |values(xs)|
+  ensures r == values(xs)[i]
+  decreases xs
+// @findSlot
+  requires |values(xs)| <= Max && ordered(values(xs))
+  requires split(values(xs),key,lo,hi)
+  ensures split(values(xs),key,r,r)
+  decreases hi - lo
+// @lowerBound
+  requires |values(xs)| <= Max && ordered(values(xs))
+  ensures split(values(xs),key,r,r)
+// @push
+  ensures r == More(Cell(x,xs))
+  ensures values(r) == [x] + values(xs)
+  ensures heldUnits(r) == x + heldUnits(xs)
+// @insert
+  requires tidy(xs)
+  ensures tidy(r)
+  ensures forall v :: v in values(r) <==> (v == x || v in values(xs))
+  ensures multiset(values(r)) == multiset(values(xs)) + multiset{x}
+  decreases xs
+// @sort
+  ensures forall v :: v in values(r) <==> v in values(xs)
+  ensures tidy(r)
+  ensures multiset(values(r)) == multiset(values(xs))
+  decreases xs
+// @reserve
+  requires total(b) <= Max
+  ensures total(r) == total(b)
+  ensures if 0 < units <= b.free then r.free == b.free - units && r.held == push(units,b.held) && r.shipped == b.shipped else r == b
+// @release
+  requires total(b) <= Max
+  ensures total(r) == total(b)
+  ensures match b.held case End => r == b case More(c) => r.held == c.tail && r.shipped == b.shipped
+// @ship
+  requires total(b) <= Max
+  ensures total(r) == total(b)
+  ensures match b.held case End => r == b case More(c) => r.held == c.tail && r.free == b.free

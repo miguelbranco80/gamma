@@ -1,6 +1,6 @@
 # Maintainability Benchmark (`04-bench/`)
 
-[Ordinary computation](exp17-computation/README.md) tests recursion, variable-length inputs, sorting, search and inventory inside pure functions.
+[Ordinary computation](exp17-computation/README.md) tests recursion, variable-length inputs, sorting, search and inventory inside pure functions. [A Dafny comparison](exp17-computation/README.md#what-the-proof-covers) separates the claims needed to catch six edits.
 
 [Three new applications](exp16-transfer/README.md) compare the previous verifier and the new core on reservations, charging and distributed builds.
 

@@ -26,6 +26,8 @@ const max = Number.MAX_SAFE_INTEGER;
 const end = {tag:"End"};
 const chain = a=>a.reduceRight((tail,item)=>({tag:"More",value:{item,tail}}),end);
 const book = n=>({free:n,held:end,shipped:0});
+// The proof requires a bound on the total, yet this is a well-typed host input.
+assert.throws(()=>f.release({...book(max),held:chain([1])}),{name:"ArithmeticError"});
 const roots = new Set([max,max-1]);
 for(let i=0;i<4096;i++) roots.add(i);
 for(let k=1;k<=94906265;k=k*2+1)

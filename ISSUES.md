@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Who checks the input to a proved helper?** The [computation trial](04-bench/exp17-computation/README.md#what-remains-trusted) proves release safe when the total fits. A book with maximum free stock plus one held unit passes the generated shape check and overflows on release. An integrated proof would need to establish this precondition at each internal call and validate it or prevent such construction at public entry.
+
 - [ ] **Which internal calls need a fresh host snapshot?** [Ordinary recursive functions](04-bench/exp17-computation/README.md#where-it-costs) compute list length with a quadratic number of copied cells. A 2,048-element lower-bound search exhausted the local host stack. Keep entry validation and snapshot semantics for untrusted values. Separately account for trusted immutable values, recursive stack use and the absence of indexed access in the tested language fragment.
 
 - [x] **Updating a value under another record's schema.** (`58d6690`) [An inline update](04-bench/automatic/bindings.test.mjs) accepted a host field spelling and changed an unrelated value. [Ownership tests](compiler/src/ownership_tests.rs) caught a replaced linear job. Check every update against the actual operand and reject non-records.
