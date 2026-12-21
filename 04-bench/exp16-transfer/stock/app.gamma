@@ -1,0 +1,95 @@
+module Warehouse
+version 1
+
+type Desk = Nat where self == 1 || self == 2
+type Order = Nat where self > 0
+type Units = Nat where self > 0
+
+type Ticket { order: Nat, units: Nat, status: String }
+type Inventory {
+  available: Nat,
+  fulfilled: Nat,
+  first: Ticket,
+  second: Ticket,
+  result: String
+}
+
+fn current(book: Inventory, desk: Desk) -> Ticket {
+  if desk == 1 { book.first } else { book.second }
+}
+
+fn record(book: Inventory, desk: Desk, ticket: Ticket) -> Inventory {
+  if desk == 1 { book with { first: ticket, result: ticket.status } }
+  else { book with { second: ticket, result: ticket.status } }
+}
+
+event {
+  Reserve { desk: Desk, order: Order, units: Units }
+  Cancel { desk: Desk, order: Order }
+  Fulfil { desk: Desk, order: Order }
+}
+
+states v1 { Open(Inventory) }
+
+machine Warehouse(initial: Nat) {
+  init() => {
+    let blank = Ticket { order: 0, units: 0, status: "Empty" }
+    enter Open(Inventory {
+      available: initial, fulfilled: 0, first: blank, second: blank, result: "Ready"
+    })
+  }
+
+  state Open(book) {
+    on Reserve(e) => {
+      let old = current(book, e.desk)
+      if e.order < old.order {
+        stay Open(book with { result: "Stale" })
+      } else if e.order == old.order {
+        if e.units == old.units {
+          stay Open(book with { result: "Duplicate" })
+        } else {
+          stay Open(book with { result: "Conflict" })
+        }
+      } else if old.status == "Held" {
+        stay Open(book with { result: "Busy" })
+      } else if e.units > book.available {
+        let denied = Ticket { order: e.order, units: e.units, status: "Short" }
+        stay Open(record(book, e.desk, denied))
+      } else {
+        let held = Ticket { order: e.order, units: e.units, status: "Held" }
+        let next = book with { available: book.available - e.units }
+        stay Open(record(next, e.desk, held))
+      }
+    }
+
+    on Cancel(e) => {
+      let old = current(book, e.desk)
+      if e.order != old.order {
+        stay Open(book with { result: "Unknown" })
+      } else if old.status == "Held" {
+        let next = book with { available: book.available + old.units }
+        stay Open(record(next, e.desk, old with { status: "Cancelled" }))
+      } else if old.status == "Cancelled" {
+        stay Open(book with { result: "Duplicate" })
+      } else {
+        stay Open(book with { result: "Closed" })
+      }
+    }
+
+    on Fulfil(e) => {
+      let old = current(book, e.desk)
+      if e.order != old.order {
+        stay Open(book with { result: "Unknown" })
+      } else if old.status == "Held" {
+        let next = book with { fulfilled: book.fulfilled + old.units }
+        stay Open(record(next, e.desk, old with { status: "Fulfilled" }))
+      } else if old.status == "Fulfilled" {
+        stay Open(book with { result: "Duplicate" })
+      } else {
+        stay Open(book with { result: "Closed" })
+      }
+    }
+  }
+}
+
+view v1 -> Inventory { Open(book) => book }

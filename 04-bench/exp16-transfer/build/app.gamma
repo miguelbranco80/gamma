@@ -1,0 +1,140 @@
+module Build
+version 1
+
+type Ref = String where self != ""
+type Depth = Nat where self >= 1 && self <= 64
+
+// Each stage extends its own chain's last immutable bundle.
+type Chain { done: Nat, bundle: String, retried: Bool }
+type Progress { code: Chain, assets: Chain }
+type Stage { plan: Ref, track: String, index: Nat, base: String }
+type Product { job: Stage, bundle: Ref }
+type Inputs { plan: Ref, code: String, assets: String }
+type Package { inputs: Inputs, artifact: Ref }
+type Failure { progress: Progress, reason: String }
+type Output { progress: Progress, artifact: Ref }
+type Report { status: String, progress: Progress, reason: String, artifact: String }
+
+fn stage(plan: Ref, track: String, chain: Chain) -> Stage {
+  Stage { plan: plan, track: track, index: chain.done, base: chain.bundle }
+}
+
+fn advance(chain: Chain, bundle: Ref) -> Chain {
+  Chain { done: chain.done + 1, bundle: bundle, retried: false }
+}
+
+fn inputs(plan: Ref, p: Progress) -> Inputs {
+  Inputs { plan: plan, code: p.code.bundle, assets: p.assets.bundle }
+}
+
+event { Cancel }
+
+external Farm {
+  send extend(job: Stage, timeout: Duration) -> Built(Product) | Broken | Busy | TimedOut | UncertainCrash lanes(code, assets)
+  send assemble(parts: Inputs, timeout: Duration) -> Packed(Package) | Broken | Busy | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Building(Progress)
+  Packaging { progress: Progress, retried: Bool }
+  terminal Complete(Output)
+  terminal Failed(Failure)
+  terminal Cancelled(Progress)
+}
+
+machine Build(plan: Ref, codeDepth: Depth, assetDepth: Depth) uses Farm {
+  init() => {
+    let start = Chain { done: 0, bundle: "", retried: false }
+    send Farm.extend.code(stage(plan, "code", start), timeout: 60s)
+    send Farm.extend.assets(stage(plan, "assets", start), timeout: 60s)
+    enter Building(Progress { code: start, assets: start })
+  }
+
+  state Building(p) {
+    on Cancel => enter Cancelled(p)
+
+    on Farm.extend.code::Built(result) => {
+      if result.job != stage(plan, "code", p.code) {
+        enter Failed(Failure { progress: p, reason: "wrong code job" })
+      } else {
+        let next = p with { code: advance(p.code, result.bundle) }
+        if next.code.done < codeDepth {
+          send Farm.extend.code(stage(plan, "code", next.code), timeout: 60s)
+          stay Building(next)
+        } else {
+          if next.assets.done == assetDepth {
+            send Farm.assemble(inputs(plan, next), timeout: 90s)
+            enter Packaging { progress: next, retried: false }
+          } else {
+            stay Building(next)
+          }
+        }
+      }
+    }
+    on Farm.extend.code::Broken => enter Failed(Failure { progress: p, reason: "code broken" })
+    on Farm.extend.code::{Busy | TimedOut | UncertainCrash} => {
+      if p.code.retried {
+        enter Failed(Failure { progress: p, reason: "code exhausted" })
+      } else {
+        send Farm.extend.code(stage(plan, "code", p.code), timeout: 60s)
+        stay Building(p with { code: p.code with { retried: true } })
+      }
+    }
+
+    on Farm.extend.assets::Built(result) => {
+      if result.job != stage(plan, "assets", p.assets) {
+        enter Failed(Failure { progress: p, reason: "wrong assets job" })
+      } else {
+        let next = p with { assets: advance(p.assets, result.bundle) }
+        if next.assets.done < assetDepth {
+          send Farm.extend.assets(stage(plan, "assets", next.assets), timeout: 60s)
+          stay Building(next)
+        } else {
+          if next.code.done == codeDepth {
+            send Farm.assemble(inputs(plan, next), timeout: 90s)
+            enter Packaging { progress: next, retried: false }
+          } else {
+            stay Building(next)
+          }
+        }
+      }
+    }
+    on Farm.extend.assets::Broken => enter Failed(Failure { progress: p, reason: "assets broken" })
+    on Farm.extend.assets::{Busy | TimedOut | UncertainCrash} => {
+      if p.assets.retried {
+        enter Failed(Failure { progress: p, reason: "assets exhausted" })
+      } else {
+        send Farm.extend.assets(stage(plan, "assets", p.assets), timeout: 60s)
+        stay Building(p with { assets: p.assets with { retried: true } })
+      }
+    }
+  }
+
+  state Packaging(s) {
+    on Cancel => enter Cancelled(s.progress)
+    on Farm.assemble::Packed(result) => {
+      if result.inputs == inputs(plan, s.progress) {
+        enter Complete(Output { progress: s.progress, artifact: result.artifact })
+      } else {
+        enter Failed(Failure { progress: s.progress, reason: "wrong package inputs" })
+      }
+    }
+    on Farm.assemble::Broken => enter Failed(Failure { progress: s.progress, reason: "package broken" })
+    on Farm.assemble::{Busy | TimedOut | UncertainCrash} => {
+      if s.retried {
+        enter Failed(Failure { progress: s.progress, reason: "package exhausted" })
+      } else {
+        send Farm.assemble(inputs(plan, s.progress), timeout: 90s)
+        stay Packaging { progress: s.progress, retried: true }
+      }
+    }
+  }
+}
+
+view v1 -> Report {
+  Building(p) => Report { status: "Building", progress: p, reason: "", artifact: "" }
+  Packaging(s) => Report { status: "Packaging", progress: s.progress, reason: "", artifact: "" }
+  Complete(o) => Report { status: "Complete", progress: o.progress, reason: "", artifact: o.artifact }
+  Failed(f) => Report { status: "Failed", progress: f.progress, reason: f.reason, artifact: "" }
+  Cancelled(p) => Report { status: "Cancelled", progress: p, reason: "", artifact: "" }
+}

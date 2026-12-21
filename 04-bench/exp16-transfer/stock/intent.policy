@@ -1,0 +1,6 @@
+contract {
+  invariant hold_requested: always (view(v1.result) == "Held" ==> seen(Reserve))
+  invariant cancellation_requested: always (view(v1.result) == "Cancelled" ==> (seen(Reserve) && seen_since(Cancel, Reserve)))
+  invariant fulfilment_requested: always (view(v1.result) == "Fulfilled" ==> (seen(Reserve) && seen_since(Fulfil, Reserve)))
+  witness can_fulfil: view(v1.result) == "Fulfilled"
+}

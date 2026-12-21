@@ -1,0 +1,7 @@
+contract {
+  invariant one_debit: always (sent(Billing.debit) <= 1)
+  invariant closed_before_debit: always (sent(Billing.debit) > 0 ==> seen(Station.finalMeter::Closed))
+  invariant free_without_debit: always (view(v1.phase) == "Free" ==> sent(Billing.debit) == 0)
+  invariant paid_with_evidence: always (view(v1.phase) == "Paid" ==> (seen(Billing.debit::Paid) || seen(Billing.lookup::Found)))
+  witness recovered: seen(Billing.lookup::Missing) && view(v1.phase) == "Paid"
+}

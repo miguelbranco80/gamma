@@ -1,0 +1,7 @@
+contract {
+  invariant both_tracks: always (pending(Farm.assemble) ==> (seen(Farm.extend.code::Built) && seen(Farm.extend.assets::Built)))
+  invariant pack_budget: always (sent(Farm.assemble) <= 2)
+  invariant confirmed: always (view(v1.status) == "Complete" ==> seen(Farm.assemble::Packed))
+  invariant cancelled: always (seen(Cancel) ==> (is_terminal && view(v1.status) == "Cancelled"))
+  witness finish: view(v1.status) == "Complete"
+}

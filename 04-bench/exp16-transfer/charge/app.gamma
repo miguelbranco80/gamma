@@ -1,0 +1,182 @@
+module Charge
+version 1
+
+type MeterWh = Nat where self <= 1000000000000
+type Run { latest: MeterWh, interrupted: Bool, deadline: Instant }
+type FinalMeter { session: String, reading: MeterWh }
+type Invoice { session: String, usageWh: Nat, cents: Nat }
+type Status { phase: String, interrupted: Bool, invoice: Option<Invoice> }
+
+fn price(session: String, opening: MeterWh, closing: MeterWh) -> Invoice {
+  let used = closing - opening
+  Invoice { session: session, usageWh: used, cents: (used * 35 + 500) / 1000 }
+}
+
+event {
+  Sample { reading: MeterWh }
+  Interrupted
+  Restored { reading: MeterWh }
+  Stop
+  Recheck
+}
+
+external Station {
+  send stop(session: String, timeout: Duration) -> Acknowledged | TimedOut | UncertainCrash
+  send readonly finalMeter(session: String, timeout: Duration) -> Closed(FinalMeter) | Open | TimedOut
+}
+
+external Billing {
+  send debit(invoice: Invoice, timeout: Duration) -> Paid(Invoice) | Declined | TimedOut | UncertainCrash
+  send readonly lookup(session: String, timeout: Duration) -> Found(Invoice) | Missing | TimedOut
+}
+
+states v1 {
+  Active(Run)
+  Stopping(MeterWh)
+  Reading(MeterWh)
+  NeedMeter(MeterWh)
+  Debiting(Invoice)
+  Looking(Invoice)
+  Uncertain(Invoice)
+  terminal Free(Invoice)
+  terminal Paid(Invoice)
+  terminal Declined(Invoice)
+  terminal Disputed(Invoice)
+}
+
+machine Charge(session: String, opening: MeterWh) uses Station, Billing {
+  init() => {
+    enter Active(Run { latest: opening, interrupted: false, deadline: now + 1h })
+  }
+
+  // No new time allowance on restoration. A late input may beat the alarm.
+  state Active(run) after 1h => Limit {
+    ignore Recheck
+    on Sample(e) => {
+      if now >= run.deadline {
+        send Station.stop(session, timeout: 10s)
+        enter Stopping(run.latest)
+      } else {
+        if !run.interrupted && e.reading > run.latest {
+          stay Active(run with { latest: e.reading })
+        } else { stay Active(run) }
+      }
+    }
+    on Interrupted => { stay Active(run with { interrupted: true }) }
+    on Restored(e) => {
+      if now >= run.deadline {
+        send Station.stop(session, timeout: 10s)
+        enter Stopping(run.latest)
+      } else {
+        if run.interrupted && e.reading >= run.latest {
+          stay Active(run with { latest: e.reading, interrupted: false })
+        } else { stay Active(run) }
+      }
+    }
+    on Stop => {
+      send Station.stop(session, timeout: 10s)
+      enter Stopping(run.latest)
+    }
+    on Limit => {
+      send Station.stop(session, timeout: 10s)
+      enter Stopping(run.latest)
+    }
+  }
+
+  state Stopping(latest) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    ignore Recheck
+    on Station.stop::{Acknowledged | TimedOut | UncertainCrash} => {
+      send Station.finalMeter(session, timeout: 5s)
+      enter Reading(latest)
+    }
+  }
+
+  state Reading(latest) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    ignore Recheck
+    on Station.finalMeter::Closed(meter) => {
+      if meter.session == session && meter.reading >= latest {
+        let bill = price(session, opening, meter.reading)
+        if bill.cents == 0 { enter Free(bill) }
+        else {
+          send Billing.debit(bill, timeout: 10s)
+          enter Debiting(bill)
+        }
+      } else { enter NeedMeter(latest) }
+    }
+    on Station.finalMeter::{Open | TimedOut} => { enter NeedMeter(latest) }
+  }
+
+  state NeedMeter(latest) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    on Recheck => {
+      send Station.finalMeter(session, timeout: 5s)
+      enter Reading(latest)
+    }
+  }
+
+  state Debiting(bill) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    ignore Recheck
+    on Billing.debit::Paid(receipt) => {
+      if receipt == bill { enter Paid(bill) }
+      else { enter Disputed(bill) }
+    }
+    on Billing.debit::Declined => { enter Declined(bill) }
+    on Billing.debit::{TimedOut | UncertainCrash} => {
+      send Billing.lookup(session, timeout: 5s)
+      enter Looking(bill)
+    }
+  }
+
+  state Looking(bill) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    ignore Recheck
+    on Billing.lookup::Found(receipt) => {
+      if receipt == bill { enter Paid(bill) }
+      else { enter Disputed(bill) }
+    }
+    on Billing.lookup::{Missing | TimedOut} => { enter Uncertain(bill) }
+  }
+
+  state Uncertain(bill) {
+    ignore Sample
+    ignore Interrupted
+    ignore Restored
+    ignore Stop
+    on Recheck => {
+      send Billing.lookup(session, timeout: 5s)
+      enter Looking(bill)
+    }
+  }
+}
+
+view v1 -> Status {
+  Active(run) => Status { phase: "Active", interrupted: run.interrupted, invoice: None }
+  Stopping => Status { phase: "Stopping", interrupted: false, invoice: None }
+  Reading => Status { phase: "Reading", interrupted: false, invoice: None }
+  NeedMeter => Status { phase: "NeedMeter", interrupted: false, invoice: None }
+  Debiting(bill) => Status { phase: "Debiting", interrupted: false, invoice: Some(bill) }
+  Looking(bill) => Status { phase: "Looking", interrupted: false, invoice: Some(bill) }
+  Uncertain(bill) => Status { phase: "Uncertain", interrupted: false, invoice: Some(bill) }
+  Free(bill) => Status { phase: "Free", interrupted: false, invoice: Some(bill) }
+  Paid(bill) => Status { phase: "Paid", interrupted: false, invoice: Some(bill) }
+  Declined(bill) => Status { phase: "Declined", interrupted: false, invoice: Some(bill) }
+  Disputed(bill) => Status { phase: "Disputed", interrupted: false, invoice: Some(bill) }
+}
