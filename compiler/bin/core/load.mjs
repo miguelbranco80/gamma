@@ -10,7 +10,7 @@ export function inspect(compiler,file,policy,fixed=[]) {
   const args = ["__core-plan",file,...(policy ? ["--policy",policy] : []),
     ...fixed.flatMap(v=>["--fixed-window",v])];
   const source = execFileSync(compiler,args,{encoding:"utf8",timeout:20000,maxBuffer:16<<20,stdio:"pipe"});
-  const { plan:raw,resources,items,exchanges,windows,policy:text,offset,sources } = JSON.parse(source);
+  const { plan:raw,resources,items,checks,exchanges,windows,policy:text,offset,sources } = JSON.parse(source);
   requireThat(sources?.length,"Missing parsed input inventory. Rebuild the Gamma compiler");
   // Source text and checkout paths are unnecessary in a CI report.
   const identity = {plan:hash(source),modules:sources.map(([name,body])=>({name,digest:hash(body)}))};
@@ -22,7 +22,8 @@ export function inspect(compiler,file,policy,fixed=[]) {
     const owner = offset > 0 && item.line > offset;
     return { ...item, origin:owner ? "policy" : "program",line:owner ? item.line - offset : item.line };
   });
-  return { graph:attempts(plan), identity, declarations, windows, policy:text, policyDigest:text === null ? null : hash(text) };
+  requireThat(Array.isArray(checks),"Missing commit check inventory. Rebuild Gamma");
+  return { graph:attempts(plan), identity, declarations, checks, windows, policy:text, policyDigest:text === null ? null : hash(text) };
 }
 
 export function qualify(input,out) {

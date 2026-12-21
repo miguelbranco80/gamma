@@ -3,6 +3,7 @@
 import { basename } from "node:path";
 import { hash,requireThat,same } from "../model/load.mjs";
 import { batch } from "./batch.mjs";
+import { commits } from "./commits.mjs";
 import { copies } from "./copy.mjs";
 import { requests } from "./exchange.mjs";
 import { strengthen } from "./strengthen.mjs";
@@ -17,6 +18,7 @@ function monitors(input,peer) {
   const {graph,windows,declarations} = input;
   const {plan} = graph;
   const list = [policy(graph,declarations),requests(graph),copies(graph)];
+  if (input.checks.length) list.push(commits(graph,input.checks));
   const local = plan.replySchema.operations.some(o=>o.mode === "local");
   if (peer) requireThat(local && peer.graph.plan.exchanges.task !== plan.exchanges.task,
     "Expected one task and one worker for --peer");
@@ -58,6 +60,7 @@ export function structural(compiler,file,{policy,fixed=[]}={}) {
   const report = {
     file:basename(file),role,input:input.identity,program:plan.digest,policy:policyDigest,effects:plan.checkedEffects,
     declarations,windows,handlers:graph.nodes.length,transitions:graph.edges.length,sites:graph.sites.length,
+    ...(input.checks.length && {commitChecks:input.checks}),
     gaps:plan.gaps,unsupportedInputs:graph.nodes.flatMap(n=>n.h.admission.filter(g=>g.test === null)
       .map(g=>({handler:n.index,path:g.path}))),questions:[]
   };

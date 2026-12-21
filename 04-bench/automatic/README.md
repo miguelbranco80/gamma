@@ -6458,6 +6458,8 @@ All twelve late executions with a zero divisor failed in the runner. Three check
 
 ## The shared verification core
 
+Run `node --test 04-bench/automatic/core-checks.test.mjs` to see a booking machine preserve capacity while ignoring a valid request. [Commit checks](core-checks.test.mjs) also cover malformed scopes, initial values and the difference between an explicit state invariant and a promise about one request.
+
 The [plan controls](plan-mutation.mjs) inject incomplete terms before correspondence checking. The [input](induction-inputs.test.mjs), [string](evaluation-text.test.mjs), [request](request-limits.test.mjs) and [outgoing](outgoing.test.mjs) tests also mutate the checked plan after sealing. The latter must fail before induction. Run `node --test 04-bench/automatic/{core-domain,core-proof,induction-inputs,evaluation-text,request-limits,outgoing}.test.mjs` in Bash or zsh.
 
 Run `npm run --silent demo:core` from the repository root with Rust, npm, Node 24 and Z3 on the path. The [prototype demo](core-demo.mjs) builds the compiler and runs the public CLI on Payout and Writer. It resets the retry counter and drops the posting comparison in temporary copies. It exits successfully only if both originals pass and each edit fails for the expected reason. For the separate TLC and Lean checks see [the CI profiles](../../scripts/README.md).

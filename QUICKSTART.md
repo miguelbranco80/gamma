@@ -353,6 +353,25 @@ If the same step replies to the first caller and sends another request, `from` d
 
 A reply rule runs before the handler. For example, `n > 0` can protect a later `42 / n` in the handler. If `rate != requested` protects `42 / (units - rate)`, Gamma can check how `requested` relates to `units` at each possible send. When a handler saves the difference, the checks can also protect a later [read of the saved value](04-bench/automatic/README.md#can-an-accepted-reply-leave-an-unreadable-result). A send rule runs after computing its own arguments. A helper that fails inside the rule can prevent a commit. The same failure in an earlier `let` belongs to the handler. [Automatic review](04-bench/automatic/README.md#which-earlier-guards-protect-this-calculation) can distinguish these cases. Review can also flag [a request that cannot accept any ordinary reply](04-bench/automatic/upgrade-guards/README.md#can-any-ordinary-reply-pass-for-this-request). If every failing sample is refused with rules enabled, you may see [`REVIEW`](04-bench/automatic/README.md#was-the-failing-input-accepted). This still stops CI.
 
+### A promise about each commit
+
+An invariant says what must be true whenever the machine saves a state. An `ensures` clause says what one request must change, including a refusal that leaves everything as it was. A booking system needs both.
+
+```gamma
+checks {
+  invariant capacity in Open: saved.used + saved.free == start.capacity
+  on init to Open { ensures empty: after.used == 0 }
+  on Take in Open {
+    let granted = if input > before.free { 0 } else { input }
+    ensures booked: after.used == before.used + granted
+  }
+}
+```
+
+Here `Take(Nat)` carries the requested count. `start` holds immutable machine arguments. `before` and `after` are saved payloads. `on Take in Open` requires every exit to save `Open`. Add `to Other` if every exit enters `Other`.
+
+Run `gamma verify seats.gamma --core --require check/booked`. The verifier checks all declared promises and the listed calculations. Pinning a name also catches deletion. The assertions add no branch to the program. [Scope and limits](compiler/README.md#commit-checks).
+
 ### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {

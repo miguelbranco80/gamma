@@ -304,6 +304,7 @@ impl Parser {
         let mut machine = None;
         let mut task = None;
         let mut contract = None;
+        let mut checks = Vec::new();
 
         while self.peek().kind != TokKind::Eof {
             if self.is_kw("use") {
@@ -343,6 +344,8 @@ impl Parser {
                     return Err(format!("line {}: duplicate machine block", self.peek().line));
                 }
                 machine = Some(self.parse_machine_decl()?);
+            } else if self.is_kw("checks") {
+                checks.extend(self.parse_checks()?);
             } else if self.is_kw("contract") {
                 if contract.is_some() {
                     return Err(format!("line {}: duplicate contract block", self.peek().line));
@@ -378,7 +381,62 @@ impl Parser {
             views,
             machine,
             contract,
+            checks,
         })
+    }
+
+    fn parse_checks(&mut self) -> Result<Vec<CommitCheck>, String> {
+        let line = self.expect_kw("checks")?;
+        self.expect(TokKind::LBrace)?;
+        let mut checks = Vec::new();
+        while !self.eat(TokKind::RBrace) {
+            if self.is_kw("invariant") {
+                let line = self.bump().line;
+                let name = self.expect_ident()?.0;
+                self.expect_kw("in")?;
+                let to = self.expect_ident()?.0;
+                self.expect(TokKind::Colon)?;
+                checks.push(CommitCheck { name, line, to, from: None, event: None,
+                    condition: self.parse_expr()? });
+                continue;
+            }
+            let group = self.expect_kw("on")?;
+            let event = self.expect_ident()?.0;
+            let from = if event == "init" { None } else {
+                self.expect_kw("in")?;
+                Some(self.expect_ident()?.0)
+            };
+            let to = if self.is_kw("to") || from.is_none() {
+                self.expect_kw("to")?;
+                self.expect_ident()?.0
+            } else {
+                from.clone().unwrap()
+            };
+            self.expect(TokKind::LBrace)?;
+            let mut lets = Vec::new();
+            while self.is_kw("let") {
+                let line = self.bump().line;
+                let name = self.expect_ident()?.0;
+                self.expect(TokKind::Eq)?;
+                lets.push(FnLet { name, value: self.parse_expr()?, line });
+            }
+            let count = checks.len();
+            while !self.eat(TokKind::RBrace) {
+                let line = self.expect_kw("ensures")?;
+                let name = self.expect_ident()?.0;
+                self.expect(TokKind::Colon)?;
+                let condition = Expr::Block {
+                    lets: lets.clone(), tail: Box::new(self.parse_expr()?), line
+                };
+                checks.push(CommitCheck { name, line, event: Some(event.clone()),
+                    from: from.clone(), to: to.clone(), condition });
+            }
+            if checks.len() == count {
+                return Err(format!("line {group}: expected an ensures clause"));
+            }
+        }
+        if checks.is_empty() { return Err(format!("line {line}: empty checks block")); }
+        Ok(checks)
     }
 
     fn parse_fn_decl(&mut self) -> Result<FnDecl, String> {

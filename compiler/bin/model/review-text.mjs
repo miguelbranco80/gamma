@@ -836,6 +836,10 @@ export function printReview(r, out) {
     for (const line of viewProofLines(views,label)) console.log("  "+line);
   }
   printDeclared(e.currentContract);
+  if (e.currentChecks) {
+    console.log("  Commit checks · "+e.currentChecks.status);
+    for (const f of e.currentChecks.failures) console.log("    "+f.id+" · "+f.reason);
+  }
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
     for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::*;
 pub(crate) mod equalities;
+mod checks;
 
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -176,6 +177,7 @@ impl<'a> Checker<'a> {
         c.check_externals();
         c.check_views();
         c.check_service();
+        c.check_commits();
         if prog.machine.is_some() {
             c.check_terminal_and_context_linearity();
             c.check_migrations();

@@ -34,6 +34,11 @@ function resolve(units,name,joint) {
 
 function requirements(units,names,joint) {
   const explicit = new Set(names);
+  for (const [i,unit] of units.entries()) if (unit.input.checks.length) {
+    const prefix = i ? "peer/" : "";
+    for (const {name} of unit.input.checks) explicit.add(prefix+"check/"+name);
+    if (unit.report.sites) explicit.add(prefix+"calculations");
+  }
   for (const {operation} of units[0].report.windows) {
     for (const key of ["window","before","safeUntil"]) explicit.add("issue/"+operation+"/"+key);
   }

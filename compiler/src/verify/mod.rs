@@ -1,6 +1,7 @@
 //! One program, optional owner policy and a bounded verification report. Unknown coverage and
 //! infrastructure errors both block the build. Only a complete run passes.
 mod coverage;
+pub(crate) mod terms;
 mod declared;
 mod evaluations;
 mod forward;
@@ -80,6 +81,7 @@ pub(crate) fn core_plan(
         .collect::<Vec<_>>()
         .join(",");
     let items = declared::terms(program.contract.as_ref());
+    let checks = terms::commits(&program.checks)?;
     let resources = codegen_tla::resource_inventory(module.program);
     let exchanges = crate::refine::guard_inventory(module.program)?;
     let sources = sources
@@ -88,7 +90,7 @@ pub(crate) fn core_plan(
         .collect::<Vec<_>>()
         .join(",");
     Ok(format!(
-        r#"{{"sources":[{sources}],"plan":{plan},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"sources":[{sources}],"plan":{plan},"checks":{checks},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
     ))
 }
 
@@ -170,6 +172,7 @@ struct Report<'a> {
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
     items: Option<String>,
+    commit_checks: Option<String>,
     claims: Vec<(String, usize)>,
     witnesses: Vec<Witness>,
     enforced: Vec<(String, String, usize)>,
@@ -216,11 +219,20 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        if mode == Mode::Normal && !program.checks.is_empty() && !opts.automatic {
+            self.status = "invalid";
+            self.issue("E0741", program.checks[0].line,
+                "use `gamma verify FILE --core` to verify commit checks".into());
+            return Ok(());
+        }
         if mode != Mode::Normal {
             self.items = Some(declared::inventory(program.contract.as_ref()));
         }
         let mut omitted = (0, 0);
         if opts.automatic {
+            if !program.checks.is_empty() {
+                self.commit_checks = Some(terms::commits(&program.checks)?);
+            }
             if let Some(contract) = program.contract.take() {
                 omitted.0 = contract.items.len();
                 omitted.1 = contract.items.iter().filter(|i| matches!(i, ContractItem::Enforce(_))).count();
@@ -575,6 +587,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         status: "unverified",
         diagnostics: vec![],
         items: None,
+        commit_checks: None,
         claims: vec![],
         witnesses: vec![],
         enforced: vec![],

@@ -53,3 +53,12 @@ export function declarationChanges(previous, current) {
   }
   return changes;
 }
+
+// Compare the actual scope and expression. Moving a declaration down
+// the file does not change what the programmer asked to prove.
+export function commitDeclarations(report) {
+  const clean = x=>Array.isArray(x) ? x.slice(Number.isInteger(x[0]) ? 1 : 0).map(clean) : x;
+  return { items:(report.commitChecks ?? []).map(({name,line,from,event,to,expr})=>({
+    kind:"check",name,line,body:JSON.stringify([from,event,to,clean(expr)])
+  })) };
+}

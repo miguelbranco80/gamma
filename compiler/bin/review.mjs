@@ -82,7 +82,7 @@ import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
 import { callerStrategies,callerConflict } from "./model/caller-strategy.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
-import { declared, declarationChanges } from "./model/declared.mjs";
+import { declared, declarationChanges, commitDeclarations } from "./model/declared.mjs";
 import { checkViolation } from "./model/invariant-replay.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { workerCalls } from "./model/worker-calls.mjs";
@@ -164,6 +164,7 @@ function check(name, command, params) {
   catch { throw Error(command + " returned no readable report. " + r.stderr.slice(0, 300)); }
   const pass = { compat: "compatible", refine: "proved", compare: "sampled", verify: "analyzed", recover: "sampled" };
   const passed = command === "__review-declared" ? ["bounded", "no-claims", "inventory"].includes(result.status)
+    : command === "verify" && params.includes("--core") ? result.status === "met"
     : result.status === pass[command];
   requireThat(typeof result.status === "string" && (r.status === 0) === passed,
     command + " returned an inconsistent status");
@@ -188,6 +189,12 @@ async function inspect(name, file, observeWrite, peer) {
   const dir = join(out ?? temporary, name);
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
+  if (name==="current" && result.commitChecks?.length) {
+    const checks = check("currentChecks","verify",[file,"--core",
+      ...result.commitChecks.flatMap(c=>["--require","check/"+c.name])]);
+    if (checks.status==="met") requireThat(facts.digest===checks.subjects[0].program &&
+      same(checks.subjects[0].commitChecks,result.commitChecks),"Commit checks changed during review");
+  }
   const answers = name==="current" && facts.digest ? await answerFields(compiler,file,facts.digest,out && dir) : undefined;
   if (answers) report.evidence.currentAnswers = answers;
   const rules = name==="current" && report.files.length===1 && facts.digest ?
@@ -494,6 +501,7 @@ async function review(files, recover, peer) {
     if (retry) e.recheckedRequestLimits = retry;
     report.changes = [
       ...declarationChanges(e.previousContract, e.currentContract),
+      ...declarationChanges(commitDeclarations(e.previous),commitDeclarations(e.current)),
       ...cutoffChanges(e.previousCutoffs, e.currentCutoffs),
       ...alignmentChanges(e.previousTimers, e.currentTimers),
       ...boundaryChanges(e.previousBoundaries, e.currentBoundaries),
@@ -808,6 +816,7 @@ async function review(files, recover, peer) {
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
       || e.retryHandoffs?.status === "unverified" || e.afterRead?.status === "unverified" || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
+  if (e.currentChecks && e.currentChecks.status!=="met") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   // A branch can intentionally reject every request. Surface the

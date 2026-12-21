@@ -26,6 +26,19 @@ pub struct Program {
     /// Optional so pure verified library modules (e.g. `sealed type` + `fn`) need no `machine`.
     pub machine: Option<MachineDecl>,
     pub contract: Option<ContractDecl>,
+    /// Mathematical claims about fresh commits. No effect on execution.
+    pub checks: Vec<CommitCheck>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CommitCheck {
+    pub name: String,
+    pub line: usize,
+    /// No event denotes a state invariant. An init check has no source.
+    pub event: Option<String>,
+    pub from: Option<String>,
+    pub to: String,
+    pub condition: Expr,
 }
 
 #[derive(Debug, Clone)]

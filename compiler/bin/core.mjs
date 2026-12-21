@@ -175,6 +175,8 @@ function summary(report,out) {
       " · synthetic replies, receipt truth assumed");
     const learned = u.discovery?.changes ?? [];
     if (learned.length) lines.push("    Rechecked state relationships · "+learned.length+" stronger results");
+    for (const q of rows.filter(q=>q.kind==="stateInvariant" || q.kind==="postcondition"))
+      lines.push("    "+result(q));
     const calculations = rows.filter(q=>q.kind === "evaluation");
     if (calculations.length) {
       const count = status=>calculations.filter(q=>q.status === status).length;
