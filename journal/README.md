@@ -1054,3 +1054,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 982. [The approval nobody handled](2026-12-21-the-approval-nobody-handled.md) A caller-side observer catches a lost approval. The same generated model permits opposite real outcomes.
 983. [The cancelled hold](2026-12-21-the-cancelled-hold.md) Two replies may differ throughout a sequence of requests while every stock count and ticket agrees.
 984. [What one call owes the next](2026-12-21-what-one-call-owes-the-next.md) Preserve the next call’s precondition and follow the customer from submission to the actual reply.
+985. [Freeze the finish line](2026-12-21-freeze-the-finish-line.md) A fixed baseline, ten criteria and one final decision.

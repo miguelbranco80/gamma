@@ -1,5 +1,7 @@
 # Designs & Prototypes (`03-designs/`)
 
+**[Gamma v1 acceptance criteria](prototype-criteria.md)** fixes the scope, baseline and stopping rule for the final prototype.
+
 **[What I would write in Gamma](writing-gamma.md)** shows binary search, the two-desk warehouse and Payout with their proposed verification rules. The [review](computation.md#which-part-earned-its-place) explains which parts survived tests against the first sketch.
 
 **[How much of Gamma needs rebuilding?](computation.md)** connects local functions, machine decisions, conservation and the questions that still need temporal reasoning.
