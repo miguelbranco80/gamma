@@ -1052,3 +1052,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 980. [Verified twice, still for sale](2026-12-21-verified-twice-still-for-sale.md) A shipment, an early approval and a second search expose three different omissions.
 981. [Which answer is fixed?](2026-12-21-which-answer-is-fixed.md) The cost of a complete warehouse specification and a check that survives a joint edit.
 982. [The approval nobody handled](2026-12-21-the-approval-nobody-handled.md) A caller-side observer catches a lost approval. The same generated model permits opposite real outcomes.
+983. [The cancelled hold](2026-12-21-the-cancelled-hold.md) Two replies may differ throughout a sequence of requests while every stock count and ticket agrees.

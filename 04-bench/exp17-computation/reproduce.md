@@ -784,3 +784,164 @@ for name in changed refuse; do
   fi
 done
 ```
+
+## Who got the receipt?
+
+After Setup, run the existing [23 histories](../exp8-outcomes/README.md#results-from-23-histories) and change only a copy of the two answers from the successful pair. The history runner stops some of its own child processes to simulate crashes.
+
+```sh
+node 04-bench/exp8-outcomes/histories.mjs "$TMPDIR/audit-runs"
+node --input-type=module <<'JS'
+import {audit} from "./04-bench/exp8-outcomes/audit.mjs";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const original=JSON.parse(readFileSync(process.env.TMPDIR+"/audit-runs/pair/evidence.json","utf8"));
+assert.equal(audit(original).status,"matched");
+const presented=structuredClone(original);
+const [a,b]=presented.outcomes;
+[a.receipt,b.receipt]=[b.receipt,a.receipt];
+assert.deepEqual(presented.statement,original.statement);
+const result=audit(presented);
+console.log(result);
+assert.deepEqual(result.problems.map(([reason])=>reason),["wrong-receipt","wrong-receipt"]);
+assert.equal(audit(original).status,"matched");
+JS
+```
+
+## When a count and a ticket change together
+
+Run after [Setup](#setup), [Two shelves and a second search](#two-shelves-and-a-second-search), [Two answers to one shipment](#two-answers-to-one-shipment), [An early approval and a late one](#an-early-approval-and-a-late-one), [Compare with the old release](#compare-with-the-old-release) and [Does the full record follow?](#does-the-full-record-follow). The [paired histories](strength.md#can-we-fix-stock-without-specifying-every-answer) use a separate description of tickets. `permitted` never calls `step` and never inspects the previous or new reply. The helper `agree` selects the fields to compare. `obeys` connects the implementation to the rule. `stable` and `together` concern any two histories the rule permits. The test also keeps the earlier Busy and Unknown properties.
+
+```sh
+sed 's/stay Open(record(next, e.desk, old with { status: "Cancelled" }))/stay Open(book with { result: "Cancelled" })/' \
+  "$scratch/baseline.gamma" > "$scratch/locked.gamma"
+build_fixture locked
+"$scratch/project" "$scratch/locked.gamma" "$bench/numbers.dfy" --conserve > "$scratch/locked.dfy"
+sed -n '/^function target(/,/^}/p; /^lemma beginning(/,/^{}/p' "$scratch/owner.inc" > "$scratch/base.inc"
+cat >> "$scratch/base.inc" <<'DFY'
+lemma frame(b: Inventory, e: Input)
+  requires total(b) <= Max
+  ensures target(e) == 1 ==> step(b,e).second == b.second
+  ensures target(e) == 2 ==> step(b,e).first == b.first
+{
+  match e
+  case Reserve(_) =>
+  case Cancel(_) =>
+  case Fulfil(_) =>
+}
+DFY
+cat > "$scratch/tickets-only.inc" <<'DFY'
+function close(t: Ticket, n: Order, final: string): Ticket {
+  if t.order == n && t.status == "Held" then t.(status := final) else t
+}
+function nextTicket(t: Ticket, available: G, e: Input): Ticket {
+  match e
+  case Reserve(r) =>
+    if r.order > t.order && t.status != "Held"
+    then Ticket(r.order,r.units,if r.units <= available then "Held" else "Short")
+    else t
+  case Cancel(c) => close(t,c.order,"Cancelled")
+  case Fulfil(f) => close(t,f.order,"Fulfilled")
+}
+predicate permitted(b: Inventory, e: Input, a: Inventory) {
+  var d := target(e);
+  var peer: Desk := if d == 1 then 2 else 1;
+  selected(a,d) == nextTicket(selected(b,d),b.available,e) &&
+  selected(a,peer) == selected(b,peer) &&
+  a.fulfilled == b.fulfilled + shipped(b,e) &&
+  total(a) == total(b)
+}
+predicate agree(a: Inventory, b: Inventory) {
+  a.available == b.available && a.fulfilled == b.fulfilled &&
+  a.first == b.first && a.second == b.second
+}
+lemma obeys(b: Inventory, e: Input)
+  requires total(b) <= Max
+  ensures permitted(b,e,step(b,e))
+{
+  movement(b,e);
+  conserve(b,e);
+  frame(b,e);
+  match e
+  case Reserve(_) =>
+  case Cancel(_) =>
+  case Fulfil(_) =>
+}
+lemma stable(b: Inventory, c: Inventory, e: Input, a: Inventory, z: Inventory)
+  requires agree(b,c) && permitted(b,e,a) && permitted(c,e,z)
+  ensures agree(a,z)
+{
+  assert selected(b,target(e)) == selected(c,target(e));
+  match e
+  case Reserve(_) =>
+  case Cancel(_) =>
+  case Fulfil(_) =>
+}
+predicate history(starting: Inventory, es: seq<Input>, xs: seq<Inventory>)
+  decreases |es|
+{
+  |es| == |xs| &&
+  (|es| == 0 || (permitted(starting,es[0],xs[0]) && history(xs[0],es[1..],xs[1..])))
+}
+lemma together(b: Inventory, c: Inventory, es: seq<Input>, xs: seq<Inventory>, ys: seq<Inventory>)
+  requires agree(b,c) && history(b,es,xs) && history(c,es,ys)
+  ensures forall i | 0 <= i < |es| :: agree(xs[i],ys[i])
+  decreases |es|
+{
+  if |es| != 0 {
+    stable(b,c,es[0],xs[0],ys[0]);
+    together(xs[0],ys[0],es[1..],xs[1..],ys[1..]);
+    forall i | 0 <= i < |es|
+      ensures agree(xs[i],ys[i])
+    {
+      if i > 0 {
+        assert agree(xs[1..][i-1],ys[1..][i-1]);
+      }
+    }
+  }
+}
+DFY
+for version in locked baseline merged; do
+  stem="$scratch/$version"
+  cat "$stem.dfy" "$bench/stock.dfy" "$bench/tickets.dfy" "$scratch/additional.inc" \
+    "$scratch/movement.inc" "$scratch/base.inc" > "$stem-base.dfy"
+  cat "$stem-base.dfy" "$scratch/tickets-only.inc" > "$stem-data.dfy"
+  check_model "$version-base"
+done
+check_model baseline-data
+check_model merged-data
+check_model locked-data 'postcondition could not be proved' 'selected(a,d) == nextTicket'
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+import {judge} from "./04-bench/exp16-transfer/stock/cases.mjs";
+import {mkdtempSync} from "node:fs";
+for(const name of ["baseline","locked","merged"]) {
+  const app=await import(pathToFileURL(join(process.env.TMPDIR,name+".ts")));
+  const dir=mkdtempSync(join(process.env.TMPDIR,"release-"));
+  const {ran,failures}=await judge(app,dir);
+  console.log(name,ran,failures.length,failures[0]);
+  assert.equal(ran,8);
+  assert.equal(failures.length,{baseline:0,locked:4,merged:1}[name]);
+  const a={desk:1,order:1};
+  const trace=[];
+  for(const [op,payload] of [
+    ["create",{initial:1}],
+    ["reserve",{...a,units:1}],
+    ["cancel",a],
+    ["reserve",{desk:2,order:1,units:1}]
+  ]) {
+    const client=app.createWarehouse({db:join(dir,"one.sqlite"),externals:{}});
+    try {
+      const b=app.warehouseViews.v1(client[op]("item",payload).state);
+      trace.push([b.result,b.available,b.first.status,b.second.status]);
+    } finally {await client.close()}
+  }
+  console.log(trace);
+  assert.deepEqual(trace[2],["Cancelled",name==="locked"?0:1,name==="locked"?"Held":"Cancelled","Empty"]);
+  assert.equal(trace[3][0],name==="locked"?"Short":"Held");
+}
+JS
+compare_fixture baseline locked 1 CHANGED
+```

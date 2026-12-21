@@ -50,7 +50,7 @@ after.fulfilled = before.fulfilled + shipped(before, input)
 
 That rule verified on the original and failed at Fulfil on the edit. It still leaves room to get another field wrong. In particular, no arithmetic equation alone fixes the words in the public answer. The test concerns the stored count of fulfilled units, not physical delivery.
 
-The [follow-up study](strength.md) asks which fields can change without breaking the contract across the full set of observed warehouse events. It also checks whether a more detailed specification determines the entire answer.
+The [follow-up study](strength.md) asks which fields can change without breaking the contract across the full set of observed warehouse events. It also checks whether a more detailed specification determines the entire answer and [which decisions can safely vary](strength.md#can-we-fix-stock-without-specifying-every-answer) on the same input history.
 
 ## 3. Payout can succeed and still lose an approval
 
@@ -104,3 +104,7 @@ I changed only the [validator](../exp2-payout/approval.gamma) from `epoch > 0` t
 This is an intentional abstraction of the data choice. The existing report flags the open choice. A stronger conclusion needs a checked connection from the actual caller input through validation to the selected branch, including imported code and its version. The raw model alone cannot supply it.
 
 This test covers six short schedules after instance creation. The driver restricts the generated actions to those opportunities. It replaces the general scheduler and fairness assumptions. The assertions are bounded safety checks at the end of the schedule. They give no proof of liveness, admission, general approval validity or correctness of the provider. The concrete runs use a simulated bank.
+
+### Who got the receipt?
+
+I reran the [outcomes study](../exp8-outcomes/README.md#results-from-23-histories). Its 23 histories gave the same seven matches, fifteen violations and one inconclusive result. I then copied the successful two-payment record and swapped only the receipt numbers in the results presented to the two callers. Both amounts were 4,200 cents. The original audit still matched. The [independent audit](../exp8-outcomes/audit.mjs) reported two wrong receipts on the copy. The ledger, original responses and compiled program were untouched. This is a change to the observation after execution, simulating a reporting error. It shows why a contract on the machine's view alone cannot cover a subsequent translation by the host. [Repeat the comparison](reproduce.md#who-got-the-receipt).

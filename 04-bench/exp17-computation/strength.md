@@ -55,3 +55,36 @@ For a repeated order with a different quantity, replace Conflict with Duplicate.
 A verified implementation, a specification that determines an answer and an answer the customer wants are three distinct achievements. This is a reason to show the owner an intelligible difference, keep a reference example or prior release, and leave legitimate choices open when a customer does not need them pinned down.
 
 The [comparison with prior work](../../02-studies/specification-strength.md) distinguishes method-level uniqueness from a choice of externally observable fields. The study is retrospective and uses one deterministic application. The actual Gamma compiler does not perform these queries.
+
+## Can we fix stock without specifying every answer?
+
+The zero in the last row of the split column depended on holding both tickets fixed. I tried changing a count and a ticket together. I replaced the final line of successful cancellation with the following.
+
+```diff
+- stay Open(record(next, e.desk, old with { status: "Cancelled" }))
++ stay Open(book with { result: "Cancelled" })
+```
+
+The new version computes the refund and then saves the old book. Both implementations verified the original requirements plus the shipment rule, initialization and protection of the other desk. The cancelled order can still be Held.
+
+| After starting with one unit | Original | Changed |
+| --- | --- | --- |
+| Desk one reserves one | Held, none available | Held, none available |
+| Desk one cancels | Cancelled, one available, ticket Cancelled | Cancelled, none available, ticket Held |
+| Desk two requests one | Held | Short |
+
+The SQLite run reopened the store between each request. Four of the eight existing scenarios caught the change. Two-file review replayed a difference of one available unit.
+
+I tried a middle ground. Keep the equation, shipment and other-desk rules. Add an independent description of which **ticket** changes are legal.
+
+- A newer reserve on a desk without a hold replaces the ticket with the requested order and quantity. It is Held if that quantity fits, otherwise Short.
+- A matching Cancel or Fulfil on a held ticket changes its status to Cancelled or Fulfilled respectively.
+- All other inputs leave the addressed ticket unchanged.
+
+These rules never mention `result`. I asked whether deciding that field differently could ever change the inventory later. [Run the proofs and SQLite controls](reproduce.md#when-a-count-and-a-ticket-change-together).
+
+**Proved in the Dafny model.** Take any two starting books that agree on available, fulfilled and both tickets. Their last answers may differ. For **any finite sequence of the same typed events**, every pair of histories permitted by these rules agrees on those four fields after every step. The proof first fixes both next tickets and the next fulfilled count. Conservation then fixes available. Induction repeats this argument, allowing the replies to differ again at each step. The proof compares arbitrary allowed outcomes. It never calls the implementation.
+
+A separate check links the translated implementation to that relation on every typed book with a representable total. The original and the Conflict-to-Duplicate edit both passed, including the previous Busy and Unknown checks. The false cancellation failed on its ticket. This is stronger than varying fields one at a time. It covers coordinated changes and later events. A client choosing its next request in response to the wording could still send **different events**. The theorem deliberately holds the requests fixed.
+
+The data rules took 41 nonblank lines of Dafny by the earlier convention, counting selection, total, shipment, target desk, creation, ticket changes and the relation. Describing the four fields to compare took four more. Separate reply checks cost extra. The main gain was the ability to state exactly what could vary and what that variation could never affect. This trial gives little evidence of a large saving in author effort.
