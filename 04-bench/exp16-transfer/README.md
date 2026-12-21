@@ -2,6 +2,8 @@
 
 Freeze Gamma at `e46e4720`. Can it find consequential mistakes on programs its implementer has never seen? The earlier [warehouse](../auto-holdout/fresh/warehouse/README.md) counted stock. Here two desks compete to reserve it. The other briefs cover a metered charging session and a coordinator for dependent builds. These are new implementations of chosen problems, with simulated external services. The sample is small and deliberately selected.
 
+A [later experiment](../exp17-computation/README.md#back-to-the-two-desks) checks conservation and ticket handling on the unchanged warehouse with claims written after reading these results. The measurements below remain frozen.
+
 ## What earned its place?
 
 **Keep both the older two-file review and the core.** The comparison was the strongest way to find unexpected behavior in a change. Arithmetic safety was the clearest gain from the new core. The comparison needs a reference. Arithmetic safety alone cannot tell us whether a bill is correct.

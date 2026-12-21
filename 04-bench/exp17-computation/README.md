@@ -79,3 +79,29 @@ Two intentionally weakened specifications are tested in isolation on the corresp
 This is a bench translation for these files, outside the compiler. It models nonnegative division by a positive divisor, bounds the result of each addition and subtraction to the signed safe range, and bounds natural arguments and results to 0 through 2⁵³−1. Compare [runtime arithmetic](../../runtime/src/arithmetic.ts). The proof assumes finite mathematical values, ideal stack space and the correspondence of two different translations. It says nothing about elapsed time, SQLite or external events. The independent executable tests above still matter.
 
 A typed book can have the maximum free count and one held unit. The normal Gamma entry point accepts its shape and release raises an arithmetic error. The proof excludes this book. Gamma neither enforces the handwritten preconditions at public entry nor restricts helper access here. The inventory result covers anonymous holds in a stack. It does not establish ownership, or conservation across two independently committing stores.
+
+## Back to the two desks
+
+Does the same idea work on the [earlier warehouse](../exp16-transfer/stock/app.gamma)? The command above also runs the [original cases](../exp16-transfer/stock/cases.mjs), including their independent SQLite observer, without editing the program or the old study. The claims here were written **after** seeing the earlier errors. This measures expressibility and fault attribution. It provides no blind estimate of detection rates.
+
+The [single-state projection](step.rs) generates the initial record and one pure step from the parsed handlers, with the same expression translator and [numeric limits](numbers.dfy) as the functions. It includes the input refinements. The [step precondition](step.dfy.in) bounds the total. The [quantity proof](stock.dfy) establishes that condition initially and after each event. It then applies the step to any finite sequence of typed inputs. There is no bound on the number of events.
+
+```text
+available + fulfilled + held(first) + held(second) = initial
+```
+
+Only a ticket whose status is Held contributes units. The quantity on a refusal can exceed the entire stock. The [three extra conditions](tickets.dfy) say that a newer eligible request gets its ticket, a newer request too large for a free desk leaves a refusal ticket, and a cancellation for another order leaves the selected ticket intact.
+
+| Source change | Conservation and range | With ticket conditions | Independent SQLite observation |
+| --- | --- | --- | --- |
+| Original and two equivalent rewrites | Proved | Proved | All passed |
+| Refund the first desk's quantity | Both can fail | Same failures | 5 available instead of 8 |
+| Replace the running fulfilled total | Conservation fails | Same failure | 4 fulfilled instead of 10 |
+| Refuse an exact fit | Proved | Acceptance fails | Short instead of Held |
+| Forget a refusal | Proved | Ticket missing | Empty instead of the refused order |
+| Accept an old cancellation | Proved | Wrong ticket changed | Cancelled instead of Unknown |
+| Additional edit changing only the busy answer | Proved | Proved | Short instead of Busy |
+
+Each of the nine versions ran eight scenarios, reopening SQLite between steps. The original had 14 verified tasks for quantity and 20 with ticket checks. Every passing model had zero audit findings. Failing rows required specific diagnostics and independent executable mismatches. The driver also requires both a range and a conservation diagnostic for the incorrect refund.
+
+The handwritten part for quantity is 35 lines including the induction over history. The ticket file adds 24. Count the cost of those claims separately from the one-off translation code. The projection covers this one-state shape and its pure updates. It omits the public view, persistence, dispatch, host callbacks and concurrency. A proof about the ticket ignores an incorrect answer even when the answer is present in the translated record. The last row demonstrates that distinction.

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {mkdirSync,mkdtempSync,readFileSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
+import {pathToFileURL} from "node:url";
+import {variants,judge} from "../exp16-transfer/stock/cases.mjs";
 import {source,edits} from "./cases.mjs";
 
 const here = import.meta.dirname;
@@ -20,26 +22,31 @@ function run(bin,args,status=0) {
 }
 const project = join(cwd,"project");
 run("rustc",["--edition=2021","-A","dead_code",join(here,"project.rs"),"-o",project]);
-const contracts=readFileSync(join(here,"contracts.dfy.in"),"utf8");
+const numbers=readFileSync(join(here,"numbers.dfy"),"utf8");
+const contracts=numbers+readFileSync(join(here,"contracts.dfy.in"),"utf8");
 const loop=readFileSync(join(here,"loop.dfy"),"utf8");
 
-function check(name,src,{spec=contracts,client="",failure,location}={}) {
+function check(name,src,{spec=contracts,client="",failure,location,step=false,alsoRange=false}={}) {
   writeFileSync(join(cwd,name+".gamma"),src);
   run(join(root,"compiler/bin/gamma"),["check",name+".gamma"]);
   writeFileSync(join(cwd,name+".in"),spec);
-  const model=run(project,[name+".gamma",name+".in"])+client;
+  const model=run(project,[name+".gamma",name+".in",...(step?["--step"]:[])])+client;
   const file=name+".dfy";
   writeFileSync(join(cwd,file),model);
   const log=run("dafny",["verify","--cores","3","--verification-time-limit","8",file],failure?4:0);
   writeFileSync(join(cwd,name+".log"),log);
   assert.doesNotMatch(log,/timed out|inconclusive|resource limit|internal error/i);
   if(failure) {
-    assert.match(log,/finished with \d+ verified, 1 error\s*$/);
+    if(alsoRange) {
+      assert.match(log,/finished with \d+ verified, 2 errors\s*$/);
+      assert.match(log,pre);
+      assert.ok(log.includes("-Max <= x <= Max"));
+    } else assert.match(log,/finished with \d+ verified, 1 error\s*$/);
     assert.match(log,failure);
     const lines=[...log.matchAll(/\.dfy\((\d+),\d+\): (?:Related location|Error):/g)]
       .map(m=>model.split("\n")[Number(m[1])-1]);
     assert.ok(lines.some(l=>l.includes(location)),lines.join("\n"));
-    console.log(name,log.match(/Error: (.*)/)[1],location);
+    console.log(name,[...log.matchAll(/Error: (.*)/g)].map(m=>m[1]).join(", "),location);
   } else {
     assert.match(log,/finished with \d+ verified, 0 errors/);
     const audit=run("dafny",["audit",file]);
@@ -71,3 +78,35 @@ check("loopStuck",source,{client:loop.replace("lo := checked(mid + 1)","lo := mi
 // Omit the client that depends on length preservation in both paired runs.
 check("membershipOnly",edits.erase,{spec:contracts.replace(/^  ensures multiset.*\n/gm,"")});
 check("unboundedIntermediate",edits.overshoot,{spec:contracts.replace("requires -Max <= x <= Max","")});
+
+// Reuse the previous study's exact sources and SQLite oracle. Keep these
+// retrospective claims separate from the original blind trial.
+const stock=numbers+readFileSync(join(here,"step.dfy.in"),"utf8");
+const ledger=readFileSync(join(here,"stock.dfy"),"utf8");
+const tickets=readFileSync(join(here,"tickets.dfy"),"utf8");
+const defects={
+  "reject-exact-fit":'Ticket(r.order,r.units,"Held")',
+  "forget-short-ticket":'Ticket(r.order,r.units,"Short")',
+  "accept-old-cancel":"selected(step(b,Cancel(c)),c.desk)",
+  "refund-first-quantity":"total(step(b,e))",
+  "replace-fulfilled-total":"total(step(b,e))"
+};
+const wrongResult=variants[0].source.replace('result: "Busy"','result: "Short"');
+assert.notEqual(wrongResult,variants[0].source);
+for (const {id,source:src,kind} of [...variants,{id:"wrong-result",source:wrongResult,kind:"fault"}]) {
+  const name="warehouse-"+id;
+  const location=defects[id];
+  const alsoRange=id==="refund-first-quantity";
+  for(const [label,client] of [["quantity",ledger],["both",ledger+tickets]]) {
+    const fails=location && (label==="both" || location.startsWith("total("));
+    check(name+"-"+label,src,{step:true,spec:stock,client,location,alsoRange,failure:fails?post:null});
+  }
+  const dir=join(cwd,name);
+  mkdirSync(dir);
+  run(join(root,"compiler/bin/gamma"),["build",name+"-both.gamma",name+".ts","--local"]);
+  const app=await import(pathToFileURL(join(cwd,name+".ts")));
+  const {ran,failures}=await judge(app,dir);
+  assert.equal(ran,8);
+  assert.equal(Boolean(failures.length),kind==="fault",id);
+  console.log(name,ran,"SQLite scenarios.",failures[0]??"All passed.");
+}
