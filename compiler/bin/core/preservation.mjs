@@ -22,7 +22,8 @@ export function preservation(model) {
     const extra = obligations(model.rules ?? [],h,r,pre);
     const {at,good} = inductiveStep(before,guard,after,extra);
     return { id:(h.from === null ? "entry/" : "preserve/") + (step.id ?? index),
-      step, term:and([at,not(good)]) };
+      // Keep the postcondition on its own line in the proof archive.
+      step, term:and([at,"\n  "+not(good)]) };
   });
   // Any strengthening of admission is itself a proof obligation.
   for (const [i,check] of (model.replyChecks ?? []).entries())

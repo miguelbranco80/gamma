@@ -1,5 +1,7 @@
 // Matching names pose a question. They never constrain an external service.
 // What must the reply contain to take this exit? What was actually sent?
+import { sourceSteps } from "../core/graph.mjs";
+import { increment,retainedCount } from "../core/world.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
@@ -102,9 +104,9 @@ function model(plan,{header,groups}) {
     add(tag);
     for (const [label,g] of groups) if (g.state===tag) add(label,g.fields);
   }
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,guard,pre:inputs,post:updates} of sourceSteps(plan)) {
     function step(from,to,extra="true",fields=new Map(),sent) {
-      const pre={...h.vars},post={...r.updates},guards=[h.domain,r.when,extra];
+      const pre={...inputs},post={...updates},guards=[guard,extra];
       // Counts are upper bounds on pending plus dispatched attempts. A
       // reply uses one. Keeping the selected attempt on that same stay
       // requires a distinct sibling. Other cancellations can only reduce
@@ -116,12 +118,9 @@ function model(plan,{header,groups}) {
           guards.push("(>= "+live+" "+(take+Number(from===label))+")");
         }
         if (state===r.to) {
-          const kept=r.entered?"0":take?"(- "+live+" 1)":live;
-          const add=r.sends.filter(s=>s.operation===operation).map(s=>"(ite "+s.when+" 1 0)");
-          post[live]=add.length?"(+ "+kept+" "+add.join(" ")+")":kept;
+          post[live]=increment(r,operation,retainedCount(r,live,take));
         }
       }
-      for (const k of Object.keys(plan.context)) post[k]=h.vars[k];
       for (const [key,{id}] of fields) {
         pre[id]=id;
         post[id]=sent?sent.fields[key]:id;

@@ -1,6 +1,7 @@
 // Existing state facts suggest pairs. Rebuild a smaller, independent
 // induction over the current source. Neither samples nor archived facts
 // are assumptions. A transfer between states must preserve the interval.
+import { sourceSteps } from "../core/graph.mjs";
 import {and,holds,numeric,or} from "./induction-logic.mjs";
 import {relationCertificate} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -42,12 +43,11 @@ export function proveInterval(plan,pair) {
     // right, including the one-integer gap between two open endpoints.
     states.get(tag).facts.push({a:field,op:lower.op,b:lower.key},{a:field,op:upper.op,b:upper.key},separation);
   }
-  const steps=plan.handlers.flatMap(h=>h.routes.map(r=>{
+  const steps=sourceSteps(plan);
+  for (const {h,r} of steps) {
     requireThat(states.has(r.to) && (h.from===null || states.has(h.from)) &&
       h.vars[lower.key] && h.vars[upper.key],"Incomplete interval transition");
-    const post={...r.updates,[lower.key]:h.vars[lower.key],[upper.key]:h.vars[upper.key]};
-    return {h,r,pre:h.vars,post,guard:and([h.domain,r.when])};
-  }));
+  }
   // Deliberately overapproximate a committed nonterminal start. A
   // satisfying assignment is only a possibility until a real create.
   const empty=steps.filter(s=>s.h.from===null && !states.get(s.r.to).terminal)

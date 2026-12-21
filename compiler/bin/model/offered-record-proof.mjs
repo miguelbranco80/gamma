@@ -1,6 +1,7 @@
 // Track the record created on one particular read decision through
 // arbitrary later handlers, including re-entry and buffered callers.
 // These names exist only in the proof. A later refusal forgets the offer.
+import { sourceSteps } from "../core/graph.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {inductRelations,relationCertificate} from "./induction.mjs";
 import {and,invariant,or} from "./induction-logic.mjs";
@@ -59,17 +60,17 @@ function projection(plan,p,c) {
     header+="; "+memory(i)+" = "+k+"\n(declare-const "+memory(i)+" "+sort+")\n";
   }
   const sites=[], steps=[];
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,post:updates,guard} of sourceSteps(plan)) {
     const selected=h===origin[0], issued=selected && r.to===c.to;
     const pre={[before]:h.from===null?"false":before}, post={};
     saved(h.from,h.vars,h.shape,pre);
-    saved(r.to,r.updates,shapes.get(r.to),post);
+    saved(r.to,updates,shapes.get(r.to),post);
     post[before]=selected?String(issued):pre[before];
     for (const i of fields.keys()) {
       pre[memory(i)]=memory(i);
       post[memory(i)]=issued?post[copy(i)]:memory(i);
     }
-    const step={h,r,pre,post,id:"recordStep"+steps.length,guard:and([h.domain,h.valid,r.when])};
+    const step={h,r,pre,post,id:"recordStep"+steps.length,guard:and([guard,h.valid])};
     steps.push(step);
     for (const s of r.sends) if (s.operation===c.operation) {
       requireThat(s.kind==="write" && s.when,"Missing write guard");

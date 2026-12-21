@@ -3,6 +3,7 @@
 // remembers that occurrence forever, even across a second write, a stay,
 // a loop or a replay. A third tracks prefixes with no write yet.
 // The frozen fields never enter generated decisions.
+import { sourceSteps } from "../core/graph.mjs";
 import { inductRelations } from "./induction.mjs";
 import { and, numeric } from "./induction-logic.mjs";
 import { methodOf, requireThat, same, wireKey } from "./load.mjs";
@@ -112,10 +113,8 @@ export function writeHistory(plan,job,out,index,bounds) {
     steps.push({h,r,pre,post,guard,id:"s"+steps.length});
     size+=guard.length;
   }
-  for (const h of plan.handlers) for (const r of h.routes) {
-    const post={...r.updates};
-    for (const k of Object.keys(plan.context)) post[k]=h.vars[k];
-    const guard=and([h.domain,r.when]), dest={...r,to:marked(r.to)};
+  for (const {h,r,post,guard} of sourceSteps(plan)) {
+    const dest={...r,to:marked(r.to)};
     add(h,r,h.vars,post,guard);
     const writes=r.sends.filter(s=>s.operation===operation);
     // Only a syntactically unconditional send cuts a no-write prefix.

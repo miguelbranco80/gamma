@@ -1,6 +1,7 @@
 // A saved amount can be the first matching submission or the latest
 // correction. Freeze both histories for every candidate filter. Only an
 // exclusion on ALL write sites earns a claim about the queued number.
+import { sourceSteps } from "../core/graph.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {inductRelations,relationCertificate} from "./induction.mjs";
 import {and,invariant,numeric,or} from "./induction-logic.mjs";
@@ -45,8 +46,7 @@ function track(plan,event,{fields,tries}) {
         for (const i of tries.keys()) facts.push({a:memory(i,j),op:"==",b});
     states.set(tag,{tag,excluded:true,facts});
   }
-  for (const h of plan.handlers) for (const r of h.routes) {
-    const pre={...h.vars},post={...r.updates};
+  for (const {h,r,pre,post,guard:route} of sourceSteps(plan)) {
     for (const [i,{key,which}] of tries.entries()) {
       const seen=mark(i),match=h.event===event?test(h,key):"false";
       pre[seen]=h.from===null?"false":seen;
@@ -58,7 +58,7 @@ function track(plan,event,{fields,tries}) {
         post[value]=h.event===event?ite(accept,h.vars[field],value):value;
       }
     }
-    const guard=and([h.domain,h.valid,r.when]);
+    const guard=and([route,h.valid]);
     steps.push({h,r,pre,post,guard,id:"pairStep"+steps.length});
   }
   return {header,states,steps,operations:[],rules:[]};

@@ -1,6 +1,7 @@
 // Pick one remote request, remember its scalar arguments while it
 // remains live, and compare them with the answer that takes a transition.
 // Neither an operation name nor a common field name implies identity.
+import { sourceSteps } from "../core/graph.mjs";
 import { and, numeric } from "./induction-logic.mjs";
 import { inductRelations } from "./induction.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
@@ -46,10 +47,10 @@ function group(plan,model,moves,operation,sites,id) {
     return [first(k),v];
   });
   const marked = Object.fromEntries(terms);
-  const add = (from,to,h,r,post,send) => {
+  const add = (from,to,{h,r,guard},post,send) => {
     const pre = from===null ? h.vars : {...h.vars,...marked};
     model.steps.push({id:"reqStep"+model.steps.length,h:{from,event:h.event,vars:pre},
-      r:{to,line:send?.line??r.line},pre,post,guard:and([h.domain,r.when,send?.when??"true"])});
+      r:{to,line:send?.line??r.line},pre,post,guard:and([guard,send?.when??"true"])});
   };
   for (const tag of live) {
     const st = plan.states.find(s=>s.tag===tag);
@@ -57,24 +58,25 @@ function group(plan,model,moves,operation,sites,id) {
     const fields = scalar({...st.shape,...plan.context});
     model.states.set(label(tag),{tag:label(tag),excluded:true,facts:pairs(request,fields)});
   }
-  const persist = (h,r,fields) => ({...Object.fromEntries(Object.keys(plan.context).map(k=>[k,h.vars[k]])),
-    ...r.updates,...fields});
-  for (const {h,r,s} of sites) {
+  for (const step of sites) {
+    const {r,s}=step;
     const original = Object.fromEntries(request.map(([k])=>[first(k),s.fields[k]]));
-    add(null,label(r.to),h,r,persist(h,r,original),s);
+    add(null,label(r.to),step,{...step.post,...original},s);
   }
-  for (const {h,r} of moves) if (live.has(h.from) && !r.entered) {
+  for (const step of moves) if (live.has(step.h.from) && !step.r.entered) {
+    const {h,r}=step;
     requireThat(h.from===r.to,"A stay changed state");
-    add(label(h.from),label(h.from),h,r,persist(h,r,marked));
+    add(label(h.from),label(h.from),step,{...step.post,...marked});
   }
   const rows = [];
   for (const [tag,group] of Map.groupBy(incoming,({h,r})=>[operation,h.from,h.event,r.to].join("/"))) {
     const {h:entry,r:exit} = group[0], answer = input(entry.shape);
     const st = {tag,excluded:true,facts:pairs(request,answer)};
     model.states.set(tag,st);
-    for (const {h,r} of group) {
+    for (const step of group) {
+      const {h}=step;
       requireThat(same(answer,input(h.shape)),"Inconsistent reply fields");
-      add(label(h.from),tag,h,r,{...h.vars,...marked});
+      add(label(h.from),tag,step,{...h.vars,...marked});
     }
     const row = {operation,event:entry.event,state:entry.from,to:exit.to,
       requestLines:[...new Set(sites.filter(x=>x.r.to===entry.from).map(x=>x.s.line))],
@@ -95,8 +97,8 @@ function group(plan,model,moves,operation,sites,id) {
 }
 
 export function compareAnswers(plan,out) {
-  const moves = plan.handlers.flatMap(h=>h.routes.map(r=>({h,r})));
-  const sends = moves.flatMap(({h,r})=>r.sends.filter(s=>["write","read"].includes(s.kind)).map(s=>({h,r,s})));
+  const moves = sourceSteps(plan);
+  const sends = moves.flatMap(step=>step.r.sends.filter(s=>["write","read"].includes(s.kind)).map(s=>({...step,s})));
   requireThat(moves.length<=1024 && sends.length<=384,"Too many request or handler sites");
   const model = {header:plan.smt,states:new Map(),steps:[],rules:[],operations:[]};
   const questions = [];

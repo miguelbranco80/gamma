@@ -2,6 +2,7 @@
 // Before it, include every decision, even a timer, a stay or an earlier
 // copy of the reply. After it, allow every finite word of the original
 // deferred kinds. Ignore and defer preserve the state and start context.
+import { sourceSteps } from "../core/graph.mjs";
 import {checkEarly as check} from "./early-input-run.mjs";
 import {inductRelations,relationCandidates,relationCertificate} from "./induction.mjs";
 import {and} from "./induction-logic.mjs";
@@ -27,24 +28,20 @@ function history(plan,claim) {
     model.states.set(tag,{tag,excluded:true,facts});
   }
   requireThat(model.states.size===2*plan.states.length,"Ambiguous FIFO induction states");
-  for (const h of plan.handlers) {
-    const pre=h.vars, fields={...context,...shapes.get(h.from)};
+  for (const {h,r,pre,post,guard} of sourceSteps(plan)) {
+    const fields={...context,...shapes.get(h.from)};
     // Missing terms on the left of an implication could make it vacuous.
     // A missing update on the right instead invalidates that candidate.
     requireThat(h.domain && (h.from===null || shapes.has(h.from)) &&
       Object.keys(fields).every(k=>Object.hasOwn(pre,k) && pre[k]),"Missing FIFO induction inputs");
-    const start=Object.fromEntries(Object.keys(context).map(k=>[k,pre[k]]));
-    for (const r of h.routes) {
-      requireThat(r.when && shapes.has(r.to),"Incomplete FIFO induction route");
-      const guard=and([h.domain,r.when]), post={...r.updates,...start};
-      function add(from,to) {
-        model.steps.push({id:"fifoStep"+model.steps.length,h:{from,event:h.event,vars:pre},
-          r:{to,line:r.line},pre,post,guard});
-      }
-      add(h.from,r.to);
-      if (h.from===claim.state && h.event===claim.event) add(h.from,replay(r.to));
-      if (claim.fifo.possible.includes(h.event)) add(replay(h.from),replay(r.to));
+    requireThat(r.when && shapes.has(r.to),"Incomplete FIFO induction route");
+    function add(from,to) {
+      model.steps.push({id:"fifoStep"+model.steps.length,h:{from,event:h.event,vars:pre},
+        r:{to,line:r.line},pre,post,guard});
     }
+    add(h.from,r.to);
+    if (h.from===claim.state && h.event===claim.event) add(h.from,replay(r.to));
+    if (claim.fifo.possible.includes(h.event)) add(replay(h.from),replay(r.to));
   }
   return model;
 }

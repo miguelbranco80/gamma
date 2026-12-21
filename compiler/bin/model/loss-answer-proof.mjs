@@ -1,6 +1,8 @@
 // Once a write timeout or uncertain crash was settled, can this public
 // answer still be read at completion? Mark the event, never a field of
 // the application. A later successful payment does not erase that event.
+import { sourceSteps } from "../core/graph.mjs";
+import { increment,retainedCount } from "../core/world.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {enforcedProgram} from "./compare-rules.mjs";
@@ -139,18 +141,16 @@ function requests(moves,operations) {
       }
     }
   }
-  function update(h,r,ignored) {
-    const pre={...h.vars},post={...r.updates},guards=[h.domain,r.when];
+  function update({h,r,pre:inputs,post:updates,guard},ignored) {
+    const pre={...inputs},post={...updates},guards=[guard];
     for (const {op,key,variable} of methods) {
       const old=h.from===null?"0":variable;
       // An ignored loss before this decision and the reply handled by
       // this decision must have retired different matching attempts.
       const take=Number(ignored===op)+Number(!!h.event?.startsWith(op+"::"));
       if (h.from!==null) guards.push("(>= "+old+" "+take+")");
-      const kept=r.entered?"0":take?"(- "+old+" "+take+")":old;
-      const issued=r.sends.filter(s=>s.operation===op).map(s=>"(ite "+s.when+" 1 0)");
       pre[key]=old;
-      post[key]=issued.length?"(+ "+kept+" "+issued.join(" ")+")":kept;
+      post[key]=increment(r,op,retainedCount(r,old,take));
     }
     return {pre,post,guard:and(guards)};
   }
@@ -166,7 +166,7 @@ function history(plan,operations) {
   const names=new Map(plan.states.map(s=>[s.tag,s]));
   const numbers=[...new Set([0,1,2,...plan.constants.filter(n=>n>=0 && n<=32).slice(0,8)])];
   let guesses=0;
-  const moves=plan.handlers.flatMap(h=>h.routes.map(r=>({h,r})));
+  const moves=sourceSteps(plan);
   const pending=requests(moves,operations), extra=[];
   function state(op,tag) {
     const key=op?op+"/"+tag:tag;
@@ -179,12 +179,13 @@ function history(plan,operations) {
     }
     return key;
   }
-  function add({h,r},before,after,ignored) {
+  function add(edge,before,after,ignored) {
+    const {h,r}=edge;
     requireThat(steps.length<limit.steps && h.domain && r.when,"Missing or excessive decision paths");
     if (h.from!==null) requireThat(Object.keys(names.get(h.from).shape).every(k=>typeof h.vars[k]==="string"),
       "Incomplete saved values before a decision");
     const from=h.from===null?null:state(before,h.from), to=state(after,r.to);
-    const {pre,post,guard}=pending.update(h,r,ignored);
+    const {pre,post,guard}=pending.update(edge,ignored);
     const event=ignored?"(ignored "+ignored+" loss) then "+h.event:h.event;
     const item={h:{from,event,vars:pre},r:{to,line:r.line},pre,post,guard,id:"lossDecision"+steps.length};
     steps.push(item);

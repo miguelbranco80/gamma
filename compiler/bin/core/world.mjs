@@ -13,6 +13,14 @@ export function increment(r,op,old) {
   return batch.length ? "(+ " + old + " " + batch.join(" ") + ")" : old;
 }
 
+// Count live attempts for one operation. The observer supplies its
+// justified number of retirements, including any unhandled prior loss.
+// Every entry resets the old generation, even on the same state tag.
+export function retainedCount(r,old,take) {
+  requireThat(Number.isSafeInteger(take) && take>=0,"Invalid attempt retirement count");
+  return r.entered ? "0" : take ? "(- "+old+" "+take+")" : old;
+}
+
 export function world(plan) {
   const { operations,ignored,deferred } = plan.replySchema;
   requireThat(Array.isArray(deferred),"Missing deferral inventory");
@@ -50,7 +58,7 @@ export function world(plan) {
   const retiring = h=>replies.get(h.event);
   function retained({h,r},pre,op) {
     const old = pre[pending(op)];
-    return r.entered ? "0" : retiring(h) === op ? "(- "+old+" 1)" : old;
+    return retainedCount(r,old,Number(retiring(h)===op));
   }
   function move(edge,pre) {
     const {h,r} = edge, updates = {};

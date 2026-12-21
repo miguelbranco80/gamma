@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,7 +10,7 @@ import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
 import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
 import { exchangeGroups } from "../../compiler/bin/model/exchange-proof.mjs";
 import { withDecisionScopes } from "../../compiler/bin/model/exchange-scopes.mjs";
-import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { inductionPlan, checkedInductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { solve } from "../../compiler/bin/model/source-prefix.mjs";
 import { program } from "../../compiler/bin/model/upgrade-store.mjs";
@@ -28,9 +29,16 @@ function fixture(t,source = original) {
   return { dir,file };
 }
 
-async function prepare(file) {
+async function prepare(file,omit) {
   const p = await program(gamma,file);
-  const plan = inductionPlan(gamma,file,p.info.digest);
+  let plan;
+  if (omit) {
+    const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8"}));
+    const init=raw.handlers[0].routes.find(r=>r.sends.length);
+    assert.ok(Object.hasOwn(init.updates,omit));
+    delete init.updates[omit];
+    plan=checkedInductionPlan(raw,p.info.digest);
+  } else plan=inductionPlan(gamma,file,p.info.digest);
   const groups = exchangeGroups(plan,p,bounds,new Set());
   return { machine:p.machine, plan, groups };
 }
@@ -89,13 +97,13 @@ test("skip rejection on just one route and the bank write really can happen",asy
 });
 
 test("counts matter, and an extra call or opaque assignment must weaken the result",async t => {
-  const {file} = fixture(t);
+  const send="send Checks.run_budget(req, amount, timeout: 10s)";
+  const extra=original.replace(send,send+"\n    "+send);
+  assert.notEqual(original,extra);
   for (const change of ["extra","defer","unknown","conflict","limit"]) {
-    const {machine,plan,groups} = await prepare(file);
-    const init = plan.handlers[0].routes[0];
-    if (change === "extra") init.sends.push(init.sends[0]);
+    const {file}=fixture(t,change==="extra"?extra:original);
+    const {machine,plan,groups} = await prepare(file,change==="unknown"?"saved.budget.#isSome":undefined);
     if (change === "defer") machine.source.states.Checking.defer.push(fail);
-    if (change === "unknown") delete init.updates["saved.budget.#isSome"];
     const row = groups.find(g => g.row.event === fail && g.row.operation === pay).row;
     if (change === "conflict") row.example = {};
     const {summary} = afterInput(plan,machine,groups,change === "limit" ? {...bounds,bytes:16} : bounds);

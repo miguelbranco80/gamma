@@ -1,6 +1,7 @@
 // A handler may check against a saved copy which was wrong when it was
 // made, or changed later. Remember the payload at the actual queue site.
 // Forgetting an attempt, replacing it or claiming it never undoes a queue.
+import { sourceSteps } from "../core/graph.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
 import {and,holds,or} from "./induction-logic.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
@@ -79,12 +80,11 @@ export function receiptModel(plan,p,operation) {
     states.set(tag,{tag,excluded:true,facts});
   }
   let site=0;
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,pre,post,guard:route} of sourceSteps(plan)) {
     requireThat(steps.length<limit.paths && states.has(r.to) && (h.from===null || states.has(h.from)) &&
       h.domain && h.valid && r.when,"Unknown receipt decision");
     const old=h.from===null?"0":count;
-    const pre={...h.vars,[count]:old}, post={...r.updates,[count]:old};
-    for (const k of start) post[k]=h.vars[k];
+    pre[count]=post[count]=old;
     for (const i of fields.keys()) pre[memory(i)]=post[memory(i)]=memory(i);
     for (const s of r.sends) if (s.operation===operation) {
       // Always remember the first queue until the selected one occurs.
@@ -102,7 +102,7 @@ export function receiptModel(plan,p,operation) {
     }
     comparisons(states.get(h.from),pre);
     comparisons(states.get(r.to),post);
-    const guard=and([h.domain,h.valid,r.when,"(>= "+old+" 0)"]);
+    const guard=and([route,h.valid,"(>= "+old+" 0)"]);
     steps.push({h,r,guard,pre,post,id:"originStep"+steps.length});
   }
   return {states,steps,fields,header,operations:[],rules:[],sites:[...new Set(sites.map(s=>s.line))]};

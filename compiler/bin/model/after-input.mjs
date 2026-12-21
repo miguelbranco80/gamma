@@ -1,6 +1,9 @@
 // Infer when a write cannot be issued after a particular handler.
 // The graph proposes an invariant. A second pass checks initiation,
 // preservation and write exclusion against every source route in Z3.
+import { increment,retainedCount } from "../core/world.mjs";
+import { sourceSteps,not } from "../core/graph.mjs";
+import { inductiveStep } from "../core/preservation.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
@@ -9,7 +12,6 @@ const limits = { bits: 3, counts: 16, questions: 2048, nodes: 4096, moves: 65536
 const eq = (x,y) => "(= " + x + " " + y + ")";
 const test = p => "(push 1)\n(assert " + p + ")\n(check-sat)\n(pop 1)\n";
 const key = x => JSON.stringify(x);
-const pre = (h,r) => and([h.domain,r.when]);
 
 // Restrict the abstraction to total Boolean fields and outer tags.
 // Omitted positions range over both values on every step. Only count
@@ -34,7 +36,7 @@ const maskIs = (fields,mask,read) => and(fields.map((k,i) => mask & (1<<i) ? rea
 
 // Supersets suffice for discovery. A missing assignment here is a
 // wildcard. In the independent proof it is a fresh unconstrained Bool.
-function possible(plan,{bits},bounds) {
+function possible(plan,steps,{bits},bounds) {
   const tests = [], edges = [];
   const ask = term => {
     requireThat(tests.length < limits.questions, "Too many guard combinations");
@@ -42,10 +44,10 @@ function possible(plan,{bits},bounds) {
   };
   const match = (fields,mask,vars) => and(fields.flatMap((k,i) => !vars[k] ? [] :
     [mask & (1<<i) ? vars[k] : "(not " + vars[k] + ")"]));
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,guard,post} of steps) {
     const a = bits.get(h.from), b = bits.get(r.to);
     for (let i=0; i < (1<<a.length); i++) for (let j=0; j < (1<<b.length); j++) {
-      const term = and([pre(h,r),match(a,i,h.vars),match(b,j,r.updates)]);
+      const term = and([guard,match(a,i,h.vars),match(b,j,post)]);
       const check = ask(term);
       edges.push({h,r,i,j,check,issues:r.sends.map(s => s.when === "true" ? check : ask(and([term,s.when])))});
     }
@@ -106,7 +108,7 @@ function discover(edges, anchors, {ops,consume}) {
 // or nondeterministically remember one handled occurrence forever.
 // Use actual nonnegative counts, not the discovery graph's saturation
 // rule. The invariant is downward closed under further retirement.
-function check(plan,anchors,{bits,ops,consume},cells,excluded,immediate,single,bounds) {
+function check(plan,steps,anchors,{bits,ops,consume},cells,excluded,immediate,single,bounds) {
   let script = plan.smt;
   const define = (name,sort) => {
     script += "(declare-const " + name + " " + sort + ")\n";
@@ -125,19 +127,16 @@ function check(plan,anchors,{bits,ops,consume},cells,excluded,immediate,single,b
       ...counts.map((n,i) => c.counts[i] === 2 ? "(<= 0 " + n + ")" : "(<= 0 " + n + " " + c.counts[i] + ")"),
     ])));
   }
-  const starts = plan.handlers.filter(h => h.from === null).flatMap(h => h.routes.map(r => pre(h,r)));
+  const starts = steps.filter(s=>s.h.from===null).map(s=>s.guard);
   script += test(or(starts));
   const expected = ["sat"];
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,guard,post:values} of steps) {
     const init = h.from === null, retire = consume(h);
     const old = init ? eq(prior,0) : invariant(h.from,h.vars,pending,prior,reads);
     const mark = or([eq(after,prior), ...(!anchors.has(h) ? [] : [and([eq(prior,0),eq(after,anchors.get(h))])])]);
-    const next = pending.map((n,i) => {
-      const keep = init || r.entered ? "0" : i === retire ? "(- " + n + " 1)" : n;
-      const extra = r.sends.filter(s => s.kind !== "local" && s.operation === ops[i]).map(s => "(ite " + s.when + " 1 0)");
-      return extra.length ? "(+ " + keep + " " + extra.join(" ") + ")" : keep;
-    });
-    const post = invariant(r.to,r.updates,next,after,writes);
+    const next = pending.map((n,i)=>increment(r,ops[i],
+      retainedCount(r,init?"0":n,Number(i===retire))));
+    const post = invariant(r.to,values,next,after,writes);
     const violations = r.sends.filter(s => s.kind === "write").flatMap(s =>
       excluded.filter(x => x.operation === s.operation).map(x => and([eq(after,x.marker),s.when])));
     // This handler may enable a later write. Only exclude sends made
@@ -150,8 +149,9 @@ function check(plan,anchors,{bits,ops,consume},cells,excluded,immediate,single,b
       violations.push(...sites.map(s => s.when));
     }
     script += "; " + (init ? "start" : "handler") + " at " + h.line + " -> " + r.line + "\n";
-    script += test(and([old,pre(h,r),mark,...(retire < 0 ? [] : ["(> " + pending[retire] + " 0)"]),
-      or(["(not " + post + ")",...violations])]));
+    const enabled=and([guard,mark,...(retire < 0 ? [] : ["(> " + pending[retire] + " 0)"])]);
+    const {at,good}=inductiveStep(old,enabled,post,violations.map(not));
+    script += test(and([at,not(good)]));
     requireThat(script.length <= bounds.bytes, "Pending call proof budget");
     expected.push("unsat");
   }
@@ -182,7 +182,8 @@ export function afterInput(plan,machine,groups,bounds) {
   try {
     const dims = dimensions(plan,machine);
     const anchors = new Map([...new Set(rows.map(g => g.h))].map((h,i) => [h,i+1]));
-    const edges = possible(plan,dims,bounds);
+    const steps = sourceSteps(plan);
+    const edges = possible(plan,steps,dims,bounds);
     const {cells,issued,direct,moves,graph} = discover(edges,anchors,dims);
     const describe = g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation});
     const excluded = rows.filter(g => {
@@ -203,7 +204,7 @@ export function afterInput(plan,machine,groups,bounds) {
       if (counts.includes(1) && counts.every(n => n <= 1)) single.push({state,operation,maxLive:1});
     }
     if (!excluded.length && !immediate.length && !single.length) return {summary,graph};
-    const {script,proof} = check(plan,anchors,dims,cells,excluded,immediate,single,bounds);
+    const {script,proof} = check(plan,steps,anchors,dims,cells,excluded,immediate,single,bounds);
     if (immediate.length) summary.scope += " An immediate exclusion applies only to the selected decision.";
     let disagreement = false;
     for (const {h,row} of groups) {

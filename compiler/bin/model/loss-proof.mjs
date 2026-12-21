@@ -1,6 +1,7 @@
 // Mark one actual write. Remember arbitrary scalar projections of its
 // payload until the corresponding missing reply and across all later
 // handlers. A second write never overwrites the remembered values.
+import { sourceSteps } from "../core/graph.mjs";
 import { unique } from "./exchange-terms.mjs";
 import { inductRelations } from "./induction.mjs";
 import { and } from "./induction-logic.mjs";
@@ -55,22 +56,21 @@ function analyze(model, plan, write, sites, moves, index, boundedByReply = false
   const first = k => "original." + wire(k);
   const memory = pick => Object.fromEntries(source.map(([k]) => [first(k), pick(k)]));
   const remembered = memory(k => marked.get(k));
-  const start = h => Object.fromEntries(Object.keys(plan.context).map(k => [k,h.vars[k]]));
   const pending = tag => label + "/live/" + tag;
   const later = tag => label + "/after/" + tag;
   const targets = new Map(), reached = new Set();
   const steps = [];
-  function step({h,r}, from, to, s, observe = false) {
+  function step({h,r,guard,post:updates}, from, to, s, observe = false) {
     const pre = from ? {...h.vars,...remembered} : h.vars;
     if (from) requireThat(Object.keys(tags.get(h.from)).every(k => Object.hasOwn(h.vars,k)),
       "Incomplete scalar state in loss comparison");
     const post = observe ? {...remembered, ...s.fields} :
-      {...start(h), ...r.updates, ...(from ? remembered : memory(k => s.fields[k]))};
+      {...updates, ...(from ? remembered : memory(k => s.fields[k]))};
     // In this separate scope, stop before the first later decision
     // containing ANY local reply, including other sends in that decision.
     const within = from && boundedByReply ? r.localReplies.map(g => "(not " + g + ")") : [];
     steps.push({ h:{from,event:h.event,vars:pre}, r:{to,line:s?.line ?? r.line}, pre, post,
-      guard:and([h.domain,r.when,s?.when ?? "true",...within]) });
+      guard:and([guard,s?.when ?? "true",...within]) });
   }
   function follow(move, direct) {
     const { h, r } = move, from = direct ? pending(h.from) : later(h.from);
@@ -137,7 +137,7 @@ function analyze(model, plan, write, sites, moves, index, boundedByReply = false
 }
 
 export function proveLoss(plan,out) {
-  const moves = plan.handlers.flatMap(h => h.routes.map(r => ({h,r})));
+  const moves = sourceSteps(plan);
   const sends = moves.flatMap(({r}) => r.sends.map(s => ({...s,into:r.to})));
   const writes = Map.groupBy(sends.filter(s => s.kind === "write"), s => s.operation);
   requireThat(writes.size <= 12 && moves.length <= 1024 && sends.length <= 384, "Too many routes after loss");
