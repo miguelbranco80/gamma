@@ -239,7 +239,7 @@ test("just one different visible label invalidates both shared answers",async t=
   }
 });
 
-test("the live flag is a checked invariant, never inferred just from the name of a handle",async()=>{
+test("the live flag is a checked invariant, never inferred just from the name of a handle",async t=>{
   const plan=inductionPlan(gamma,payout),p=await enforcedProgram(gamma,payout);
   for (const mutate of [
     b=>b.handlers[0].routes[0].updates["saved.budget.#isSome"]="false",
@@ -250,7 +250,24 @@ test("the live flag is a checked invariant, never inferred just from the name of
     const b=structuredClone(plan);
     mutate(b);
     const [job]=tableJobs(b,p);
-    const result=certifyShared(b,p,job);
+    assert.throws(()=>certifyShared(b,p,job),/changed effects or terms after checking coverage/);
+  }
+  // Separately exercise valid, freshly compiled plans. The absence of a handle
+  // and a second live request (created at entry or during a stay) all matter.
+  const send="send Checks.run_budget(req, amount, timeout: 10s)";
+  for (const source of [
+    original.replace('    let bh = BudgetCheckHandle { check_id: req + ":budget" }\n',"")
+      .replace("enter Checking { budget: Some(bh), compliance: Some(ch) }",
+               "enter Checking { budget: None, compliance: Some(ch) }"),
+    original.replace(send,send+"\n    "+send),
+    original.replace("Some(bh) => stay Checking { budget: Some(bh), compliance: None }",
+      "Some(bh) => {\n              "+send+"\n              stay Checking { budget: Some(bh), compliance: None }\n            }")
+  ]) {
+    assert.notEqual(source,original);
+    const {file,plan:changed}=build(t,source);
+    const current=await enforcedProgram(gamma,file);
+    const [job]=tableJobs(changed,current);
+    const result=certifyShared(changed,current,job);
     assert.equal(result.claim.liveFlag,undefined);
     assert.equal(result.claim.entries[1].cells.length,3,"the missing-handle case must remain");
   }
