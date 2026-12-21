@@ -2,7 +2,7 @@
 
 The compiler, runtime and verifier are frozen at `df0615f7`. [Twelve ordinary Gamma functions](pure.gamma) implement integer square root, lower bound, insertion sort and inventory with a variable number of holds. All four execute without events. A [machine](wrapper.gamma) also calls the root function in its initial decision. Only book operations model inventory, with the most recent hold released or shipped first. This isolates conservation from the harder question of who owns a hold.
 
-A [subsequent review](review.md) composes the search with a changing collection and checks whether the proposed stock and payment rules distinguish different implementations. [Repeat those controls](reproduce.md) separately from the original trial.
+A [subsequent review](review.md) composes the search with a changing collection and checks whether the proposed stock and payment rules distinguish different implementations. [Which answers could change?](strength.md) measures what those rules leave open. [Repeat those controls](reproduce.md) separately from the original trial.
 
 ## Run the experiment
 

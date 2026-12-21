@@ -414,3 +414,232 @@ compare_fixture baseline resell 1 CHANGED
 compare_fixture queue drop 1 INCOMPATIBLE
 compare_fixture bins-reorder bins-inplace 2 UNVERIFIED
 ```
+
+## Which answers can change?
+
+This optional follow-up uses the same Bash session after Setup and Two answers to one shipment. It [checks the strength of the original proposal](strength.md) independently of any subsequent design edits. Z3 4.16.0 checked each observation by varying one field group at a time. The second calculation below supplies direct examples of alternatives, with all other fields fixed. Each run of the test driver opens fresh databases.
+
+```sh
+node --input-type=module <<'JS'
+import {spawnSync} from "node:child_process";
+import {mkdtempSync} from "node:fs";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+import assert from "node:assert/strict";
+import {judge} from "./04-bench/exp16-transfer/stock/cases.mjs";
+const {createWarehouse,warehouseViews}=await import(pathToFileURL(join(process.env.TMPDIR,"baseline.ts")));
+const rows=[];
+function capture(options) {
+  const client=createWarehouse(options);
+  const action=kind=>(id,e)=>{
+    const before=warehouseViews.v1(client.get(id).state);
+    const res=client[kind](id,e);
+    rows.push({kind,e,before,after:warehouseViews.v1(res.state)});
+    return res;
+  };
+  return {...client,reserve:action("reserve"),fulfil:action("fulfil"),cancel:action("cancel")};
+}
+const trial=await judge({createWarehouse:capture,warehouseViews},mkdtempSync(join(process.env.TMPDIR,"pairs-")));
+assert.deepEqual(trial,{ran:8,failures:[]});
+
+const tests=["observed","counts","answer","other"];
+const checks=["proposal","movement","frame"];
+const groups=["reserve","cancel","fulfil","all"];
+const stats=Object.fromEntries(checks.map(c=>[c,Object.fromEntries(groups.map(g=>[g,[0,0,0,0]]))]));
+let smt=`
+(declare-const available Int)
+(declare-const fulfilled Int)
+(declare-const reply String)
+(declare-const neighbor Int)
+(define-fun nat ((n Int)) Bool (and (<= 0 n) (<= n 9007199254740991)))
+(assert (and (nat available) (nat fulfilled) (nat neighbor)))
+`;
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const held=t=>t.status==="Held"?t.units:0;
+const ticket=t=>[t.order,t.units,t.status];
+const assertSMT=s=>{smt+="(assert "+s+")\n"};
+for(const {before:b,after:a,e,kind} of rows) {
+  const [key,other]=e.desk===1?["first","second"]:["second","first"];
+  const prev=b[key], now=a[key], peer=a[other];
+  const sum=b.available+b.fulfilled+held(b.first)+held(b.second);
+  const same=[`(and (= available ${a.available}) (= fulfilled ${a.fulfilled}))`,
+    `(= reply "${a.result}")`,`(= neighbor ${peer.order})`];
+  smt+="(push)\n";
+  assertSMT(`(= (+ available fulfilled ${held(now)} ${held(peer)}) ${sum})`);
+  if(kind==="reserve" && e.order>prev.order) {
+    if(prev.status==="Held") {
+      assertSMT('(= reply "Busy")');
+      assertSMT(equal(ticket(now),ticket(prev)));
+    } else assertSMT(equal(ticket(now),[e.order,e.units,e.units<=b.available?"Held":"Short"]));
+  }
+  if(kind==="cancel" && e.order!==prev.order) {
+    assertSMT('(= reply "Unknown")');
+    assertSMT(equal(ticket(now),ticket(prev)));
+    assertSMT(peer.units===b[other].units && peer.status===b[other].status);
+    assertSMT(`(= neighbor ${b[other].order})`);
+  }
+  for(const condition of checks) {
+    if(condition==="movement") {
+      const shipped=kind==="fulfil" && e.order===prev.order && prev.status==="Held" ? prev.units : 0;
+      assertSMT(`(= fulfilled ${b.fulfilled+shipped})`);
+    }
+    if(condition==="frame") {
+      assertSMT(peer.units===b[other].units && peer.status===b[other].status);
+      assertSMT(`(= neighbor ${b[other].order})`);
+    }
+    for(let t=0;t<tests.length;t++) {
+      smt+="(push)\n";
+      same.forEach((s,j)=>assertSMT(j+1===t?`(not ${s})`:s));
+      smt+="(check-sat)\n(pop)\n";
+    }
+  }
+  smt+="(pop)\n";
+}
+const z=spawnSync("z3",["-in"],{input:smt,encoding:"utf8",timeout:20000});
+assert.equal(z.status,0,z.stdout+z.stderr);
+const results=z.stdout.trim().split(/\s+/);
+for(const {kind} of rows) for(const c of checks) for(let j=0;j<tests.length;j++) {
+  const answer=results.shift();
+  assert.ok(["sat","unsat"].includes(answer));
+  if(j===0)assert.equal(answer,"sat");
+  if(answer==="sat"){stats[c][kind][j]++;stats[c].all[j]++;}
+}
+assert.equal(results.length,0);
+console.log(tests,stats);
+assert.deepEqual(stats.proposal.all,[37,33,34,35]);
+assert.deepEqual(stats.movement.all,[37,0,34,35]);
+assert.deepEqual(stats.frame.all,[37,0,34,0]);
+function permits({kind,e,before:b},a,rule) {
+  const total=s=>s.available+s.fulfilled+held(s.first)+held(s.second);
+  if(total(a)!==total(b))return false;
+  const [d,other]=e.desk===1?["first","second"]:["second","first"];
+  const p=b[d],q=a[d],same=(x,y)=>equal(ticket(x),ticket(y));
+  if(kind==="reserve" && e.order>p.order) {
+    if (p.status==="Held") {
+      if(!same(p,q)||a.result!=="Busy")return false;
+    } else {
+      if(q.order!==e.order||q.units!==e.units)return false;
+      if(q.status!==(b.available>=e.units?"Held":"Short"))return false;
+    }
+  }
+  if(kind==="cancel" && e.order!==p.order &&
+     (a.result!=="Unknown"||!same(a.first,b.first)||!same(a.second,b.second))) return false;
+  if(rule!=="proposal" && a.fulfilled-b.fulfilled !==
+    (kind==="fulfil"&&p.order===e.order&&p.status==="Held"?p.units:0))return false;
+  return rule!=="frame"||same(a[other],b[other]);
+}
+const replay=structuredClone(stats);
+for(const c of checks)for(const g of groups)replay[c][g].fill(0);
+for(const r of rows) {
+  const a=r.after, other=r.e.desk===1?"second":"first";
+  const sum=a.available+a.fulfilled;
+  const choices=[
+    [a],
+    Array.from({length:sum+1},(_,n)=>({...a,available:n,fulfilled:sum-n})).filter(b=>b.available!==a.available),
+    [{...a,result:a.result==="Closed"?"Unknown":"Closed"}],
+    [{...a,[other]:{...a[other],order:1+a[other].order}}]
+  ];
+  for(const c of checks) choices.forEach((cs,i)=>{
+    if(cs.some(b=>permits(r,b,c))) {replay[c][r.kind][i]++;replay[c].all[i]++}
+  });
+}
+assert.deepEqual(replay,stats);
+console.log("Alternative examples agree with SMT by event and rule.");
+JS
+```
+
+## Does the full record follow?
+
+The [previous definitions](stock.dfy) and [selector](tickets.dfy) and the shipment rule above supply the meaning of total, selected and shipped. Here are the remaining definitions and proof statements. The calculation of `allows` never calls `step`. The initial check is independent of the input clauses.
+
+```sh
+cat > "$scratch/owner.inc" <<'DFY'
+function target(e: Input): Desk {
+  match e case Reserve(r) => r.desk case Cancel(c) => c.desk case Fulfil(f) => f.desk
+}
+
+function closing(t: Ticket, n: Order, action: string): string {
+  if n != t.order then "Unknown"
+  else if t.status == action then "Duplicate"
+  else if t.status == "Held" then action else "Closed"
+}
+
+function answer(b: Inventory, e: Input): string {
+  var t := selected(b,target(e));
+  match e
+  case Cancel(c) => closing(t,c.order,"Cancelled")
+  case Fulfil(f) => closing(t,f.order,"Fulfilled")
+  case Reserve(r) =>
+    if r.order == t.order then (if r.units == t.units then "Duplicate" else "Conflict")
+    else if r.order < t.order then "Stale"
+    else if t.status == "Held" then "Busy"
+    else if r.units <= b.available then "Held" else "Short"
+}
+
+function ticket(t: Ticket, e: Input, result: string): Ticket {
+  match e
+  case Reserve(r) => if result in {"Held","Short"} then Ticket(r.order,r.units,result) else t
+  case Cancel(_) => if result == "Cancelled" then t.(status := result) else t
+  case Fulfil(_) => if result == "Fulfilled" then t.(status := result) else t
+}
+
+predicate allows(b: Inventory, e: Input, a: Inventory) {
+  var d := target(e);
+  var other: Desk := if d == 1 then 2 else 1;
+  a.result == answer(b,e) &&
+  selected(a,d) == ticket(selected(b,d),e,a.result) &&
+  selected(a,other) == selected(b,other) &&
+  a.fulfilled == b.fulfilled + shipped(b,e) &&
+  total(a) == total(b)
+}
+
+lemma beginning(n: G)
+  ensures start(n) == Inventory(n,0,Ticket(0,0,"Empty"),Ticket(0,0,"Empty"),"Ready")
+{}
+
+lemma implements(b: Inventory, e: Input)
+  requires total(b) <= Max
+  ensures allows(b,e,step(b,e))
+{
+  conserve(b,e);
+  movement(b,e);
+  match e
+  case Reserve(_) =>
+  case Cancel(_) =>
+  case Fulfil(_) =>
+}
+
+lemma uniqueOutcome(b: Inventory, e: Input, a: Inventory, other: Inventory)
+  requires allows(b,e,a) && allows(b,e,other)
+  ensures a == other
+{
+  assert a.first == other.first && a.second == other.second;
+}
+DFY
+cat "$scratch/baseline-movement.dfy" "$scratch/owner.inc" > "$scratch/complete.dfy"
+check_model complete
+
+sed 's/"Conflict"/"Duplicate"/' "$scratch/baseline.gamma" > "$scratch/merged.gamma"
+build_fixture merged
+"$scratch/project" "$scratch/merged.gamma" "$bench/numbers.dfy" --conserve > "$scratch/merged.dfy"
+cat "$scratch/merged.dfy" "$bench/stock.dfy" "$bench/tickets.dfy" \
+  "$scratch/additional.inc" "$scratch/movement.inc" "$scratch/owner.inc" > "$scratch/frozen.dfy"
+check_model frozen 'postcondition could not be proved' 'a.result == answer(b,e)'
+sed 's/"Conflict"/"Duplicate"/' "$scratch/owner.inc" > "$scratch/changed.inc"
+cat "$scratch/merged.dfy" "$bench/stock.dfy" "$bench/tickets.dfy" \
+  "$scratch/additional.inc" "$scratch/movement.inc" "$scratch/changed.inc" > "$scratch/coedited.dfy"
+check_model coedited
+node --input-type=module <<'JS'
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+import {mkdtempSync} from "node:fs";
+import assert from "node:assert/strict";
+import {judge} from "./04-bench/exp16-transfer/stock/cases.mjs";
+const app=await import(pathToFileURL(join(process.env.TMPDIR,"merged.ts")));
+const dir=mkdtempSync(join(process.env.TMPDIR,"check-"));
+const verdict=await judge(app,dir);
+console.log(verdict);
+assert.equal(verdict.failures.length,1);
+assert.match(verdict.failures[0],/expected Conflict, observed Duplicate/);
+JS
+```

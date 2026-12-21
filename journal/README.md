@@ -1050,3 +1050,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 978. [The equation belongs to the owner](2026-12-21-reuse-the-induction.md) One induction template serves stock and sand. Where the initial check lives affects the diagnostic.
 979. [One invariant, two lifetimes](2026-12-21-one-invariant-two-lifetimes.md) Search must finish. A warehouse can stay open. Payout needs explicit assumptions about its environment.
 980. [Verified twice, still for sale](2026-12-21-verified-twice-still-for-sale.md) A shipment, an early approval and a second search expose three different omissions.
+981. [Which answer is fixed?](2026-12-21-which-answer-is-fixed.md) The cost of a complete warehouse specification and a check that survives a joint edit.

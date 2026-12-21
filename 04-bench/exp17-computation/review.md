@@ -50,6 +50,8 @@ after.fulfilled = before.fulfilled + shipped(before, input)
 
 That rule verified on the original and failed at Fulfil on the edit. It still leaves room to get another field wrong. In particular, no arithmetic equation alone fixes the words in the public answer. The test concerns the stored count of fulfilled units, not physical delivery.
 
+The [follow-up study](strength.md) asks which fields can change without breaking the contract across the full set of observed warehouse events. It also checks whether a more detailed specification determines the entire answer.
+
 ## 3. Payout can succeed and still lose an approval
 
 In the [implemented Payout](../exp2-payout/payout.gamma), I replaced `defer Approve` by `ignore Approve` in Checking. I kept the [same owner policy](../exp2-payout/payout.policy). I also tried a separate host control using the original code and changing the submitted epoch from 1 to 0 between the test caller and the runner. The fixture rejects epoch zero.

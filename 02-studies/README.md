@@ -2,6 +2,7 @@
 
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
+- [What does a correct implementation leave undecided?](specification-strength.md) compares uniqueness, specification testing, invariant preservation and the role of external choices.
 - [What counts as the same answer?](computation.md) compares search contracts, multiplicity, representation invariants and termination in Dafny, Verus, F*, Liquid Haskell and Why3.
 - [What did Writer promise each caller?](writer-observations.md) compares the pinned Pi failures, concurrent histories, detectable recovery and three distinct Gamma experiments.
 - [When can we forget a crash?](reusable-recovery-proofs.md) compares the traces preserved by recovery proofs, the lifetime of a retry and what a test can observe.
