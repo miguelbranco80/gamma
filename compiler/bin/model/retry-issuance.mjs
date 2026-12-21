@@ -1,6 +1,7 @@
 // A retry may copy an earlier choice. An arbitrary saved value could
 // enable the adverse issue, so prove the whole issue condition impossible
 // on entry and preserved on every subsequent update in the issuing state.
+import { isolated } from "../core/solver.mjs";
 import { and,or } from "./induction-logic.mjs";
 import { rename,solve } from "./source-prefix.mjs";
 
@@ -96,7 +97,7 @@ function prove(plan,header,candidates,typed=false) {
   for (const c of candidates) {
     const q=question(plan,c,typed);
     if (!q) continue;
-    const query="(push 1)\n(assert "+or(q.cases)+")\n(check-sat)\n(pop 1)\n";
+    const query=isolated(or(q.cases));
     const i=c.site.handler;
     if ((bytes+=query.length+(headers.has(i)?0:q.copy.length))>caps.bytes) break;
     headers.set(i,q.copy);

@@ -1,6 +1,7 @@
 // Existing state facts suggest pairs. Rebuild a smaller, independent
 // induction over the current source. Neither samples nor archived facts
 // are assumptions. A transfer between states must preserve the interval.
+import { isolated } from "../core/solver.mjs";
 import { sourceSteps } from "../core/graph.mjs";
 import {and,holds,numeric,or} from "./induction-logic.mjs";
 import {relationCertificate} from "./induction.mjs";
@@ -53,7 +54,7 @@ export function proveInterval(plan,pair) {
   const empty=steps.filter(s=>s.h.from===null && !states.get(s.r.to).terminal)
     .map(s=>and([s.guard,"(not "+holds(s.pre,separation)+")"]));
   const header="; Required intervals for "+plan.digest+"\n; "+JSON.stringify(pair)+"\n"+plan.smt+
-    "; Can a nonterminal start leave the interval empty?\n(push 1)\n(assert "+or(empty)+")\n(check-sat)\n(pop 1)\n";
+    "; Can a nonterminal start leave the interval empty?\n" + isolated(or(empty));
   const script=relationCertificate({header,states,steps,rules:[],operations:[]});
   const expected=solve(script,bounds).split("\n");
   requireThat(["sat","unsat"].includes(expected[0]) && same(expected.slice(1),["sat","unsat"]),"Unconfirmed interval induction");

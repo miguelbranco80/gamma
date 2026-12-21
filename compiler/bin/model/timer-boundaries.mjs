@@ -1,6 +1,7 @@
 // Which target state can a caller's handler choose before, at or after
 // a saved instant? Solve for excluded tags. Only real SQLite deliveries
 // establish that a particular input and order occurs in the sample.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -36,7 +37,7 @@ function prove(plan,alignment,out) {
             return and([h.domain,"(" + op + " " + h.vars.now + " " + saved + ")",choose]);
           });
           script += "; " + [timer.state,event,name,field.name,tag].join(" ") +
-            "\n(push 1)\n(assert " + or(paths) + ")\n(check-sat)\n(pop 1)\n";
+            "\n" + isolated(or(paths));
           checks.push({ c,tag });
           requireThat(checks.length <= bounds.questions && script.length <= bounds.bytes,"Too many timer questions");
         }

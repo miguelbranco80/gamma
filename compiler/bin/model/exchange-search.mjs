@@ -1,6 +1,7 @@
 // Try pairs of independently solved prefixes. Models are input suggestions,
 // never evidence of an exchange. Different prefixes can use different
 // routes. Give short prefixes on each branch a turn before unrolling loops.
+import { isolated } from "../core/solver.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { prefixes, query, rename, solve } from "./source-prefix.mjs";
@@ -167,7 +168,7 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
   requireThat(n * plan.smt.length <= bounds.bytes, "Paired prefix header too large");
   const head = Array.from({ length:n }, (_,i) => rename(plan.smt,i));
   const checks = solve(head.join("") + jobs.map(j =>
-    "(push 1)\n(assert " + j.test + ")\n(check-sat)\n(pop 1)\n").join(""), bounds).split("\n");
+    isolated(j.test)).join(""), bounds).split("\n");
   requireThat(checks.length === jobs.length && checks.every(x => ["sat","unsat","unknown"].includes(x)),
     "Incomplete paired prefix search");
   stats.queries += jobs.length;

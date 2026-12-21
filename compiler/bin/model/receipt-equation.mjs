@@ -2,6 +2,7 @@
 // losing its answer, issuing a read and handling the same payload there.
 // We ask about successful decisions. The proof imposes no time equality,
 // assumptions about what a service returns or sample-specific constants.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, or } from "./induction-logic.mjs";
@@ -116,7 +117,7 @@ export function question(sample,loss) {
 export function checkEquation(p,plan,q,out,index=0) {
   const formula = receiptEquation(p,plan,q);
   const script = "; Build "+plan.digest+"\n; "+JSON.stringify(q)+"\n"+formula.header+
-    "\n; At least one possible pair of routes.\n(push 1)\n(assert "+formula.possible+")\n(check-sat)\n(pop 1)\n"+
+    "\n; At least one possible pair of routes.\n" + isolated(formula.possible)+
     "; Could they finish with different tags or values?\n(assert "+formula.different+")\n(check-sat)\n";
   const result = solve(script,receiptBounds);
   if (result!=="sat\nunsat") return { status:"open",reason:result==="sat\nsat" ?

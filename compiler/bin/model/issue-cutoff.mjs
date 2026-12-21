@@ -1,5 +1,6 @@
 // Compare the dates at a send, including branches entered by a reply.
 // Never infer the business meaning of an Instant from its name or a timer.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -65,7 +66,7 @@ function compare(plan,questions,out) {
         targets.push({ h,goal,check:checks,target:{ row,field,zone } });
       }
       const test = or(cases);
-      script += "(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n";
+      script += isolated(test);
       requireThat(script.length <= bounds.bytes,"Dispatch date checks too large");
       checks++;
     }

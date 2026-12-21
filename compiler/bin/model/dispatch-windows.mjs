@@ -1,6 +1,7 @@
 // The first successful decision queuing a method sets a ghost timestamp.
 // A reply, cancellation, restart or change of lane never starts it over.
 // Keep "never queued" separate from "queued but no saved copy is known".
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, or } from "./induction-logic.mjs";
@@ -27,7 +28,7 @@ function aliases(plan,steps,dates) {
     const targets = new Set(dates.get(r.to).map(k=>r.updates[k]));
     for (const from of sources) for (const to of targets) {
       if (!from || !to || from===to) continue;
-      const query = "(push 1)\n(assert "+and([h.domain,r.when,not(equal(from,to))])+")\n(check-sat)\n(pop 1)\n";
+      const query = isolated(and([h.domain,r.when,not(equal(from,to))]));
       if (probes.length>=bounds.copies || script.length+query.length>bounds.bytes) break paths;
       script += query;
       probes.push({r,from,to});
@@ -139,7 +140,7 @@ function check(plan,operation,rows,index,out) {
         ensure(same(h.vars,h.from,ghost),and([preserved(ghost),same(r.updates,r.to,ghost)]),"already issued");
       requireThat(script.length<=bounds.bytes,"Dispatch window query too large");
     }
-    script += [first,violations].map(terms=>"(push 1)\n(assert "+or(terms)+")\n(check-sat)\n(pop 1)\n").join("");
+    script += [first,violations].map(terms=>isolated(or(terms))).join("");
     const expected = solve(script,bounds).split("\n");
     requireThat(expected.length===2 && expected.every(s=>s==="sat" || s==="unsat"),"Incomplete dispatch window check");
     const proof = { digest:hash(script),expected };

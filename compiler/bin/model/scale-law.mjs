@@ -1,6 +1,7 @@
 // Two outgoing integers may be a common rescaling of two input values.
 // Executions suggest the pairing and parameters. Only the projection of
 // the entire handler can certify them, independently of those executions.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -131,7 +132,7 @@ function certify(plan,{h,s,row},samples) {
   for (const {kind,settings,input} of samples) {
     const values = {...settings,...Object.fromEntries(row.input.map(k=>[k,at(input.event.payload,k)]))};
     const test = and(Object.entries(values).map(([k,v])=>"(= "+h.vars[k]+" "+v+")"));
-    script += "; "+kind+"\n(push 1)\n(assert "+test+")\n(check-sat)\n(pop 1)\n";
+    script += "; "+kind+"\n" + isolated(test);
     expected.push("sat");
   }
   script += "; Any exception, including a failed projected evaluation?\n(assert (not "+rule+"))\n(check-sat)\n";

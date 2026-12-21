@@ -1,6 +1,7 @@
 // Infer a scalar shared by states, including the state while waiting.
 // The history variable exists only in the proof. Decide whether each
 // matching reply adds to the history or replaces it with its latest value.
+import { isolated } from "../core/solver.mjs";
 import {certifyReply,checkedReplyRows,complete,stamp} from "./reply-certificate.mjs";
 import {and,or,invariant} from "./induction-logic.mjs";
 import {checkEffects} from "./decision-coverage.mjs";
@@ -90,7 +91,7 @@ function certify(plan,header,selected,base,solve,out) {
   let script="; State induction SHA256 "+base.digest+"\n"+header;
   for (const {law,tests} of selected) {
     script+="; "+JSON.stringify(law)+"\n; Abstract start, positive counted reply, violation on any step\n";
-    for (const q of tests) script+="(push 1)\n(assert "+q+")\n(check-sat)\n(pop 1)\n";
+    for (const q of tests) script+=isolated(q);
   }
   return certifyReply("replyTotals",plan,base,selected.map(x=>x.law),script,limits.bytes,solve,out);
 }

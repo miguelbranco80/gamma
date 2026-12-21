@@ -1,5 +1,6 @@
 // One request at a time, with a reply that can queue the same operation
 // and return to the same state. Which inputs do what on each visit?
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractError } from "../../../runtime/src/index.ts";
@@ -61,7 +62,7 @@ function adjacency(plan,{arrivals,steps}) {
       if (Object.hasOwn(h.vars,key)) terms.push("(= "+before(value)+" "+h.vars[key]+")");
     }
     script += "; arrival "+i+" L"+prior.r.line+" -> route "+j+" "+h.event+" L"+r.line+"\n"+
-      "(push 1)\n(assert "+and(terms)+")\n(check-sat)\n(pop 1)\n";
+      isolated(and(terms));
     requireThat(script.length<=bounds.bytes,"Retry query too large");
     pairs.push({prior,next});
   }

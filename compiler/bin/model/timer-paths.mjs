@@ -1,6 +1,7 @@
 // Once an alarm is active, can work before its firing replace it with
 // one due later? Look at all decisions on paths back to its state. The
 // path search supplies examples, never assumptions for the bounds.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -65,7 +66,7 @@ function prove(plan,groups,out) {
   function check(edges,label,bad,freeClock = false) {
     requireThat(n < bounds.checks,"Too many timer path obligations");
     const test = or(edges.map(({ h,r }) => and([freeClock ? "true" : h.domain,r.when,bad(h,r)])));
-    script += "; " + label + "\n(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n";
+    script += "; " + label + "\n" + isolated(test);
     requireThat(script.length <= bounds.bytes,"Timer path query too large");
     return n++;
   }

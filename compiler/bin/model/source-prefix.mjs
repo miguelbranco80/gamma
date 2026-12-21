@@ -3,7 +3,7 @@
 // necessary startup conditions to refine an otherwise rejected input.
 // A model is only a test input. An unsatisfiable query proves nothing
 // about paths beyond this search or the reachability of the goal.
-import { z3 } from "../core/solver.mjs";
+import { isolated,z3 } from "../core/solver.mjs";
 import { and } from "./induction-logic.mjs";
 import { model } from "./solver-values.mjs";
 import { hash, requireThat } from "./load.mjs";
@@ -146,8 +146,7 @@ export function* pathProposals(plan, paths, report, gaps, bounds, restrict) {
   // the epoch. A very large start would obscure which input matters.
   if (bounds.startMs === "symbolic" && bounds.preferSmallStart) {
     const start = q => rename(q.path[0].h.vars.now, 0);
-    const checks = queries.map(q => [0, 1].map(t => "(push 1)\n(assert " + and([q.test, equal(start(q),t)]) +
-      ")\n(check-sat)\n(pop 1)\n").join("")).join("");
+    const checks = queries.map(q => [0, 1].map(t => isolated(and([q.test,equal(start(q),t)]))).join("")).join("");
     const answers = solve(head.join("") + checks, bounds).split("\n");
     requireThat(answers.length === 2 * queries.length && answers.every(s => ["sat","unsat","unknown"].includes(s)),
       "Incomplete clock preference search");

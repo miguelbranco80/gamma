@@ -1,6 +1,7 @@
 // Compare every earlier reply predicate on its own. The protocol can
 // prove a conditional guarantee about admitted answers, never that an
 // adapter will send such an answer, or that the answer is truthful.
+import { isolated } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {defineProtocol} from "../../../runtime/src/index.ts";
@@ -40,7 +41,7 @@ function boundary(target,row,protocols,current,out,index) {
   requireThat(vars.every((x,i)=>x==="x"+i) && new Set(q.variables.map(v=>v.field)).size===vars.length,
     "Incomplete reply inputs");
   const script=q.smt+Object.entries(goals).map(([name,[expr]])=>
-    "; "+name+"\n(push 1)\n(assert "+expr+")\n(check-sat)\n(pop 1)\n").join("");
+    "; "+name+"\n" + isolated(expr)).join("");
   const answers=solve(script,bounds,2500).split("\n");
   requireThat(answers.length===3 && answers.every(a=>a==="sat" || a==="unsat"),"Incomplete reply comparison");
   const proof={digest:hash(script),answers:Object.fromEntries(Object.keys(goals).map((k,i)=>[k,answers[i]]))};

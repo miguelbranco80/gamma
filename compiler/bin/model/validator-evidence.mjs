@@ -1,7 +1,7 @@
 // An additive check for unresolved E0417s. The question is one scalar's
 // admission at a time, irrespective of which values reach a deployment.
 // Keep this separate from whole-program equivalence and migration proofs.
-import { invoke, z3 as runZ3 } from "../core/solver.mjs";
+import { isolated, invoke, z3 as runZ3 } from "../core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
@@ -43,7 +43,7 @@ function prove({ name, events, query, reason }, programs, index, dir, solve) {
     requireThat(query.variables.length === 1 && query.variables[0].id === "x0" &&
       query.variables[0].field === "value", "Unexpected validator input");
     row.base = query.base;
-    const checks = Object.values(sets).map(([test]) => "(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n");
+    const checks = Object.values(sets).map(([test]) => isolated(test));
     const script = query.smt + checks.join("");
     row.digest = hash(script);
     if (dir) {

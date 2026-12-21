@@ -1,6 +1,7 @@
 // Compare projected assignments with the expressions in the typed source.
 // Never constrain a question by the projected guard, invariant or update.
 // Each coordinate is a separate question on the source path where it exists.
+import { isolated } from "../core/solver.mjs";
 import {CoverageError} from "./decision-coverage.mjs";
 import {active,and} from "./guard-reference.mjs";
 import {relative,safety,shape,steps} from "./assignment-steps.mjs";
@@ -188,7 +189,7 @@ export function assignmentQuery(plan,sorts,item,saveCase) {
   }
   if (!groups.size) return;
   const header=[...definitions,"(assert "+and(...domain)+")"].join("\n")+"\n";
-  const tests=[...groups.keys()].map(g=>"(push 1)\n(assert "+g+")\n(check-sat)\n(pop 1)\n");
+  const tests=[...groups.keys()].map(isolated);
   const difference=terms.length?"(or "+terms.map(t=>t.bad).join(" ")+")":"false";
   const query="(assert "+difference+")\n(check-sat)\n";
   const text=definitions.some(d=>d.includes("(appendText "));

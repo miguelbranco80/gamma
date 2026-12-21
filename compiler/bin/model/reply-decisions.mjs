@@ -1,6 +1,7 @@
 // The finite graph proposes a table. Check each conclusion separately
 // against every source route, even those the graph did not visit. Only
 // the terminal tag and (for tasks) its constructor enter the theorem.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, or } from "./induction-logic.mjs";
@@ -78,7 +79,7 @@ export function replyDecisions(compiler,file,p,g,out) {
     for (const row of rows) {
       const goals=conclusions(plan,row);
       if (!goals) continue;
-      const part=goals.map(goal=>"(push 1)\n(assert "+goal+")\n(check-sat)\n(pop 1)\n").join("");
+      const part=goals.map(isolated).join("");
       if (count+goals.length>2*limits.cells || script.length+part.length>limits.bytes) {
         report.truncated=true;
         break;

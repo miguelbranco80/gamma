@@ -1,6 +1,7 @@
 // One repeated caller decision before a guarded answer. Keep the ordinary
 // prefix search short. Probe lengths of a fixed schedule, never all event
 // orders up to the larger depth. Only a committed example supplies evidence.
+import { isolated } from "../core/solver.mjs";
 import { query, rename, solve } from "./source-prefix.mjs";
 import { requireThat } from "./load.mjs";
 
@@ -44,7 +45,7 @@ function shortlist(plan,options,report,gaps) {
       // Branching can exhaust the earlier queue even at short depths.
       if (tested(path)) continue;
       const {test}=query(path,plan,limits);
-      const check="(push 1)\n(assert "+test+")\n(check-sat)\n(pop 1)\n";
+      const check=isolated(test);
       if (script.length+check.length>limits.bytes) { gaps.add("repeat bytes"); break lengths; }
       script+=check;
       trials.push({option,path});

@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sourceSteps, not } from "../core/graph.mjs";
 import { inductiveStep } from "../core/preservation.mjs";
-import { z3, answers } from "../core/solver.mjs";
+import { isolated, z3, answers } from "../core/solver.mjs";
 import { cycleLines } from "./caller-cycles.mjs";
 import { timerExitLines } from "./timer-exits.mjs";
 import { callerWaitText } from "./caller-exits.mjs";
@@ -23,7 +23,7 @@ const initial = { tag:null, flags:{}, live:[] };
 function solve(prefix, terms) {
   if (!terms.length) return [];
   requireThat(terms.length <= 12000, "Too many live-work checks");
-  const input = prefix + terms.map(x => "(push 1)\n(assert " + x + ")\n(check-sat)\n(pop 1)\n").join("");
+  const input = prefix + terms.map(isolated).join("");
   requireThat(input.length < (16 << 20), "Live-work query too large");
   const results = answers(z3(input,undefined,11000,undefined,1<<20),terms.length);
   requireThat(!results.includes("unknown"),"Live-work queries incomplete");

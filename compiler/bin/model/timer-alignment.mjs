@@ -1,6 +1,7 @@
 // Ask about pairs of dates without guessing their purpose. A reminder
 // before a cutoff is often intentional. This relation is about the active
 // timer's stored due date, never when the runner delivers a firing.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -67,7 +68,7 @@ function prove(plan, questions, out) {
       expected && saved ? "(distinct " + expected + " " + saved + ")" : "true"]));
     script += "; " + label + "\n";
     for (const test of [or(possible),or(different)])
-      script += "(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n";
+      script += isolated(test);
     requireThat(script.length <= bounds.bytes,"Timer check too large");
     return result;
   }

@@ -2,6 +2,7 @@
 // the request. This pass is independent of exact outgoing equations.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isolated } from "../core/solver.mjs";
 import { and, or, invariant, holds } from "./induction-logic.mjs";
 import { available, historyModel, hypotheses, relation, residues } from "./limit-history.mjs";
 import { hash, requireThat, same } from "./load.mjs";
@@ -72,8 +73,8 @@ function certify(model, rows, history, solve, out, prefix) {
     const multiple = facts.some(f => f.op === "multipleOf");
     const title = "; " + operation + " " + field;
     script += title + (multiple ? " can be nonzero" : " can issue") + " in the abstraction\n" +
-      "(push 1)\n(assert " + or(sites.map(({ vars, enabled }) =>
-        multiple ? and([enabled, nonzero(vars, field)]) : enabled)) + ")\n(check-sat)\n(pop 1)\n";
+      isolated(or(sites.map(({ vars, enabled }) =>
+        multiple ? and([enabled, nonzero(vars, field)]) : enabled)));
     expected.push("sat");
     for (const { vars, enabled, label } of sites) {
       const claim = and(facts.map(f => satisfies(vars,field,f)));

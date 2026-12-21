@@ -7,6 +7,7 @@ import { checkTextSites,copiedReply,replyValues,savedTerm } from "./reply-text-v
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
 import { replyBoundary,replayClosure } from "./reply-fifo.mjs";
+import { isolated as query } from "../core/solver.mjs";
 import { outstanding } from "./reply-outstanding.mjs";
 import { solve } from "./source-prefix.mjs";
 import { remoteCaller } from "./reply-table-local.mjs";
@@ -15,7 +16,7 @@ import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 const limits={bytes:4<<20,events:12,branches:12,cells:32,ms:3500};
 const push=x=>"(push 1)\n(assert "+x+")\n";
 const pop="(pop 1)\n";
-const query=x=>push(x)+"(check-sat)\n"+pop;
+
 const no=x=>"(not "+x+")";
 const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
 const admitted=h=>and([h.domain,h.valid]);

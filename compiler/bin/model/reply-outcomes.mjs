@@ -1,6 +1,7 @@
 // What does a two-answer decision *do*? No desired winner, tie policy or
 // result formula is supplied. Try simple names for what the code computes
 // and require a refutation check for each one, over both arrival orders.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and,or } from "./induction-logic.mjs";
@@ -37,7 +38,7 @@ export async function replyOutcomes({q,head,bounds,row,parent,tryGoal,contradict
     scope:"Integer reply payloads A on #1 and B on #2. Same conditions as the parent proof. State facts cover both orders. Views are examples."};
   let script = head;
   function query(goals) {
-    const part = goals.map(g=>"(push 1)\n(assert "+g+")\n(check-sat)\n(pop 1)\n").join("");
+    const part = goals.map(isolated).join("");
     requireThat(script.length+part.length<=bounds.bytes,"Value rule budget");
     const replies = solve(head+part,bounds).split("\n");
     requireThat(replies.length===goals.length && replies.every(x=>["sat","unsat","unknown"].includes(x)),

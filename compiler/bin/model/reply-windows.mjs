@@ -1,5 +1,6 @@
 // A reply and the alarm can both leave the public view unchanged.
 // Ask which fact the reply commits while the original alarm is active.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -73,7 +74,7 @@ function prove(plan,alignment,questions,out,gaps) {
     const { row } = q;
     let lines = "; " + [row.state,row.event,row.field ?? "tag",row.date,offset].join(" ") + "\n";
     for (const op of Object.values(relations)) for (const side of [0,1]) {
-      lines += "(push 1)\n(assert " + outcome(q,offset,op,side) + ")\n(check-sat)\n(pop 1)\n";
+      lines += isolated(outcome(q,offset,op,side));
     }
     if (script.length + lines.length > bounds.bytes) { gaps.add("clock formula size"); break outer; }
     cases.push({ q,offset });

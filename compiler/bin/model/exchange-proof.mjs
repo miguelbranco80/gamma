@@ -2,6 +2,7 @@
 // These are implications between payloads when both writes happen. No
 // assumption that receiving an answer authorizes anything, that either
 // write must occur, or that an earlier answer was the reason for a write.
+import { isolated } from "../core/solver.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat, wireKey } from "./load.mjs";
 import { coordinates } from "./record-flow.mjs";
@@ -137,7 +138,7 @@ function formula(plan, g, context) {
   // Compare to the actual triggering request in this run. Do this
   // before sharing any values with a second run or assuming a fixed key.
   for (const c of g.records)
-    body += "(push 1)\n(assert (distinct " + request[c.request] + " " + left.write[c.write] + "))\n(check-sat)\n(pop 1)\n";
+    body += isolated("(distinct " + request[c.request] + " " + left.write[c.write] + ")");
   body += "(assert " + right.allowed + ")\n(check-sat)\n";
   // Successively hold fixed more context. Both runs may still observe
   // different routes, other replies and times, even at identical starts.
@@ -147,13 +148,13 @@ function formula(plan, g, context) {
     const keys = mode === "sameKey" ? [g.keyField] : mode === "sameStart" ? Object.keys(plan.context) : [];
     for (const key of keys) body += "(assert " + equal(left.start[key],right.start[key]) + ")\n";
     for (const k of g.fields)
-      body += "(push 1)\n(assert (distinct " + left.write[k] + " " + right.write[k] + "))\n(check-sat)\n(pop 1)\n";
+      body += isolated("(distinct " + left.write[k] + " " + right.write[k] + ")");
   }
   body += "(pop 1)\n";
   // No common key or start is assumed here. A comparison that selected
   // this write can itself establish equality of a starting argument.
   for (const key of context)
-    body += "(push 1)\n(assert (distinct " + left.start[key] + " " + right.start[key] + "))\n(check-sat)\n(pop 1)\n";
+    body += isolated("(distinct " + left.start[key] + " " + right.start[key] + ")");
   return body + "(pop 1)\n";
 }
 

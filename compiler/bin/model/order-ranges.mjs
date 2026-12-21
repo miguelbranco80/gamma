@@ -1,6 +1,7 @@
 // Which integer values can a pending request actually carry? Optimization
 // supplies guesses. Only separate exclusion checks and replayed endpoints
 // can establish the range. There may be holes between the endpoints.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, numeric, or } from "./induction-logic.mjs";
@@ -9,7 +10,7 @@ import { solve } from "./source-prefix.mjs";
 
 const limits = {fields:2,solverCalls:36,searchMs:3000,callMs:1500,bisections:8};
 const literal = n=>n<0 ? "(- "+(-n)+")" : String(n);
-const ask = (op,value)=>"(push 1)\n(assert ("+op+" score "+literal(value)+"))\n(check-sat)\n(pop 1)\n";
+const ask = (op,value)=>isolated("("+op+" score "+literal(value)+")");
 const farther = (dir,n)=>ask(dir<0 ? "<" : ">",n);
 const check = (dir,n)=>ask("=",n)+farther(dir,n);
 

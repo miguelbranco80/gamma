@@ -1,5 +1,6 @@
 // Compare safe_until to the dates in the outgoing payload. A date is
 // just a field until someone supplies its intended meaning.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dateFields, dateLaw } from "./date-equation.mjs";
@@ -47,7 +48,7 @@ function prove(plan,items,out) {
         if (!property) return active;
         return and([active,"(not " + property + ")"]);
       });
-      script += "(push 1)\n(assert " + or(cases) + ")\n(check-sat)\n(pop 1)\n";
+      script += isolated(or(cases));
       checks.push({ row,name });
       requireThat(script.length <= bounds.bytes && checks.length <= 512,"Request date comparison budget");
     }

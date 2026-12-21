@@ -1,5 +1,6 @@
 // An open comparison can suggest a receipt or two delivery times. This
 // query holds one executed prefix fixed. Only the replays count as evidence.
+import { isolated } from "../core/solver.mjs";
 import { sameValue } from "../../../runtime/src/index.ts";
 import { inductionPlan } from "./induction.mjs";
 import { and } from "./induction-logic.mjs";
@@ -72,7 +73,7 @@ export function proposeReceipt(p,plan,q,test) {
   const tests = [and([instant,one]),instant,and(same),"true"];
   const prefix = header+"\n(assert "+and(terms)+")\n";
   const answers = solve(prefix+tests.map(goal=>
-    "(push 1)\n(assert "+goal+")\n(check-sat)\n(pop 1)\n").join(""),receiptBounds).split("\n");
+    isolated(goal)).join(""),receiptBounds).split("\n");
   if (answers.length!==tests.length || !answers.includes("sat")) return;
   const chosen = tests[answers.indexOf("sat")];
   const result = solve(prefix+"(assert "+chosen+")\n(check-sat)\n(get-value ("+

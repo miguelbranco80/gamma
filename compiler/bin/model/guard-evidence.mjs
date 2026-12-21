@@ -1,6 +1,6 @@
 // An independent admission check. A satisfying model is an exchange that
 // passed a generated guard. Only a separate history can show a saved call.
-import { invoke, z3 as runZ3 } from "../core/solver.mjs";
+import { isolated, invoke, z3 as runZ3 } from "../core/solver.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
@@ -122,7 +122,7 @@ function prove(check, pair, index, dir, solve) {
     if (query.joins.length) row.abstractJoins = query.joins.length;
     const ids = query.variables.map(({ id }) => id);
     requireThat(ids.every((id, i) => id === "x" + i), "Unexpected input symbols");
-    const tests = Object.values(questions).map(([test]) => "(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n");
+    const tests = Object.values(questions).map(([test]) => isolated(test));
     const script = query.smt + tests.join("");
     row.digest = hash(script);
     if (dir) {

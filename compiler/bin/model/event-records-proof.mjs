@@ -1,13 +1,14 @@
 // A payload can flatten fields from two or more saved records of the
 // same declared type. Derive the columns without using similar names.
 // Individual membership is strictly weaker than a common witness.
+import { isolated } from "../core/solver.mjs";
 import {layoutCheck} from "./event-options.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const no=x=>"(not "+x+")";
-const ask=(label,x)=>"; "+label+"\n(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
+const ask=(label,x)=>"; "+label+"\n" + isolated(x);
 const answers=(script,bounds)=>{
   const out=solve(script,bounds).split("\n");
   requireThat(out.every(x=>x==="sat" || x==="unsat"),"Inconclusive record comparison");

@@ -1,6 +1,7 @@
 // A fair abstract cycle can suggest repeated resets. Separately bound the
 // actual dates, or check a closed decision that replaces one generation
 // with another while time advances. Never infer that an alarm must fire.
+import { isolated } from "../core/solver.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
@@ -23,7 +24,7 @@ function inventory(plan, result, out) {
     // cutoff. For timing implications, even an arbitrary integer now
     // must satisfy the relation if the branch conditions hold.
     const test = or(sites.map(({h,r}) => and([unrestricted ? "true" : h.domain, r.when, bad(h,r)])));
-    script += "; " + label + "\n(push 1)\n(assert " + test + ")\n(check-sat)\n(pop 1)\n";
+    script += "; " + label + "\n" + isolated(test);
     requireThat(script.length <= bounds.bytes, "Timer renewal query too large");
     return tests.push(label)-1;
   }

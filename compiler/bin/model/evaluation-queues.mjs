@@ -1,6 +1,7 @@
 // An open expression check may require an enormous history. Ask for
 // lower bounds only on counters already related to saved fields by the
 // induction certificate. The new send on this step has not committed.
+import { isolated } from "../core/solver.mjs";
 import { and } from "./induction-logic.mjs";
 
 export function queueRequirements(sites, model, pre, solve) {
@@ -37,7 +38,7 @@ export function queueRequirements(sites, model, pre, solve) {
     // A bogus candidate must not replace an open question or invalidate
     // existing evidence. Recheck every proposal without optimization.
     const checked = solve(model.header + candidates.map(({ earlier }) =>
-      "(push 1)\n(assert " + earlier + ")\n(check-sat)\n(pop 1)\n").join("")).replaceAll("\r","").split("\n");
+      isolated(earlier)).join("")).replaceAll("\r","").split("\n");
     if (checked.length !== candidates.length) return;
     for (const [i, { item, operation, atLeast, earlier }] of candidates.entries()) {
       if (checked[i] !== "unsat") continue;

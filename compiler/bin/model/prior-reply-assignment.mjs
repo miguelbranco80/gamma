@@ -2,6 +2,7 @@
 // that the request belonged to the queued caller? No "from" rule is a
 // premise here. Propose subject copies from the checked initializer,
 // then prove them on all sends, retries and advances.
+import { isolated } from "../core/solver.mjs";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {queueCertificate} from "./guard-queue.mjs";
@@ -43,7 +44,7 @@ export function deriveAssignment(plan,target,queue,out,label,bounds) {
   const script=header+smt+assertions.map(t=>"(assert "+t+")\n").join("")+
     "; An admitted request with a typed reply, then a counterexample to each proposed copy\n"+
     "(assert oldTyped)\n(check-sat)\n"+goals.map(g=>"; "+g.root+"\n"+
-    "(push 1)\n(assert (not "+g.term+"))\n(check-sat)\n(pop 1)\n").join("");
+    isolated("(not "+g.term+")")).join("");
   const answers=solve(script,bounds,2500).split("\n");
   requireThat(answers.length===3+goals.length && answers.every(x=>x==="sat"||x==="unsat"),
     "Incomplete assigned request proof");

@@ -1,5 +1,6 @@
 // Every command in this inventory belongs to one source exit. A zero
 // bit is a required absence, not permission to omit a troublesome guard.
+import { isolated } from "../core/solver.mjs";
 import {and} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -54,7 +55,7 @@ export function* activationCandidates(plan,h,p,stats,full) {
     const names=all.map((_,i)=>"enabled"+i);
     const script="(assert "+and([h.domain,h.valid,r.when])+")\n"+
       all.map((s,i)=>"(define-fun "+names[i]+" () Bool "+s.when+")\n").join("")+
-      masks.map(m=>"(push 1)\n(assert "+exact(names,m.mask)+")\n(check-sat)\n(pop 1)\n").join("");
+      masks.map(m=>isolated(exact(names,m.mask))).join("");
     stats.masks+=masks.length;
     const answers=solve(plan.smt+script,activationLimits).split("\n");
     requireThat(answers.length===masks.length && answers.every(a=>a==="sat" || a==="unsat"),
