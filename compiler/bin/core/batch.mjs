@@ -12,6 +12,20 @@ const first = "@batch/head", next = "@batch/tail";
 const option = suffix => ".#Some"+suffix;
 const some = ".#isSome";
 
+// Only the cursor and visible head change on a local answer. A full
+// product keeps inactive payload slots for the next step. A source
+// projection can omit them without ever relating their contents.
+export function advancePrefix(prefix,when,{head,tail,columns}) {
+  requireThat(prefix[tail] && (head===undefined || prefix[head]),"Missing queue cursor");
+  const after = { [tail]:choose(when,"false",prefix[tail]) };
+  if (head!==undefined) after[head]=choose(when,prefix[tail],prefix[head]);
+  for (const [target,source] of columns) {
+    requireThat(prefix[target] && prefix[source] && !Object.hasOwn(after,target),"Missing or repeated queue field");
+    after[target]=choose(when,prefix[source],prefix[target]);
+  }
+  return after;
+}
+
 function members(shape,prefix) {
   return Object.keys(shape).filter(k=>k === prefix || k.startsWith(prefix+"."))
     .map(k=>k.slice(prefix.length)).sort();
@@ -75,10 +89,9 @@ function layout(graph,port) {
     }
     return q;
   }
+  const cursorLayout = {head:occupied,tail:second,columns:names.map(k=>[first+k,next+k])};
   function advance(q,when) {
-    const after = { ...q,[occupied]:choose(when,q[second],q[occupied]),[second]:choose(when,"false",q[second]) };
-    for (const k of names) after[first+k] = choose(when,q[next+k],q[first+k]);
-    return after;
+    return {...q,...advancePrefix(q,when,cursorLayout)};
   }
   function matches(q,subject) {
     return names.every(k=>subject["subject"+k]) ? equals(q,first,subject,"subject") : null;

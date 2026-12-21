@@ -6,7 +6,7 @@ import { exercise } from "../../compiler/bin/core/pair-search.mjs";
 import { executable } from "../../compiler/bin/core/replay.mjs";
 import { together } from "../../compiler/bin/core/observe.mjs";
 import { copies } from "../../compiler/bin/core/copy.mjs";
-import { batch } from "../../compiler/bin/core/batch.mjs";
+import { advancePrefix,batch } from "../../compiler/bin/core/batch.mjs";
 import { load } from "../../compiler/bin/core/load.mjs";
 import { prove } from "../../compiler/bin/core/proof.mjs";
 import { solve } from "../../compiler/bin/core/questions.mjs";
@@ -142,4 +142,18 @@ test("the path solver uses real assignments and reproduces each failure at its o
   assert.equal(stop.last.refusal.owner,"worker");
   assert.equal(stop.last.refusal.name,"queued_item");
   assert.equal(stop.log.published,0);
+});
+
+test("an answer consumes exactly one slot and only exposes a present successor",()=>{
+  const q = {live:"true",more:"true",first:"a",second:"b"};
+  const fields = {head:"live",tail:"more",columns:[["first","second"]]};
+  const answer=advancePrefix(q,"true",fields);
+  assert.deepEqual(answer,{live:"true",more:"false",first:"b"});
+  assert.equal(advancePrefix({...q,...answer},"true",fields).live,"false");
+  assert.deepEqual(advancePrefix(q,"when",fields),{
+    live:"(ite when true true)",more:"(ite when false true)",first:"(ite when b a)"});
+  const projection=advancePrefix(q,"true",{tail:"more",columns:fields.columns});
+  assert.deepEqual(projection,{more:"false",first:"b"});
+  assert.throws(()=>advancePrefix({...q,second:null},"true",fields),/queue field/);
+  assert.throws(()=>advancePrefix(q,"true",{...fields,columns:[...fields.columns,...fields.columns]}),/queue field/);
 });

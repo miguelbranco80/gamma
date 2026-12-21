@@ -1,14 +1,16 @@
 // A Writer owns one or two calls until a local reply commits. Relate the
 // saved frame to the actual assignment. Check that relation on every old
 // decision *before* using it to restrict the possible remote requests.
+import { advancePrefix } from "../core/batch.mjs";
+import { eq as equal, implies, not, sourceSteps } from "../core/graph.mjs";
+import { inductiveStep } from "../core/preservation.mjs";
+import { isolated } from "../core/solver.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { requireThat, wireKey } from "./load.mjs";
 import { activePayload } from "./prerequisites.mjs";
 import { atoms, priorTerm as old } from "./source-product.mjs";
 
 const tail = "queue.tail.#isSome";
-const equal = (a, b) => "(= " + a + " " + b + ")";
-const implies = (a, b) => "(=> " + a + " " + b + ")";
 const wire = (key, root) => [root, ...key.split(".").slice(1).map(wireKey)].join(".");
 
 // Suggest aliases from the first chain of copies reaching each state.
@@ -43,11 +45,9 @@ function invariant(mapping, fields, queue) {
 }
 
 function advance(queue) {
-  const post = { [tail]: "false" };
-  for (const [key, value] of Object.entries(queue)) {
-    if (key.startsWith("queue.tail.#Some")) post[key.replace("queue.tail.#Some", "queue.head")] = value;
-  }
-  return post;
+  const columns=Object.keys(queue).filter(k=>k.startsWith("queue.tail.#Some"))
+    .map(k=>[k.replace("queue.tail.#Some","queue.head"),k]);
+  return advancePrefix(queue,"true",{tail,columns});
 }
 
 function read(fields, root) {
@@ -84,7 +84,7 @@ export function queueCertificate(plan, { query, operation, readonly }, at) {
     requireThat(bytes <= (4 << 20), "Writer proof budget exhausted");
     list.push(condition);
   };
-  for (const h of plan.handlers) for (const r of h.routes) {
+  for (const {h,r,pre,post:updates,guard} of sourceSteps(plan)) {
     const state = states.get(r.to);
     requireThat(state && (h === init || states.has(h.from)), "Missing Writer state");
     const moved = r.localReplies.length > 0;
@@ -100,9 +100,10 @@ export function queueCertificate(plan, { query, operation, readonly }, at) {
     // A committed nonterminal step must leave a waiting caller. Therefore
     // an advance on such a step consumes the first of two assignments.
     const post = moved ? advance(queue) : queue;
-    const when = and([h.domain, r.when, invariant(byState.get(h.from), h.vars, queue), moved ? queue[tail] : "true"]);
+    const {at:when,good} = inductiveStep(invariant(byState.get(h.from),pre,queue),
+      and([guard,moved ? queue[tail] : "true"]),invariant(byState.get(r.to),updates,post));
     if (h === init) add(starts, when);
-    add(breaks, and([when, "(not " + invariant(byState.get(r.to), r.updates, post) + ")"]));
+    add(breaks, and([when, not(good)]));
     for (const s of r.sends) if (s.operation === operation) {
       requireThat(s.kind === (readonly ? "read" : "write"), "Writer send changed mode");
       lines.add(s.line);
@@ -122,7 +123,7 @@ export function queueCertificate(plan, { query, operation, readonly }, at) {
   const header = "; Assigned queue: " + JSON.stringify(queue) + "\n; Saved aliases: " + JSON.stringify(facts) + "\n" +
     old(plan.smt) + slots.map(({ type }, i) => "(declare-const q" + i + " " + (type === "boolean" ? "Bool" : "Int") + ")\n").join("") +
     "; Initial assignment, then any violation of the saved aliases. Expect sat, unsat.\n" +
-    [starts, breaks].map(group => "(push 1)\n(assert " + old(or(group)) + ")\n(check-sat)\n(pop 1)\n").join("");
+    [starts, breaks].map(group => isolated(old(or(group)))).join("");
   return {
     lines: [...lines].sort((a, b) => a - b), fields: [], strings, header, assertions: [or(offers)],
     assigned: { operation: query.queue, aliases: facts, advances, sends: offers.length },
