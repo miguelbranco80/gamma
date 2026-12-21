@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {readFileSync} from "node:fs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {checkSourceViews} from "../../compiler/bin/model/view-source.mjs";
-import {checkDecisions,CoverageError} from "../../compiler/bin/model/decision-coverage.mjs";
+import {checkDecisions,CoverageError,withViews} from "../../compiler/bin/model/decision-coverage.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
 export function auditViews(gamma,file,dir,base,mutate,sum) {
@@ -33,7 +33,7 @@ export function auditViews(gamma,file,dir,base,mutate,sum) {
   sum.answers+=answers.length;
   let raw;
   if (mutate) {
-    raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+    raw=withViews(JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20})));
     assert.equal(hash(raw.source),base.digest,file);
     checkDecisions(raw);
     assert.deepEqual(raw.handlers,plan.handlers,file);

@@ -270,8 +270,9 @@ compiled client share a compiler, and the service is simulated.
 The [certificate test](view-certificates.test.mjs) gives a lock a staff
 override and a fixed lane. Previously, compiling public expressions
 separately could assign a different number to “staff”. All the strings
-now belong to one decision plan. The test requires identical handlers,
-terms and IDs for both consumers. It replays `source-guards.smt2` and
+now belong to one decision plan. Display-only terms follow the
+entire decision table. The test requires identical handlers and the
+same term and string IDs throughout the original prefix. It replays `source-guards.smt2` and
 `source-assignments.smt2` and checks that substituting either script
 for the other invalidates the displayed claim. The view expression
 still needs its own source comparison in `source-views.smt2`.

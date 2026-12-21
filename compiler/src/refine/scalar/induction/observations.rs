@@ -2,12 +2,64 @@
 //! An unsupported projection can lose an example. These terms never
 //! participate in the induction or equivalence certificate.
 use super::{copy, object, terms, Env, Kind, Plan, Shape};
+use crate::json::{string, strings};
 
 impl Plan<'_> {
-    pub(super) fn observation(&mut self, tag: &str, updates: &Env) -> String {
-        if !matches!(self.projection, super::Projection::Standard) || self.p.views.is_empty() {
-            return String::new();
+    // Append to the existing vocabulary only after every decision has
+    // been lowered. A display label cannot displace a caller input or
+    // change the solver text used to prove an invariant.
+    pub(super) fn observations(&mut self) -> String {
+        if self.public_reads.is_empty() {
+            return "null".into();
         }
+        let end = self.q.lines.len();
+        let words = self.q.strings.len();
+        let joins = self.q.text_joins.len();
+        let comparisons = self.q.text_comparisons.len();
+        let gaps = std::mem::take(&mut self.gaps);
+        self.projections = 0;
+        self.q.visits = 0;
+        let rows = std::mem::take(&mut self.public_reads)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (tag, updates))| {
+                format!(
+                    r#"{{"index":{i},"to":{}{}}}"#,
+                    string(&tag),
+                    self.observation(&tag, &updates)
+                )
+            })
+            .collect::<Vec<_>>();
+        let added = std::mem::replace(&mut self.gaps, gaps);
+        let joins = self
+            .q
+            .text_joins
+            .split_off(joins)
+            .iter()
+            .map(|row| format!("[{}]", strings(row)))
+            .collect::<Vec<_>>();
+        let comparisons = self
+            .q
+            .text_comparisons
+            .split_off(comparisons)
+            .iter()
+            .map(|row| format!("[{}]", strings(row)))
+            .collect::<Vec<_>>();
+        format!(
+            concat!(
+                r#"{{"smt":{},"strings":[{}],"joins":[{}],"textComparisons":[{}],"#,
+                r#""gaps":[{}],"rows":[{}]}}"#
+            ),
+            string(&self.q.lines.split_off(end)),
+            strings(&self.q.strings.split_off(words)),
+            joins.join(","),
+            comparisons.join(","),
+            strings(&added.into_iter().collect::<Vec<_>>()),
+            rows.join(",")
+        )
+    }
+
+    fn observation(&mut self, tag: &str, updates: &Env) -> String {
         let mut values = Env::new();
         for view in &self.p.views {
             let Some(arm) = view.arms.iter().find(|a| a.tag == tag) else {

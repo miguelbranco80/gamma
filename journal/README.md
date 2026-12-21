@@ -1060,3 +1060,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 988. [Stock survives two bad edits](2026-12-21-stock-survives-two-bad-edits.md) A Gamma proof about the total admits a false cancellation and a shipment that replenishes stock.
 989. [Checking an arbitrary iteration](2026-12-21-checking-an-arbitrary-iteration.md) The executable search needs a separate progress argument.
 990. [One number for each word](2026-12-21-one-number-for-each-word.md) Retire the separate decision plan for public reads.
+991. [A view cannot spend a decision budget](2026-12-21-a-view-cannot-spend-a-decision-budget.md) Preserve the original proof bytes and input candidates when attaching a display.

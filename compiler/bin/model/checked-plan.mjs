@@ -1,5 +1,5 @@
 // Structural checks and independent source readers shared by both profiles.
-import { checkDecisions } from "./decision-coverage.mjs";
+import { checkDecisions,withViews } from "./decision-coverage.mjs";
 import { checkSourceGuards } from "./guard-source.mjs";
 import { checkLocalReplies, checkSourceAssignments } from "./assignment-source.mjs";
 import { checkSourceViews } from "./view-source.mjs";
@@ -14,12 +14,14 @@ export function prepareSource(plan,digest,receipts=false) {
   return plan;
 }
 
-export function checkSource(plan,{events,views,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut=guardOut}) {
+export function checkSource(plan,{events,views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut=guardOut}) {
   plan.guards = checkSourceGuards(plan,guardOut);
   plan.assignments = checkSourceAssignments(plan,guardOut);
   if (events) plan.localReplyValues = checkLocalReplies(plan,replyOut);
-  if (views && plan.replySchema.views.length) {
-    plan.viewProjection = checkSourceViews(plan,viewOut);
+  if ((views || checkViews) && plan.replySchema.views.length) {
+    const display = withViews(plan);
+    if (views) plan = display;
+    plan.viewProjection = checkSourceViews(display,viewOut);
     for (const v of plan.viewReads.views) for (const arm of v.arms) delete arm.source;
   }
   if (!keepAssignmentSource) delete plan.assignmentSource;

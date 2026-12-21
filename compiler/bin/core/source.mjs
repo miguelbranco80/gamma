@@ -34,8 +34,7 @@ function prepare(plan, conditions) {
   const { edges } = graph;
   const methods = edges.flatMap(({ r }) => r.sends.map(s => [s.operation, s.kind]));
   const operations = [...new Map(methods)].map(([operation, kind]) => ({ operation, kind }));
-  requireThat(plan.states.length <= caps.states && edges.length <= caps.paths &&
-    operations.length <= caps.methods, "Inductive analysis budget exceeded");
+  requireThat(operations.length <= caps.methods, "Inductive analysis budget exceeded");
   for (const op of operations) {
     const causes = new Set(edges.filter(s => s.r.sends.some(x => x.operation === op.operation)).map(s => answer(s.h.event)));
     const [trigger] = causes;

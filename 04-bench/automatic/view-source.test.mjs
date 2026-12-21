@@ -34,7 +34,8 @@ view v1 -> Panel {
   Cancelled => Panel { closed: true, amount: 0 }
 }
 `;
-const raw=file=>JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:8<<20}));
+import {withViews} from "../../compiler/bin/model/decision-coverage.mjs";
+const raw=file=>withViews(JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:8<<20})));
 
 function sum(p,route) {
   const id=route.views.fields["v1.amount"];
@@ -176,4 +177,21 @@ test("public read agreement does not hide an executable overflow",t=>{
   for (const r of [assignments,guards,viewProjection]) {
     rerunProof(r,join(out,"current"),r.proof.expected);
   }
+});
+
+test("changing the display cannot renumber decision inputs, omit a commit or change an earlier proof",t=>{
+  const {file}=fixture(t,account);
+  const code=inductionPlan(gamma,file);
+  const view=inductionPlan(gamma,file,code.digest,{views:true});
+  assert.equal(view.smt,code.smt+code.observations.smt);
+  assert.deepEqual(view.strings.slice(0,code.strings.length),code.strings);
+  assert.equal(view.guards.proof.digest,code.guards.proof.digest);
+  const data=()=>JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:8<<20}));
+  for (const change of [r=>r.pop(),r=>r.reverse(),r=>r.push(r[0]),r=>r[0].to="absent"]) {
+    const p=data();
+    change(p.observations.rows);
+    assert.throws(()=>withViews(p),/public answer/);
+  }
+  code.observations.rows.pop();
+  assert.throws(()=>withViews(code),/changed effects/);
 });

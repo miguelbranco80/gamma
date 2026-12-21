@@ -7,7 +7,7 @@ import { hash, same } from "./load.mjs";
 // also detect edits *after* that walk, including to the field terms.
 // It cannot detect a wrong term already produced by the compiler.
 const effects=plan=>hash(JSON.stringify([plan.digest,plan.smt,plan.strings,plan.joins,plan.states,plan.handlers,plan.timers,plan.gaps,
-  plan.callers,plan.replySchema,plan.viewConstants,plan.resources,...(plan.exchanges ? [plan.exchanges,plan.context] : [])]));
+  plan.callers,plan.replySchema,plan.viewConstants,plan.observations,plan.resources,...(plan.exchanges ? [plan.exchanges,plan.context] : [])]));
 
 export class CoverageError extends Error {}
 function check(condition,message) {
@@ -68,6 +68,26 @@ export function checkDecisions(plan,receipts=false) {
     delete r.partition;
   }
   plan.checkedEffects=effects(plan);
+}
+
+// Add the public expressions only to consumers that read them. The
+// decision terms, IDs and all original strings are an unchanged prefix.
+export function withViews(plan) {
+  if (plan.checkedEffects) checkEffects(plan);
+  const extra=plan.observations;
+  check(extra && Array.isArray(extra.rows),"missing public answers");
+  let i=0;
+  const handlers=plan.handlers.map(h=>({...h,routes:h.routes.map(r=>{
+    const row=extra.rows[i];
+    check(row?.index===i++ && row.to===r.to && row.views && !r.views,"changed public answer inventory");
+    return {...r,views:row.views};
+  })}));
+  check(i===extra.rows.length,"extra public answer");
+  const result={...plan,handlers,smt:plan.smt+extra.smt,observations:null};
+  for (const k of ["strings","joins","textComparisons","gaps"]) result[k]=[...plan[k],...extra[k]];
+  check(new Set(result.strings).size===result.strings.length,"ambiguous public string table");
+  if (plan.checkedEffects) result.checkedEffects=effects(result);
+  return result;
 }
 
 export function checkEffects(plan) {

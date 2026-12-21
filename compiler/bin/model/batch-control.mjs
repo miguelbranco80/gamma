@@ -53,8 +53,7 @@ function controls({machine:m,layout},plan) {
     need(same(h.ambient,{clock:null,bind:null,cancel:null}),"Clock, bound attempt or cancellation at L"+line);
     let choice;
     for (const {r} of edges) {
-      const display = plan.replySchema.views.length ? ["views"] : [];
-      keys(r,["to","entered","line","when","updates","sends","localReplies","evaluations",...display],"Commit");
+      keys(r,["to","entered","line","when","updates","sends","localReplies","evaluations"],"Commit");
       requireThat(typeof r.to==="string" && Object.hasOwn(states,r.to) &&
         typeof r.entered==="boolean" && (r.entered || r.to===from),
         "Unknown entry or stay at L"+r.line);

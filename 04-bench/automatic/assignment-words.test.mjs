@@ -5,6 +5,7 @@ import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {test} from "node:test";
 import {gamma} from "./choice-cases.mjs";
+import {withViews} from "../../compiler/bin/model/decision-coverage.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {checkSourceAssignments as compare} from "../../compiler/bin/model/assignment-source.mjs";
 import {checkSourceGuards} from "../../compiler/bin/model/guard-source.mjs";
@@ -48,7 +49,7 @@ test("the helper producing Pi's message must keep both items on every call",()=>
 });
 
 test("each room result compares both messages on the direct and recovery paths",async t=>{
-  const file=source("exp6-first-use/rooms/main"),p=raw(file);
+  const file=source("exp6-first-use/rooms/main"),p=withViews(raw(file));
   assert.equal(compare(p).open,0);
   assert.equal(checkSourceViews(p).open,0);
   const {bindings:{reserveMachine:m,reserveViews:views}}=await compile(gamma,file);

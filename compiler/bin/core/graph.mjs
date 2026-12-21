@@ -2,7 +2,7 @@
 // never leak into the question "could evaluation fail at this site?".
 import { checkEffects } from "../model/decision-coverage.mjs";
 import { and, numeric, tagSlot, holds } from "../model/induction-logic.mjs";
-import { relationCandidates } from "../model/relations.mjs";
+import { caps,relationCandidates } from "../model/relations.mjs";
 import { requireThat } from "../model/load.mjs";
 import { delivery } from "./delivery.mjs";
 import { world } from "./world.mjs";
@@ -22,7 +22,8 @@ export function decisions(plan) {
   checkEffects(plan);
   const nodes = [], edges = [], sites = [];
   const states = new Map(plan.states.map(s => [s.tag, s]));
-  requireThat(states.size === plan.states.length && states.size <= 96, "Invalid state inventory");
+  requireThat(states.size === plan.states.length && !states.has(null), "Invalid state inventory");
+  requireThat(states.size <= caps.states, "Decision state budget exceeded");
   for (const [index, h] of plan.handlers.entries()) {
     requireThat(index === 0 ? h.from === null : states.has(h.from), "Unknown source state");
     requireThat(Array.isArray(h.admission) && h.admission.every(g =>
@@ -59,7 +60,7 @@ export function decisions(plan) {
       sites.push(point(node,site,i));
     }
   }
-  requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
+  requireThat(edges.length <= caps.paths && sites.length <= 2048, "Attempt graph budget exceeded");
   return { plan, nodes, edges, sites, states };
 }
 

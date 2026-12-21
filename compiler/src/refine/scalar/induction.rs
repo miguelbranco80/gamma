@@ -207,6 +207,7 @@ struct Plan<'a> {
     gaps: std::collections::BTreeSet<String>,
     paths: usize,
     commits: usize,
+    public_reads: Vec<(String, Env)>,
     sites: Vec<String>,
     names: BTreeMap<String, String>,
     work: usize,
@@ -234,6 +235,7 @@ impl<'a> Plan<'a> {
             gaps: Default::default(),
             paths: 0,
             commits: 0,
+            public_reads: vec![],
             sites: vec![],
             names: BTreeMap::new(),
             work: 0,
@@ -592,14 +594,16 @@ impl Plan<'_> {
                     {
                         updates.extend(self.returned_bits(names, &r.env, value, 0));
                     }
-                    let observed = self.observation(&target.tag, &updates);
+                    if matches!(self.projection, Projection::Standard) && !self.p.views.is_empty() {
+                        self.public_reads.push((target.tag.clone(), updates.clone()));
+                    }
                     let answers = if r.local_answers.is_empty() {
                         String::new()
                     } else {
                         format!(r#","localAnswers":[{}]"#, r.local_answers.join(","))
                     };
                     routes.push(format!(
-                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{observed}{variant}{path}}}"#,
+                        r#"{{"commit":{commit}{partition},"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{answers}{variant}{path}}}"#,
                         string(&target.tag),
                         string(&when),
                         terms(&updates),
@@ -869,10 +873,11 @@ fn build(
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(",");
+    let reads = plan.observations();
     Ok(format!(
         concat!(
             r#"{{{}"guardSource":{},"assignmentSource":{},"guardFunctions":{},"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
+            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"observations":{},"snapshots":{}}}"#
         ),
         if matches!(projection, Projection::Standard) {
             view_expressions::read(p) + &view_reads::read(p)
@@ -902,6 +907,7 @@ fn build(
         strings(&plan.q.strings),
         joins,
         strings(&plan.gaps.into_iter().collect::<Vec<_>>()),
+        reads,
         snapshots
     ))
 }

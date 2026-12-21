@@ -27,10 +27,10 @@ export function inductionPlan(compiler, file, digest, options = {}) {
 
 // A public verification can pass the checked snapshot directly. Rebuilding
 // the root file after TLC could otherwise mix two different programs.
-export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,
+export function checkedInductionPlan(plan,digest,{ receipts=false,events=false,views=false,checkViews=false,
     keepGuardSource=false,keepAssignmentSource=false,guardOut,viewOut=guardOut,replyOut=guardOut }={}) {
   prepareSource(plan,digest,receipts);
-  return checkSource(plan,{receipts,events,views,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut});
+  return checkSource(plan,{receipts,events,views,checkViews,keepGuardSource,keepAssignmentSource,guardOut,viewOut,replyOut});
 }
 
 // Report composition only. Source and runtime evidence share the graph,
@@ -94,7 +94,7 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
 export function sourceFacts(compiler, file, out) {
   let plan;
   try {
-    plan = inductionPlan(compiler, file, undefined, {events:true,views:true,guardOut:out,viewOut:out ?? false});
+    plan = inductionPlan(compiler, file, undefined, {events:true,checkViews:true,guardOut:out,viewOut:out ?? false});
     const result={...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
     if (plan.handlers.some(h=>h.routes.some(r=>r.localReplies.length)))
       result.localReplyValues=plan.localReplyValues;

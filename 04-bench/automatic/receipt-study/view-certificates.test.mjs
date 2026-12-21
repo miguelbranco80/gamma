@@ -19,9 +19,10 @@ test("decisions and displays share a single numbering and reject swapped proofs"
   const f=e.currentInduction,v=inductionPlan(gamma,file,f.digest,{views:true});
   const first=inductionPlan(gamma,file);
   assert.ok(v.strings.includes("staff"));
-  assert.deepEqual(v.strings,first.strings);
-  assert.deepEqual(v.handlers,first.handlers);
-  assert.deepEqual(v.smt,first.smt);
+  assert.deepEqual(v.strings,[...first.strings,...first.observations.strings]);
+  assert.equal(v.smt,first.smt+first.observations.smt);
+  assert.deepEqual(v.handlers.map(h=>({...h,routes:h.routes.map(({views,...r})=>r)})),first.handlers);
+  assert.equal(v.strings.indexOf("staff"),first.strings.indexOf("staff"));
   assert.equal(f.viewProjection.alternate,undefined);
   for (const k of ["guards","assignments"]) {
     const proof=f[k].proof,swap=f[k==="guards"?"assignments":"guards"].proof;
