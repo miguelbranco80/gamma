@@ -31,7 +31,11 @@ try {
       const prove = options => {
         const admitted = witnessReplies(plan, options);
         if (!admitted) return;
-        const proof = induct(admitted.plan, dir, { statesOnly: true, replyChecks: admitted.checks });
+        // Keep the original, sealed exits and assignments. The reply
+        // analysis may only add assumptions with their dependencies.
+        const conditions = { header:admitted.plan.smt, checks:admitted.checks,
+          domains:admitted.plan.handlers.map(h=>h.domain) };
+        const proof = induct(plan,dir,{statesOnly:true,conditions});
         return { ...proof, admissions: admitted.evidence };
       };
       // A sole guarded launch need not be the last guarded call.

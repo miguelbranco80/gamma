@@ -1,6 +1,7 @@
 // Compare equations inferred without policies to independently expected
 // queued values. The recipient can do something else after the handoff.
 import assert from "node:assert/strict";
+import { alteredPlan } from "./plan-mutation.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -150,7 +151,8 @@ machine Copies(key: String, n: Int) uses Repo {
   const sends=plan.handlers[0].routes[0].sends;
   assert.ok(sends[0].fields["sent.key"] && sends[1].fields["sent.key"]);
   delete sends[1].fields["sent.key"];
-  const incomplete=induct(plan);
+  assert.throws(()=>induct(plan),/Decision coverage mismatch/);
+  const incomplete=induct(alteredPlan(gamma,file,p=>{delete p.handlers[0].routes[0].sends[1].fields["sent.key"];}));
   assert.deepEqual(incomplete.outgoing.contexts[0].missing,["sent.key"]);
   assert.deepEqual(incomplete.outgoing.rows,[]);
   const atoms = prove(source.replaceAll(/Repo.read\(key, n[^,]*/g, 'Repo.read("zero", 0'));

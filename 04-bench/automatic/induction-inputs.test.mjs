@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { alteredPlan } from "./plan-mutation.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ async function check(t, source) {
   const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "inputs", nowMs: () => 0 });
   t.after(() => db.close());
   const state = tag => report.states.find(s => s.tag === tag);
-  return { bindings, db, plan, state };
+  return { bindings, db, plan, state, file };
 }
 
 const gauge = `module Gauge
@@ -172,16 +173,20 @@ machine Scale(seed: Weight) uses Lab {
 });
 
 test("a stronger suggested threshold must follow from the whole input validator", async t => {
-  const { plan } = await check(t, gauge);
+  const { plan,file } = await check(t, gauge);
   const h = plan.handlers.find(h => h.event === "Set");
   const original = h.inputNumbers;
   // This would make every checked transition preserve a lower bound
   // of 13. The generated validator really accepts 12.
   h.inputNumbers = "(and " + original + " (> " + h.vars["input.sample.units"] + " 12))";
-  assert.throws(() => induct(plan), /Failed to certify/);
-  delete h.inputNumbers;
-  plan.handlers[0].inputNumbers = "true";
-  assert.throws(() => induct(plan), /validated caller payload/);
+  assert.throws(()=>induct(plan),/Decision coverage mismatch/);
+  const strong=alteredPlan(gamma,file,p=>{p.handlers.find(k=>k.event==="Set").inputNumbers=h.inputNumbers;});
+  assert.throws(() => induct(strong), /Failed to certify/);
+  const misplaced=alteredPlan(gamma,file,p=>{
+    delete p.handlers.find(k=>k.event==="Set").inputNumbers;
+    p.handlers[0].inputNumbers="true";
+  });
+  assert.throws(() => induct(misplaced), /validated caller payload/);
 });
 
 test("an unused alias for an optional input cannot spoil another field's guard", async t => {

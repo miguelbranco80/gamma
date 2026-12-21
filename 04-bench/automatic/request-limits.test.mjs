@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { alteredPlan } from "./plan-mutation.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -110,7 +111,11 @@ test("every enabled site counts, including a repeated send and a missing term", 
   const p = inductionPlan(gamma,file);
   const pair = p.handlers.flatMap(h => h.routes).find(r => r.sends.length === 2).sends;
   delete pair[1].fields["sent.width"];
-  assert.deepEqual(induct(p).requestLimits.rows,[]);
+  assert.throws(()=>induct(p),/Decision coverage mismatch/);
+  const omitted=alteredPlan(gamma,file,raw=>{
+    delete raw.handlers.flatMap(h=>h.routes).find(r=>r.sends.length===2).sends[1].fields["sent.width"];
+  });
+  assert.deepEqual(induct(omitted).requestLimits.rows,[]);
   assert.deepEqual(facts(check(press.replace(send,send + " " + send.replace("(n,","(n + 1,")))),[]);
   assert.equal(factor(check(press.replace(send,send.replace("(n,","(0,")))),undefined);
   const disabled = check(press.replace(send + " enter Waiting",

@@ -1056,7 +1056,9 @@ With `--out` inspect `evaluations/checks.json` for the rows, assumptions, certif
 
 ## The verification core
 
-Experimental, alongside [the ordinary model check](#checking-a-contract). See [what the prototype keeps, replaces and retires](../03-designs/verification-core/adoption.md#prototype-decision-20-december-2026). Requires a built compiler, Node 24 and `z3` on PATH. The following commands run from the repository root.
+Review, [ordinary verification](#checking-a-contract) and the explicit `--core` profile share the [decision graph](bin/core/graph.mjs), [invariant search](bin/model/relations.mjs) and [final induction rule](bin/core/preservation.mjs). The [source projection](bin/core/source.mjs) admits extra deliveries, so it can establish bounds without relying on the scheduler. The runtime product tracks live work and checks the conditions for committing a decision. A weaker assumption can leave a question open. The [checker](bin/core/proof.mjs) tests each entry and each step against the entire surviving conjunction.
+
+The following CI options are experimental. See [what the prototype keeps, replaces and retires](../03-designs/verification-core/adoption.md#prototype-decision-20-december-2026). Requires a built compiler, Node 24 and `z3` on PATH. The following commands run from the repository root.
 
 ```sh
 app=04-bench/exp2-payout

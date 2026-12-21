@@ -129,11 +129,17 @@ function infer(model, check, stats, work = new Set([null])) {
 
 // Search supplies hypotheses only. Consumers must prove the final
 // conjunction against their own entry and step relation.
-export function proposeRelations(model) {
+export function proposeRelations(model, { initial = {}, refine, conclude } = {}) {
   const guesses = [...model.states.values()].reduce((n,s) => n + s.facts.length, 0);
   requireThat(model.steps.length <= caps.paths && guesses <= caps.facts, "Relation inference budget exceeded");
-  const stats = { paths: model.steps.length, guesses, rounds: 0, checks: 0 };
-  infer(model, solver(stats), stats);
+  const stats = { paths: model.steps.length, guesses, rounds: 0, checks: 0, ...initial };
+  const check = solver(stats);
+  infer(model, check, stats);
+  if (refine?.(model,stats)) {
+    // A new hypothesis must survive every edge, even an old self-loop.
+    infer(model, check, stats, new Set([null,...model.states.keys()]));
+  }
+  conclude?.(model,check,stats);
   return stats;
 }
 

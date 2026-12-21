@@ -5,9 +5,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkEffects } from "../model/decision-coverage.mjs";
 import { proposeRelations } from "../model/relations.mjs";
-import { and, invariant } from "../model/induction-logic.mjs";
+import { invariant } from "../model/induction-logic.mjs";
 import { hash, requireThat, same } from "../model/load.mjs";
-import { attempts, not, product } from "./graph.mjs";
+import { attempts, product } from "./graph.mjs";
+import { grouped, preservation } from "./preservation.mjs";
 
 export function z3(input, args = ["-in", "-smt2", "-T:8"]) {
   requireThat(!input || input.length <= 16 << 20, "Solver input budget exceeded");
@@ -19,20 +20,57 @@ export function z3(input, args = ["-in", "-smt2", "-T:8"]) {
 
 // Archive exactly what was asked, in order. A timeout or broken solver
 // is never interpreted as unsat, including in a partially answered batch.
-export function queries(header, jobs, name, out) {
-  const script = header + jobs.map(({ id, term }) => {
+function scriptFor(header,jobs) {
+  return header + jobs.map(({ id, term, note }) => {
     requireThat(/^[\w./-]+$/.test(id) && typeof term === "string", "Invalid obligation");
-    return `; ${id}\n(push 1)\n(assert ${term})\n(check-sat)\n(pop 1)\n`;
+    return `; ${note ?? id}\n(push 1)\n(assert ${term})\n(check-sat)\n(pop 1)\n`;
   }).join("");
+}
+
+export function queries(header, jobs, name, out, validate) {
+  const script = scriptFor(header,jobs);
   const answers = jobs.length ? z3(script).split(/\s+/) : [];
   requireThat(answers.length === jobs.length && answers.every(x => ["sat","unsat","unknown"].includes(x)),
     "Incomplete solver response for " + name);
+  validate?.(answers);
   const proof = { digest: hash(script), expected: answers, obligations: jobs.map(j => j.id) };
   if (out) {
     proof.file = name + ".smt2";
     writeFileSync(join(out,proof.file), script, { flag: "wx" });
   }
   return { answers, proof };
+}
+
+export function relationCertificate(model) {
+  const { header,jobs } = grouped(model,preservation(model));
+  return scriptFor(header,jobs);
+}
+
+function certify(model, out, { combined, name = "induction" } = {}) {
+  const checks = preservation(model);
+  const { header, jobs } = combined ? grouped(model,checks) : {header:model.header,jobs:checks};
+  const expected = combined ? ["sat","unsat"] : jobs.map(()=>"unsat");
+  const { proof } = queries(header,jobs,name,out,answers=>{
+    const failed = answers.findIndex((a,i)=>a!==expected[i]);
+    requireThat(failed < 0,combined ? "Failed to certify the final inductive facts" :
+      "Uncertified induction at "+jobs[failed]?.id);
+  });
+  if (combined) proof.solver = z3("",["--version"]);
+  return proof;
+}
+
+// Every consumer has one pass for proposing and one for certification.
+// A runtime product is rebuilt from the checked decisions before use.
+// Marked relations and source projections also require a nonempty start.
+function inferAndCheck(model,out,options) {
+  const stats = proposeRelations(model,options.search);
+  const final = options.rebuild ? options.rebuild(model.states) : model;
+  return { model:final, stats, proof:certify(final,out,options) };
+}
+
+export function inductRelations(model,out,file,search) {
+  const { stats,proof } = inferAndCheck(model,out,{combined:true,name:file?.replace(/\.smt2$/,""),search});
+  return { stats,proof };
 }
 
 function checked(graph) {
@@ -45,7 +83,7 @@ function checked(graph) {
   return rebuilt;
 }
 
-export function verifyInvariants(graph, observer, proposed, out, prefix = "") {
+function rebuild(graph, observer, proposed) {
   // Reconstruct each edge and check the full conjunction, including every
   // entry. An empty launch is a separate question, never a required sat.
   const model = product(checked(graph), observer);
@@ -58,21 +96,18 @@ export function verifyInvariants(graph, observer, proposed, out, prefix = "") {
     s.excluded = p.excluded;
     s.facts = structuredClone(p.facts);
   }
-  const checks = model.steps.map(({ id, h, r, guard, pre, post }) => ({
-    id: (h.from === null ? "entry/" : "preserve/") + id,
-    term: and([invariant(model.states.get(h.from), pre), guard, not(invariant(model.states.get(r.to), post))])
-  }));
-  const { answers, proof } = queries(model.header, checks, prefix+"induction", out);
-  requireThat(answers.every(a => a === "unsat"), "Uncertified induction at " +
-    checks[answers.findIndex(a => a !== "unsat")]?.id);
-  return { model, proof };
+  return model;
+}
+
+export function verifyInvariants(graph, observer, proposed, out, prefix = "") {
+  const model = rebuild(graph,observer,proposed);
+  return { model, proof:certify(model,out,{name:prefix+"induction"}) };
 }
 
 export function prove(graph, observer, out) {
-  const search = product(checked(graph), observer);
-  const stats = proposeRelations(search);
-  const { model, proof } = verifyInvariants(graph, observer, search.states, out);
-  return { model, stats, proof };
+  return inferAndCheck(product(checked(graph),observer),out,{
+    rebuild:proposed=>rebuild(graph,observer,proposed)
+  });
 }
 
 export function premise(model, node) {

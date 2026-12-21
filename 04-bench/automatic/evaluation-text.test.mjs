@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { alteredPlan } from "./plan-mutation.mjs";
 import { constants } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +84,8 @@ test("UTF-16, repeated arguments and conditional choices agree with independent 
   assert.match(lines.join("\n"),/string length bound.*\n.*UTF-16/);
   // No huge string has to be allocated to exercise an impossible size.
   plan.handlers[0].sites[0].text.fixed = limit + 1;
-  const tooLong = induct(plan).evaluation;
+  assert.throws(()=>induct(plan),/Decision coverage mismatch/);
+  const tooLong = induct(alteredPlan(gamma,file,p=>{p.handlers[0].sites[0].text.fixed = limit + 1;})).evaluation;
   assert.equal(tooLong.counts.unsupported,1);
   assert.equal(tooLong.proof,undefined);
 });

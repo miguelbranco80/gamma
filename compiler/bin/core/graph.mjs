@@ -15,7 +15,10 @@ export const choose = (c,a,b) => c === "true" ? a : c === "false" ? b : `(ite ${
 export const fields = s => ({ ...s.shape, ...s.slots });
 export const sort = t => t === "Bool" ? "Bool" : "Int"; // includes abstract text identities
 
-export function attempts(plan) {
+// Every projection consumes this inventory. A broad source proof allows
+// spurious deliveries and failed steps. A runtime proof may restrict the
+// same edges to admissible, successfully evaluated decisions.
+export function decisions(plan) {
   checkEffects(plan);
   const nodes = [], edges = [], sites = [];
   const states = new Map(plan.states.map(s => [s.tag, s]));
@@ -43,7 +46,8 @@ export function attempts(plan) {
         if (site.safe !== null) done.push(implies(site.when, site.safe));
       }
       const guard = and([domain, r.when, ...done]);
-      const edge = { node, h, r, guard, id: "edge" + edges.length };
+      const route = and([h.domain,r.when]);
+      const edge = { node, h, r, route, guard, id: "edge" + edges.length };
       edges.push(edge);
       node.edges.push(edge);
     }
@@ -57,7 +61,27 @@ export function attempts(plan) {
     }
   }
   requireThat(edges.length <= 1024 && sites.length <= 2048, "Attempt graph budget exceeded");
-  return { plan, nodes, edges, sites, states, world:world(plan), words:words(plan) };
+  return { plan, nodes, edges, sites, states };
+}
+
+export function attempts(plan) {
+  return { ...decisions(plan), world:world(plan), words:words(plan) };
+}
+
+// There is one update for each exit. Unprojected slots are unknown.
+// Concrete observations use a fresh symbol, while a missing term in
+// a candidate relation simply cannot establish the candidate.
+export function bind(graph, inputs, decorate, fresh) {
+  return graph.edges.map((edge,index) => {
+    const { h, r, node } = edge;
+    const pre = inputs.get(node), post = { ...r.updates };
+    if (fresh) for (const [key,type] of Object.entries(fields(graph.states.get(r.to))))
+      post[key] ??= fresh(type);
+    for (const [key,value] of Object.entries(h.vars)) if (key.startsWith("start.")) post[key] = value;
+    const extra = decorate(edge,pre,post,index);
+    requireThat(typeof extra.guard === "string", "Missing transition condition");
+    return { ...edge, pre, post, ...extra };
+  });
 }
 
 // A conditional field need only agree when every enclosing constructor
@@ -140,11 +164,8 @@ export function product(graph, observer = {}) {
     const accepted = admissions.get(n).test;
     return [n,accepted === "true" ? live : and([live,accepted])];
   }));
-  const steps = graph.edges.map(edge => {
-    const { h,r } = edge, pre = inputs.get(edge.node);
-    const post = {};
-    for (const [k,t] of Object.entries(fields(graph.states.get(r.to)))) post[k] = r.updates[k] ?? fresh(t);
-    for (const [k,v] of Object.entries(h.vars)) if (k.startsWith("start.")) post[k] = v;
+  const steps = bind(graph,inputs,(edge,pre,post) => {
+    const { r } = edge;
     for (const k of Object.keys(before)) post[k] = pre[k];
     Object.assign(post, runtime.move(edge,pre),input.move(edge,pre,fresh,admissions.get(edge.node).index));
     const { updates = {}, observations = [] } = observer.move?.(edge, pre, fresh, Object.freeze({ ...post })) ?? {};
@@ -152,7 +173,7 @@ export function product(graph, observer = {}) {
       requireThat(Object.hasOwn(observer.registers,k) && typeof value === "string", "Invalid observer update " + k);
       post[k] = value;
     }
-    return { ...edge, guard:and([enabled.get(edge.node),edge.guard]), pre, post: extend(r.to,post), observations };
-  });
+    return { guard:and([enabled.get(edge.node),edge.guard]), post: extend(r.to,post), observations };
+  },fresh);
   return { graph, header, delivery:input.inputs, shared:declarations, states, inputs, steps, enabled, before, registerTypes, registers: Object.keys(before) };
 }
