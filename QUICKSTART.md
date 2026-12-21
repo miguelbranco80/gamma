@@ -81,6 +81,8 @@ A `var` changes only inside its loop. A `let` stays fixed. A [binary search](04-
 
 Loop functions currently live in their own pure module. Their inputs are `Int`, `Nat` or lists of those types. Their results and mutable locals are integers. `gamma check` checks scope and types. `gamma build` emits a synchronous loop, including input and subscript checks. The proof clauses do not run.
 
+`gamma verify FILE --core` checks the invariant before the first iteration and after an arbitrary iteration. It also checks that `decreases` starts each iteration nonnegative and gets smaller, and that `ensures` holds on exit. An unsafe calculation or subscript leaves the gate closed. [Try it on binary search](compiler/README.md#local-loop-proofs).
+
 ---
 
 ## Layer 2 — Wall to the outside world

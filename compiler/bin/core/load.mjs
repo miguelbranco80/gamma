@@ -14,6 +14,8 @@ export function inspect(compiler,file,policy,fixed=[]) {
   requireThat(sources?.length,"Missing parsed input inventory. Rebuild the Gamma compiler");
   // Source text and checkout paths are unnecessary in a CI report.
   const identity = {plan:hash(source),modules:sources.map(([name,body])=>({name,digest:hash(body)}))};
+  if (raw.loops) return {graph:{plan:{...raw,digest:hash(raw.source)}},identity,checks,
+    declarations:[],windows:[],policy:null,policyDigest:null};
   // Keep the decision's existing IDs and share additional literals
   // across every incoming and outgoing predicate in a decision.
   const strings = [...new Set([...raw.strings,...exchanges.entries.flatMap(e=>e.predicate?.strings ?? [])])];

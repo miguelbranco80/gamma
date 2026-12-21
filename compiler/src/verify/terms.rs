@@ -1,7 +1,7 @@
 //! Expression trees for the proof consumer. Preserve the operands and
 //! their order. Reject constructs we cannot represent before generating
 //! any evidence. No executable helper is replaced by a guessed value.
-use crate::ast::{CommitCheck, Expr};
+use crate::ast::{CommitCheck, Expr, FnDecl, FnLet, LocalStep};
 use crate::json::string;
 
 pub(crate) fn expression(e: &Expr) -> Result<String, String> {
@@ -31,6 +31,23 @@ pub(crate) fn expression(e: &Expr) -> Result<String, String> {
             expression(lhs)?,
             expression(rhs)?
         ),
+        Call {
+            module: None,
+            callee,
+            args,
+            ..
+        } => match (callee.as_str(), args.as_slice()) {
+            ("$sorted", [xs]) => format!(r#""sorted",{}"#, expression(xs)?),
+            ("$index", [xs, i]) => format!(r#""index",{},{}"#, expression(xs)?, expression(i)?),
+            ("$forall", [Ident { name, .. }, lo, hi, test]) => format!(
+                r#""forall",{},{},{},{}"#,
+                string(name),
+                expression(lo)?,
+                expression(hi)?,
+                expression(test)?
+            ),
+            _ => return Err(format!("unsupported call at line {line}")),
+        },
         Block { lets, tail, .. } => {
             let definitions = lets
                 .iter()
@@ -65,4 +82,67 @@ pub(super) fn commits(items: &[CommitCheck]) -> Result<String, String> {
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(format!("[{}]", rows.join(",")))
+}
+
+fn array<T>(items: &[T], encode: impl Fn(&T) -> Result<String, String>) -> Result<String, String> {
+    let rows = items.iter().map(encode).collect::<Result<Vec<_>, _>>()?;
+    Ok(format!("[{}]", rows.join(",")))
+}
+
+fn binding(kind: &str, value: &FnLet) -> Result<String, String> {
+    Ok(format!(
+        r#"{{"kind":"{kind}","name":{},"value":{}}}"#,
+        string(&value.name),
+        expression(&value.value)?
+    ))
+}
+
+fn step(s: &LocalStep) -> Result<String, String> {
+    match s {
+        LocalStep::Let(l) => binding("let", l),
+        LocalStep::Assign(l) => binding("assign", l),
+        LocalStep::If { condition, yes, no } => Ok(format!(
+            r#"{{"kind":"if","condition":{},"yes":{},"no":{}}}"#,
+            expression(condition)?,
+            array(yes, step)?,
+            array(no, step)?
+        )),
+    }
+}
+
+pub(super) fn loops(functions: &[FnDecl]) -> Result<String, String> {
+    array(functions, |f| {
+        let it = f.iteration.as_ref().ok_or("expected a loop")?;
+        let params = array(&f.params, |p| {
+            let ty = &p.ty;
+            let element = ty
+                .args
+                .first()
+                .map(|t| string(&t.name))
+                .unwrap_or_else(|| "null".into());
+            Ok(format!(
+                r#"{{"name":{},"type":{},"element":{element}}}"#,
+                string(&p.name),
+                string(&ty.name)
+            ))
+        })?;
+        Ok(format!(
+            concat!(
+                r#"{{"name":{},"line":{},"params":{},"resultType":{},"requires":{},"ensures":{},"#,
+                r#""initial":{},"condition":{},"invariants":{},"decreases":{},"steps":{},"result":{}}}"#
+            ),
+            string(&f.name),
+            f.line,
+            params,
+            string(&f.ret_ty.name),
+            array(&it.requires, expression)?,
+            array(&it.ensures, expression)?,
+            array(&it.initial, |l| binding("var", l))?,
+            expression(&it.condition)?,
+            array(&it.invariants, expression)?,
+            expression(&it.decreases)?,
+            array(&it.steps, step)?,
+            expression(&f.body)?
+        ))
+    })
 }

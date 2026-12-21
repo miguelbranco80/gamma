@@ -34,13 +34,21 @@ pub(crate) fn core_plan(
     args: &[String],
     sources: &[(String, String)],
 ) -> Result<String, String> {
-    let plan = crate::refine::induction_plan(
-        module,
-        Path::new(input)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(input),
-    )?;
+    let label = Path::new(input).file_name().and_then(|s| s.to_str()).unwrap_or(input);
+    let files = sources.iter()
+        .map(|(name, text)| format!("[{},{}]", crate::json::string(name), crate::json::string(text)))
+        .collect::<Vec<_>>()
+        .join(",");
+    if module.program.functions.iter().any(|f| f.iteration.is_some()) {
+        if !args.is_empty() {
+            return Err("machine options do not apply to local loops".into());
+        }
+        let source = crate::codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+        let loops = terms::loops(&module.program.functions)?;
+        let source = crate::json::string(&source);
+        return Ok(format!(r#"{{"sources":[{files}],"plan":{{"source":{source},"loops":{loops}}},"checks":[]}}"#));
+    }
+    let plan = crate::refine::induction_plan(module, label)?;
     let mut program = module.program.clone();
     let mut base = 0;
     let mut policy_text = "null".to_owned();
@@ -84,13 +92,8 @@ pub(crate) fn core_plan(
     let checks = terms::commits(&program.checks)?;
     let resources = codegen_tla::resource_inventory(module.program);
     let exchanges = crate::refine::guard_inventory(module.program)?;
-    let sources = sources
-        .iter()
-        .map(|(name, text)| format!("[{},{}]", crate::json::string(name), crate::json::string(text)))
-        .collect::<Vec<_>>()
-        .join(",");
     Ok(format!(
-        r#"{{"sources":[{sources}],"plan":{plan},"checks":{checks},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"sources":[{files}],"plan":{plan},"checks":{checks},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
     ))
 }
 
@@ -219,6 +222,11 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        if let Some(f) = program.functions.iter().find(|f| f.iteration.is_some()) {
+            self.status = "invalid";
+            self.issue("E0741", f.line, "use `gamma verify FILE --core` for local loops".into());
+            return Ok(());
+        }
         if mode == Mode::Normal && !program.checks.is_empty() && !opts.automatic {
             self.status = "invalid";
             self.issue("E0741", program.checks[0].line,

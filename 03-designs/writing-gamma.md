@@ -24,7 +24,7 @@ The proposed `contract` attaches to the executable by name. It can live alongsid
 
 ## 1. Binary search
 
-**Implemented subset.** [The executable search](../04-bench/exp18-prototype/search.gamma) uses inline quantified ranges in a standalone pure function. [Execution tests](../04-bench/exp18-prototype/README.md#binary-search) include an invalid subscript. The reusable predicate and invocation from a machine below are design sketches.
+**Implemented subset.** [The executable search](../04-bench/exp18-prototype/search.gamma) uses inline quantified ranges in a standalone pure function. [Execution and proof tests](../04-bench/exp18-prototype/README.md#binary-search) cover all admitted lengths by induction and include a bad subscript as a control. The reusable predicate and invocation from a machine below are design sketches.
 
 I want the insertion position **before** equal keys. On `[4, 4, 9]`, searching for 4 gives 0, for 6 gives 2, and for 10 gives 3. Empty input gives 0.
 

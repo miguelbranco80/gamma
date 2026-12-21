@@ -8,6 +8,7 @@ From the repository root use Node 24, npm, Rust with Cargo and Z3 on `PATH`. Ins
 npm run build:compiler
 compiler/bin/gamma verify 04-bench/exp18-prototype/warehouse.gamma --core --require check/stock
 node 04-bench/exp18-prototype/warehouse.mjs
+compiler/bin/gamma verify 04-bench/exp18-prototype/search.gamma --core
 node 04-bench/exp18-prototype/search.mjs
 ```
 
@@ -16,6 +17,8 @@ Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper
 ## Binary search
 
 [Search](search.gamma) returns the first position where a key can be inserted in sorted order. [The executable test](search.mjs) compares it with an independent linear scan for 21,021 short inputs, then checks maximum keys, a 100,000-element array, invalid inputs, invalid bindings and a bad index. Entry validates and copies the list and checks sortedness. Only the loop itself has logarithmic search cost.
+
+[The proof](../../compiler/README.md#local-loop-proofs) covers all admitted inputs. The invariant partitions the array into a known smaller prefix, an undecided interval and a known greater-or-equal suffix. Its preservation and the shrinking interval prove the result including duplicate keys. It uses no unrolling bound. The runner pins seven obligations, checks the archive again and exercises eleven edits. For example, stepping to `mid` loses progress, `<=` loses the strict prefix and `xs[hi]` loses bounds. An unproved obligation stops the gate. A symbolic possibility alone does not establish a concrete failure. Two additional functions exercise sequential assignments, empty inputs and negative division.
 
 ## Warehouse
 

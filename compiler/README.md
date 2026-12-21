@@ -1054,6 +1054,19 @@ With executable rules present, `evaluations.rules` also checks [the calculations
 
 With `--out` inspect `evaluations/checks.json` for the rows, assumptions, certificates and any replay. In the example, rerun `z3 writer-report/evaluations/induction.smt2` and expect `sat` then `unsat`. Run `z3 writer-report/evaluations/evaluations.smt2` and expect `unsat`. The checks cover the listed decision expressions in fresh instances, with validated inputs. Helper bodies, views, migrations, unlisted calculations, storage failures, deliveries and business correctness need separate evidence.
 
+## Local loop proofs
+
+```sh
+compiler/bin/gamma verify 04-bench/exp18-prototype/search.gamma --core
+node 04-bench/exp18-prototype/search.mjs
+```
+
+Use the same prerequisites as [the core](#the-verification-core). [The syntax](../QUICKSTART.md#a-local-loop) currently covers one structured loop per function in a standalone module. Provide the preconditions, invariants, decreasing integer and postconditions. The compiler supplies arithmetic, subscript, argument and result obligations. All functions and all generated checks are required, even without `--require`. Use `--out NEW_DIR` or `--recheck DIR` to save or reproduce the program and solver queries.
+
+The [loop translation](bin/core/loops.mjs) starts from typed inputs, with a separate proof of each executable precondition's safety before assuming it. It establishes the loop invariant at initialization. Fresh locals satisfying the invariant stand for **any** later visit. The body updates them in statement order. A return to the loop head must preserve the invariant and strictly lower a rank that was nonnegative when the iteration started. At exit the result must satisfy its type and every postcondition. The gate also requires satisfiable entry, body and exit premises. A satisfiable symbolic premise alone does not show which iterations execute.
+
+Integers in executable calculations must fit the host safe integer range. Logical calculations use mathematical integers. Division truncates toward zero and needs a nonzero denominator. Range predicates owe valid reads at every selected index. The proof assumes the value snapshot, integer operations, subscript helper and adjacent sortedness test work as specified. It models lists as immutable arrays with host lengths. Resource exhaustion is outside the claim. A solver limit leaves a question open.
+
 ## Commit checks
 
 A [`checks` block](../QUICKSTART.md#a-promise-about-each-commit) is part of the program and has no runtime effect. `gamma check` checks names and types. `gamma verify FILE --core` requires every named claim, source correspondence, a concrete start and all listed calculations. In CI add `--require check/NAME` for each expected claim so deleting it also fails. A solver model alone leaves a claim unresolved. The [booking controls](../04-bench/automatic/core-checks.test.mjs) include a failed movement and an incorrect initial state.

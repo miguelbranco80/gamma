@@ -6,6 +6,12 @@ import { count, handled } from "../model/relations.mjs";
 import { requireThat } from "../model/load.mjs";
 import { not } from "./graph.mjs";
 
+// Use the same premise and postcondition for a local back edge and
+// for a committed reaction. Extra requirements are goals, never guards.
+export function inductiveStep(before,guard,after,extra=[]) {
+  return {at:and([before,guard]),good:extra.length ? and([after,...extra]) : after};
+}
+
 export function preservation(model) {
   const { states, steps } = model;
   const checks = steps.map((step,index) => {
@@ -14,9 +20,9 @@ export function preservation(model) {
     const before = invariant(states.get(h.from),pre);
     const after = invariant(states.get(r.to),post);
     const extra = obligations(model.rules ?? [],h,r,pre);
-    const goal = extra.length ? and([after,...extra]) : after;
+    const {at,good} = inductiveStep(before,guard,after,extra);
     return { id:(h.from === null ? "entry/" : "preserve/") + (step.id ?? index),
-      step, term:and([before,guard,not(goal)]) };
+      step, term:and([at,not(good)]) };
   });
   // Any strengthening of admission is itself a proof obligation.
   for (const [i,check] of (model.replyChecks ?? []).entries())

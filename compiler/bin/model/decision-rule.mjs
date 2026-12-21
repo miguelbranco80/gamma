@@ -1,5 +1,6 @@
 // Turn a proposed formula back into typed terms using only this handler's
 // variables. A number is never an ordinal for a String outside this pass.
+import {quotient,safe} from "../core/integers.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {requireThat,same} from "./load.mjs";
 
@@ -38,7 +39,7 @@ export function expressionTerm(h,expression,strings,errors,{textChoice=false,bin
       errors.push(path.length ? "(and "+path.join(" ")+" "+bad+")" : bad);
     }
     function number(term) {
-      if (errors) ensure("(<= (- 9007199254740991) "+term+" 9007199254740991)");
+      if (errors) ensure(safe(term));
       return ["number",term];
     }
     valid(--left>=0);
@@ -110,13 +111,12 @@ export function expressionTerm(h,expression,strings,errors,{textChoice=false,bin
       if (errors && h.event?.includes("::") && Array.isArray(b)) {
         valid(ta==="number");
         ensure("(distinct "+y+" 0)");
-        return number("(let ((n "+x+") (d "+y+")) (let ((q (div (abs n) (abs d)))) "+
-          "(ite (= (< n 0) (< d 0)) q (- q))))");
+        return number(quotient(x,y));
       }
       valid(ta==="number" && Number.isSafeInteger(b) && b>0);
       // Bind the numerator once. Inlining it three times would make
       // the query grow exponentially for nested divisions.
-      return number("(let ((n "+x+")) (ite (< n 0) (- (div (- n) "+y+")) (div n "+y+")))");
+      return number(quotient(x,y));
     }
     valid(op==="=" || op==="distinct" || ta==="number" && [...arithmetic,...comparisons].includes(op));
     const term="("+op+" "+x+" "+y+")";

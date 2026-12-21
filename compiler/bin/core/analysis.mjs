@@ -8,6 +8,7 @@ import { copies } from "./copy.mjs";
 import { requests } from "./exchange.mjs";
 import { strengthen } from "./strengthen.mjs";
 import { product } from "./graph.mjs";
+import { loops } from "./loops.mjs";
 import { inspect,qualify } from "./load.mjs";
 import { issues,together } from "./observe.mjs";
 import { policy } from "./policy.mjs";
@@ -54,6 +55,11 @@ export function structural(compiler,file,{policy,fixed=[]}={}) {
   const input = inspect(compiler,file,policy,fixed);
   const {graph,declarations,windows,policyDigest} = input;
   const {plan} = graph;
+  if (plan.loops) {
+    const report = {file:basename(file),role:"calculation",input:input.identity,program:plan.digest,
+      policy:policyDigest,windows,declarations,functions:plan.loops.map(f=>f.name),questions:[]};
+    return {input,report,file};
+  }
   const {task} = plan.exchanges;
   const local = plan.replySchema.operations.find(o=>o.mode === "local");
   const role = local ? task ? "task" : "worker" : "standalone";
@@ -69,8 +75,9 @@ export function structural(compiler,file,{policy,fixed=[]}={}) {
 
 // Prepare *all* sites and their identities even if Z3 cannot start.
 export function prepare(unit,peer) {
-  const observer = monitors(unit.input,peer?.input);
-  const qs = inventory(product(unit.input.graph,observer),observer);
+  const local = unit.report.role==="calculation";
+  const observer = local ? null : monitors(unit.input,peer?.input);
+  const qs = local ? loops(unit.input.graph.plan).qs : inventory(product(unit.input.graph,observer),observer);
   const {report} = unit;
   report.peer = peer?.report.program;
   report.questions = qs.map(q=>({...describe(q),status:"open",reason:q.unsupported ?? "Awaiting verification"}));
@@ -87,6 +94,14 @@ export function validateSource({input,report},out) {
 
 export function certify(unit,out) {
   const {input,report,observer} = unit;
+  if (report.role==="calculation") {
+    report.tool = z3("",["--version"]);
+    const {model,qs} = loops(input.graph.plan);
+    requireThat(same(qs.map(describe),report.questions.map(({status,reason,...d})=>d)),"Changed loop inventory");
+    const {rows,proofs} = solve(model,qs,out);
+    Object.assign(report,{questions:rows,proofs});
+    return;
+  }
   validateSource(unit,out);
   const initial = prove(input.graph,observer,out);
   const qs = inventory(initial.model,observer);
@@ -102,6 +117,7 @@ export function certify(unit,out) {
 }
 
 export function complete(report) {
+  if (report.role==="calculation") return !!report.compiled && report.compiled===report.program;
   const c = report.correspondence;
   return !!c && c.guards.checked === c.guards.branches && [c.assignments,c.replies].every(a=>
     a.open === 0 && a.unlisted === 0 && a.checked+a.inactive === a.fields);

@@ -146,6 +146,11 @@ function summary(report,out) {
   }
   for (const u of report.subjects) {
     const rows = u.questions;
+    if (u.role==="calculation") {
+      lines.push("","  "+u.file+" · integer loop induction");
+      for (const q of rows) lines.push("    "+q.id+" · "+q.status+" · L"+q.lines.join(", L"));
+      continue;
+    }
     lines.push("","  "+u.file+" · "+u.transitions+" transitions · "+u.sites+" calculation sites");
     for (const q of rows.filter(q=>q.status === "refuted" || q.status === "conflict")) {
       lines.push("    "+result(q));
@@ -314,7 +319,8 @@ function summary(report,out) {
   if (report.joint) showJoint(lines,report.joint);
   lines.push("");
   if (report.required.length) lines.push("Requested · "+report.required.join(", "));
-  lines.push("Program proofs start fresh. Model results apply to the stated schedule. External effects need separate evidence.");
+  if (report.subjects[0]?.role==="calculation") lines.push(...report.scope);
+  else lines.push("Program proofs start fresh. Model results apply to the stated schedule. External effects need separate evidence.");
   if (report.recheck) lines.push("The original evidence directory was read only.");
   else if (!out) lines.push("Use --json for every question or --out NEW_DIR for evidence.");
   else if (report.subjects.length) lines.push("Evidence in "+join(out,"report.json"));

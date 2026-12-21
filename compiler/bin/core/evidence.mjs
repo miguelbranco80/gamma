@@ -2,7 +2,7 @@
 // the symbolic result, a bounded search and a concrete finding distinct.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { hash,requireThat,same } from "../model/load.mjs";
+import { compile,hash,requireThat,same } from "../model/load.mjs";
 import { locate } from "./failure.mjs";
 import { rowFilter } from "./finite.mjs";
 import { samplePath } from "./counts.mjs";
@@ -143,6 +143,12 @@ export function observePair(task,worker,run,trace) {
 
 export async function bind(compiler,unit) {
   const graph = unit.model?.graph ?? unit.input.graph;
+  if (unit.report.role==="calculation") {
+    const {bindings,digest} = await compile(compiler,unit.file);
+    requireThat(unit.report.functions.every(name=>typeof bindings[name]==="function"),"Missing compiled function");
+    unit.report.compiled = digest;
+    return;
+  }
   unit.p = await executable(compiler,unit.file,graph.plan);
   unit.report.compiled = unit.p.info.digest;
 }

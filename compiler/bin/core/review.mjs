@@ -34,6 +34,8 @@ function resolve(units,name,joint) {
 
 function requirements(units,names,joint) {
   const explicit = new Set(names);
+  for (const u of units) if (u.report.role==="calculation")
+    for (const q of u.report.questions) explicit.add(q.id);
   for (const [i,unit] of units.entries()) if (unit.input.checks.length) {
     const prefix = i ? "peer/" : "";
     for (const {name} of unit.input.checks) explicit.add(prefix+"check/"+name);
@@ -155,6 +157,7 @@ function gate(units,names,joint,release,kernel) {
     failures.push(...correspondenceFailures(r.temporal,prefix));
     if (selected.length && !complete(r))
       failures.push({id:prefix+"source",reason:"Incomplete correspondence with source"});
+    if (r.role==="calculation") continue;
     const start = r.questions.find(q=>q.id === "start");
     if ((selected.length && start?.status !== "reached") || start?.status === "excluded")
       failures.push({id:prefix+"start",reason:"No demonstrated initial commit"});
@@ -193,6 +196,15 @@ export async function review(compiler,file,options={}) {
     const units = [structural(compiler,file,options)];
     if (peer) units.push(structural(compiler,peer));
     report.subjects.push(...units.map(u=>u.report));
+    if (units.some(u=>u.report.role==="calculation")) {
+      report.scope = [
+        "Local integer induction over immutable validated inputs. Entry, body and exit need satisfiable premises.",
+        "Assumes the host value checks, adjacent order test, arithmetic and list primitives implement their definitions.",
+        "No bound on time or memory consumption. Proof-only arithmetic uses mathematical integers."
+      ];
+      if (peer || options.temporal || options.upgradeFrom || options.lean)
+        throw Error("Machine options do not apply to a local calculation");
+    }
     for (const [i,u] of units.entries()) {
       if (out) {
         u.out = i ? join(out,"peer") : out;
@@ -222,7 +234,7 @@ export async function review(compiler,file,options={}) {
     } else if (units[0].report.role === "standalone") {
       const ids = requirements(units,required).flatMap(r=>r.rows.map(q=>q.id));
       await demonstrate(units[0],out,new Set(ids));
-    } else {
+    } else if (units[0].report.role!=="calculation") {
       units[0].report.replayGap = "A local replay needs --peer with the other endpoint";
     }
     if (options.temporal) {
