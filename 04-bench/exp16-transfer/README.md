@@ -43,3 +43,22 @@ node 04-bench/exp16-transfer/alone.mjs "$BUILD_RUN"
 The original full policy stopped in the ordinary model at `both_tracks`. Its trace went from initialization to packaging on the first code completion. The executable checks that the asset count equals the required depth. At this point it is zero and the minimum depth is one. The trace cannot occur. SQLite did not reproduce it.
 
 Checked individually, the assembly limit and cancellation rule both passed on the original bounded model. Each produced a counterexample for its respective edit. The ordinary checker did not replay those two paths. The independent tests observed the third request and the assembly after cancellation. Keep these two detections separate from the complete policy score. The split diagnoses which claims the first counterexample obscured.
+
+### A correct change and a mistake in the same patch
+
+Would the good results from comparing two versions survive a release with a deliberate behavior change? We asked for one change to the charger. Allow 20 seconds instead of 10 for the station's stop acknowledgement. The session still lasts one hour. The [combined experiment](combined.mjs) applies that edit to all four stop sites in the original and each faulty program. All nine original charging scenarios still pass on the timeout change alone. All five faults still fail at least one scenario.
+
+Run `node 04-bench/exp16-transfer/combined.mjs`. Each candidate gets two comparisons. First compare with the previous release, then with a reference containing just the intended timeout change. Inspect the generated `old.txt` and `original.txt` and their JSON counterparts.
+
+| Additional mistake | First replay against the previous release | First replay against the timeout change alone |
+| --- | --- | --- |
+| None | Stop timeout changed | Preserved |
+| Restore extends charging alarm | Stop timeout changed | Alarm due at 7,199,999 ms instead of 3,600,000 |
+| Accept stale meter | Stop timeout changed | NeedMeter became Free |
+| Truncate cents | Stop timeout changed | 4 cents became 3 |
+| Reissue debit | Stop timeout changed | Lookup became debit |
+| Check session alone | Stop timeout changed | Disputed became Paid |
+
+Four faulty releases had **byte-identical brief reports** to the intended change alone. The debit case retained a separate warning about two commands. Every full JSON report contained additional differences. Seeing a correct first example gives the reviewer no assurance that the rest of a release is correct.
+
+Using the intended change as a reference exposed all five differences. This is a controlled experiment. It assumes someone can supply and review that intermediate version. A practical use is to isolate a small intentional change, then compare subsequent refactoring against it.

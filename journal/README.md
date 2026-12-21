@@ -1041,3 +1041,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 969. [Retire the driver, keep the algorithm](2026-12-20-retire-the-driver.md) The core reproduces 118 pre-refactor files after separating the shared algorithms from the older report.
 970. [Two edits are enough to try the prototype](2026-12-20-a-small-prototype.md) Check an excessive request and a rejected reply with one command and stop expanding the prototype.
 971. [A good build fails first](2026-12-21-a-good-build-fails-first.md) One impossible model trace obscured two independent changes to a build coordinator.
+972. [One difference is not a review](2026-12-21-one-difference-is-not-a-review.md) An intentional timeout change dominated four short reports that also contained faulty edits.

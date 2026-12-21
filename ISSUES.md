@@ -91,6 +91,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **What changed beyond the change I asked for?** When a [charger timeout changes](04-bench/exp16-transfer/README.md#a-correct-change-and-a-mistake-in-the-same-patch), the first replay shows the approved edit. Four of five faulty combinations give exactly the same brief as the timeout alone. Full reports contain additional facts. Can we separately account for independent changes to results, commands and schedules without forcing a reviewer to audit every JSON field?
+
 - [ ] **Can the owner see every failed requirement when one model trace is impossible?** On the [build coordinator](04-bench/exp16-transfer/README.md#follow-up-checks), the original bounded model packages on its first code reply despite a positive asset depth. The same counterexample obscures a third package attempt and ignored cancellation. Running each unchanged requirement separately distinguishes the edits. Preserve all requirements and report which paths actually replayed. The core temporal profile separately lacks complete source correspondence on these handlers.
 
 - [ ] **Does a caller ever get its answer?** [Writer can start watching without a stored write](03-designs/verification-core/writer.md#6-why-progress-is-still-open). The [executable lost-write test](04-bench/automatic/core-transactions.test.mjs) observed nine reads and zero deliveries. Its initial liveness clause then holds while the caller remains posted. The [joint model](03-designs/verification-core/writer.md#implemented-progress-checks) separates scheduling from an extra fairness assumption over projected publications. It cannot establish the availability of a real receipt after a lost write.
