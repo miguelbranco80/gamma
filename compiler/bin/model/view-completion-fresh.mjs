@@ -1,6 +1,6 @@
 // Refine an open literal comparison with actual assignments. Use only
 // the induction projection and direct lexical copies in checked views.
-// In particular __observation-plan carries hints, never evidence here.
+// In particular the decision's view fields carry hints, never evidence here.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { admittedReplies } from "./admitted-replies.mjs";

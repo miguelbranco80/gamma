@@ -278,11 +278,10 @@ fn main() {
                 process::exit(1);
             }
         },
-        "__induction-plan" | "__exchange-plan" | "__observation-plan" | "__receipt-plan"
+        "__induction-plan" | "__exchange-plan" | "__receipt-plan"
         | "__launch-plan" | "__input-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
             let plan = match cmd {
-                "__observation-plan" => refine::observation_plan,
                 "__receipt-plan" => refine::receipt_plan,
                 "__launch-plan" => refine::launch_plan,
                 "__input-plan" => refine::input_plan,

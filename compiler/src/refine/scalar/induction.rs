@@ -188,13 +188,12 @@ fn name(e: &Expr) -> Option<String> {
 enum Projection {
     Standard,
     Witnesses,
-    Views,
     Receipts,
 }
 
 impl Projection {
     fn keeps_appends(self) -> bool {
-        matches!(self, Self::Standard | Self::Views)
+        matches!(self, Self::Standard)
     }
 }
 
@@ -752,10 +751,6 @@ pub(crate) fn witness_plan(
     build(module, label, results, Projection::Witnesses)
 }
 
-pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {
-    build(module, label, &BTreeMap::new(), Projection::Views)
-}
-
 pub(crate) fn receipt_plan(module: &Module, label: &str) -> Check<String> {
     build(module, label, &BTreeMap::new(), Projection::Receipts)
 }
@@ -879,7 +874,7 @@ fn build(
             r#"{{{}"guardSource":{},"assignmentSource":{},"guardFunctions":{},"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
             r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
-        if matches!(projection, Projection::Views) {
+        if matches!(projection, Projection::Standard) {
             view_expressions::read(p) + &view_reads::read(p)
         } else if matches!(projection, Projection::Witnesses) {
             reply_schema::witness_guards(p)

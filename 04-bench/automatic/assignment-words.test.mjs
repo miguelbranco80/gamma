@@ -12,8 +12,7 @@ import {checkSourceViews} from "../../compiler/bin/model/view-source.mjs";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
 
 const source=name=>join(import.meta.dirname,"..",name+".gamma");
-const raw=(file,views=false)=>JSON.parse(execFileSync(gamma,
-  [views?"__observation-plan":"__induction-plan",file],{maxBuffer:16<<20}));
+const raw=file=>JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20}));
 function corrupt(p,id) {
   const q=structuredClone(p);
   const term=q.joins.find(([result])=>result===id);
@@ -49,7 +48,7 @@ test("the helper producing Pi's message must keep both items on every call",()=>
 });
 
 test("each room result compares both messages on the direct and recovery paths",async t=>{
-  const file=source("exp6-first-use/rooms/main"),p=raw(file,true);
+  const file=source("exp6-first-use/rooms/main"),p=raw(file);
   assert.equal(compare(p).open,0);
   assert.equal(checkSourceViews(p).open,0);
   const {bindings:{reserveMachine:m,reserveViews:views}}=await compile(gamma,file);

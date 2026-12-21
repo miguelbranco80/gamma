@@ -24,15 +24,13 @@ export function viewBasis(e,dir) {
     const x=f[key];
     if (x.proof || x.checked) requireThat(checkedScript(x.proof,name,dir),"Missing "+name+" check");
   }
-  for (const [key,proof] of Object.entries(f.viewProjection.alternate??{}))
-    requireThat(["guards","assignments"].includes(key) &&
-      checkedScript(proof,"view-source-"+key,dir),"Missing alternate "+key+" check");
+  requireThat(!f.viewProjection.alternate,"Obsolete split display evidence");
   return hash(JSON.stringify([f.digest,f.proof,...certificates.map(([k])=>f[k])]));
 }
 
 export function checkViewBasis(plan,f) {
   for (const [key] of certificates) {
-    const prior=f.viewProjection.alternate?.[key]??f[key].proof;
+    const prior=f[key].proof;
     requireThat(plan[key].proof?.digest===prior?.digest &&
       same(plan[key].proof?.expected,prior?.expected),"Different source checks for "+key);
   }

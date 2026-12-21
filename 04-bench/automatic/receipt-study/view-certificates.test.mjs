@@ -9,7 +9,7 @@ import {checkedReceiptViews} from "../../../compiler/bin/model/receipt-views.mjs
 import {fixture,gamma,rerunProof} from "../choice-cases.mjs";
 import {program} from "./all-pairs.mjs";
 
-test("two numberings of the same words need different proofs",t=>{
+test("decisions and displays share a single numbering and reject swapped proofs",t=>{
   const code=program(8,14).replace("send release(code: String,","send release(code: String, lane: String,")
     .replace("Gate.release(code, timeout:",'Gate.release(code, "bus", timeout:')
     .replaceAll("if (r.left",'if code == "staff" || (r.left');
@@ -17,20 +17,25 @@ test("two numberings of the same words need different proofs",t=>{
   execFileSync(gamma,["review",file,"--out",out,"--brief"],{timeout:120000});
   const {evidence:e}=JSON.parse(readFileSync(join(out,"report.json")));
   const f=e.currentInduction,v=inductionPlan(gamma,file,f.digest,{views:true});
-  assert.notEqual(v.strings.indexOf("staff"),inductionPlan(gamma,file).strings.indexOf("staff"));
+  const first=inductionPlan(gamma,file);
+  assert.ok(v.strings.includes("staff"));
+  assert.deepEqual(v.strings,first.strings);
+  assert.deepEqual(v.handlers,first.handlers);
+  assert.deepEqual(v.smt,first.smt);
+  assert.equal(f.viewProjection.alternate,undefined);
   for (const k of ["guards","assignments"]) {
-    const proof=f.viewProjection.alternate[k],original=f[k].proof;
+    const proof=f[k].proof,swap=f[k==="guards"?"assignments":"guards"].proof;
     assert.equal(proof.digest,v[k].proof.digest);
-    assert.notEqual(proof.digest,original.digest);
-    assert.equal(proof.file,"view-source-"+k+".smt2");
+    assert.equal(proof.digest,first[k].proof.digest);
+    assert.notEqual(proof.digest,swap.digest);
+    assert.equal(proof.file,"source-"+k+".smt2");
     rerunProof({proof},current,v[k].proof.expected);
-    rerunProof({proof:original},current,original.expected);
     const path=join(current,proof.file),bytes=readFileSync(path);
-    writeFileSync(path,readFileSync(join(current,original.file)));
+    writeFileSync(path,readFileSync(join(current,swap.file)));
     assert.deepEqual(checkedReceiptViews(e,current),[]);
     writeFileSync(path,bytes);
     const other=structuredClone(f);
-    delete other.viewProjection.alternate[k];
+    other[k].proof=swap;
     assert.throws(()=>checkViewBasis(v,other),/Different source checks/);
   }
   assert.equal(checkedReceiptViews(e,current).length,2,e.receiptViews?.error);

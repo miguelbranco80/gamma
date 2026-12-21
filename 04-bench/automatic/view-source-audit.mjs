@@ -33,7 +33,7 @@ export function auditViews(gamma,file,dir,base,mutate,sum) {
   sum.answers+=answers.length;
   let raw;
   if (mutate) {
-    raw=JSON.parse(execFileSync(gamma,["__observation-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
+    raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
     assert.equal(hash(raw.source),base.digest,file);
     checkDecisions(raw);
     assert.deepEqual(raw.handlers,plan.handlers,file);

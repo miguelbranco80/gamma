@@ -34,7 +34,7 @@ view v1 -> Panel {
   Cancelled => Panel { closed: true, amount: 0 }
 }
 `;
-const raw=file=>JSON.parse(execFileSync(gamma,["__observation-plan",file],{maxBuffer:8<<20}));
+const raw=file=>JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:8<<20}));
 
 function sum(p,route) {
   const id=route.views.fields["v1.amount"];
@@ -134,14 +134,14 @@ test("the projected public label preserves the order of its joined parts",()=>{
   assert.throws(()=>view(p),/disagrees.*v1 in Collected/);
 });
 
-test("a conflicting optional observation plan stops CLI review",t=>{
+test("a conflicting public read in the shared plan stops CLI review",t=>{
   const {file,dir}=fixture(t,account),p=raw(file),bad=join(dir,"broken.mjs");
   const {old,changed}=sum(p,p.handlers[1].routes[0]);
   writeFileSync(bad,`#!/usr/bin/env node
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-process.stdout.write(args[0]==="__observation-plan"?r.stdout.replace(${JSON.stringify(old)},${JSON.stringify(changed)}):r.stdout);
+process.stdout.write(args[0]==="__induction-plan"?r.stdout.replace(${JSON.stringify(old)},${JSON.stringify(changed)}):r.stdout);
 process.stderr.write(r.stderr);
 process.exitCode=r.status;
 `,{mode:0o755});

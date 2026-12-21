@@ -10,16 +10,9 @@ import {declarations,guardQuery,comparisonHeader} from "./guard-query.mjs";
 
 const cache=new Map();
 
-// The view plan can number a literal differently because it knows
-// additional strings. Reuse a certificate only for the identical query.
-export function archiveSourceCheck(out,kind,proof,script) {
-  let dir=out,name="source-"+kind+".smt2";
-  if (out?.base) {
-    if (out.base[kind].proof?.digest===proof.digest) return;
-    out.alternate[kind]=proof;
-    name="view-"+name;
-    dir=out.dir;
-  }
+// The program, including its public expressions, has one symbol table.
+export function archiveSourceCheck(dir,kind,proof,script) {
+  const name="source-"+kind+".smt2";
   if (dir) {
     proof.file=name;
     writeFileSync(join(dir,name),script,{flag:"wx"});

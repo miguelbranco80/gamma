@@ -1059,3 +1059,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 987. [A failed decision still has a prefix](2026-12-21-when-calculations-can-fail.md) Share one induction rule and one evaluation check, with two explicit scopes.
 988. [Stock survives two bad edits](2026-12-21-stock-survives-two-bad-edits.md) A Gamma proof about the total admits a false cancellation and a shipment that replenishes stock.
 989. [Checking an arbitrary iteration](2026-12-21-checking-an-arbitrary-iteration.md) The executable search needs a separate progress argument.
+990. [One number for each word](2026-12-21-one-number-for-each-word.md) Retire the separate decision plan for public reads.

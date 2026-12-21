@@ -267,15 +267,14 @@ compiled client share a compiler, and the service is simulated.
 
 ## Which proof used this string?
 
-Adding the words shown on the display can change the internal numbers
-for constants. The [two-numbering test](view-certificates.test.mjs)
-gives a lock a staff override and a fixed lane. The ordinary decision
-and display calculations use different numbers for “staff”. Both
-must pass a source comparison. If the scripts differ, `--out` saves
-the display checks as `current/view-source-guards.smt2` and
-`current/view-source-assignments.smt2`. Substituting the ordinary
-script for either one invalidates the displayed claim. The same
-script can be shared when its contents are identical.
+The [certificate test](view-certificates.test.mjs) gives a lock a staff
+override and a fixed lane. Previously, compiling public expressions
+separately could assign a different number to “staff”. All the strings
+now belong to one decision plan. The test requires identical handlers,
+terms and IDs for both consumers. It replays `source-guards.smt2` and
+`source-assignments.smt2` and checks that substituting either script
+for the other invalidates the displayed claim. The view expression
+still needs its own source comparison in `source-views.smt2`.
 
 ## Reproduce
 

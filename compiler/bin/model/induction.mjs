@@ -18,9 +18,8 @@ export { prepareSource, checkSource, proposeRelations, candidates as relationCan
 
 export function inductionPlan(compiler, file, digest, options = {}) {
   const {exchange,views,receipts,events}=options;
-  requireThat([exchange,views,receipts,events].filter(Boolean).length<=1,"Choose one source projection");
-  const cmd = receipts ? "__receipt-plan" : views ? "__observation-plan" :
-    exchange ? "__exchange-plan" : "__induction-plan";
+  requireThat(!receipts || !(exchange || views || events),"Receipt hints require terminal alternatives");
+  const cmd = receipts ? "__receipt-plan" : exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
   return checkedInductionPlan(plan,digest,options);
@@ -95,23 +94,11 @@ export function induct(plan, out, { statesOnly = false, evaluationsOnly = false,
 export function sourceFacts(compiler, file, out) {
   let plan;
   try {
-    plan = inductionPlan(compiler, file, undefined, {events:true,guardOut:out});
+    plan = inductionPlan(compiler, file, undefined, {events:true,views:true,guardOut:out,viewOut:out ?? false});
     const result={...induct(plan, out),guards:plan.guards,assignments:plan.assignments};
     if (plan.handlers.some(h=>h.routes.some(r=>r.localReplies.length)))
       result.localReplyValues=plan.localReplyValues;
-    if (plan.replySchema.views.length) {
-      try {
-        const alternate={};
-        const reads=inductionPlan(compiler,file,plan.digest,{
-          views:true,viewOut:out ?? false,guardOut:{dir:out,base:plan,alternate}
-        });
-        result.viewProjection=reads.viewProjection;
-        if (Object.keys(alternate).length) result.viewProjection.alternate=alternate;
-      } catch (error) {
-        if (error instanceof CoverageError) throw error;
-        result.viewProjection={status:"unverified",error:error.message.slice(0,300)};
-      }
-    }
+    if (plan.viewProjection) result.viewProjection=plan.viewProjection;
     return result;
   } catch (error) {
     if (error instanceof CoverageError) throw error;
