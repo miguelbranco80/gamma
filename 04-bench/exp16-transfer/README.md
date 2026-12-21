@@ -62,3 +62,17 @@ Run `node 04-bench/exp16-transfer/combined.mjs`. Each candidate gets two compari
 Four faulty releases had **byte-identical brief reports** to the intended change alone. The debit case retained a separate warning about two commands. Every full JSON report contained additional differences. Seeing a correct first example gives the reviewer no assurance that the rest of a release is correct.
 
 Using the intended change as a reference exposed all five differences. This is a controlled experiment. It assumes someone can supply and review that intermediate version. A practical use is to isolate a small intentional change, then compare subsequent refactoring against it.
+
+### What blocks the build check?
+
+Run `node 04-bench/exp16-transfer/fields.mjs`. This [diagnostic](fields.mjs) holds the policy and verification options fixed. It asks for `peak/Farm.assemble/2` on the nondecreasing-clock schedule. In a disposable copy it replaces two comparisons against a constructed stage and one against the package inputs with comparisons of every scalar field. The records are flat and those helpers only assemble fields. The original and expanded versions passed all ten scenarios. The retry edit failed its scenario.
+
+| Version | Branches checked against source | Assignments checked | Scheduled assembly count | Inductive policy result for at most two |
+| --- | --- | --- | --- | --- |
+| Original | 9/12 | 211/295 | Model refused | Open |
+| Explicit fields | 12/12 | 295/295 | Upper bound 2, SQLite reached 2 | Open |
+| Explicit fields and lost retry flag | 12/12 | 295/295 | Loop in model, SQLite reached 3 | Refuted |
+
+Two distinct problems remain. The source comparison depends on how the author writes an equality. Even after full comparison, the inductive proof and the scheduled count use different assumptions and methods. A reviewer should see which narrower claim was established when the broader one remains open. Copying the result between them requires justification.
+
+This is a diagnostic after the freeze. It gives no credit to the original score and proposes no coding convention for users.
