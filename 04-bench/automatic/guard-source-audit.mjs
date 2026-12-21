@@ -34,24 +34,22 @@ function inspect(file,dir) {
   summary.plans++;
   summary.handlers+=handlers.length;
   summary.exits+=exits.length;
+  const replies=values.replies && p.handlers.some(h=>h.routes.some(r=>r.localReplies.length));
   let input;
-  if (values.mutate || values.assignments) {
+  if (values.mutate || values.assignments || replies) {
     input=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
     assert.equal(hash(input.source),p.digest);
     checkDecisions(input);
     assert.deepEqual(input.handlers,p.handlers);
   }
   if (values.assignments) auditAssignments(input,p.assignments,dir,values.mutate,summary.assignments);
-  if (values.replies && p.handlers.some(h=>h.routes.some(r=>r.localReplies.length))) {
-    const events=inductionPlan(gamma,file,p.digest,{replyOut:dir});
-    const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{encoding:"utf8",maxBuffer:16<<20}));
-    assert.equal(hash(raw.source),p.digest);
-    checkDecisions(raw);
-    assert.deepEqual(raw.handlers,events.handlers);
-    assert.deepEqual(raw.handlers.map(h=>h.routes.map(r=>r.localReplies.length)),
+  if (replies) {
+    // guardOut already archived the reply proof. Check it against a fresh
+    // compiler output, independently of the checked plan that produced it.
+    assert.deepEqual(input.handlers.map(h=>h.routes.map(r=>r.localReplies.length)),
       p.handlers.map(h=>h.routes.map(r=>r.localReplies.length)));
-    auditAssignments(raw,events.localReplyValues,dir,values.mutate,summary.replies,true);
-    if (values.complete) assert.equal(events.localReplyValues.open,0,file+" has unexamined local replies");
+    auditAssignments(input,p.localReplyValues,dir,values.mutate,summary.replies,true);
+    if (values.complete) assert.equal(p.localReplyValues.open,0,file+" has unexamined local replies");
   }
   if (values.views) auditViews(gamma,file,dir,p,values.mutate,summary.views);
   if (values.complete) {

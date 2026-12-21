@@ -3509,8 +3509,9 @@ in place of the ledger entry. Both mistakes leave the destination and
 types unchanged.
 
 See `evidence.currentInduction.localReplyValues`. The [comparison](../../compiler/bin/model/assignment-query.mjs)
-uses the event projection, which retains both arguments. It reconstructs the
-source expressions and checks the operation, line, position among sends,
+uses the checked decision plan, which retains both arguments. The [audit](guard-source-audit.mjs)
+reads its reply certificate once and mutates an independent compiler output.
+It reconstructs the source expressions and checks the operation, line, position among sends,
 the condition for issuing each reply and each active field. A second reply
 on the same line has a separate position. The two successful Writer exits
 supply ten fields each. [Indexer](../exp5-publish/indexer.gamma) supplies
