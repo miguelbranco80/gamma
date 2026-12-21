@@ -1040,3 +1040,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 968. [Two places to fail during a reply](2026-12-19-two-places-to-fail.md) Reopen the failed batch and locate the calculation in the participant that actually ran it.
 969. [Retire the driver, keep the algorithm](2026-12-20-retire-the-driver.md) The core reproduces 118 pre-refactor files after separating the shared algorithms from the older report.
 970. [Two edits are enough to try the prototype](2026-12-20-a-small-prototype.md) Check an excessive request and a rejected reply with one command and stop expanding the prototype.
+971. [A good build fails first](2026-12-21-a-good-build-fails-first.md) One impossible model trace obscured two independent changes to a build coordinator.

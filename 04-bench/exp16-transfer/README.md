@@ -31,3 +31,15 @@ done
 Replace `test` with `study` to add the six CLI profiles in [the driver](run.mjs). Each invocation prints a fresh output path. Inspect `oracle.json` for the source fingerprints and first disagreement in each failing scenario. Each variant directory holds its executable and, in study mode, the raw reports, invocation arguments and exit codes. Even the original gets a two-file comparison against itself. The temporal profile assumes a nondecreasing clock. The other core call asks the default questions without temporal exploration.
 
 The independent tests cover [stock](stock/cases.mjs), [charging](charge/cases.mjs) and [builds](build/oracle.mjs) with [edits to job handling](build/cases.mjs). The stock test reopens the database after every event. The other two use simulated external services. A lost reply in a simulation is not a process kill.
+
+## Follow-up checks
+
+The [blinded charging exercise](reading.md) compares three reports. The [build policy experiment](alone.mjs) separates the author's claims without changing any of their terms. Set `BUILD_RUN` to the fresh directory printed for build and run once per directory.
+
+```sh
+node 04-bench/exp16-transfer/alone.mjs "$BUILD_RUN"
+```
+
+The original full policy stopped in the ordinary model at `both_tracks`. Its trace went from initialization to packaging on the first code completion. The executable checks that the asset count equals the required depth. At this point it is zero and the minimum depth is one. The trace cannot occur. SQLite did not reproduce it.
+
+Checked individually, the assembly limit and cancellation rule both passed on the original bounded model. Each produced a counterexample for its respective edit. The ordinary checker did not replay those two paths. The independent tests observed the third request and the assembly after cancellation. Keep these two detections separate from the complete policy score. The split diagnoses which claims the first counterexample obscured.
