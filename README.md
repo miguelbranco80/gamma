@@ -193,7 +193,7 @@ Writer · Does the receipt match the waiting caller’s posting?
 
 [Writer](04-bench/exp4-payments/writer.gamma) can select the right ticket and still offer a receipt for another posting. The [calling task](04-bench/exp4-payments/payout-v2.gamma) checks the posting before it accepts the answer. That check caught the edit. The [adapter](04-bench/exp4-payments/providers.ts) still has to verify that the ledger entry exists.
 
-[How the verifier works](03-designs/verification-core/README.md) · [What changed](03-designs/verification-core/adoption.md#prototype-decision-20-december-2026) · [What does a passing check mean?](03-designs/verification-evidence.md)
+[How the verifier works](03-designs/verification-core/README.md) · [What changed](03-designs/verification-core/adoption.md#decision-authority-21-december-2026) · [What does a passing check mean?](03-designs/verification-evidence.md)
 
 In the [larger payout program](04-bench/exp2-payout/payout.gamma), [linear types](QUICKSTART.md#layer-4--safety--verification) prevent a handler from silently dropping an unfinished budget or compliance check. After approval, this program can retry a payment following a lookup. Here are two lines from its [policy](04-bench/exp2-payout/payout.policy).
 

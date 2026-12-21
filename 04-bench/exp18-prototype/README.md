@@ -15,6 +15,17 @@ node 04-bench/exp18-prototype/payout.mjs
 
 Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper](run.mjs) builds executable TypeScript, asks the public verifier for named evidence and rechecks the archive.
 
+## Architecture audit
+
+With Git history available, run the [path audit](inventory.mjs) from the root. [The ledger](inventory.md) assigns a primary role to each old and new module. The detailed output names the commands that reach each file, including worker URLs and calls from the Rust verifier.
+
+```sh
+node 04-bench/exp18-prototype/inventory.mjs
+node 04-bench/exp18-prototype/inventory.mjs --paths
+```
+
+The audit rejects unlisted, duplicate or unreachable files, retired command names, the selected application identifiers and a second direct Z3 invocation in the JavaScript modules. Source scanning is a regression check for known names. It cannot show that a future algorithm works on an unseen workflow. See [how verdicts are reached](../../03-designs/verification-core/adoption.md#decision-authority-21-december-2026).
+
 ## Binary search
 
 [Search](search.gamma) returns the first position where a key can be inserted in sorted order. [The executable test](search.mjs) compares it with an independent linear scan for 21,021 short inputs, then checks maximum keys, a 100,000-element array, invalid inputs, invalid bindings and a bad index. Entry validates and copies the list and checks sortedness. Only the loop itself has logarithmic search cost.

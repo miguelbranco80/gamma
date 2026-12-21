@@ -2,6 +2,31 @@
 
 [Design overview](README.md) · [Run the prototype](../../compiler/README.md#the-verification-core) · [Release checks](../../scripts/core-checks.mjs)
 
+## Decision authority, 21 December 2026
+
+Take a payout reply that queues another attempt and reenters the same state. Does that leave two live attempts? The state tag alone cannot tell us. Its entry flag retires the old generation before adding the new send. A stay would keep any other live attempt. That distinction belongs to the [shared transition rules](../../compiler/bin/core/world.mjs). An observer can count requests or remember a payment key without redefining entry.
+
+| Entry point | Where the answer comes from |
+| --- | --- |
+| Build and run | Rust checks and [lowers decisions](../../compiler/src/decision.rs). The TypeScript emitter produces executable handlers. The transactional store implements commit, rollback, delivery and timer ownership. |
+| Verify with `--core` | [Structural inspection](../../compiler/bin/core/load.mjs) obtains the checked decision plan. [The graph](../../compiler/bin/core/graph.mjs) retains every exit. [The questions](../../compiler/bin/core/questions.mjs) separate a possible failure before commit from an invariant after commit. [The gate](../../compiler/bin/core/review.mjs) checks each required item. |
+| Ordinary verify | The Rust verifier provides bounded model checking and declares its finite limits. [Calculation safety](../../compiler/bin/model/verify-evaluations.mjs) and [source exclusions](../../compiler/bin/model/witness-exclusions.mjs) use the same plan builder and induction rule as the core. A reached model trace alone cannot discharge a requested executable example. The loop and commit checks require the core profile. |
+| Review and compare | [Review](../../compiler/bin/review.mjs) assembles evidence. [Compare](../../compiler/bin/compare.mjs) looks for executable differences. [Refine](../../compiler/bin/refine.mjs) checks the pair of actual builds against a common program plus required [scalar and migration obligations](../../compiler/src/refine.rs). A matching sample or a narrower [display claim](../../compiler/bin/model/display-proof.mjs) cannot promote a comparison to preserved. |
+| Local loops | A checked array and integer expression has a definedness question. [The loop rule](../../compiler/bin/core/loops.mjs) uses the same [inductive step](../../compiler/bin/core/preservation.mjs) with entry, preservation, exit and decrease obligations. This needs neither an inbox nor a finite array bound. |
+
+### What was removed
+
+- Removed the alternate event, display, receipt and request-origin commands for a single build. A returned sum occupies one exit. Tags and active fields come from the saved values. Extra display expressions extend an immutable prefix of terms only when requested.
+- Removed the independent source certificate builder and the evaluation search driver. [The source projection](../../compiler/bin/core/source.mjs) still admits extra deliveries and ignores some guards on committed success. Proving a fact on this larger relation is sound for the subset. Failure there alone does not demonstrate a runtime bug.
+- Centralized proof queries and checks of solver termination. A timeout may discard a search guess. It cannot establish the final induction, trigger a second witness proof on different premises, or turn an unproved claim into a pass.
+- The [live work proof](../../compiler/bin/model/work-exclusion.mjs) now proves its extra timer premise in the same certificate and never edits the transition. A finite slot history and a lower bound on surviving work answer different questions over the same exits.
+
+### Cost and limits
+
+The [path ledger](../../04-bench/exp18-prototype/inventory.md) accounts for all 679 baseline JavaScript modules. The full verification tree grew to 686. The removal of duplicate decision rules did little to shrink the collection of reports. Of the 686 files, 386 are reachable only through review in this import inventory. Many are paired execution, translation checks and renderers. Keeping those diagnostics has a maintenance cost. Counting files or scanning application names cannot establish semantic equivalence.
+
+The compiler, solver and store remain trusted. Checking a graph against a second walk catches dropped exits, and replay can refute a predicted observation. Neither establishes that every possible translation is correct. Runtime-specific rules such as deferral and retirement must be checked against the actual implementation. A CI claim about an external effect still requires explicit assumptions or an independent observation.
+
 ## Prototype decision, 20 December 2026
 
 **Use `gamma verify FILE --core` for the new path.** It is opt-in. The compiler still emits the same executable state machines. No new language syntax is required.

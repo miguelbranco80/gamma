@@ -1,6 +1,6 @@
 # How Gamma should verify a program
 
-**21 December.** [The frozen criteria](../prototype-criteria.md) govern the final evaluation. Both verification profiles and review now use the same [induction rule](../../compiler/bin/core/preservation.mjs). The [source projection](../../compiler/bin/core/source.mjs) allows more transitions than a particular runtime. Source proofs retain that broader scope.
+**21 December.** [The frozen criteria](../prototype-criteria.md) govern the final evaluation. Both verification profiles and review now use the same [induction rule](../../compiler/bin/core/preservation.mjs). The [source projection](../../compiler/bin/core/source.mjs) allows more transitions than a particular runtime. Source proofs retain that broader scope. See [what was removed and how verdicts are reached](adoption.md#decision-authority-21-december-2026).
 
 **Prototype, 20 December 2026.** See [what changed and what remains separate](adoption.md#prototype-decision-20-december-2026). The [experimental CLI](../../compiler/README.md#the-verification-core) and [first controls](../../04-bench/automatic/README.md#the-shared-verification-core) exercise the new path alongside the [existing checks](../../compiler/README.md). Treat the examples below as targets unless the implementation report names a result.
 
