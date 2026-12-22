@@ -1,0 +1,42 @@
+spec FerryDeck {
+  checks {
+    on init to Loading {
+      ensures empty_deck: after.port == 0 && after.starboard == 0 && !after.last_accepted
+    }
+    invariant within_limits in Loading:
+      saved.port <= start.lane_limit && saved.starboard <= start.lane_limit
+      && saved.port + saved.starboard <= start.total_limit
+
+    on Load in Loading {
+      let lane = if input.port { before.port } else { before.starboard }
+      let fits = input.tonnes <= start.lane_limit - lane
+        && input.tonnes <= start.total_limit - before.port - before.starboard
+      ensures admission: after.last_accepted == fits
+      ensures port_weight:
+        after.port == before.port + (if fits && input.port { input.tonnes } else { 0 })
+      ensures starboard_weight:
+        after.starboard == before.starboard + (if fits && !input.port { input.tonnes } else { 0 })
+    }
+    on Seal in Loading to Filing {
+      ensures frozen_manifest: after.port == before.port && after.starboard == before.starboard
+        && after.last_accepted == before.last_accepted
+    }
+    invariant right_receipt in Filed: saved.receipt_for == start.voyage
+  }
+  contract {
+    enforce legal_filing on Harbour.file(key, left, right) =>
+      key == voyage && left <= lane_limit && right <= lane_limit && left + right <= total_limit
+    invariant file_once: always (sent(Harbour.file) <= 1)
+    invariant sealed_first: always (pending(Harbour.file) ==> seen(Seal))
+    invariant file_on_seal: always (seen(Seal) ==> sent(Harbour.file) == 1)
+    invariant refusal_is_final: always (seen(Harbour.file::Refused) ==> view(v2) == "Refused")
+    invariant acknowledged: always (view(v2) == "Filed" ==> seen(Harbour.file::Recorded))
+    invariant uncertain_needs_review: always (
+      (seen(Harbour.file::UncertainCrash) || seen(Harbour.file::TimedOut))
+      ==> view(v2) == "CheckDesk"
+    )
+    witness filed: seen(Load) && view(v2) == "Filed"
+    witness interrupted: seen(Harbour.file::UncertainCrash) && view(v2) == "CheckDesk"
+    liveness finishes_filing: always (in Filing ~> is_terminal)
+  }
+}

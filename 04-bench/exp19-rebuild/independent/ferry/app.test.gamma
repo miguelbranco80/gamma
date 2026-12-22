@@ -1,0 +1,97 @@
+use "./app.gamma"
+
+test lane_full {
+  start {voyage:"A", laneLimit:20, totalLimit:30}
+  expect view v1 == {port:0, starboard:0, lastAccepted:false}
+  send Load {port:false, tonnes:20}
+  send Load {port:false, tonnes:1}
+  expect view v1 == {port:0, starboard:20, lastAccepted:false}
+  send Load {port:true, tonnes:10}
+  expect view v1 == {port:10, starboard:20, lastAccepted:true}
+  expect count Harbour.file == 0
+}
+
+test total_full {
+  start {voyage:"B", laneLimit:20, totalLimit:30}
+  send Load {port:true, tonnes:17}
+  send Load {port:false, tonnes:12}
+  restart
+  send Load {port:true, tonnes:2}
+  expect view v1 == {port:17, starboard:12, lastAccepted:false}
+  send Load {port:false, tonnes:1}
+  expect view v1 == {port:17, starboard:13, lastAccepted:true}
+}
+
+test seal_once {
+  start {voyage:"C", laneLimit:20, totalLimit:30}
+  any_order {
+    send Load {port:true, tonnes:17}
+    send Load {port:false, tonnes:13}
+  }
+  send Seal
+  expect pending Harbour.file {voyage:"C", port:17, starboard:13}
+  send Load {port:false, tonnes:1}
+  send Seal
+  expect count Harbour.file == 1
+  expect view v2 == "Filing"
+  reply Harbour.file::Recorded("C")
+  restart
+  expect view v2 == "Filed"
+  expect view v1 == {port:17, starboard:13, lastAccepted:true}
+  expect no_pending
+}
+
+test interrupted_write {
+  start {voyage:"D", laneLimit:20, totalLimit:30}
+  send Load {port:true, tonnes:4}
+  send Seal
+  pump
+  restart
+  expect view v2 == "CheckDesk"
+  expect view v1 == {port:4, starboard:0, lastAccepted:true}
+  expect count Harbour.file == 1
+  expect no_pending
+}
+
+test wrong_receipt {
+  start {voyage:"E", laneLimit:20, totalLimit:30}
+  send Seal
+  reply Harbour.file::Recorded("D")
+  expect view v2 == "CheckDesk"
+  expect no_pending
+}
+
+test refusal {
+  start {voyage:"F", laneLimit:20, totalLimit:30}
+  send Seal
+  reply Harbour.file::Refused
+  expect view v2 == "Refused"
+  expect no_pending
+}
+
+test timeout {
+  start {voyage:"G", laneLimit:20, totalLimit:30}
+  send Seal
+  reply Harbour.file::TimedOut
+  expect view v2 == "CheckDesk"
+  expect count Harbour.file == 1
+  expect no_pending
+}
+
+test seal_freezes_a_partly_loaded_deck {
+  start {voyage:"H", laneLimit:20, totalLimit:30}
+  send Load {port:true, tonnes:8}
+  send Seal
+  any_order {
+    send Load {port:false, tonnes:2}
+    send Seal
+    send Load {port:true, tonnes:3}
+  }
+  expect view v1 == {port:8, starboard:0, lastAccepted:true}
+  expect pending Harbour.file {voyage:"H", port:8, starboard:0}
+  expect count Harbour.file == 1
+  reply Harbour.file::Recorded("H")
+  expect view v1 == {port:8, starboard:0, lastAccepted:true}
+  expect view v2 == "Filed"
+  expect no_pending
+}

@@ -1,6 +1,6 @@
 # Executable checks for the verification rebuild
 
-[Goals](../../03-designs/rebuild-goals.md) · [Language guide](../../QUICKSTART.md)
+[Goals](../../03-designs/rebuild-goals.md) · [Language guide](../../QUICKSTART.md) · [Independent applications](independent/README.md)
 
 From the repository root use Node 24, Rust with Cargo, npm and Z3 on `PATH`. Install the workspace once with `npm ci`.
 

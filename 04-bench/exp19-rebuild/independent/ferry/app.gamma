@@ -1,0 +1,76 @@
+module FerryDeck
+version 1
+spec "app.spec.gamma"
+
+type Tonnes = Nat where self > 0 && self <= 5000
+type Manifest { port: Nat, starboard: Nat, last_accepted: Bool }
+
+event {
+  Load { port: Bool, tonnes: Tonnes }
+  Seal
+}
+
+external Harbour {
+  send file(voyage: String, port: Nat, starboard: Nat, timeout: Duration)
+    -> Recorded(String) | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Loading(Manifest)
+  Filing(Manifest)
+  terminal Filed { manifest: Manifest, receipt_for: String }
+  terminal Refused(Manifest)
+  terminal CheckDesk(Manifest)
+}
+
+machine FerryDeck(voyage: String, lane_limit: Tonnes, total_limit: Tonnes) uses Harbour {
+  init() => {
+    enter Loading(Manifest { port: 0, starboard: 0, last_accepted: false })
+  }
+
+  state Loading(m) {
+    on Load(vehicle) => {
+      let port = m.port + (if vehicle.port { vehicle.tonnes } else { 0 })
+      let starboard = m.starboard + (if vehicle.port { 0 } else { vehicle.tonnes })
+      if port <= lane_limit && starboard <= lane_limit && port + starboard <= total_limit {
+        stay Loading(Manifest { port: port, starboard: starboard, last_accepted: true })
+      } else {
+        stay Loading(m with { last_accepted: false })
+      }
+    }
+    on Seal => {
+      send Harbour.file(voyage, m.port, m.starboard, timeout: 10s)
+      enter Filing(m)
+    }
+  }
+
+  state Filing(m) {
+    ignore Load
+    ignore Seal
+    on Harbour.file::Recorded(key) => {
+      if key == voyage {
+        enter Filed { manifest: m, receipt_for: key }
+      } else {
+        enter CheckDesk(m)
+      }
+    }
+    on Harbour.file::Refused => { enter Refused(m) }
+    on Harbour.file::{TimedOut | UncertainCrash} => { enter CheckDesk(m) }
+  }
+}
+
+view v1 -> Manifest {
+  Loading(m) => m
+  Filing(m) => m
+  Filed(f) => f.manifest
+  Refused(m) => m
+  CheckDesk(m) => m
+}
+
+view v2 -> String {
+  Loading => "Loading"
+  Filing => "Filing"
+  Filed => "Filed"
+  Refused => "Refused"
+  CheckDesk => "CheckDesk"
+}
