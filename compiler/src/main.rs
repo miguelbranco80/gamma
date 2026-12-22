@@ -45,6 +45,17 @@ fn load_sources(
     observe(&prog.module_name, &src);
     prog.source_path = Some(canonical.clone());
     let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    if let Some(mut spec) = prog.spec.take() {
+        let file = base_dir.join(&spec.file);
+        spec.file = file.display().to_string();
+        spec.base = src.lines().count() + 1;
+        spec.source = fs::read_to_string(&file)
+            .map_err(|e| format!("could not read required spec {}: {e}", spec.file))?;
+        parser::Parser::attach_spec(&mut prog, &spec.source, spec.base)
+            .map_err(|e| format!("parse error in {}: {}", spec.file, spec.local_error(&e)))?;
+        observe(&format!("{}.spec", prog.module_name), &spec.source);
+        prog.spec = Some(spec);
+    }
     let mut loaded_mods = Vec::new();
     for imp in &prog.imports {
         let imp_path = base_dir.join(&imp.path);
@@ -200,7 +211,13 @@ fn main() {
     let diags = checker::Checker::check(&prog);
     if !diags.is_empty() {
         for d in &diags {
-            eprintln!("{}: {}", input_path, d);
+            if let Some(spec) = prog.spec.as_ref().filter(|s| d.line > s.base) {
+                let mut local = d.clone();
+                local.line -= spec.base;
+                eprintln!("{}: {}", spec.file, local);
+            } else {
+                eprintln!("{}: {}", input_path, d);
+            }
         }
         eprintln!(
             "Failed with {} error(s) in {:.2}ms.",

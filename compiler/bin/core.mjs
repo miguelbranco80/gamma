@@ -40,7 +40,7 @@ function parse(args) {
 
 function result(q) {
   const observed = q.executions?.[0];
-  let where = q.line ? " L"+q.line : "";
+  let where = q.line ? (q.spec ? " spec L" : " L")+q.line : "";
   if (observed) {
     where += " · "+observed.stage+" · "+(observed.owner ? observed.owner+" " : "")+"run "+observed.trace;
     if (observed.caller) where += " · caller "+observed.caller;

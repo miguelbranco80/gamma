@@ -36,7 +36,7 @@ export function commits(graph,rules) {
         id(rule)+" needs every exit of the named handler to enter or stay in "+rule.to);
     }
     return { id:id(rule),kind:rule.event===null?"stateInvariant":"postcondition",
-      label:rule.name,line:rule.line,from:rule.from,event:rule.event,to:rule.to,quantifier:"every" };
+      label:rule.name,line:rule.line,...(rule.spec && {spec:true}),from:rule.from,event:rule.event,to:rule.to,quantifier:"every" };
   });
   return {
     registers:{},

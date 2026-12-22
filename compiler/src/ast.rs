@@ -2,6 +2,26 @@
 #![allow(dead_code)]
 
 #[derive(Debug, Clone)]
+pub struct SpecFile {
+    pub file: String,
+    pub base: usize,
+    pub source: String,
+}
+
+impl SpecFile {
+    pub fn local_error(&self, message: &str) -> String {
+        if let Some((line, rest)) = message.strip_prefix("line ").and_then(|m| m.split_once(':')) {
+            if let Ok(n) = line.parse::<usize>() {
+                return format!("line {}:{rest}", n.saturating_sub(self.base));
+            }
+        }
+        message.to_string()
+    }
+
+    pub fn end(&self) -> usize { self.base + self.source.lines().count() + 1 }
+}
+
+#[derive(Debug, Clone)]
 pub struct ImportDecl {
     pub path: String,
     pub line: usize,
@@ -9,6 +29,8 @@ pub struct ImportDecl {
 
 #[derive(Debug, Clone)]
 pub struct Program {
+    /// Explicitly included owner declarations. Their virtual lines follow the module.
+    pub spec: Option<SpecFile>,
     /// File identity for shared library declarations. Never emitted.
     pub source_path: Option<std::path::PathBuf>,
     pub module_name: String,

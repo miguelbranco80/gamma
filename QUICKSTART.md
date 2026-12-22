@@ -23,6 +23,23 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 
 A helper inside a library calls siblings in that library. Use the module name for calls across files, as in `Approval.verify(...)`. Direct imports that provide functions need distinct exported names. A helper must also leave generated exports such as `createParcel` free. `E0111` rejects a helper exported as `then` because loading the module would invoke it. Type names share a generated registry across imports. Two paths to one file reuse its types. Conflicting declarations from different files give `E0111`.
 
+### A required specification file
+
+Add `spec "billing.spec.gamma"` to the `Billing` module. That relative path is resolved beside the program. The companion names the **module** and may contain `checks` blocks and one `contract`.
+
+```gamma
+spec Billing {
+  checks {
+    on init to Open { ensures empty: after.used == 0 }
+  }
+  contract {
+    witness can_start: in Open
+  }
+}
+```
+
+These blocks are checked together with inline declarations. The example expects an `Open` state with a `used` field. An included file must exist. An unrelated file sitting next to the program does nothing. An `enforce` rule affects execution even when written here. Keep proof-only requirements in `checks`, invariants and witnesses.
+
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now` in safe integer milliseconds), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
 - Built-in type names are reserved (`E0111`). Write `type CustomerId = String`. A library cannot redefine `String` or a container such as `Option`.

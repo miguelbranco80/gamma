@@ -228,6 +228,47 @@ impl Parser {
         p.parse_program()
     }
 
+    /// Only owner declarations can appear in a companion. Parse them with
+    /// the same methods as inline blocks, then type check the union once.
+    pub fn attach_spec(program: &mut Program, src: &str, base: usize) -> Result<(), String> {
+        let mut toks = lex(src).map_err(|e| format!("lexer {e}"))?;
+        for t in &mut toks { t.line += base; }
+        let mut p = Parser { toks, pos: 0 };
+        p.expect_kw("spec")?;
+        let (name, line) = p.expect_ident()?;
+        if name != program.module_name || program.machine.is_none() {
+            return Err(format!("line {line}: expected spec for machine or task module {}", program.module_name));
+        }
+        p.expect(TokKind::LBrace)?;
+        let mut contract = None;
+        let mut checks = Vec::new();
+        while p.peek().kind != TokKind::RBrace {
+            if p.is_kw("checks") {
+                checks.extend(p.parse_checks()?);
+            } else if p.is_kw("contract") && contract.is_none() {
+                contract = Some(p.parse_contract_decl()?);
+            } else {
+                return Err(format!("line {}: expected checks or a single contract in spec", p.peek().line));
+            }
+        }
+        p.bump();
+        if p.peek().kind != TokKind::Eof {
+            return Err(format!("line {}: unexpected declaration after spec", p.peek().line));
+        }
+        if checks.is_empty() && contract.as_ref().is_none_or(|c| c.items.is_empty()) {
+            return Err("empty spec".into());
+        }
+        if let Some(c) = contract {
+            if let Some(existing) = &mut program.contract {
+                existing.items.extend(c.items);
+            } else {
+                program.contract = Some(c);
+            }
+        }
+        program.checks.extend(checks);
+        Ok(())
+    }
+
     pub fn parse_policy(src: &str) -> Result<ContractDecl, String> {
         let mut p = Parser { toks: lex(src)?, pos: 0 };
         let contract = p.parse_contract_decl()?;
@@ -305,6 +346,7 @@ impl Parser {
             other => return Err(format!("line {}: expected positive integer version, found {:?}", ver_tok.line, other)),
         };
 
+        let mut spec = None;
         let mut imports = Vec::new();
         let mut types = Vec::new();
         let mut functions = Vec::new();
@@ -319,7 +361,19 @@ impl Parser {
         let mut checks = Vec::new();
 
         while self.peek().kind != TokKind::Eof {
-            if self.is_kw("use") {
+            if self.is_kw("spec") {
+                let line = self.bump().line;
+                if spec.is_some() {
+                    return Err(format!("line {line}: duplicate spec inclusion"));
+                }
+                let TokKind::Str(file) = self.bump().kind else {
+                    return Err(format!("line {line}: expected a quoted .spec.gamma path"));
+                };
+                if !file.ends_with(".spec.gamma") || std::path::Path::new(&file).is_absolute() {
+                    return Err(format!("line {line}: expected a relative .spec.gamma path"));
+                }
+                spec = Some(SpecFile { file, base: 0, source: String::new() });
+            } else if self.is_kw("use") {
                 let uline = self.bump().line;
                 let tok = self.bump();
                 let path = match tok.kind {
@@ -379,6 +433,7 @@ impl Parser {
             state_versions.push(schema);
         }
         Ok(Program {
+            spec,
             source_path: None,
             module_name,
             version,

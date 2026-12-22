@@ -63,6 +63,10 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
 
+## Required specifications
+
+A machine or task can include one [specification](../QUICKSTART.md#a-required-specification-file). The parser accepts the same `checks` and `contract` declarations inline and in the named file. A companion adds to the program. A separate `--policy` file still has its narrower public observation rules. Verification with `--core` binds the companion text into the input identity, so even changing a comment requires new evidence.
+
 ## Checking the translation
 
 The [decision tree](src/decision.rs) resolves command arguments,

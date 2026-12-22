@@ -64,7 +64,7 @@ pub(crate) fn core_plan(
     if let Some(ref file) = options.policy {
         let source =
             fs::read_to_string(file).map_err(|e| format!("cannot read policy {file}: {e}"))?;
-        base = sources[0].1.lines().count() + 1;
+        base = program.spec.as_ref().map_or_else(|| sources[0].1.lines().count() + 1, |s| s.end());
         let policy = policy::Policy {
             file: file.clone(),
             source,
@@ -88,12 +88,13 @@ pub(crate) fn core_plan(
         })
         .collect::<Vec<_>>()
         .join(",");
+    let spec_base = program.spec.as_ref().map_or(0, |s| s.base);
     let items = declared::terms(program.contract.as_ref());
     let checks = terms::commits(&program.checks)?;
     let resources = codegen_tla::resource_inventory(module.program);
     let exchanges = crate::refine::guard_inventory(module.program)?;
     Ok(format!(
-        r#"{{"sources":[{files}],"plan":{plan},"checks":{checks},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base}}}"#
+        r#"{{"sources":[{files}],"plan":{plan},"checks":{checks},"resources":{resources},"exchanges":{exchanges},"windows":[{windows}],"items":{items},"policy":{policy_text},"offset":{base},"specBase":{spec_base}}}"#
     ))
 }
 
@@ -170,6 +171,7 @@ struct Witness {
 struct Report<'a> {
     file: &'a str,
     source: String,
+    spec: Option<crate::ast::SpecFile>,
     policy: Option<policy::Policy>,
     preservation: Option<coverage::Preservation>,
     status: &'static str,
@@ -222,6 +224,7 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        self.spec = program.spec.clone();
         if let Some(f) = program.functions.iter().find(|f| f.iteration.is_some()) {
             self.status = "invalid";
             self.issue("E0741", f.line, "use `gamma verify FILE --core` for local loops".into());
@@ -258,7 +261,8 @@ impl Report<'_> {
             if let Some(out) = &opts.out {
                 fs::write(out.join("owner.policy"), &source).map_err(|e| e.to_string())?;
             }
-            let policy = policy::Policy { file: file.clone(), source, base: self.source.lines().count() + 1 };
+            let base = self.spec.as_ref().map_or_else(|| self.source.lines().count() + 1, |s| s.end());
+            let policy = policy::Policy { file: file.clone(), source, base };
             let result = policy.attach(&mut program);
             self.policy = Some(policy);
             if let Err(e) = result {
@@ -590,6 +594,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
     let mut report = Report {
         file,
         source: String::new(),
+        spec: None,
         policy: None,
         preservation: None,
         status: "unverified",

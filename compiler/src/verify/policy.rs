@@ -96,6 +96,11 @@ impl Report<'_> {
                 return (&policy.file, line - policy.base, &policy.source);
             }
         }
+        if let Some(spec) = &self.spec {
+            if line > spec.base {
+                return (&spec.file, line - spec.base, &spec.source);
+            }
+        }
         (self.file, line, &self.source)
     }
 }

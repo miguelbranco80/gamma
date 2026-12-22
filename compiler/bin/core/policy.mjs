@@ -119,13 +119,13 @@ export function policy(graph,items) {
     return guesses;
   }
   function questions(model) {
-    return claims.map(({kind,name,body,line,origin,term}) => {
+    return claims.map(({kind,name,body,line,origin,term,spec}) => {
       const cases = model.steps.map(step =>
         committed(step, translate(plan,graph.states.get(step.r.to),step.post,term) ?? null));
       const unsupported = kind === "liveness" ? "Needs temporal verification" :
         !graph.world.exact && [...parts(term)].some(([op])=>op === "pending") ? "Only an upper bound on live calls" :
         cases.some(c=>c.good === null) ? "This observation is outside the supported policy fragment" : undefined;
-      return { id:(origin ?? "program")+"/"+name, kind, label:name, body, line, origin, term,
+      return { id:(origin ?? "program")+"/"+name, kind, label:name, body, line, origin, term, ...(spec && {spec:true}),
         quantifier:kind === "witness" ? "some" : "every", cases,unsupported };
     });
   }

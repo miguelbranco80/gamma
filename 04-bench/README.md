@@ -1,5 +1,7 @@
 # Maintainability Benchmark (`04-bench/`)
 
+[Verification rebuild](exp19-rebuild/README.md) runs the same requirements inline and in an owner file.
+
 [Prototype acceptance](exp18-prototype/README.md) checks the frozen criteria against executable Gamma programs. [The scored run](exp18-prototype/results.md) records the one failed job and missing human measurements. [Three independent applications](exp18-prototype/independent/README.md) record what agents built using the public guides.
 
 [Gamma, Part 2 — Every unit accounted for. Wrong order cancelled.](gamma-part-2.md) is a draft account of the experiments and their limits.
