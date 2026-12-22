@@ -17,7 +17,10 @@ npm run verify -- --group recovery
 
 The [source mutations](decision-translation.test.mjs) compare emitted decisions with the source. [Public observations](view-source.test.mjs) check the values read after successful commits. [Paired replays](paired-brief.test.mjs) read back both releases and the changes shown to the reviewer. [Recovery](recovery.test.mjs) and [delayed delivery](delayed-write.test.mjs) kill real processes with simulated adapters.
 
+With Z3 installed, `node 04-bench/automatic/scalar-decision-audit.mjs` checks [generated decisions](scalar-decision-audit.mjs) against the symbolic relation using independently chosen typed inputs. A successful execution must match a symbolic route on those inputs. The check excludes traps and does not establish reachability from startup.
+
 The proof controls below use the same [decision graph](../../compiler/bin/core/graph.mjs) as the [public CLI](../../compiler/README.md#the-verification-core). Historical comparisons refer to the release in each note.
+
 ## The shared verification core
 
 Run `node --test 04-bench/automatic/core-checks.test.mjs` to see a booking machine preserve capacity while ignoring a valid request. [Commit checks](core-checks.test.mjs) also cover malformed scopes, initial values and the difference between an explicit state invariant and a promise about one request.

@@ -7,7 +7,7 @@
 // A successful decision must fit at least one symbolic route on exactly
 // those inputs. A trap supplies no successful outcome to compare. A missing
 // projection supplies no constraint. We do not assume the chosen state or
-// the reply is reachable from startup. For that use record-flow-audit.mjs.
+// the reply is reachable from startup. Reachability needs separate evidence.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
