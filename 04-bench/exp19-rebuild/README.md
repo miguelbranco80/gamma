@@ -35,3 +35,17 @@ compiler/bin/gamma ci 04-bench/exp2-payout/payout.gamma \
 ```
 
 The [temporal controls](../automatic/core-temporal.test.mjs) keep the unconstrained timeout cycles. The nondecreasing clock cannot force a remote cancellation service to return `Drained`.
+
+## Source inventory
+
+From a checkout with history, including the [frozen baseline](https://github.com/miguelbranco80/gamma/tree/374f09b4), run
+
+```sh
+node 04-bench/exp19-rebuild/inventory.mjs
+node 04-bench/exp19-rebuild/inventory.mjs --paths
+node 04-bench/exp18-prototype/names.mjs
+```
+
+The [ledger](inventory.mjs) counts tracked text lines, including comments and blanks, separately for Rust, both verification directories, command drivers, templates, the runtime, bench programs and scripts. The second form lists each module, its disposition and its callers. A test importing a module cannot make it count as reachable. This static check follows literal imports and worker URLs from named entry points. It cannot detect every unused function inside a live file.
+
+The [renaming control](../exp18-prototype/names.mjs) changes identifiers in binary search, the warehouse, Payout and Writer and checks one faulty version of each. A fifth edit breaks the runtime's fixed assignment schema. The [transfer trial](../exp18-prototype/transfer.mjs) checks the original histories with separate expectations. Literal scans for selected identifiers and retired routes only guard against specific regressions.

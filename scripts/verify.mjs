@@ -679,6 +679,8 @@ const checks = {
   },
 
   reviews() {
+    gate("Verification source ledger and frozen inputs",process.execPath,"04-bench/exp19-rebuild/inventory.mjs");
+    gate("Renamed programs and their falsifiers",process.execPath,"04-bench/exp18-prototype/names.mjs");
     gate("Declared specifications, CI and SQLite examples",process.execPath,"--test","04-bench/exp19-rebuild/*.test.mjs");
     gate("Frozen decisions and independent histories",process.execPath,"04-bench/exp18-prototype/transfer.mjs");
     gate("Public evidence and replay", process.execPath, "--test",
