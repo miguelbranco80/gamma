@@ -1,0 +1,122 @@
+use "./app.gamma"
+
+test exact_tail_and_duplicate_release {
+  start {serial:"B-17", barMm:1280}
+  send Revise(10)
+  expect view v2 == {tag:"Some", value:{pieces:10, offcutMm:50, signed:false}}
+  send Release
+  expect count Printer.ticket == 0
+  send Inspect {serial:"B-17", pieces:10}
+  restart
+  expect view v2 == {tag:"Some", value:{pieces:10, offcutMm:50, signed:true}}
+  send Release
+  expect pending Printer.ticket {serial:"B-17", pieces:10, offcutMm:50}
+  send Release
+  send Void
+  expect count Printer.ticket == 1
+  reply Printer.ticket::Printed
+  restart
+  expect view v1 == "Issued"
+  expect view v2 == {tag:"Some", value:{pieces:10, offcutMm:50, signed:true}}
+  expect no_pending
+}
+
+test one_mm_short_voids_the_previous_plan {
+  start {serial:"B-18", barMm:1279}
+  send Revise(9)
+  send Inspect {serial:"B-18", pieces:9}
+  expect view v2 == {tag:"Some", value:{pieces:9, offcutMm:172, signed:true}}
+  send Revise(10)
+  send Inspect {serial:"B-18", pieces:10}
+  send Release
+  expect view v2 == {tag:"Some", value:{pieces:0, offcutMm:1279, signed:false}}
+  expect count Printer.ticket == 0
+}
+
+test a_bad_rescan_revokes_approval {
+  start {serial:"B-19", barMm:500}
+  send Revise(3)
+  send Inspect {serial:"B-19", pieces:3}
+  send Inspect {serial:"B-91", pieces:3}
+  send Release
+  expect state Draft
+  expect count Printer.ticket == 0
+  send Inspect {serial:"B-19", pieces:3}
+  send Inspect {serial:"B-19", pieces:2}
+  send Release
+  expect view v2 == {tag:"Some", value:{pieces:3, offcutMm:131, signed:false}}
+  expect count Printer.ticket == 0
+}
+
+test stale_inspection_loses_in_both_orders {
+  start {serial:"B-20", barMm:500}
+  send Revise(2)
+  any_order {
+    send Inspect {serial:"B-20", pieces:2}
+    send Revise(3)
+  }
+  restart
+  send Release
+  expect view v2 == {tag:"Some", value:{pieces:3, offcutMm:131, signed:false}}
+  expect count Printer.ticket == 0
+}
+
+test identical_revision_still_requires_signature {
+  start {serial:"B-21", barMm:173}
+  send Revise(1)
+  send Inspect {serial:"B-21", pieces:1}
+  send Revise(1)
+  send Release
+  expect state Draft
+  expect count Printer.ticket == 0
+}
+
+test blank_cannot_be_signed {
+  start {serial:"B-22", barMm:50}
+  send Revise(0)
+  send Inspect {serial:"B-22", pieces:0}
+  send Release
+  expect state Draft
+  expect count Printer.ticket == 0
+  send Void
+  expect view v1 == "Voided"
+  expect view v2 == {tag:"None"}
+}
+
+test handoff_lost_after_pump {
+  start {serial:"B-23", barMm:6500}
+  send Revise(52)
+  send Inspect {serial:"B-23", pieces:52}
+  send Release
+  expect pending Printer.ticket {serial:"B-23", pieces:52, offcutMm:104}
+  pump
+  restart
+  expect state Reconcile
+  expect view v1 == "Check printer"
+  expect count Printer.ticket == 1
+  expect no_pending
+}
+
+test timeout_does_not_reissue {
+  start {serial:"B-24", barMm:1000}
+  send Revise(7)
+  send Inspect {serial:"B-24", pieces:7}
+  send Release
+  reply Printer.ticket::TimedOut
+  restart
+  expect view v1 == "Check printer"
+  expect view v2 == {tag:"Some", value:{pieces:7, offcutMm:139, signed:true}}
+  expect count Printer.ticket == 1
+  expect no_pending
+}
+
+test printer_explicitly_refuses {
+  start {serial:"B-25", barMm:500}
+  send Revise(1)
+  send Inspect {serial:"B-25", pieces:1}
+  send Release
+  reply Printer.ticket::Refused
+  expect view v1 == "Voided"
+  expect count Printer.ticket == 1
+  expect no_pending
+}

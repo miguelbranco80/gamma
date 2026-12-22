@@ -1,0 +1,36 @@
+spec SpacerTicket {
+  checks {
+    on init to Draft {
+      ensures blank: after.pieces == 0 && after.offcut_mm == start.bar_mm && !after.signed
+    }
+    invariant material in Draft:
+      saved.pieces * 120 + saved.pieces * 3 + saved.offcut_mm == start.bar_mm
+      && saved.offcut_mm >= 50
+    on Revise in Draft {
+      let fits = input * 120 + input * 3 + 50 <= start.bar_mm
+      ensures exact_fit: after.pieces == (if fits { input } else { 0 })
+      ensures invalidate: !after.signed
+    }
+    on Inspect in Draft {
+      ensures unchanged: after.pieces == before.pieces && after.offcut_mm == before.offcut_mm
+      ensures signoff: after.signed == (input.serial == start.serial
+        && input.pieces == before.pieces && before.pieces > 0)
+    }
+    invariant approved in Printing:
+      saved.signed && saved.pieces > 0 && saved.offcut_mm >= 50
+      && saved.pieces * 120 + saved.pieces * 3 + saved.offcut_mm == start.bar_mm
+  }
+  contract {
+    enforce label on Printer.ticket(bar, n, tail) =>
+      bar == serial && n > 0 && tail >= 50 && n * 120 + n * 3 + tail == bar_mm
+    invariant once: always (sent(Printer.ticket) <= 1)
+    invariant current_inspection: always (pending(Printer.ticket) ==>
+      (seen(Revise) && seen_since(Inspect, Revise) && seen(Release)))
+    invariant positive_reply: always (in Issued ==> seen(Printer.ticket::Printed))
+    invariant no_reprint: always (
+      (seen(Printer.ticket::TimedOut) || seen(Printer.ticket::UncertainCrash)) ==> in Reconcile)
+    witness printed: in Issued
+    witness uncertain: in Reconcile && seen(Printer.ticket::UncertainCrash)
+    liveness settle: always (in Printing ~> is_terminal)
+  }
+}

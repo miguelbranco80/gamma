@@ -101,6 +101,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **What is lost with property discovery?** The [greenhouse](04-bench/greenhouse/README.md) no longer gets an inferred running sum. [Earlier studies](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md) also inferred reply relationships, generated validation examples and ranked potential owner requirements. Require explicit claims or examples where those properties matter.
 
+- [ ] **Does the outbound request equal the approved saved value?** [FerryDeck](04-bench/exp19-rebuild/independent/ferry/README.md) can swap two legal lane weights. [SpacerTicket](04-bench/exp19-rebuild/independent/workshop/README.md) can substitute one feasible spacer for ten. Both keep their owner proofs and fail their SQLite expectations. A standalone send predicate sees immutable inputs and command arguments. A commit check sees saved values. Neither expression can name both the actual issued payload and the prior saved record in the same step.
+
 - [ ] **Public view totality in the core.** [A saved amount can overflow when displayed](04-bench/automatic/view-source.test.mjs). Source correspondence checks the successful projections. CI leaves totality of public views outside its proof scope, and the old review sampler that could discover this example has been retired.
 
 - [x] **Fairness of replies under retry in the core (`0c0fe7ec`).** [Payout](04-bench/exp2-payout/payout.gamma) keeps the infinite timeout cycles in the unrestricted model. The [conditional check](journal/2026-12-22-reply-fairness-across-attempts.md) adds the declared cancellation replies across retries. Removing either assumption loses progress.

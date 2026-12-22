@@ -1,0 +1,84 @@
+module SpacerTicket
+version 1
+spec "app.spec.gamma"
+
+type BarLength = Nat where self >= 50 && self <= 6500
+type Quantity = Nat where self <= 100
+type Plan { pieces: Quantity, offcut_mm: Nat, signed: Bool }
+
+event {
+  Revise(Quantity)
+  Inspect { serial: String, pieces: Quantity }
+  Release
+  Void
+}
+
+external Printer {
+  send ticket(serial: String, pieces: Quantity, offcut_mm: Nat, timeout: Duration)
+    -> Printed | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Draft(Plan)
+  Printing(Plan)
+  terminal Issued(Plan)
+  terminal Reconcile(Plan)
+  terminal Voided
+}
+
+machine SpacerTicket(serial: String, bar_mm: BarLength) uses Printer {
+  init() => {
+    enter Draft(Plan { pieces: 0, offcut_mm: bar_mm, signed: false })
+  }
+
+  state Draft(plan) {
+    on Revise(n) => {
+      // Each 120 mm spacer costs another 3 mm of saw kerf.
+      let cut_mm = n * 123
+      if cut_mm <= bar_mm - 50 {
+        stay Draft(Plan { pieces: n, offcut_mm: bar_mm - cut_mm, signed: false })
+      } else {
+        stay Draft(Plan { pieces: 0, offcut_mm: bar_mm, signed: false })
+      }
+    }
+    on Inspect(scan) => {
+      let ok = plan.pieces > 0 && scan.serial == serial && scan.pieces == plan.pieces
+      stay Draft(plan with { signed: ok })
+    }
+    on Release => {
+      if plan.signed {
+        send Printer.ticket(serial, plan.pieces, plan.offcut_mm, timeout: 5s)
+        enter Printing(plan)
+      } else {
+        stay Draft(plan)
+      }
+    }
+    on Void => { enter Voided }
+  }
+
+  state Printing(plan) {
+    ignore Revise
+    ignore Inspect
+    ignore Release
+    ignore Void
+    on Printer.ticket::Printed => { enter Issued(plan) }
+    on Printer.ticket::Refused => { enter Voided }
+    on Printer.ticket::{TimedOut | UncertainCrash} => { enter Reconcile(plan) }
+  }
+}
+
+view v1 -> String {
+  Draft => "Draft"
+  Printing => "Printing"
+  Issued => "Issued"
+  Reconcile => "Check printer"
+  Voided => "Voided"
+}
+
+view v2 -> Option<Plan> {
+  Draft(p) => Some(p)
+  Printing(p) => Some(p)
+  Issued(p) => Some(p)
+  Reconcile(p) => Some(p)
+  Voided => None
+}

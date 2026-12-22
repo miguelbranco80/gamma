@@ -7,6 +7,7 @@ The [frozen compiler](https://github.com/miguelbranco80/gamma/tree/c5069d2f/comp
 ## Programs
 
 - [FerryDeck](ferry/README.md) seals a manifest and sends it to a harbour office.
+- [SpacerTicket](workshop/README.md) requires fresh approval after a revised order.
 
 ## Setup
 
