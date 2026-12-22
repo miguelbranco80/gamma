@@ -39,7 +39,7 @@ npm run verify
 | `npm run verify -- --group models` | Program and policy models, proof controls, builds, runtime tests and applications built from the guides |
 | `npm run verify -- --group applications` | Release comparisons and independent application traces |
 | `npm run verify -- --group inference` | Core proofs, schedule tests, ownership and calculations |
-| `npm run verify -- --group reviews` | [Source inventory](../04-bench/exp19-rebuild/README.md#source-inventory), renamed programs, frozen transfer inputs, owner specifications, examples, public reports and replays |
+| `npm run verify -- --group reviews` | [Source inventory](../04-bench/exp19-rebuild/README.md#source-inventory), renamed programs, frozen transfer inputs, [owner checks and evidence replay](../04-bench/exp19-rebuild/README.md#release-checks), examples and public reports |
 | `npm run verify -- --group recovery` | Recovery and delivery checks, diagnostics, Lean proofs and TLC mutations |
 
 The previous commands remain available. `npm run verify -- --group programs` runs `models` and `applications`. `npm run verify -- --group analysis` runs `inference` and `reviews`. Both commands list what remains unchecked.

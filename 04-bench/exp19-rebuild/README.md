@@ -60,3 +60,28 @@ Run `node --test 04-bench/exp19-rebuild/adoption.test.mjs`. The [two examples](a
 | A receipt timeout triggers another read | Resubmit the batch | Possible, proof blocked | A second `Storage.write` reached the outbox |
 
 An issued command and a physical write are separate observations. These examples do not establish how many writes reached storage.
+
+## Release checks
+
+From the root with the [CI tools](../../scripts/README.md#tools) including TLC and Lean, run
+
+```sh
+node 04-bench/exp19-rebuild/owners.mjs
+```
+
+The [driver](owners.mjs) takes the 38 pinned names and options directly from the [original release list](../../scripts/core-checks.mjs). It runs `gamma ci` with the owner declarations, the pinned requirements and the SQLite examples together. It then reruns each command with `--recheck`. The fresh output directory is printed first. Evidence includes the verification report, generated Lean, solver inputs, examples and a manifest. Only the verification inputs chosen by the caller can select a requirement.
+
+| Program | Pinned requirements | Total after combining | SQLite orders |
+| --- | ---: | ---: | ---: |
+| Payout with owner policy and monotone time | 11 | 38 | 7 |
+| Writer with both callers and a joint schedule | 21 | 27 | 1 |
+| Upgrade of Payout caller with the same Writer | 6 | 15 | 1 |
+
+The totals include the pinned requirements, which overlap with declared ones. The caller upgrade runs the same two-caller scenario as Writer. The saved-job continuation and partially processed batch checks use finite restart samples. For just that upgrade, run
+
+```sh
+compiler/bin/gamma ci 04-bench/exp4-payments/payout-v2.gamma \
+  --peer 04-bench/exp4-payments/writer.gamma \
+  --upgrade-from 04-bench/exp4-payments/payout.gamma \
+  --test 04-bench/exp19-rebuild/writer.test.gamma
+```
