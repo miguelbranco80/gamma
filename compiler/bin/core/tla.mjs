@@ -76,8 +76,17 @@ export function render(table,{ordered=false,fifo=0,freshOnly=[]}={}) {
   });
   if (shape.worker) claims.push("Drain == StableHost => ((Now.tickets > 0) ~> (Now.tickets = 0))");
   if (shape.local) claims.push("Drain == StableHost => (Now.waiting ~> ~Now.waiting)");
+  const fair = shape.local?.fair ? ["WF_vars(Answer)"] : [];
+  for (const {state,event,operation} of shape.fairReplies ?? []) {
+    const indices = moves.flatMap((m,i)=>m.origin === state && m.event === event &&
+      !shape.vetoes.some(k=>m.marks.includes("bad/"+k)) ? [i+1] : []);
+    const sources = new Set(indices.map(i=>moves[i-1].from));
+    const enabled = facts.flatMap((s,i)=>sources.has(i+1) && s.calls.includes(operation) ? [i+1] : []);
+    fair.push("ReplyFair("+set(enabled)+", "+set(indices)+") \\* "+state+" "+event);
+  }
   const template = readFileSync(new URL("./Core.tla.in",import.meta.url),"utf8");
-  return template.replace("@PROGRAM@",program).replace("@CLAIMS@",claims.join("\n"));
+  return template.replace("@PROGRAM@",program).replace("@FAIR@",fair.map(x=>"\n  /\\ "+x).join(""))
+    .replace("@CLAIMS@",claims.join("\n"));
 }
 
 export function properties({shape},fifo=0) {
@@ -88,8 +97,9 @@ export function properties({shape},fifo=0) {
   if (fifo && shape.deferred.length) base.push(...base.filter(q=>q.id !== "termination").map(q=>
     ({...q,committed:true,name:"Committed"+q.name,key:"committed/"+q.key})));
   if (shape.worker || shape.local) base.push({id:"drain",name:"Drain",key:"drain"});
-  if (!shape.local?.fair) return base;
-  return [...base,...base.map(q=>({...q,assumeAnswer:shape.local.operation,key:"fair/"+q.key}))];
+  if (!shape.local?.fair && !shape.fairReplies?.length) return base;
+  return [...base,...base.map(q=>({...q,...shape.local?.fair && {assumeAnswer:shape.local.operation},
+    ...shape.fairReplies?.length && {assumeReplies:shape.fairReplies},key:"fair/"+q.key}))];
 }
 
 export const config = (property,assumeAnswer,service)=>"SPECIFICATION "+(service ? "WithService" : assumeAnswer ? "WithAnswers" : "Spec")+

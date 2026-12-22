@@ -32,6 +32,17 @@ function projection({model,qs,input},splits=[]) {
   const port = waits[0];
   const local = port && {...port,fair:input.declarations.some(d=>d.kind === "fair" && d.name === port.operation)};
   const operations = plan.replySchema.operations.filter(o=>world.remote.has(o.operation));
+  // A declared reply applies to each state handling that event. Retain
+  // the whole handler across request generation changes in a retry loop.
+  const replies = input.declarations.filter(d=>d.kind === "fair" && d.name !== local?.operation)
+    .flatMap(({name:event})=>{
+      const [operation,tag] = event.split("::");
+      const handled = plan.handlers.filter(h=>h.event === event &&
+        !plan.replySchema.ignored.some(([s,e])=>s === h.from && e === event));
+      requireThat(operations.some(o=>o.operation === operation && o.tags.includes(tag)) && handled.length,
+        "Unmodeled fair reply "+event);
+      return handled.map(h=>({state:h.from,event,operation}));
+    });
   const timers = plan.timers;
   requireThat(!timers.some(t=>plan.callers.includes(t.event) ||
     plan.replySchema.deferred.some(([,event])=>event === t.event)),"Ambiguous timer ingress");
@@ -77,7 +88,7 @@ function projection({model,qs,input},splits=[]) {
     axis("split/"+i,(s,vars)=>s.tag === tag ? instantiate(test,vars) : "false");
 
   const vetoes = qs.filter(q=>q.kind === "enforce").map(q=>q.id);
-  const shape = {operations,capacities,timers,worker,...(local && {local}),temporal,gaps,vetoes,fields:[...axes.keys()],
+  const shape = {operations,capacities,timers,worker,...(local && {local}),...(replies.length && {fairReplies:replies}),temporal,gaps,vetoes,fields:[...axes.keys()],
     counts:Object.fromEntries(limits),deferred,...(deferred.length && {handlers}),...(splits.length && {splits})};
   function observe(tag,values) {
     const state = states.get(tag);

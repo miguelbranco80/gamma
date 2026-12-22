@@ -48,7 +48,21 @@ test("Payout progress distinguishes possible regression from a steadily advancin
         assert.equal(response(graph,claim).counterexample,claim.status === "counterexample",claim.key);
     }
   }
-  assert.equal(forward.results.length,5);
+  assert.equal(forward.results.length,10);
+  assert.equal(forward.results.filter(q=>!q.assumeReplies).length,5);
+  const expected = ["Checks.cancel_budget::Drained","Checks.cancel_compliance::Drained"];
+  assert.deepEqual(forward.fairReplies.map(r=>r.event),expected);
+  for (const name of ["Live_checking_eventually_progresses","Live_draining_eventually_finishes","termination"]) {
+    const q=claim(forward,"fair/"+name);
+    assert.equal(q.status,"holds");
+    assert.ok(q.active);
+    assert.deepEqual(q.assumeReplies.map(r=>r.event),expected);
+    const table=JSON.parse(readFileSync(join(b,"temporal",forward.directory,"table.json"),"utf8"));
+    for (const one of q.assumeReplies) {
+      const reduced={...q,assumeReplies:[one]};
+      assert.equal(response(schedule(table,{ordered:true}),reduced).counterexample,true,"Dropping one reply must reopen "+name);
+    }
+  }
   for (const name of ["approval","settling"]) {
     const id = "Live_"+name+"_eventually_finishes";
     assert.equal(claim(normal,id).status,"counterexample");

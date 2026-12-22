@@ -1071,3 +1071,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 999. [One copy of a reply proof](2026-12-21-one-copy-of-a-reply-proof.md) After scoring, a driver repair restored all 1,129 independent mutations.
 1000. [Freeze the rebuild goals](2026-12-22-freeze-rebuild.md) Separate discovery from the authority to approve software.
 1001. [A concrete example and a rule answer different questions](2026-12-22-example-and-rule.md) An early retry and a mismatched receipt fail through the actual runner.
+1002. [Which reply does the service owe?](2026-12-22-reply-fairness-across-attempts.md) The entire Payout contract exposed a missing model assumption.

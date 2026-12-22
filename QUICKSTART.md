@@ -63,7 +63,7 @@ Run `gamma test level.test.gamma` with Node 24. Each test needs an expectation. 
 
 ### Require both in CI
 
-`gamma ci level.gamma` checks the declared properties and runs `level.test.gamma`. Use `--test other.test.gamma` to select the examples and `--require check/refill` to keep a specific obligation mandatory even if someone removes its declaration. A missing or open requirement fails the command. See the [CI guide](compiler/README.md#running-ci).
+`gamma ci level.gamma` checks the declared properties and runs `level.test.gamma`. Use `--test other.test.gamma` to select the examples and `--require check/refill` to keep a specific obligation mandatory even if someone removes its declaration. A missing or open requirement fails the command. Declared `fair` assumptions qualify progress results. CI also shows what happens without them. See the [CI guide](compiler/README.md#running-ci).
 
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now` in safe integer milliseconds), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).

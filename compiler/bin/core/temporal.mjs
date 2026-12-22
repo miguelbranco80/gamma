@@ -55,8 +55,9 @@ export function checkModel(g,source,out) {
     const results = [], tasks = g.claims ?? properties(g.table,g.fifo);
     requireThat(tasks.length <= 24,"Too many temporal claims");
     for (const property of tasks) {
-      const label = (property.service ? "Service_" : property.assumeAnswer ? "Fair_" : "")+property.name;
-      const cfg = config(property.name,property.assumeAnswer,property.service);
+      const conditional = property.assumeAnswer || property.assumeReplies;
+      const label = (property.service ? "Service_" : conditional ? "Fair_" : "")+property.name;
+      const cfg = config(property.name,conditional,property.service);
       const input = archive(label+".cfg",cfg);
       writeFileSync(join(dir,input.file),cfg);
       const args = ["-XX:+UseParallelGC","-Xmx512m","-cp",jar,"tlc2.TLC","-workers","1",
@@ -123,7 +124,7 @@ export async function temporal(unit,parent,{ordered=false,peer,fifo=0,goals}={})
   if (unit.histories) await measure(unit,graph.table,report.bounds,goals);
   return {
     scope:"Finite model only. Stable host and weak fairness for clock advance, recovery, alarms, claims, handoffs and settlements.",
-    local:graph.table.shape.local,fifo,
+    local:graph.table.shape.local,fairReplies:graph.table.shape.fairReplies,fifo,
     time:ordered ? "monotone samples" : "clock may regress",operations:graph.labels,capacities:graph.table.shape.capacities,
     limits:["Certified slots for live requests. Payload correlation among siblings can be abstracted.",
       fifo ? "Up to "+fifo+" queued caller inputs. Keep replay order and multiplicity. Payloads are abstracted until replay." :

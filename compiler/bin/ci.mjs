@@ -24,7 +24,8 @@ function owner(units,opts) {
       else if (kind === "witness") names.add(prefix+"Reach_"+name);
       else if (kind === "liveness") {
         opts.temporal = true;
-        names.add(prefix+"model/Live_"+name);
+        const fair = declarations.some(d=>d.kind === "fair");
+        names.add(prefix+"model/"+(fair ? "fair/" : "")+"Live_"+name);
       } else if (["fair","assumes"].includes(kind)) {
         result.assumptions.push({file,line,kind,name,body,origin,spec});
       } else throw Error("Unknown owner declaration "+kind);
@@ -108,8 +109,11 @@ function summary() {
     console.log(" ",s.file,"·",proven,"proved ·",reached,"reached ·",optional.length,"open or conditional");
     if (s.temporal) {
       console.log("  TLC ·",s.temporal.scope,s.temporal.time,"· FIFO",s.temporal.fifo || "abstract");
-      for (const p of s.temporal.results) if (core.required.includes(prefix+"model/"+p.key))
-        console.log("   ",p.key,p.status,"·",p.graph.nodes,"states");
+      for (const p of s.temporal.results) {
+        const required = core.required.includes(prefix+"model/"+p.key);
+        if (!required && !core.required.includes(prefix+"model/fair/"+p.key)) continue;
+        console.log("   ",p.key,p.status,"·",p.graph.nodes,"states",required ? "· required" : "· without declared fairness");
+      }
     }
     if (optional.length) console.log("  Includes",optional.slice(0,4).map(q=>q.id).join(", "), "· see --json for all questions");
     for (const q of s.questions.filter(q=>q.status==="refuted").slice(0,3))

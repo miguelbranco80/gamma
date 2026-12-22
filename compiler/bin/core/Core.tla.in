@@ -171,7 +171,13 @@ Fair ==
 
 \* Only completed transactions supply decision histories.
 Spec == Init /\ [][Next]_vars /\ Fair /\ []<>Committed
-WithAnswers == Spec /\ WF_vars(Answer)
+\* At committed cuts, continuously eligible means the same handler
+\* keeps a live request across claim, handoff and replacement. A matching
+\* published step must recur or eligibility must lapse infinitely often.
+ReplyFair(eligible, replies) ==
+  ([]<> (Committed /\ pc \notin eligible)) \/ ([]<> <<(last'[1] \in replies)>>_vars)
+WithAnswers ==
+  /\ Spec@FAIR@
 StableHost == <>[]online
 Terminates == StableHost => <>Now.done
 @CLAIMS@

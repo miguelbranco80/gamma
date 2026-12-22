@@ -243,6 +243,8 @@ function summary(report,out) {
       lines.push("    TLC · finite model · "+time+" · "+nodes+" states · "+edges+" transitions",
         "      Assumes eventual host stability and weak fairness of clock and worker actions");
       const prefix = u === report.subjects[0] ? "model/" : "peer/model/";
+      for (const {state,event} of u.temporal.fairReplies ?? [])
+        lines.push("      Only "+prefix+"fair/ assumes eventual "+event+" while continuously eligible in "+state);
       if (u.temporal.local) {
         const {operation,fair} = u.temporal.local;
         lines.push("      "+operation+" may wait forever. Drain means leaving the local wait.");

@@ -11,10 +11,27 @@ function obligations(g,p) {
   const weak = g.weak ?? fair;
   const enabled = g.edges.map((out,i)=>new Set(out.flatMap(e=>
     e.to !== i && weak(e.action,p) ? [e.action] : [])));
+  // A reply can be temporarily unavailable during handoff even though
+  // the same handler stays eligible at every committed cut. These weak
+  // obligations are discharged by the actual published event, not by a
+  // different result on its operation or by the same tag in another state.
+  const replies = (p.assumeReplies ?? []).map(({state,event,operation})=>{
+    const key = Symbol(event);
+    const {shape,moves} = g.table;
+    const sources = new Set(moves.filter(m=>m.origin === state && m.event === event &&
+      !m.marks.some(mark=>mark.startsWith("bad/") && shape.vetoes.includes(mark.slice(4)))).map(m=>m.from));
+    for (const [i,s] of g.states.entries()) {
+      if (s.provisional || sources.has(s.pc) && g.cells[s.pc].calls.includes(operation)) enabled[i].add(key);
+    }
+    return {key,taken(edge) {
+      const row = moves[g.states[edge.to].last[0]-1];
+      return edge.action.startsWith("Settle(") && row?.origin === state && row.event === event;
+    }};
+  });
   const strong = (g.strong?.(p) ?? []).map(test=>({
     test,enabled:g.edges.map((out,i)=>out.some(e=>e.to !== i && test(i,e)))
   }));
-  return {enabled,strong};
+  return {enabled,strong,replies};
 }
 
 function required(nodes,{enabled}) {
@@ -36,6 +53,7 @@ function mayContinue(g,back,allowed,rules) {
     const must = required(region,rules), missing = new Set(rules.strong);
     for (const i of region) for (const e of g.edges[i]) if (e.to !== i && region.has(e.to)) {
       must.delete(e.action);
+      for (const r of rules.replies) if (r.taken(e)) must.delete(r.key);
       for (const rule of missing) if (rule.test(i,e)) missing.delete(rule);
     }
     // A continuously enabled weak obligation with no internal action
@@ -103,6 +121,7 @@ export function validateCycle(g,property,ids,loop,actions) {
     requireThat(edge,"Invalid counterexample edge "+action);
     if (j >= loop && to !== i) {
       must.delete(action);
+      for (const r of rules.replies) if (r.taken(edge)) must.delete(r.key);
       for (const rule of strong) if (rule.test(i,edge)) strong.delete(rule);
     }
   }

@@ -24,3 +24,14 @@ compiler/bin/gamma ci 04-bench/exp4-payments/writer.gamma \
 ```
 
 The [CI tests](spec.test.mjs) invalidate an archived scenario after a single input changes. They also distinguish a failing example from a false invariant and reject a test aimed at a different file, even with the same program text.
+
+For Payout the bank retains each key for seven days. Gamma checks the six-day issue window under an explicit nondecreasing clock. The cancellation and approval requirements depend on declared service and timing assumptions. With Lean 4.22 on `PATH`, run the full owner check and independently demand the settlement result even without the two promised cancellation replies.
+
+```sh
+compiler/bin/gamma ci 04-bench/exp2-payout/payout.gamma \
+  --test 04-bench/exp19-rebuild/payout.test.gamma \
+  --policy 04-bench/exp2-payout/payout.policy --lean --monotone-time \
+  --fixed-window Bank.bank_payout=6d --require model/Live_settling_eventually_finishes
+```
+
+The [temporal controls](../automatic/core-temporal.test.mjs) keep the unconstrained timeout cycles. The nondecreasing clock cannot force a remote cancellation service to return `Drained`.
