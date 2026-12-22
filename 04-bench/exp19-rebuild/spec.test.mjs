@@ -131,3 +131,37 @@ test("CI refuses an unclaimed program, absent proof, missing or mismatched tests
   write("level.gamma",body);
   assert.match(reject()[0].reason,/No required/);
 });
+
+test("moving an owner contract preserves TLA+ bytes and the runtime veto on a wrong order",t=>{
+  const {cwd,write,run}=fixture(t);
+  const good=readFileSync(new URL("../exp2-payout/intro/payout.gamma",import.meta.url),"utf8");
+  const wrong=good.replace("send Bank.pay(id,",'send Bank.pay("other",');
+  assert.notEqual(wrong,good);
+  const contract=`contract {
+  enforce order on Bank.pay(order_id, value) => order_id == id && value == cents
+  invariant no_blind_retry: always (sent(Bank.pay) <= 1)
+}`;
+  write("app.spec.gamma","spec Payout {\n"+contract+"\n}");
+  // This test inspects only the state. A rejected start must come from
+  // the runtime guard, independent of a test assertion about Bank.pay.
+  write("app.test.gamma",'use "app.gamma"\ntest first { start {id:"A", cents:42} expect state Paying }');
+  const scenario=()=>run("test","app.test.gamma","--json");
+  write("app.gamma",wrong);
+  assert.equal(scenario().status,0,"An unattached proposal must have no effect");
+  for (const [folder,declarations] of [["inline",contract],["external",'spec "app.spec.gamma"']]) {
+    write("app.gamma",good+"\n"+declarations);
+    const model=run("tla","app.gamma",folder);
+    assert.equal(model.status,0,model.stderr);
+    assert.equal(scenario().status,0);
+    write("app.gamma",wrong+"\n"+declarations);
+    assert.equal(run("check","app.gamma").status,0);
+    const denied=scenario();
+    assert.equal(denied.status,1,denied.stderr);
+    assert.match(JSON.parse(denied.stdout).example.error,/Contract order failed on Bank\.pay/);
+  }
+  for (const file of ["Payout.cfg","Payout.tla"]) {
+    const text=readFileSync(join(cwd,"inline",file),"utf8");
+    assert.match(text,/\bInv_no_blind_retry\b/);
+    assert.equal(readFileSync(join(cwd,"external",file),"utf8"),text);
+  }
+});

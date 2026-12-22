@@ -105,6 +105,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Entry timer clock range and test coverage.** [FestivalCue](04-bench/exp19-rebuild/independent/festival/README.md) initially calculated a 45-second alarm at launch with no upper bound on `now`. The [first version](04-bench/exp19-rebuild/independent/festival/entry-timer/README.md) correctly remains conditional. The booking version checks the margin on receipt. Its sampled process kills reached the booking read and missed the later write. Test payload assertions also exclude scheduling metadata.
 
+- [ ] **Location of an external runtime veto.** [The wrong-order control](04-bench/exp19-rebuild/spec.test.mjs) rejects the incorrect payment with either form of the same contract. The [generated runtime rule](compiler/src/codegen_ts/protocol.rs) still stores a line in the combined input. The error can point past the end of the executable file. Identify the rule by its name in the companion until runtime errors carry its source file and local line.
+
 - [ ] **Public view totality in the core.** [A saved amount can overflow when displayed](04-bench/automatic/view-source.test.mjs). Source correspondence checks the successful projections. CI leaves totality of public views outside its proof scope, and the old review sampler that could discover this example has been retired.
 
 - [x] **Fairness of replies under retry in the core (`0c0fe7ec`).** [Payout](04-bench/exp2-payout/payout.gamma) keeps the infinite timeout cycles in the unrestricted model. The [conditional check](journal/2026-12-22-reply-fairness-across-attempts.md) adds the declared cancellation replies across retries. Removing either assumption loses progress.

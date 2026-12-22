@@ -11,7 +11,7 @@ compiler/bin/gamma test 04-bench/exp19-rebuild/writer.test.gamma
 node --test 04-bench/exp19-rebuild/*.test.mjs
 ```
 
-The [companion test](spec.test.mjs) uses the independently written [cistern controller](../exp18-prototype/independent/cistern.gamma). Moving the checks into a required companion must preserve the five verdicts, including rejection of a changed shutoff threshold. Changing only the companion must invalidate an existing archive. The test also exercises mixed origins and malformed owner files.
+The [companion test](spec.test.mjs) uses the independently written [cistern controller](../exp18-prototype/independent/cistern.gamma). Moving the checks into a required companion must preserve the five verdicts, including rejection of a changed shutoff threshold. Changing only the companion must invalidate an existing archive. The test also exercises mixed origins and malformed owner files. For the small payment example it compares the generated TLA+ and configuration byte for byte, checks that the invariant is present, and confirms an attached `enforce` clause vetoes the wrong order ID in SQLite. The same misplaced ID passes when the clause is left unattached. The runtime still prints the line in the combined input for a companion guard.
 
 The [Payout scenarios](payout.test.gamma) exercise the original program, including the millisecond before a retry and an abandoned handoff. The [Writer scenario](writer.test.gamma) uses the shipping v2 caller and two independent receipt records. The [negative controls](scenarios.test.mjs) change the retry time and authority and attempt to inject a stale result. These examples exercise generated decisions and storage. They do not establish that an external bank or ledger implements the assumed behavior.
 
