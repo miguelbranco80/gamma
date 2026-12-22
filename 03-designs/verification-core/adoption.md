@@ -4,6 +4,23 @@
 
 The [22 December rebuild](../rebuild-goals.md) replaces the earlier adoption sequence below. The [review command](../../compiler/README.md#reviewing-a-program) now uses the core for program declarations and the comparison driver for release differences.
 
+## Decision authority, 22 December 2026
+
+For one Payout release, the [executable handler](../../04-bench/exp2-payout/payout.gamma) issues a bank request. Its [policy](../../04-bench/exp2-payout/payout.policy) limits issuance to five. A [separate example](../../04-bench/exp19-rebuild/payout.test.gamma) checks that an interrupted handoff leads to a lookup. The count concerns requests issued by Gamma. A bank debit needs evidence from the bank.
+
+| Responsibility | Current implementation |
+| --- | --- |
+| Decide what must hold | The owner writes inline rules, attaches a [companion](../../QUICKSTART.md#a-required-specification-file) or selects a policy. Pin required names in the release command so removing a declaration cannot erase a requirement. |
+| Generate questions | The [owner inventory](../../compiler/bin/core/owner.mjs) binds declarations and their assumptions to source inputs. The [core](../../compiler/bin/core/analysis.mjs) adds questions about the expressions and protocol operations present in those decisions. |
+| Discharge a question | The [source projection](../../compiler/bin/core/source.mjs) and [induction rule](../../compiler/bin/core/preservation.mjs) check local properties. A [temporal projection](../../compiler/bin/core/temporal.mjs) explores schedules with separate results for declared service fairness. Lean checks selected generated propositions. A passing example cannot discharge an open proof. |
+| Observe the program | [SQLite scenarios](../../compiler/bin/test.mjs) operate on generated code. [Release comparison](../../compiler/bin/review.mjs) can report a replayed difference. A search miss cannot establish preservation. |
+| Decide acceptance | [CI](../../compiler/bin/ci.mjs) requires the selected claims and examples, checks input and build identity, and can reproduce the evidence. There is no call to a retired proof path when a requirement remains open. |
+| Propose an additional question | The optional [Advisor](../../advisor/README.md) produces a draft outside the compiler. Only an owner edit can make it part of the required specification or tests. |
+
+The earlier property discovery rules were deleted. No library of workflow patterns moved into the Advisor. The [source ledger](../../04-bench/exp19-rebuild/README.md#source-inventory) counts the remaining implementation. The [independent examples](../../04-bench/exp19-rebuild/independent/README.md) show both proof failures and valid but incorrect commands.
+
+The remaining specialized code concerns language constructs and evidence formats. For example, a [local batch](../../compiler/bin/core/batch.mjs) has a head ticket, a possible second ticket and a reply protocol defined by the runtime. Proofs about such a batch do not extend to arbitrary queues. Ordinary `verify`, `verify --automatic`, `refine` and `recover` still answer separate questions. They cannot substitute a different verdict for an unmet CI obligation.
+
 ## Decision authority, 21 December 2026
 
 Take a payout reply that queues another attempt and reenters the same state. Does that leave two live attempts? The state tag alone cannot tell us. Its entry flag retires the old generation before adding the new send. A stay would keep any other live attempt. That distinction belongs to the [shared transition rules](../../compiler/bin/core/world.mjs). An observer can count requests or remember a payment key without redefining entry.
