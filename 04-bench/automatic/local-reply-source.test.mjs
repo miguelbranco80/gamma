@@ -7,7 +7,7 @@ import {join,resolve} from "node:path";
 import {test} from "node:test";
 import {checkLocalReplies as compare} from "../../compiler/bin/model/assignment-source.mjs";
 import {CoverageError,checkDecisions} from "../../compiler/bin/model/decision-coverage.mjs";
-import {inductionPlan,sourceFacts} from "../../compiler/bin/model/induction.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
 
 const app=join(import.meta.dirname,"../exp4-payments");
@@ -25,7 +25,7 @@ function edit(t,text) {
 test("each answer for the head and the last item carries its own checked receipt",t=>{
   for (const [file,count] of [[writer,20],[indexer,22]]) {
     const {dir}=fixture(t,"");
-    const result=sourceFacts(gamma,file,dir);
+    const result=inductionPlan(gamma,file,undefined,{guardOut:dir});
     const r=result.localReplyValues;
     assert.deepEqual([r.fields,r.checked,r.inactive,r.open,r.unlisted],[count,count,0,0,0]);
     assert.equal(r.proof.file,"source-local-replies.smt2");
@@ -100,11 +100,11 @@ test("an event projection disagreement stops single-file review",t=>{
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-if (args[0]==="__induction-plan") {
-  const p=JSON.parse(r.stdout);
+if (["__induction-plan","__core-plan"].includes(args[0])) {
+  const whole=JSON.parse(r.stdout),p=whole.plan ?? whole;
   const h=p.handlers.find(h=>h.event==="Storage.watch::Confirmed");
   h.routes[0].localAnswers[0].answer["answer.entry"]=h.vars["input.operation"];
-  r.stdout=JSON.stringify(p);
+  r.stdout=JSON.stringify(whole);
 }
 process.stdout.write(r.stdout);
 process.stderr.write(r.stderr);
@@ -117,5 +117,6 @@ process.exitCode=r.status;
   const report=JSON.parse(r.stdout);
   assert.equal(report.status,"failed",report.error);
   assert.match(report.error,/Solver values disagree.*Ledger\.record.*answer\.entry/);
-  assert.equal(report.evidence.currentInduction,undefined);
+  assert.equal(report.evidence.core.completed,undefined);
+  assert.ok(report.evidence.core.subjects.every(s=>s.questions.every(q=>q.status!=="proved")));
 });

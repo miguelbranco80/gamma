@@ -69,16 +69,15 @@ test("inline witness without --require blocks review even with identical executa
   const text = invoke(["verify","new.gamma"],1);
   assert.match(text,/E0827.*Reach_draw/);
   assert.match(text,/refuted.*model only/);
-  const report = json(["review","new.gamma"],1);
-  assert.equal(report.status,"failed");
-  const { currentContract, currentInduction } = report.evidence;
-  assert.equal(currentContract.witnesses[0].sourceCheck.digest,currentInduction.digest);
-  const both = json(["review","old.gamma","new.gamma"],1);
-  assert.equal(both.status,"failed");
+  const report = json(["review","new.gamma"],2);
+  assert.equal(report.status,"unverified");
+  assert.ok(report.evidence.core.failures.some(f=>f.id==="Reach_draw" && f.reason==="excluded"));
+  const both = json(["review","old.gamma","new.gamma"],2);
+  assert.equal(both.status,"unverified");
   assert.equal(both.evidence.proof.status,"proved");
-  assert.equal(both.evidence.previousContract.status,"inventory");
+  assert.equal(both.evidence.inputs[0].items[0].name,"finished");
   const back = json(["review","new.gamma","old.gamma"],1);
-  assert.equal(back.evidence.previousContract.status,"inventory");
+  assert.equal(back.evidence.inputs[0].items[0].name,"draw");
   assert.equal(back.status,"review");
 });
 
@@ -459,7 +458,7 @@ test("an exchange check excludes the only way in. Preserve TLC and recheck the w
   // Unlink the actual reply from the checked value in the Open branch alone.
   const [,input] = proof.match(/; Pending on Desk\.check::Released -> Open at L\d+\n; (x\d+)=input\b/);
   assert.equal(solve(proof.replace(new RegExp("\\(= "+input+" x\\d+\\)"),"true")),"sat\nsat");
-  assert.match(invoke(["review","permit.gamma","--brief"],1),/E0827.*Reach_opens/);
+  assert.match(invoke(["review","permit.gamma","--brief"],2),/Reach_opens.*excluded/);
 
   // Exhaust the independent wire values. A denial leaves the original
   // claim available for a matching reply. Each timeout is a separate case.

@@ -9,7 +9,6 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { ContractError, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile } from "../../compiler/bin/model/load.mjs";
-import { brief } from "../../compiler/bin/model/brief.mjs";
 import { checkViolation } from "../../compiler/bin/model/invariant-replay.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
@@ -61,10 +60,11 @@ contract {
 }`);
   const r = run("review", ["candidate.gamma", "--out", "review"]);
   assert.equal(r.status, "failed", r.error);
-  assert.equal(r.error, undefined);
+  assert.equal(r.error, "refuted");
   assert.equal(r.evidence.proof.status, "proved");
-  const c = r.evidence.currentContract;
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "review/currentContract/report.json"))), c);
+  save("test.gamma",readFileSync(join(dir,"candidate.gamma"),"utf8"));
+  const c = run("verify",["--out","checking"]);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "checking/report.json"))), c);
   const x = failed(c);
   assert.equal(x.status, "replayed");
   assert.equal(x.proof.holds, false);
@@ -73,7 +73,7 @@ contract {
   assert.equal(c.claims[1].execution, undefined);
   assert.equal(c.witnesses[0].status, "unverified");
   assert.equal(c.witnesses[0].execution, undefined);
-  const { digest, bindings:{ payoutMachine:m } } = await build("candidate.gamma");
+  const { digest, bindings:{ payoutMachine:m } } = await build("test.gamma");
   assert.equal(x.digest, digest);
   db.createInstance(m, "order", { id:"parcel", cents:42 });
   const [claim] = db.claimPendingOutbox("order", 0, m.protocol.command);
@@ -113,9 +113,7 @@ contract {
 
 test("an impossible model branch and a different violation of a public policy stay distinct", async t => {
   const { save, run, build, db } = setup(t, choice + "\ncontract { invariant private_state: always (!in Impossible) }");
-  const r = run("review");
-  assert.equal(r.status, "failed", r.error);
-  const c = r.evidence.currentContract;
+  const c = run("verify");
   assert.equal(c.trace[0].state, "Impossible");
   const miss = failed(c);
   assert.equal(miss.status, "unreplayed");
@@ -123,7 +121,6 @@ test("an impossible model branch and a different violation of a public policy st
   assert.equal(c.claims[0].sourceCheck.status, "all-excluded");
   assert.deepEqual(c.claims[0].sourceCheck.excludedStates, ["Impossible"]);
   assert.match(miss.summary, /cannot reach Impossible.*model check still failed/);
-  assert.match(brief(r),/cannot reach Impossible.*model check still failed/);
   save("test.gamma", choice);
   save("owner.policy", 'contract { invariant waiting: always (view(v1) == "pending") }');
   const policy = run("verify", ["--policy","owner.policy"]);

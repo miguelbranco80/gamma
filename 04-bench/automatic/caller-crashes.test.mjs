@@ -66,7 +66,7 @@ test("two counters agree and only the resend edit writes again after restart",t=
     assert.deepEqual(before.saved.writes,[]);
     assert.deepEqual(after.saved.writes,[{kind:"Inventory.post",payload,ordinary:1,idempotent:1}]);
     assert.equal(r.bodies.status,"sampled");
-    assert.equal(e.recoveryEquations.status,"sampled");
+    assert.ok(e.core.completed);
     for (const c of [before,after]) {
       checkOriginal(r,c);
       const [lost] = c.recovery.outcomes[0].trace;
@@ -85,7 +85,7 @@ test("two counters agree and only the resend edit writes again after restart",t=
       const o = after.recovery.outcomes[twice.outcomeIndex];
       assert.equal(o.trace[twice.stepIndex].attemptId,after.interrupted.attemptId+1);
       assert.deepEqual(o.writes,[{kind:"Inventory.post",payload,ordinary:2,idempotent:1}]);
-      assert.ok(e.afterLoss.samples.observations>0);
+      assert.equal(o.writes[0].ordinary-o.writes[0].idempotent,1);
     }
   }
 });

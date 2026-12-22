@@ -79,7 +79,7 @@ test("recovery can cancel a shipment after the simulated carrier accepted it", t
   const {evidence:e} = JSON.parse(readFileSync(join(f.dir,"review/report.json")));
   const r = e.recovery;
   assert.equal(r.status,"sampled");
-  assert.equal(e.currentAnswers.recovery.status,"sampled");
+  assert.ok(e.core.completed);
   assert.deepEqual([r.discovery.sites,r.crashes,r.redeliveries],[4,9,10]);
   assert.ok(r.crashes<=bounds.crashes);
   const [batch] = r.discovery.replyPaths.timedBatches;

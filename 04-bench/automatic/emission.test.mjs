@@ -161,7 +161,7 @@ function faultyPrinter(dir,alter) {
 function rejected(bin,file,out,program,line,reason) {
   writeFileSync(file,program);
   writeFileSync(out,"previous output");
-  for (const args of [["build",file,out],["__induction-plan",file]]) {
+  for (const args of [["build",file,out],["__induction-plan",file],["__core-plan",file]]) {
     const r=spawnSync(bin,args,{encoding:"utf8"});
     assert.equal(r.status,1);
     assert.equal(r.stdout,"");

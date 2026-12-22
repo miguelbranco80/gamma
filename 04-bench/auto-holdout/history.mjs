@@ -13,14 +13,11 @@ import { variants as measure } from "./measure/variants.mjs";
 import { cases as radio } from "./radio/prepare.mjs";
 import { candidates as supply, checkFreeze } from "./supply/produce.mjs";
 import { edits } from "./pocket/edits.mjs";
-import { fingerprints, overlap } from "./overlap.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
-import { readings } from "./readings.mjs";
 
 const [mode, dir, ...filters] = process.argv.slice(2);
 const modes = ["single", "pair", "recover"];
-const reading=mode==="plain" || mode==="read";
-assert(dir && (reading || [...modes, "plan", "score"].includes(mode)), "history.mjs plan|single|pair|recover|score|plain|read DIR [suite/id ...]");
+assert(dir && [...modes, "plan", "score"].includes(mode), "history.mjs plan|single|pair|recover|score DIR [suite/id ...]");
 const home = import.meta.dirname, out = resolve(dir);
 const gamma = resolve(process.env.GAMMA ?? join(home, "../../compiler/bin/gamma"));
 const read = path => readFileSync(resolve(home, path), "utf8");
@@ -119,10 +116,9 @@ if (mode==="plan") {
 assert.deepEqual(json(manifest),rows);
 const selected = rows.filter(r=>!filters.length || filters.some(f=>(r.app+"/"+r.id).startsWith(f)));
 for (const f of filters) assert(selected.some(r=>(r.app+"/"+r.id).startsWith(f)),f);
-assert(reading || mode==="score" || selected.some(r=>r.old[mode]),"No eligible reports selected");
+assert(mode==="score" || selected.some(r=>r.old[mode]),"No eligible reports selected");
 const exits = { analyzed:0, preserved:0, invalid:1, changed:1, incompatible:1, review:1, failed:1, unverified:2 };
-if (reading) readings(mode,{selected,generated,out,gamma,exits,fingerprint,total:rows.length});
-else for (const row of selected) for (const m of modes) {
+for (const row of selected) for (const m of modes) {
   if (!row.old[m] || mode!=="score" && mode!==m) continue;
   const {app,id} = row, cwd = join(out,m,app,id), pair = m==="pair";
   const {previous,source} = generated.get(app+"/"+id);
@@ -148,37 +144,30 @@ else for (const row of selected) for (const m of modes) {
   assert.equal(read(join(cwd,files.at(-1))),source);
   const report = json(reportFile);
   const {status,files:names,evidence:e} = report;
-  assert.equal(report.schema,1);
+  assert.equal(report.schema,2);
   assert.deepEqual(names,files);
   assert(Object.hasOwn(exits,status));
   assert.deepEqual(json(meta),{args,exit:exits[status],sha256:digest(read(reportFile))});
   if (status==="preserved") assert(pair && e.proof?.status==="proved" && e.proof.enforcement==="included" &&
     e.proof.proven.includes("freshDecisionEquivalence"));
-  if (status==="analyzed") assert(!pair && e.currentExecutions?.status==="sampled" && (!recover || e.recovery?.status==="sampled"));
+  if (status==="analyzed") assert(!pair && e.core?.completed && ["met","analyzed"].includes(e.core.status) && (!recover || e.recovery?.status==="sampled"));
   if (status==="incompatible") assert(pair && e.compatibility?.status==="incompatible");
   if (status==="changed") {
-    const evidence = ["proof","search","sourceReplay","upgrade","guardHistories","validatorHistories","migrationHistory"]
-      .filter(k=>e[k]?.change);
-    if (e.boundReplay?.trials.some(t=>t.change)) evidence.push("boundReplay");
-    if (e.cutoffPair?.status==="changed" && e.cutoffPair.trials.some(({before,after})=>
-      before.requests.length!==after.requests.length || before.calls.length!==after.calls.length)) evidence.push("cutoffPair");
+    const evidence = ["proof","search","upgrade","migrationHistory"].filter(k=>e[k]?.change?.replayed);
     assert(pair && evidence.length, "Missing difference in " + reportFile);
     row.differences=evidence;
   }
   if (recover) row[m==="single"?"singleRecoveryStatus":"separateRecoveryStatus"]=e.recovery?.status ?? "absent";
   if (status==="invalid") {
-    const rejected = e.current ?? e.compatibility;
-    assert(rejected?.status==="invalid" && rejected.diagnostics.some(d=>d.code));
-    row[m+"Diagnostics"]=rejected.diagnostics.map(d=>d.code);
+    const errors = e.compatibility?.diagnostics?.map(d=>d.code) ?? report.error?.match(/E[0-9]{4}/g);
+    assert(errors?.length);
+    row[m+"Diagnostics"]=errors;
   }
   if (status==="failed") {
-    // Stop for review on new kinds of failure. A tool error is never
-    // evidence that the application can stop here or throw this error.
-    const {deadlock:d,currentExpressions:x} = e;
-    const stopped = d?.status==="replayed" && d.final?.terminal===false && d.trace?.length;
-    const failed = x?.status==="failed" && x.firstFailure?.replayed && x.firstFailure.trace?.length;
-    assert(stopped || failed, "Need confirmed failure in "+reportFile);
-    row[m+"Failure"]=stopped ? "deadlock" : x.firstFailure.name;
+    const violation = e.core?.subjects.flatMap(s=>s.questions).find(q=>
+      q.status==="refuted" && q.executions?.some(x=>x.holds===false));
+    assert(violation || e.recovery?.status==="failed","Need confirmed failure in "+reportFile);
+    row[m+"Failure"]=violation?.id ?? "recovery";
   }
   if (!recover) assert(!e.recovery);
   row[m]=status;
@@ -186,7 +175,7 @@ else for (const row of selected) for (const m of modes) {
   if (mode!=="score") console.log(m,app,id,status);
   else if (m==="single") {
     row.brief=brief(report);
-    row.facts=fingerprints(report);
+    assert(read(join(cwd,"review.txt")).startsWith(brief(report,target)+"\n"));
   }
 }
 if (mode==="score") {
@@ -202,7 +191,6 @@ if (mode==="score") {
     selfPairs: counts(selected.filter(r=>r.pair && r.sourceSHA256===r.previousSHA256),r=>r.pair),
     differentSources: counts(selected.filter(r=>r.pair && r.sourceSHA256!==r.previousSHA256),r=>r.pair),
   };
-  const overlaps=overlap(selected);
-  for (const row of selected) delete row.facts;
-  console.log(JSON.stringify({fingerprint,complete:selected.length===rows.length,scope,totals,overlaps,rows:selected},null,2));
+  console.log(JSON.stringify({fingerprint,complete:selected.length===rows.length,scope,totals,rows:selected},null,2));
+
 }

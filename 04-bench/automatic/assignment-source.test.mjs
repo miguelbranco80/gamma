@@ -11,7 +11,7 @@ import {checkSourceAssignments as compare} from "../../compiler/bin/model/assign
 import {checkSourceGuards,watchingGuards} from "../../compiler/bin/model/guard-source.mjs";
 import {checkDecisions,CoverageError} from "../../compiler/bin/model/decision-coverage.mjs";
 import {compile,hash} from "../../compiler/bin/model/load.mjs";
-import {inductionPlan,sourceFacts} from "../../compiler/bin/model/induction.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {gamma} from "./choice-cases.mjs";
 
 const shop=resolve(import.meta.dirname,"../auto-holdout/dispatch/dispatch.gamma");
@@ -193,23 +193,23 @@ machine Desk(n: Int) {
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-if(args[0]==="__induction-plan") {
-  const p=JSON.parse(r.stdout);
+if(["__induction-plan","__core-plan"].includes(args[0])) {
+  const whole=JSON.parse(r.stdout),p=whole.plan ?? whole;
   p.handlers[0].routes[0].updates.saved="17";
-  r.stdout=JSON.stringify(p);
+  r.stdout=JSON.stringify(whole);
 }
 process.stdout.write(r.stdout);
 process.stderr.write(r.stderr);
 process.exitCode=r.status;
 `,{mode:0o755});
-  assert.equal(sourceFacts(gamma,file).assignments.checked,1);
+  assert.equal(inductionPlan(gamma,file).assignments.checked,1);
   assert.throws(()=>inductionPlan(bad,file),CoverageError);
-  assert.throws(()=>sourceFacts(bad,file),CoverageError);
   const cli=resolve(import.meta.dirname,"../../compiler/bin/review.mjs");
   const r=spawnSync(process.execPath,[cli,bad,file,"--json"],{encoding:"utf8",maxBuffer:16<<20});
   assert.equal(r.status,1,r.stderr);
   const report=JSON.parse(r.stdout);
   assert.equal(report.status,"failed",report.error);
   assert.match(report.error,/Solver values disagree.*saved/);
-  assert.equal(report.evidence.currentInduction,undefined);
+  assert.equal(report.evidence.core.completed,undefined);
+  assert.ok(report.evidence.core.subjects.every(s=>s.questions.every(q=>q.status!=="proved")));
 });

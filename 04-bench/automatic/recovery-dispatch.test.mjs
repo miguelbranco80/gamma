@@ -103,7 +103,7 @@ test("only a reclaimed read receives an altered timeout. Review must fail", t =>
   assert.ok(review.stdout.trim(), "Review exited without a report. " + review.stderr);
   const r = JSON.parse(review.stdout);
   assert.equal(r.status, "failed");
-  assert.equal(r.evidence.currentExecutions.status, "sampled");
+  assert.ok(r.evidence.core.completed && r.evidence.core.subjects[0].traces.length);
   assert.equal(r.evidence.recovery.message, failed.message);
 });
 

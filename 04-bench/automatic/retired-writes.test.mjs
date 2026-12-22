@@ -63,12 +63,14 @@ test("stop on both sides of the second same-route write and check the exact clai
   const r = spawnSync(gamma,["review","app.gamma","--recover","--out","inspection"],
     {cwd:dir,encoding:"utf8",timeout:90000});
   assert.ifError(r.error);
-  assert.equal(r.status,2); // same-route writes still exceed the control model
+  assert.equal(r.status,0,r.stdout); // Review inspects the program. The separate bounded model rejects this shape.
   assert.match(r.stdout,/simulated recipient recorded Camera.expose #2/);
   assert.match(r.stdout,/handled Camera.expose::UncertainCrash for #1/);
   assert.match(r.stdout,/one fewer ordinary recipient record/);
   const p = JSON.parse(readFileSync(join(dir,"inspection/report.json")));
-  assert.ok(p.evidence.current.diagnostics.some(d=>d.code==="E0804"));
+  const control=spawnSync(gamma,["verify","app.gamma","--automatic","--json"],{cwd:dir,encoding:"utf8"});
+  assert.notEqual(control.status,0);
+  assert.ok(JSON.parse(control.stdout).diagnostics.some(d=>d.code==="E0804"));
   const {cases,retiredWrites:found} = p.evidence.recovery;
   assert.equal(found.length,1);
   const [example] = found;

@@ -465,14 +465,15 @@ test("the replay itself rejects different prefixes even without the source check
   }
 });
 
-test("review saves the model beside the changed public error and keeps evaluation failure first", t => {
+test("review saves the model and replays the changed public error", t => {
   const { files, dir } = pair(t, divide, positive);
   const out = join(dir, "review");
   const run = spawnSync(gamma, ["review", ...files, "--json", "--out", out], { encoding: "utf8", timeout: 60000 });
   assert.ifError(run.error);
   assert.equal(run.status, 1, run.stderr);
   const report = JSON.parse(run.stdout), proof = report.evidence.proof;
-  assert.equal(report.status, "failed");
+  assert.equal(report.status, "changed");
+  assert.equal(proof.change.replayed,true);
   assert.equal(proof.status, "changed");
   assert.deepEqual(proof, JSON.parse(readFileSync(join(out, "proof", "report.json"), "utf8")));
   assert.deepEqual(proof.change.before, arithmetic("/"));

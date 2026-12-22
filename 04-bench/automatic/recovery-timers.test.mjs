@@ -83,7 +83,7 @@ test("a timer hands off the file while the other lab read waits", t=>{
   assert.equal(r.status,"sampled");
   assert.equal(r.crashes,r.discovery.sites+5);
   assert.ok(r.crashes<=bounds.crashes);
-  assert.equal(e.currentAnswers.recovery.status,"sampled");
+  assert.ok(e.core.completed);
   const [before,after] = r.cases.slice(r.discovery.sites);
   assert.deepEqual([before.cut,after.cut],["before-write","after-write"]);
   assert.deepEqual(before.interrupted,after.interrupted);

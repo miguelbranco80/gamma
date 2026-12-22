@@ -1,5 +1,7 @@
 # What can Gamma find from source alone?
 
+The history runner below still reconstructs the exact 191 inputs. The current score checks schema 2 declarations, proofs and replays. Use [the previous revision](https://github.com/miguelbranco80/gamma/tree/374f09b4/04-bench/auto-holdout) for the old formatter, `plain`, `read` and feature comparisons. Their scores belong to the versions named below.
+
 If a program says “all clear” while the library still has a loan on file, can Gamma tell? Here the application, compiler and test each answer a different question. The compiler receives ordinary Gamma source. The test separately watches what the library actually filed and what the caller saw.
 
 The [frozen corpus](freeze.json) was built and run against `5a59ac6` before evaluating the new commands. There are 40 distinct source programs across six applications. Three applications are new and three come from [the first-use exercise](../exp6-first-use/README.md). This is a deliberately selected challenge set. It cannot estimate the rate of errors in typical applications.

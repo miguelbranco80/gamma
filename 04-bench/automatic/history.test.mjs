@@ -117,9 +117,8 @@ machine Dispatch uses Queue {
   assert.equal(diff.status, 1);
   const result = JSON.parse(diff.stdout);
   assert.equal(result.status, "changed");
-  const changes = result.changes.filter(x => x.kind === "fewer-handled");
-  assert.deepEqual(changes.map(x => x.subject).sort(), ["request Queue.push", "terminal Done"]);
-  assert.ok(changes.every(c => c.from === 2 && c.to === 1 && c.event === "Confirm"));
+  const replay = [result.evidence.search,result.evidence.proof].find(d=>d?.change?.replayed);
+  assert.ok(replay, "A different minimum must produce an executable difference");
   for (const name of ["Queue.push", "Done"]) {
     assert.deepEqual(a.before(name).alwaysHandled, b.before(name).alwaysHandled);
     assert.deepEqual(a.before(name).minimumHandled, { Confirm: 2 });

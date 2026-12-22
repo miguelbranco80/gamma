@@ -12,7 +12,7 @@ import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkSourceGuards as compare,watchingGuards} from "../../compiler/bin/model/guard-source.mjs";
 import {CoverageError} from "../../compiler/bin/model/decision-coverage.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
-import {inductionPlan,sourceFacts} from "../../compiler/bin/model/induction.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 
 function temp(t) {
   const dir=mkdtempSync(join(tmpdir(),"gamma-guard-"));
@@ -121,19 +121,19 @@ test("a wrong guard stops raw inference and the CLI before it credits a proof",t
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-process.stdout.write(args[0]==="__induction-plan"?r.stdout.replaceAll("(> x1 7123123123123)","(>= x1 7123123123123)"):r.stdout);
+process.stdout.write(["__induction-plan","__core-plan"].includes(args[0])?r.stdout.replaceAll("(> x1 7123123123123)","(>= x1 7123123123123)"):r.stdout);
 process.stderr.write(r.stderr);
 process.exitCode=r.status;
 `,{mode:0o755});
   assert.throws(()=>inductionPlan(bad,file),CoverageError);
-  assert.throws(()=>sourceFacts(bad,file),CoverageError);
   const cli=resolve(import.meta.dirname,"../../compiler/bin/review.mjs");
   const r=spawnSync(process.execPath,[cli,bad,file,"--json"],{encoding:"utf8",maxBuffer:16<<20});
   assert.equal(r.status,1,r.stderr);
   const report=JSON.parse(r.stdout);
   assert.equal(report.status,"failed",report.error);
   assert.match(report.error,/start.value=7123123123123/);
-  assert.equal(report.evidence.currentInduction,undefined);
+  assert.equal(report.evidence.core.completed,undefined);
+  assert.ok(report.evidence.core.subjects.every(s=>s.questions.every(q=>q.status!=="proved")));
 });
 
 test("short circuits and nested choices only require arithmetic on the taken path",t=>{
@@ -381,8 +381,7 @@ machine Generic(x: Int, extra: Marker) {
   init() => if x > 0 { enter Yes } else { enter No }
 }
 `);
-  const result=sourceFacts(gamma,file);
-  assert.equal(result.status,"proved",result.error);
+  const result=inductionPlan(gamma,file);
   assert.equal(result.guards.branches,1);
   assert.equal(result.guards.checked,1);
 });

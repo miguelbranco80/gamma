@@ -11,7 +11,7 @@ import {SqliteGammaStore} from "../../runtime/src/index.ts";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkEffects} from "../../compiler/bin/model/decision-coverage.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
-import {checkedStart,startRules} from "../../compiler/bin/model/start-replay.mjs";
+import * as analysis from "../../compiler/bin/core/analysis.mjs";
 
 const compiler=resolve(import.meta.dirname,"../../compiler");
 const route=`module Parcel
@@ -46,14 +46,30 @@ function build(dir,source,label) {
   return bin;
 }
 
-async function compare(dir,bin,file,swapped,read=inductionPlan,prove=startRules) {
+async function compare(dir,bin,file,swapped,read=inductionPlan,core=analysis) {
   const plan=read(bin,file);
   checkEffects(plan);
   const out=mkdtempSync(join(dir,"proof-"));
-  const proof=await prove(bin,file,plan.digest,out,{direct:true});
-  assert.equal(proof.status,"proved",proof.error);
-  assert.ok(checkedStart(proof,plan.digest));
-  const answers=execFileSync("z3",[join(out,proof.proof.file)],{encoding:"utf8"}).trim().split(/\s+/);
+  const unit=core.structural(bin,file);
+  core.prepare(unit);
+  // Even the scratch compiler cannot certify the program when the
+  // independent assignment check is absent. Query the untrusted raw
+  // projection below to demonstrate why this refusal matters.
+  if (swapped) assert.throws(()=>core.certify(unit,out),/Missing source correspondence/);
+  else core.certify(unit,out);
+  const {product}=await import("../../compiler/bin/core/graph.mjs");
+  const model=unit.model ?? product(unit.input.graph,unit.observer);
+  const [start]=model.steps;
+  assert.equal(start.h.from,null);
+  assert.equal(start.r.sends.length,1);
+  const fields=start.r.sends[0].fields, lane=start.h.vars["start.lane"];
+  // Establish exactly what this projection claims about the generated
+  // values. Checking even the wrong projection against itself can pass.
+  const pickup=swapped ? lane : "7", dropoff=swapped ? "7" : lane;
+  const query=model.header+"\n(assert "+start.guard+")\n(check-sat)\n"+
+    "(assert (or (distinct "+fields["sent.pickup"]+" "+pickup+") "+
+    "(distinct "+fields["sent.dropoff"]+" "+dropoff+")))\n(check-sat)\n";
+  const answers=execFileSync("z3",["-in","-smt2"],{input:query,encoding:"utf8"}).trim().split(/\s+/);
   assert.deepEqual(answers,["sat","unsat"]);
   const {machine}=await enforcedProgram(bin,file);
   const store=new SqliteGammaStore({dbPath:":memory:",bootId:"translation",nowMs:()=>0});
@@ -111,8 +127,8 @@ test("a proof and its executable can both swap two arguments until the source is
   writeFileSync(fileName,replace(readFileSync(fileName,"utf8"),
     "plan.assignments = checkSourceAssignments(plan,guardOut);",""));
   const trial=await import(join(copy,"induction.mjs"));
-  const replay=await import(join(copy,"start-replay.mjs"));
-  const wrong=await compare(dir,unchecked,file,true,trial.inductionPlan,replay.startRules);
+  const replay=await import(join(copy,"../core/analysis.mjs"));
+  const wrong=await compare(dir,unchecked,file,true,trial.inductionPlan,replay);
   assert.notEqual(good.digest,wrong.digest);
   assert.deepEqual(good.exitInventory,wrong.exitInventory);
 });

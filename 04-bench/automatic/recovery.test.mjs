@@ -194,16 +194,16 @@ test("review explains a missing local partner and can select a recovery peer out
     assert.equal(r.status, status, r.stderr + r.stdout);
     return r.stdout;
   }
-  assert.match(check(2,"--peer",partner), /Use --recover with --peer/);
+  assert.match(check(0,"--peer",partner), /ANALYZED/);
   const blocked = check(2,"--recover");
   assert.match(blocked, /UNVERIFIED/);
-  assert.match(blocked, /Recovery unsupported .*No matching local peer.*--peer/);
+  assert.match(blocked, /Recovery unsupported[^\n]*No matching local peer[\s\S]*--peer/);
   assert.doesNotMatch(blocked, /Restart tests/);
-  assert.match(check(2,"--recover","--peer",payments+"/writer.gamma"), /same local interface/);
+  assert.match(check(2,"--recover","--peer",payments+"/writer.gamma"), /Expected one exchange for Ledger.record/);
   const kept = join(dir, "audit");
   const paired = check(0,app,"--recover","--peer",partner,"--out",kept);
   assert.match(paired, /PRESERVED/);
-  assert.match(paired, /matched the uninterrupted run through 6 extra process kills/);
+  assert.match(paired, /Recovery sampled 16 process kills/);
   const result = JSON.parse(readFileSync(join(kept,"report.json"),"utf8"));
   assert.equal(result.evidence.recovery.local.selection, "explicit");
   assert.equal(result.evidence.recovery.local.writer.file, partner);
