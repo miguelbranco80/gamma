@@ -40,6 +40,7 @@ async function current(file,peer,out) {
   const c = e.core = await review(compiler,file,opts);
   checkOwner(units,c);
   e.currentChecks = {status:c.status,failures:c.failures,required:c.required};
+  if (!c.completed && c.failures.some(f=>f.id==="temporal")) return "unverified";
   if (!c.completed || c.failures.some(f=>f.reason === "refuted" && f.id.startsWith("Inv_"))) {
     report.error = c.failures[0]?.reason;
     return "failed";
@@ -47,7 +48,7 @@ async function current(file,peer,out) {
   return c.status === "unverified" ? "unverified" : "analyzed";
 }
 
-async function compare(files,out) {
+async function compare(files,out,peer) {
   report.scope = "Fresh decisions and views with guards. Use gamma ci for owner claims and --upgrade-from for saved instances.";
   e.compatibility = run("compat",files,{compatible:0,incompatible:1,invalid:1,unverified:2});
   if (e.compatibility.status === "invalid") return "invalid";
@@ -66,8 +67,13 @@ async function compare(files,out) {
   e.inputs = before;
   report.changes = declarationChanges(...before);
   e.sameRequirements = !report.changes.length;
-  if (before[1].items.length) {
-    const status = await current(files[1],undefined,out);
+  // Keep migration evidence visible even if a second, independent
+  // obligation needs the other participant or another model.
+  const incoming = e.proof.incomingMigration;
+  if (a===b && e.proof.status==="proved" && !["none","matched"].includes(incoming?.status))
+    report.blocked = "Check existing migration into v"+b+". "+(incoming?.reason ?? "No evidence.");
+  if (before[1].items.length || peer) {
+    const status = await current(files[1],peer,out);
     if (status !== "analyzed") return status;
     requireThat(same(before[1].identity,e.core.subjects[0].input),"Different inputs during owner check");
   }
@@ -83,9 +89,7 @@ async function compare(files,out) {
     report.blocked = e.upgrade?.error ?? e.proof.migration?.reason ?? "No checked migration.";
   else if (!e.sameRequirements) return "review";
   else if (e.proof.status !== "proved") report.blocked = e.proof.error ?? "No equivalence proof.";
-  else if (a===b && !["none","matched"].includes(e.proof.incomingMigration?.status))
-    report.blocked = "Check existing migration into v"+b+". "+(e.proof.incomingMigration?.reason ?? "No evidence.");
-  else if (e.proof.enforcement === "included" && e.proof.proven.includes("freshDecisionEquivalence")) return "preserved";
+  else if (!report.blocked && e.proof.enforcement === "included" && e.proof.proven.includes("freshDecisionEquivalence")) return "preserved";
   return "unverified";
 }
 
@@ -95,7 +99,7 @@ try {
     brief:{type:"boolean"},decisions:{type:"boolean"},recover:{type:"boolean"},
     json:{type:"boolean"},out:{type:"string"},peer:{type:"string"}
   }});
-  requireThat([1,2].includes(files.length) && (files.length !== 2 || !values.peer || values.recover),
+  requireThat([1,2].includes(files.length),
     "Use gamma review FILE [--peer PEER] or gamma review BEFORE AFTER");
   report.files = files;
   const {peer} = values;
@@ -103,7 +107,7 @@ try {
   requireThat(!values.decisions || files.length===1 && !values.recover && !values.brief,
     "Use --decisions with one file. Omit --brief and --recover.");
   if (out !== undefined) mkdirSync(out,{mode:0o700});
-  if (files.length === 2) report.status = await compare(files,out);
+  if (files.length === 2) report.status = await compare(files,out,peer);
   else {
     report.scope = "Program declarations only. Run gamma ci for scenarios, external policies and release requirements.";
     report.status = await current(files[0],peer,out);

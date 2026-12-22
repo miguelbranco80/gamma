@@ -171,7 +171,7 @@ To see the obligations grouped by handler, run `compiler/bin/gamma review 04-ben
 - **Same review, different rules.** In the [radio experiment](04-bench/aircheck/README.md#first-reading-at-830de3c), six mistakes and five matching edits printed exactly the same short report. Comparing each program with the previous release caught all eleven mistakes in the trial.
 - **Same behavior, different model.** In a [five-release trial with coding agents](04-bench/agent-maintenance.md), all three agents working in Gamma extracted a helper function. The running code still handled a failed check correctly. Our exporter lost the rejection path and TLC reported a possible hang.
 
-Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual executions against those paths](04-bench/automatic/README.md#can-the-model-follow-the-real-program). Every passing `--policy` run also checks [whether observing more changed the choices available to the program](compiler/README.md#keeping-a-public-policy-outside-the-implementation). CI repeats that comparison [independently on five programs](scripts/README.md#does-adding-a-policy-change-the-program).
+Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual executions against those paths](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-model-follow-the-real-program). Every passing `--policy` run also checks [whether observing more changed the choices available to the program](compiler/README.md#keeping-a-public-policy-outside-the-implementation). CI repeats that comparison [independently on five programs](scripts/README.md#does-adding-a-policy-change-the-program).
 
 ## What can we prove?
 
