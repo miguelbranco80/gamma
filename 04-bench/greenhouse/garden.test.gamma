@@ -1,0 +1,14 @@
+use "garden.gamma"
+
+test charge_only_measured_water {
+  start {allowance:10}
+  send Water {bed:"A", litres:8}
+  expect pending Pump.pour {bed:"A", litres:8}
+  reply Pump.pour::Metered(6)
+  expect view v1 == {status:"ready", left:{tag:"Some", value:4}}
+  restart
+  send Water {bed:"B", litres:3}
+  expect pending Pump.pour {bed:"B", litres:3}
+  reply Pump.pour::Metered(2)
+  expect view v1 == {status:"ready", left:{tag:"Some", value:2}}
+}

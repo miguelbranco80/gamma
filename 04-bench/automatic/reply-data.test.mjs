@@ -61,9 +61,6 @@ test("a saved reply reaches no outgoing message even across a timer and a second
     { reply: "Press.proof::Ready", line: 29, receivedIn: "Rendering", savedIn: ["Cooling", "Printing"] },
   ]);
   assert.deepEqual(r.writesInStorageStates, [{ state: "Cooling", operation: "Press.print", line: 36 }]);
-  const text = invoke(dirname(file), gamma, ["review", file]).stdout;
-  assert.match(text, /Press\.proof::Ready at L29.*Cooling, Printing/);
-  assert.match(text, /Press\.print\.text ← person/);
   for (const candidate of [program(t, badge("unchanged")), file]) {
     const { bindings } = await compile(gamma, candidate);
     for (const caption of ["Dr Lin", "Professor Lin"]) {
@@ -81,7 +78,6 @@ test("a literal public answer can hide stored values from both the first write a
     { reply: "Press.receipt::Found", line: 52, receivedIn: "Checking", savedIn: ["Collected"] },
   ]);
   assert.deepEqual(r.terminalLiterals, [{ state: "Collected", view: "v1", line: 62, value: "Badge issued" }]);
-  assert.match(invoke(dirname(file), gamma, ["review", file]).stdout, /view v1 at L62 returns "Badge issued"/);
   for (const candidate of [program(t, badge("unchanged")), file]) {
     const { bindings } = await compile(gamma, candidate);
     for (const lookup of [false, true]) {

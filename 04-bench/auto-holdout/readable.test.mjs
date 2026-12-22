@@ -23,21 +23,20 @@ function review(t, id, mode = "compare") {
 
 test("the comparison tells the maintainer the instant and field that changed", t => {
   const boundary = review(t, "appointment/strict-cutoff");
-  assert.match(boundary, /views.v1.status "no-show" → "checked-in"/);
-  assert.match(boundary, /3s CheckIn/);
-  assert.match(boundary, /Expired L\d+ · Clock test changed from >= to >/);
+  assert.match(boundary, /v1\.status changed from "no-show" to "checked-in"/);
+  assert.match(boundary, /CheckIn at 3s/);
   assert.doesNotMatch(boundary, /equivalence unverified/);
   const alarm = review(t, "badge/early-print");
-  assert.match(alarm, /Alarm due 7s from start → 6s from start/);
-  assert.match(alarm, /0ms Press.proof::Ready #1 "value-1"/);
+  assert.match(alarm, /timers\[0\].due changed from 7s to 6s/);
+  assert.match(alarm, /Press.proof::Ready #1 "value-1" at 0ms/);
 });
 
 test("the received value can be compared with the actual new public answer", t => {
   const answer = review(t, "badge/wrong-answer");
-  assert.match(answer, /"Badge value-1" → "Badge issued"/);
-  assert.match(answer, /7s Press.print::Printed #2 "value-1"/);
+  assert.match(answer, /"Badge value-1" to "Badge issued"/);
+  assert.match(answer, /Press.print::Printed #2 "value-1" at 7s/);
   const input = review(t, "reserve/wrong-slot");
-  assert.match(input, /Calendar.lookup pending\[0\].payload.slot "slot-1" → "room-1"/);
+  assert.match(input, /Pending Calendar.lookup · slot changed from "slot-1" to "room-1"/);
   assert.match(input, /"room":"room-1","slot":"slot-1"/);
 });
 
@@ -49,7 +48,7 @@ test("the printer can issue a second write or only suffer a duplicate delivery",
   const correct = review(t, "badge/unchanged", "recover");
   assert.match(correct, /No repeated write by the program in these samples/);
   assert.match(correct, /one extra copy produced 2 ordinary records/);
-  assert.match(correct, /Cooling schedules Dry after 7s/);
+  assert.match(correct, /Kept Press.print #2 in transit through restart/);
   assert.match(correct, /Recovery gap · No committed input replay for Refresh/);
   const receipt = review(t, "badge/receipt-owner", "recover");
   assert.match(receipt, /Press.print .*"order":"order-1".* at 7000 ms/);

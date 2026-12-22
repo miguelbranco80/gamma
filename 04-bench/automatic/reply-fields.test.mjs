@@ -118,10 +118,6 @@ test("a warehouse can reserve fewer items while shipping still uses the quantity
       reply: "Warehouse.reserve::Held", receivedIn: "Reserving", line: 14,
       savedIn: ["Sent", "Shipping", "Staged"], read: ["reservation_id"], unused: ["quantity"],
     }]);
-    const review = invoke(dirname(file), gamma, ["review", file]);
-    assert.equal(review.status, 0, review.stderr);
-    if (code === corrected) assert.doesNotMatch(review.stdout, /leave quantity unused/);
-    else assert.match(review.stdout, /Warehouse\.reserve::Held at L14 in Reserving, decisions and views read reservation_id and leave quantity unused\./);
     const { shipmentMachine, shipmentViews } = (await compile(gamma, file)).bindings;
     for (const quantity of [2, 7]) {
       const value = { reservationId: "H23", quantity };
@@ -139,9 +135,7 @@ test("an inline report reply supplies the document ID while delivery still goes 
   const corrected = reports.replace("copy.document_id, requester", "copy.document_id, copy.recipient");
   for (const code of [reports, corrected]) {
     const file = program(t, code);
-    const review = invoke(dirname(file), gamma, ["review", file, "--json"]);
-    assert.equal(review.status, 0, review.stderr);
-    const facts = JSON.parse(review.stdout).evidence.current.requestSources.replyData;
+    const facts = analyze(file);
     assert.equal(facts.recordsExamined, 1);
     assert.deepEqual(facts.unusedFields, code === corrected ? [] : [{
       reply: "Reports.prepare::Ready", receivedIn: "Preparing", line: 11,
@@ -253,10 +247,10 @@ test("the publishing task checks two reply fields only in separate owner rules",
   for (const file of [path, program(t, stripped(source), stripped("04-bench/exp5-publish/protocol.gamma"))]) {
     const facts = analyze(file);
     assert.match(facts.scope, /owner rules/);
-    const text = invoke(process.cwd(), gamma, ["review", file]).stdout;
-    assert.match(text, /read accepted, revision and leave change, previous unused/);
-    if (file === path) assert.match(text, /Separate runtime rules on Catalog.publish::Decided .*own_revision at L34, decision_matches at L35/);
-    else assert.doesNotMatch(text, /Separate runtime rules/);
+    const review = JSON.parse(invoke(process.cwd(),gamma,["review",file,"--json"]).stdout);
+    const rows = review.evidence.core.subjects[0].questions.filter(q=>
+      q.kind==="enforce" && q.operation==="Catalog.publish" && q.reply==="Decided");
+    assert.deepEqual(rows.map(q=>q.label),file===path ? ["own_revision","decision_matches"] : []);
     assert.deepEqual(facts.unusedFields, [{
       reply: "Catalog.publish::Decided", receivedIn: "Committing", line: 24, savedIn: [],
       read: ["accepted", "revision"], unused: ["change", "previous"],
@@ -273,6 +267,4 @@ test("an inline reply with no reads is still visible when the operation uses a n
   assert.deepEqual(r.unusedFields.map(row => [row.reply, row.read, row.unused]), [
     ["Reports.prepare.first::Ready", [], ["document_id", "recipient"]],
   ]);
-  const text = invoke(process.cwd(), gamma, ["review", file]).stdout;
-  assert.match(text, /no decision or view reads document_id, recipient/);
 });

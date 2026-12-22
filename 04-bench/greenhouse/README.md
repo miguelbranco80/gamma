@@ -21,7 +21,7 @@ cat "$out/summary.json"
 
 Each folder retains the exact source, generated machine, SQLite stores, ordinary and short reviews, `explain` output and JSON evidence. `oracle.json` records each independent trace. To rerun the first reading, point `GAMMA_ROOT` at a separate, built checkout of `925df0a8` and use a new output directory. Use only the first command for that earlier version. It predates the proof.
 
-[The separate check](check.mjs) reruns both solver files for each version. It checks the actual compiled code, the agreed field and update, settled SQLite requests, the final envelope and each visible balance across 60 steps. Switching the sum and latest reading or substituting the amount requested for the amount reported must break at least one comparison. The independent rule flags five of 32 scenarios across the four implementations. It also flags a separate faulty adapter run. The adapter reports 6 when the meter reads 2. The code and its proof agree on a remaining 4. The independent meter calls for 8.
+[The separate check](check.mjs) runs [one fixed scenario](garden.test.gamma) against all four programs and binds each result to the reviewed build. The [independent meter](oracle.mjs) checks settled SQLite commands and balances over eight histories per program. A faulty adapter can still report six litres after delivering two.
 
 ## The two ways to get it wrong
 
@@ -34,6 +34,8 @@ Each folder retains the exact source, generated machine, SQLite stores, ordinary
 The first column ends with 2 on both the original and reset displays. A final read alone misses eight extra litres. The other schedules cover refusal, over-report, timeout, uncertain crash, oversized input and a deferred finish that closes with 8 after the partial delivery. Across four programs there were 32 fresh stores and 120 reopens. A separate adapter control sends the requested amount as the meter reading. Even the original then charges too much.
 
 ## What the reports revealed
+
+The old review inferred a formula for each program. Those results below refer to [the previous verifier](https://github.com/miguelbranco80/gamma/tree/374f09b4/04-bench/greenhouse). The current example tests two measured pours and a restart. It supplies no general sum theorem.
 
 At `925df0a8` all four short reports were identical. Original and reset also shared the ordinary report and `explain` output. Their review JSON matched after replacing whole SHA-256 values. The per-request bound held on both. Each review sampled 3,966 decisions.
 

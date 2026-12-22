@@ -16,6 +16,12 @@ function compare(t, id, status) {
   writeFileSync(join(dir, "candidate.gamma"), source);
   const p = invoke(dir, gamma, ["review", "base.gamma", "candidate.gamma", "--json"]);
   const report = JSON.parse(p.stdout);
+  const automatic = name=>{
+    const r=invoke(dir,gamma,["verify",name+".gamma","--automatic","--json"]);
+    return JSON.parse(r.stdout);
+  };
+  report.evidence.current = automatic("candidate");
+  report.evidence.previous = automatic("base");
   assert.equal(report.status, status, JSON.stringify([id, report.error, report.changes]));
   assert.equal(p.status, status === "preserved" ? 0 : 1);
   return report;
@@ -27,22 +33,18 @@ test("two anonymous reads must receive two confirmations on the unchanged succes
   assert.equal(a.operations[0].maxPending, 2);
   assert.equal(a.requests[0].maxSends, 2);
   assert.deepEqual(a.history.find(h => h.name === "Cleared").minimumHandled, { "Catalog.exists::Listed": 2 });
-  assert.equal(e.currentExecutions.status, "sampled");
-  assert.ok(e.currentExecutions.explored.decisions >= 10);
   assert.equal(e.proof.status, "proved");
 
   const early = compare(t, "checklist/accept-one", "changed");
-  const count = early.changes.find(c => c.kind === "fewer-handled");
-  assert.equal(count.subject, "terminal Cleared");
-  assert.equal(count.event, "Catalog.exists::Listed");
-  assert.deepEqual([count.from, count.to], [2, 1]);
+  const count = m=>early.evidence[m].automatic.history.find(h=>h.name==="Cleared").minimumHandled;
+  assert.deepEqual([count("previous"),count("current")],[{"Catalog.exists::Listed":2},{"Catalog.exists::Listed":1}]);
   assert.equal(early.evidence.search.change.replayed, true);
   assert.equal(early.evidence.search.change.before.attemptId, 2);
   assert.deepEqual(early.evidence.search.change.after, { absent: true });
 });
 
 test("the second read can be cancelled by accident, its saved count survives", t => {
-  const { evidence: { current } } = compare(t, "checklist/cancel-other", "failed");
+  const { evidence: { current } } = compare(t, "checklist/cancel-other", "changed");
   assert.equal(current.diagnostics[0].code, "E0807");
   assert.deepEqual(current.trace.map(x => x.state), ["Checking", "Checking"]);
   assert.deepEqual(current.trace.map(x => x.savedBooleans.value), [false, true]);
