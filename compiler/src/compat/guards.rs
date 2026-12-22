@@ -1,11 +1,23 @@
 //! Independent of the release gate. Match runtime enforcement on retained
 //! remote operations, including predicates introduced or removed on one side.
 //! A single task can also check the calculations on its local exchange.
-use super::{checked, compare, validators::plan::generated};
-use crate::ast::*;
-use crate::json::string;
-use crate::refine::guard_query;
+use super::{checked, compare};
+use crate::{ast::*, codegen_ts, decision::Module, json::string, refine::guard_query};
 use std::collections::BTreeSet;
+use std::path::Path;
+
+fn generated(p: &Program, path: &str) -> Result<String, String> {
+    let label = Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("Invalid source name")?;
+    let machine = Module::lower(p).map_err(|e| e.to_string())?;
+    Ok(string(&codegen_ts::emit_typescript(
+        &machine,
+        label,
+        "@gamma/runtime",
+    )))
+}
 
 #[derive(PartialEq)]
 enum Scope {

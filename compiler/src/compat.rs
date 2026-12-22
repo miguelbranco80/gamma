@@ -12,7 +12,6 @@ pub(crate) use guards::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-pub(crate) use validators::plan::build as validator_plan;
 
 fn fields(p: &Program, fs: &[FieldDecl]) -> Vec<(String, String)> {
     fs.iter()

@@ -2,7 +2,6 @@
 //! runs its own parameter/result validators and may call helpers from
 //! another file. Follow just the declarations reached by a retained
 //! protocol type. A body edit leaves acceptance unverified.
-pub(super) mod plan;
 use super::{fields, issue, release_type, Diagnostic};
 use crate::{ast::*, codegen_ts};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,9 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Dependencies<'a> {
     types: BTreeMap<&'a str, (String, &'a Program, &'a TypeDecl)>,
     code: BTreeMap<String, String>,
-    // When collecting protocol leaves, do not mistake a helper's
-    // internal argument or result type for a public value.
-    leaves: Option<BTreeSet<String>>,
 }
 
 impl<'a> Dependencies<'a> {
@@ -35,7 +31,6 @@ impl<'a> Dependencies<'a> {
         Self {
             types,
             code: BTreeMap::new(),
-            leaves: None,
         }
     }
 
@@ -90,11 +85,7 @@ impl<'a> Dependencies<'a> {
             TypeDecl::Alias { base, refinement, .. } => {
                 self.ty(base);
                 if let Some(guard) = refinement {
-                    if let Some(names) = &mut self.leaves {
-                        names.insert(ty.name.clone());
-                    } else {
-                        self.calls(&scope, owner, guard);
-                    }
+                    self.calls(&scope, owner, guard);
                 }
             }
         }
@@ -173,10 +164,6 @@ impl<'a> Dependencies<'a> {
 // Called only after the declaration comparison. Traverse the old roots
 // on both sides, so adding a new public event or view is harmless.
 pub(super) fn check(old: &Program, new: &Program) -> Vec<Diagnostic> {
-    scan(old, new, None)
-}
-
-fn scan(old: &Program, new: &Program, mut plan: Option<&mut plan::Plan>) -> Vec<Diagnostic> {
     let machine = old.machine.as_ref().unwrap();
     let mut prior = Dependencies::new(old);
     let mut next = Dependencies::new(new);
@@ -185,9 +172,6 @@ fn scan(old: &Program, new: &Program, mut plan: Option<&mut plan::Plan>) -> Vec<
         visit(&mut prior);
         visit(&mut next);
         if prior.code != next.code {
-            if let Some(output) = plan.as_deref_mut() {
-                output.add(label, line, &prior, &next, visit);
-            }
             let changed = prior
                 .code
                 .keys()

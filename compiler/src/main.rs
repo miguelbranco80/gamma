@@ -157,13 +157,6 @@ fn main() {
         }
         return;
     }
-    if cmd == "__validator-plan" && args.len() == 4 {
-        match compat::validator_plan(input_path, &args[3]) {
-            Ok(text) => println!("{text}"),
-            Err(reason) => { eprintln!("{reason}"); process::exit(2); }
-        }
-        return;
-    }
     if cmd == "compat" {
         process::exit(compat::run(input_path, &args[3..]));
     }
@@ -186,9 +179,6 @@ fn main() {
     }
     if cmd == "verify" {
         process::exit(verify::run(input_path, &args[3..]));
-    }
-    if cmd == "__review-declared" {
-        process::exit(verify::review_declared(input_path, &args[3..]));
     }
     let started = Instant::now();
 
@@ -295,14 +285,9 @@ fn main() {
                 process::exit(1);
             }
         },
-        "__induction-plan" | "__launch-plan" | "__input-plan" => {
+        "__induction-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
-            let plan = match cmd {
-                "__launch-plan" => refine::launch_plan,
-                "__input-plan" => refine::input_plan,
-                _ => refine::induction_plan,
-            };
-            match plan(&module, label) {
+            match refine::induction_plan(&module, label) {
                 Ok(text) => println!("{text}"),
                 Err(reason) => { eprintln!("{reason}"); process::exit(2); }
             }

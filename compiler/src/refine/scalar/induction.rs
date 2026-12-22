@@ -7,7 +7,6 @@ mod ambient;
 mod coverage;
 mod evaluations;
 mod expressions;
-pub(crate) mod launch;
 mod observations;
 mod reply_schema;
 mod returns;

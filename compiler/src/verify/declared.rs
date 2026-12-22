@@ -45,15 +45,7 @@ fn formula(f: &Formula) -> String {
     }
 }
 
-pub(super) fn inventory(contract: Option<&ContractDecl>) -> String {
-    rows(contract, false)
-}
-
 pub(super) fn terms(contract: Option<&ContractDecl>) -> String {
-    rows(contract, true)
-}
-
-fn rows(contract: Option<&ContractDecl>, include_terms: bool) -> String {
     use ContractItem::*;
     let mut rows = vec![];
     for item in contract.into_iter().flat_map(|c| &c.items) {
@@ -78,10 +70,9 @@ fn rows(contract: Option<&ContractDecl>, include_terms: bool) -> String {
             Enforce(_) => continue,
         };
         let term = match item {
-            Invariant { formula, .. } | Witness { formula, .. } | Liveness { formula, .. }
-                if include_terms => {
-                    format!(r#","term":{}"#, super::witness_replay::term(formula))
-                }
+            Invariant { formula, .. } | Witness { formula, .. } | Liveness { formula, .. } => {
+                format!(r#","term":{}"#, super::witness_replay::term(formula))
+            }
             _ => String::new(),
         };
         rows.push(format!(
@@ -120,7 +111,7 @@ mod tests {
         assert!(encoded.contains(
             r#""term":["leads",["or",["state","A"],["state","B"]],["terminal"]]"#
         ));
-        assert!(!inventory(p.contract.as_ref()).contains(r#""term""#));
+        assert!(encoded.contains(r#""name":"done""#));
     }
 
     #[test]

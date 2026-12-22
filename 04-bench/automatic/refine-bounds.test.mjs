@@ -41,7 +41,7 @@ function pair(t, a, b) {
 function run(cmd, files, expected, ...flags) {
   const p = spawnSync(gamma, [cmd, ...files, "--json", ...flags], { encoding: "utf8", timeout: 25000 });
   assert.ifError(p.error);
-  assert.equal(p.status, { compatible: 0, proved: 0, incompatible: 1, unverified: 2 }[expected], p.stderr + p.stdout);
+  assert.equal(p.status, { compatible: 0, proved: 0, incompatible: 1, changed: 1, unverified: 2 }[expected], p.stderr + p.stdout);
   const r = JSON.parse(p.stdout);
   assert.equal(r.status, expected);
   return r;
@@ -182,9 +182,14 @@ type Data { rank: Level, flag: Flag }`);
   const files = pair(t, extra(channel), extra(next).replace("n > 2", "n > 3"));
   const c = run("compat", files, "unverified");
   assert.deepEqual(c.diagnostics.map(d => d.code), ["E0417"]);
-  const plan = JSON.parse(execFileSync(gamma, ["__validator-plan", ...files]));
-  assert.deepEqual(plan.roots.map(r => [r.covered, r.aliases]), [[true, ["Flag"]]]);
-  assert.deepEqual(plan.checks.map(c => c.name), ["Flag"]);
+  assert.match(c.diagnostics[0].message, /active/);
+  // The compatibility proof stays open. A concrete changed acceptance
+  // must still be observed on the second field of the same reply.
+  const {search, compatibility} = run("review", files, "changed").evidence;
+  assert.equal(compatibility.status,"unverified");
+  const {path, before, after, replayed, trace} = search.change;
+  assert.deepEqual([path,before,after,replayed],["accepted",true,false,true]);
+  assert.equal(trace.at(-1).event.payload.flag,3);
 });
 
 test("a transport-valid timeout can still fail its declared validator", async t => {

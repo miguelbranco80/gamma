@@ -176,7 +176,6 @@ struct Report<'a> {
     preservation: Option<coverage::Preservation>,
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
-    items: Option<String>,
     commit_checks: Option<String>,
     claims: Vec<(String, usize)>,
     witnesses: Vec<Witness>,
@@ -214,7 +213,7 @@ impl Report<'_> {
         });
     }
 
-    fn check(&mut self, opts: &Options, mode: Mode) -> Result<(), String> {
+    fn check(&mut self, opts: &Options) -> Result<(), String> {
         let path = Path::new(self.file);
         let mut program = match crate::load_program_recursive(path, &mut BTreeSet::new()) {
             Ok(p) => p,
@@ -230,14 +229,11 @@ impl Report<'_> {
             self.issue("E0741", f.line, "use `gamma verify FILE --core` for local loops".into());
             return Ok(());
         }
-        if mode == Mode::Normal && !program.checks.is_empty() && !opts.automatic {
+        if !program.checks.is_empty() && !opts.automatic {
             self.status = "invalid";
             self.issue("E0741", program.checks[0].line,
                 "use `gamma verify FILE --core` to verify commit checks".into());
             return Ok(());
-        }
-        if mode != Mode::Normal {
-            self.items = Some(declared::inventory(program.contract.as_ref()));
         }
         let mut omitted = (0, 0);
         if opts.automatic {
@@ -307,14 +303,6 @@ impl Report<'_> {
         self.diagnostics = Checker::check(&program);
         if !self.diagnostics.is_empty() {
             self.status = "invalid";
-            return Ok(());
-        }
-        if mode == Mode::Inventory {
-            self.status = "inventory";
-            return Ok(());
-        }
-        if mode == Mode::Candidate && self.claims.is_empty() && self.witnesses.is_empty() {
-            self.status = "no-claims";
             return Ok(());
         }
         let module = match Module::lower(&program) {
@@ -523,36 +511,14 @@ impl Report<'_> {
         self.check_witnesses(opts, &module, file_name, &model.views);
         self.sample_witnesses(&module, file_name);
         self.check_examples();
-        if mode == Mode::Normal && !opts.automatic && self.status == "bounded" {
+        if !opts.automatic && self.status == "bounded" {
             self.check_evaluations(opts, &module, file_name);
         }
         Ok(())
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Normal,
-    Inventory,
-    Candidate,
-}
-
 pub fn run(file: &str, args: &[String]) -> i32 {
-    run_with(file, args, Mode::Normal)
-}
-
-// Private to review. The old release supplies an inventory. The new
-// release gets a separate ordinary TLC run for its embedded claims.
-// Never let this mode disable sidecar discovery on public gamma verify.
-pub fn review_declared(file: &str, args: &[String]) -> i32 {
-    let (mode, rest) = match args {
-        [flag, rest @ ..] if flag == "--inventory" => (Mode::Inventory, rest),
-        _ => (Mode::Candidate, args),
-    };
-    run_with(file, rest, mode)
-}
-
-fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
     let mut opts = match Options::parse(args) {
         Ok(opts) => opts,
         Err(message) => {
@@ -561,23 +527,15 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         }
     };
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-    if mode != Mode::Normal && (!opts.json || opts.automatic || opts.policy.is_some()
-        || opts.outcomes.is_some() || !opts.required.is_empty() || !opts.windows.is_empty()) {
-        return 2;
-    }
     // Use the reviewed companion by default. An explicit path is also
     // useful when testing a copy of the program against the same promise.
-    if mode == Mode::Normal && !opts.automatic && opts.outcomes.is_none() {
+    if !opts.automatic && opts.outcomes.is_none() {
         let companion = Path::new(file).with_extension("outcomes.json");
         if !matches!(fs::symlink_metadata(&companion), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             opts.outcomes = Some(companion.to_string_lossy().into_owned());
         }
     }
-    let mut replay = match mode {
-        Mode::Normal => format!("gamma verify {}", quote(file)),
-        Mode::Inventory => format!("gamma __review-declared {} --inventory --json", quote(file)),
-        Mode::Candidate => format!("gamma __review-declared {} --json", quote(file)),
-    };
+    let mut replay = format!("gamma verify {}", quote(file));
     if opts.automatic { replay.push_str(" --automatic"); }
     if let Some(outcomes) = &opts.outcomes {
         replay.push_str(&format!(" --outcomes {}", quote(outcomes)));
@@ -599,7 +557,6 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         preservation: None,
         status: "unverified",
         diagnostics: vec![],
-        items: None,
         commit_checks: None,
         claims: vec![],
         witnesses: vec![],
@@ -636,7 +593,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         .transpose();
     if let Err(e) = output.as_ref() {
         report.issue("E0808", 0, e.clone());
-    } else if let Err(e) = report.check(&opts, mode) {
+    } else if let Err(e) = report.check(&opts) {
         report.issue("E0808", 0, e);
     }
     if let (Ok(_), Some(dir)) = (output, opts.out.as_ref()) {
@@ -650,9 +607,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
     } else {
         report.print();
     }
-    if report.status == "bounded" || (opts.automatic && report.status == "analyzed")
-        || (mode == Mode::Inventory && report.status == "inventory")
-        || (mode == Mode::Candidate && report.status == "no-claims") {
+    if report.status == "bounded" || (opts.automatic && report.status == "analyzed") {
         0
     } else {
         1

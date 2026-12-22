@@ -167,8 +167,8 @@ impl Plan<'_> {
         }
         let mut checks = vec![];
         let mut budget = 256;
-        // Match launch::inputs, including checked arithmetic and helper
-        // calls inside validators. Keep their scope out of handler code.
+        // Checked arithmetic and helper calls in validators have their
+        // own scope, independent of handler code.
         let previous = std::mem::replace(&mut self.q.validators, true);
         for (path, ty) in roots {
             let mut rules = vec![];
@@ -285,5 +285,32 @@ impl Plan<'_> {
                 .unwrap_or_else(|| when.into());
             self.emit_site("validator", &label, e.line(), &cond, safe);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{checker::Checker, decision::Module, parser::Parser};
+
+    #[test]
+    fn conditional_caller_predicates_stay_separate_from_launch() {
+        let p = Parser::parse_source(
+            "module Auction
+             version 1
+             type Bid = Nat where self <= 15
+             event { Quote { price: Option<Bid> } }
+             states v1 { Open terminal Done }
+             machine Auction(limit: Int) { init() => enter Open
+               state Open { on Quote(q) => enter Done } }",
+        )
+        .unwrap();
+        assert!(Checker::check(&p).is_empty());
+        let module = Module::lower(&p).unwrap();
+        let plan = super::super::plan(&module, "test.gamma").unwrap();
+        let handlers = plan.split_once(r#""handlers":["#).unwrap().1;
+        let (launch, caller) = handlers.split_once(r#""event":"Quote""#).unwrap();
+        assert!(launch.contains(r#""admission":[]"#));
+        assert!(caller.contains(r#""admission":[{"path":"input.price.#Some","test":"(=>"#));
+        assert!(plan.contains("(<= x2 15)"));
     }
 }
