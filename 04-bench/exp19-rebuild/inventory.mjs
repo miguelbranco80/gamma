@@ -31,9 +31,9 @@ function count(ref) {
 
 const old=count(base), now=count();
 const folder=join(root,bin);
-const modules=readdirSync(folder,{recursive:true,withFileTypes:true})
-  .filter(d=>d.isFile() && d.name.endsWith(".mjs"))
-  .map(d=>posix.relative(root,join(d.parentPath,d.name))).sort();
+const files=readdirSync(folder,{recursive:true,withFileTypes:true})
+  .filter(d=>d.isFile()).map(d=>posix.relative(root,join(d.parentPath,d.name))).sort();
+const modules=files.filter(f=>f.endsWith(".mjs"));
 const paths=modules.filter(p=>report.core.test(p)||report.model.test(p));
 const tracked=git("ls-tree","-r","--name-only",base,"--",bin).split("\n")
   .filter(p=>report.core.test(p)||report.model.test(p));
@@ -86,6 +86,13 @@ for (const path of production) {
   if(path.endsWith(".mjs") && /\b(?:spawnSync|execFileSync|invoke)\(["']z3["']/.test(content)) direct.push(path);
 }
 assert.deepEqual(direct,[bin+"core/solver.mjs"]);
+const sources=modules.map(read).join("\n");
+for (const f of files.filter(p=>report.templates.test(p))) {
+  // Each template has a literal loader. Test references do not count.
+  assert.ok(sources.includes(posix.basename(f)),"Orphan template "+f);
+}
+assert.equal(git("diff","--name-only","c5069d2f","2ae8d9da","--","compiler","runtime"),"",
+  "Compiler or runtime changed during the independent trials");
 assert.equal(git("diff","--name-only",base,"--","scripts/core-checks.mjs","04-bench/exp16-transfer"),"",
   "Frozen requirements or transfer data changed");
 

@@ -2,7 +2,7 @@
 
 The task was to write original applications for a ferry, a film festival and a workshop. Separate coding agents chose the business rules and wrote the implementations, companion specifications and test histories. Each started without the other authors' work or the parent conversation. They report using only the root README, QUICKSTART, the compiler guide and public CLI output. These are agent trials, with no human review measurements or live service deployments.
 
-The [frozen compiler](https://github.com/miguelbranco80/gamma/tree/c5069d2f/compiler) and [runtime](https://github.com/miguelbranco80/gamma/tree/c5069d2f/runtime) stayed unchanged while they worked. We copied each application byte for byte and reran it from here. The notes below summarize author reports and independent reruns.
+The [frozen compiler](https://github.com/miguelbranco80/gamma/tree/c5069d2f/compiler) and [runtime](https://github.com/miguelbranco80/gamma/tree/c5069d2f/runtime) stayed unchanged through [the archived trial](https://github.com/miguelbranco80/gamma/tree/2ae8d9da/04-bench/exp19-rebuild/independent). The [inventory](../inventory.mjs) compares the two Git trees. After that trial, cleanup removed an unused TLA+ template whose loader had already been deleted. We copied each application byte for byte and reran it from here. The notes below summarize author reports and independent reruns.
 
 ## Programs
 
