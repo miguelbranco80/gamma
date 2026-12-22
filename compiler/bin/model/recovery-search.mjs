@@ -15,6 +15,26 @@ import { dispatchSummary } from "./recovery-dispatch.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16, followPrefixes: 8 };
 
+export function checkOriginal(recovery,c) {
+  // Extra examples have their own independently recorded start. Even
+  // another valid start from this run cannot substitute for that one.
+  requireThat([c.fromReply,c.fromCaller,c.fromFifo].filter(x=>x!==undefined).length<=1,
+    "Ambiguous original recovery input");
+  if (c.fromFifo!==undefined || c.recovery?.outcomes?.some(o=>o.fifo)) {
+    const start=recovery.discovery?.bufferedReads?.find(a=>a.id===c.fromFifo);
+    requireThat(start && c.cut==="read-in-flight" && c.saved.buffered===2 && same(start.args,c.args) &&
+      same(start.earlier,c.prefix.filter(t=>t.input).map(t=>t.input)),
+      "Missing the original buffered read inputs");
+    return;
+  }
+  const original = c.fromCaller!==undefined ?
+    recovery.discovery?.callerPaths?.starts?.some(a => a.id===c.fromCaller && same(a.args,c.args)) :
+    c.fromReply!==undefined ?
+    recovery.discovery?.replyPaths?.starts?.some(a => a.id===c.fromReply && same(a.args,c.args)) :
+    recovery.arguments.some(a => same(a,c.args));
+  requireThat(original, "Missing the original recovery input");
+}
+
 // This is a search heuristic, never a proof of equivalent futures. In
 // particular we merge paths differing in attempt IDs or repeat counts.
 function frame({ state, local, work, timers, buffered, writes, nowMs }) {
@@ -220,7 +240,7 @@ export async function experiment(compiler, file, report, peerFile) {
     report.discovery.bufferedReads = pairs.map(([{trial}],id)=>({
       id,args:structuredClone(trial.inputs[0].init),earlier:trial.inputs.slice(1,3).map(i=>structuredClone(i.event)),
     }));
-    report.limits?.push("Up to four spare interruptions during a single initial read with two callers deferred at time zero. Each cold copy stops after the first retry. Up to two simulated answers per pair.");
+    report.limits?.push("Up to four spare interruptions during a single initial read with two callers deferred at time zero. Up to 512 probes from one start, three payloads per caller and twelve per answer tag. Each cold copy stops after the first retry. Up to two simulated answers per pair.");
   }
   report.cases = [];
   for (const target of cases) {
@@ -313,6 +333,7 @@ export async function experiment(compiler, file, report, peerFile) {
     const { boundary, kind, caseIndex } = report.bodies.firstMismatch;
     throw Error("The " + boundary + " disagrees with the issued request at " + kind + " in case " + (caseIndex + 1));
   }
+  for (const row of report.cases) checkOriginal(report,row);
   validateSettlements(report);
   report.retiredWrites = retiredWrites(report.cases);
 }

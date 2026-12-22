@@ -776,6 +776,8 @@ Use a trusted local caller that has already authenticated each scope. This chann
 
 Use Node 24 with SQLite and a system supporting `SIGKILL`. Build the compiler first. Use the repository root.
 
+For an initial read with deferred callers, the sampler tries up to 512 schedules from one start, three payloads per caller and twelve per answer tag. It prefers orders where reversing identical inputs changes the result. Up to four spare interruptions replay under a new owner, with a second answer where available. This is finite execution evidence. The [FIFO test](../04-bench/automatic/recovery-fifo.test.mjs) also swaps two saved events and deletes a retired alarm to check the observer.
+
 ```sh
 compiler/bin/gamma recover 04-bench/exp2-payout/intro/payout.gamma
 compiler/bin/gamma recover 04-bench/exp6-first-use/files/main.gamma --out restart-samples

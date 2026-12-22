@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
 import { callerCrashes } from "../../compiler/bin/model/caller-crashes.mjs";
-import { checkOriginal } from "../../compiler/bin/model/outgoing-recovery.mjs";
+import { checkOriginal } from "../../compiler/bin/model/recovery-search.mjs";
 import { bounds,crash } from "../../compiler/bin/model/recovery-search.mjs";
 import { load } from "../../compiler/bin/model/recovery.mjs";
 import { variants } from "../auto-holdout/fresh/warehouse/variants.mjs";

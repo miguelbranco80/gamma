@@ -8,36 +8,82 @@ import {sameValue as same} from "../../../runtime/src/index.ts";
 import {decideEarly} from "./early-input-run.mjs";
 import {eventTransaction} from "./event-transaction.mjs";
 import {hash,requireThat} from "./load.mjs";
-import {session} from "./recovery.mjs";
+import {inputs,session} from "./recovery.mjs";
+import {accepts,examples} from "./sample-values.mjs";
 import {outbox} from "./replay-commands.mjs";
 
 const answer=t=>t.inputs.at(-1).event;
 const reply=({kind,payload})=>({tag:kind.split("::")[1],...(payload===undefined?{}:{value:payload})});
-const ordinary=e=>e.source.readonly && e.source.attemptId===1 && e.source.claimGen===1 &&
-  !e.schedule.beforeTimers.length && e.schedule.handoffAtMs===0 && e.schedule.nextAttemptId===2 &&
-  e.inputs.length===2 && e.inputs[0].init && e.inputs.every(i=>i.atMs===0) &&
-  !/::(Expired|TimedOut|UncertainCrash)$/.test(answer(e).kind);
-
-// Some tags finish immediately. They have no caller rule and therefore
-// no buffered witness of their own. Run the same pair with this answer on
-// a fresh model and real SQLite first, including the unvisited suffix.
-async function alternate(p,group,examples) {
-  if (group.length>1) return;
-  const [{trial:first,example:prior}]=group;
-  const example=examples.find(e=>e.terminal && same(e.source,prior.source) &&
-    same(e.inputs[0],prior.inputs[0]) && !same(answer(e),answer(first)));
-  if (!example) return;
-  const inputs=first.inputs.with(-1,example.inputs[1]),path=[];
-  for (const input of inputs) {
-    const step=decideEarly(p,path.at(-1)?.frame,input);
-    requireThat(step,"Rejected terminal answer with the same deferred callers");
-    path.push(step);
+// Generate finite inputs from the declared wire shapes, never from a
+// proposed property. Each retained schedule has to execute independently
+// on the uninterrupted SQLite runner before it can seed an interruption.
+async function candidates(p,gaps) {
+  const [init]=inputs(p,1), first=decideEarly(p,null,{init,atMs:0});
+  if (!first || first.frame.timers.length || first.frame.pending.length!==1) return [];
+  const {state,context,pending:[request]}=first.frame;
+  if (!request.readonly || request.attemptId!==1) return [];
+  const callers=p.machine.source.states[state.tag].defer.filter(k=>p.machine.inputs.events.has(k));
+  const variants=callers.map(kind=>{
+    const fields=examples(p,p.layout.events[kind],3,[init]);
+    return fields.map(payload=>({kind,...payload!==undefined && {payload}}));
+  }).flat();
+  const replies=[];
+  for (const [tag,type] of Object.entries(p.layout.operations[request.kind].replies)) {
+    if (["Expired","TimedOut","UncertainCrash"].includes(tag)) continue;
+    for (const payload of examples(p,type,12,[init,request.payload])) {
+      const event={kind:request.kind+"::"+tag,attemptId:1,claimGen:1,...payload!==undefined && {payload}};
+      if (accepts(()=>p.machine.protocol.exchange(request.kind,request.payload,context,{tag,...payload!==undefined && {value:payload}})))
+        replies.push(event);
+    }
   }
-  const {batch,requests:outbox,commits}=await eventTransaction(p,path,0,{validation:true});
-  const {state,views}=commits.at(-1);
-  requireThat(same(state,example.state) && same(views,example.views) && batch.order.length===1 &&
-    same(batch.inbox,first.batch.before),"A terminal answer changed the retained buffered pair");
-  if (!batch.emits.length) group.push({trial:{inputs,batch,state,views,outbox},example});
+  const groups=new Map(), orders=new Map();
+  let budget=512;
+  outer: for (const a of variants) for (const b of variants) {
+    if (same(a,b)) continue;
+    const path=[first];
+    for (const event of [a,b]) {
+      const step=decideEarly(p,path.at(-1).frame,{atMs:0,event:{...event,eventId:"input-"+path.length}});
+      if (!step?.steps[0]?.deferred) continue outer;
+      path.push(step);
+    }
+    const results=[];
+    for (const event of replies) {
+      if (--budget<0) { gaps.add("Additional deferred schedules beyond 512 probes"); break outer; }
+      const step=decideEarly(p,path[2].frame,{atMs:0,event});
+      if (step) results.push(step);
+    }
+    for (const main of results) {
+      if (main.steps.length<3 || p.machine.terminalTags.has(main.frame.state.tag)) continue;
+      const key=JSON.stringify([a.kind,b.kind,main.frame.state.tag]);
+      // Prefer pairs for which reversing the *same* two inputs changes
+      // the result. A distinct payload alone need not expose reordering.
+      const reversed=orders.get(JSON.stringify([b,a,main.input]));
+      const different=results.find(s=>p.machine.terminalTags.has(s.frame.state.tag)) ??
+        results.find(s=>!same(s.frame.state,main.frame.state));
+      const candidate={key,main,different,path};
+      orders.set(JSON.stringify([a,b,main.input]),candidate);
+      if (!groups.has(key)) groups.set(key,candidate);
+      if (reversed && !same(reversed.main.frame.state,main.frame.state)) {
+        groups.set(key,candidate);
+        groups.set(reversed.key,reversed);
+      }
+    }
+  }
+  const schedules=[];
+  for (const {path,main,different} of groups.values()) {
+    const group=[];
+    for (const end of [main,different].filter(Boolean)) {
+      const steps=[...path,end];
+      const {batch,requests:outbox,commits}=await eventTransaction(p,steps,0,{validation:true});
+      if (batch.emits.length) break;
+      const {state:next,views}=commits.at(-1);
+      const trial={inputs:steps.map(s=>s.input),batch,state:next,views,outbox};
+      const example={source:outbox[0],prior:state,context};
+      group.push({trial,example});
+    }
+    if (group.length) schedules.push(group);
+  }
+  return schedules;
 }
 
 async function interrupt(p,{trial,example},fromFifo) {
@@ -71,32 +117,13 @@ export async function fifoCrashes(compiler,file,p,cases,bounds,gaps) {
   if (p.writer || cases.length>=bounds.crashes || !Object.values(p.machine.source.states).some(s=>
     s.defer.some(e=>p.machine.inputs.events.has(e)) && Object.keys(s.on).some(e=>
       p.layout.operations[e.split("::")[0]]?.mode==="read"))) return [];
-  const {checkedRemoteRules,remoteRules}=await import("./remote-rules.mjs");
-  const report=await remoteRules(compiler,file,p.digest);
-  requireThat(report?.status!=="disagreement","Buffered example disagreed with execution during crash discovery");
-  const rows=checkedRemoteRules(report,p.digest), groups=new Map();
-  for (const row of rows) for (const trial of row.buffered??[]) {
-    const example=row.examples[trial.example];
-    if (!ordinary(example) || trial.inputs.length!==4 || trial.inputs.some(i=>i.atMs!==0) ||
-        trial.batch.emits.length || same(...trial.batch.before)) continue;
-    const key=JSON.stringify([example.source,trial.inputs.slice(0,-1)]);
-    if (Buffer.byteLength(key)+Buffer.byteLength(JSON.stringify(answer(trial)))>32768) continue;
-    const group=groups.get(key)??[];
-    if (group.length<2 && !group.some(x=>same(answer(x.trial),answer(trial)))) {
-      group.push({trial,example});
-      groups.set(key,group);
-    }
-  }
-  // Leave every ordinary case intact. Spend spare slots first on two
-  // different answers to one handoff, then on different caller kinds.
-  const priority=g=>g.length===2?0:new Set(g[0].trial.batch.before.map(t=>t.kind)).size===2?1:2;
-  const chosen=[], examples=rows.flatMap(r=>r.examples.filter(ordinary));
-  for (const group of [...groups.values()].sort((a,b)=>priority(a)-priority(b))) {
+  const groups=await candidates(p,gaps);
+  const chosen=[];
+  for (const group of groups) {
     if (cases.length>=bounds.crashes || chosen.length===4) {
       gaps.add("Additional buffered read interruptions beyond the limit");
       break;
     }
-    await alternate(p,group,examples);
     cases.push(await interrupt(p,group[0],chosen.length));
     chosen.push(group);
   }

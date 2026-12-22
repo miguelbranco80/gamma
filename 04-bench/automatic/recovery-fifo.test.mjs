@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {test} from "node:test";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
-import {checkOriginal} from "../../compiler/bin/model/outgoing-recovery.mjs";
+import {checkOriginal} from "../../compiler/bin/model/recovery-search.mjs";
 import {fifoCrashes,recoverFifo} from "../../compiler/bin/model/recovery-fifo.mjs";
 import {bounds,copyImage,crash,experiment} from "../../compiler/bin/model/recovery-search.mjs";
 import {load} from "../../compiler/bin/model/recovery.mjs";
