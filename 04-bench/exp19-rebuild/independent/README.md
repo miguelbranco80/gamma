@@ -8,6 +8,7 @@ The [frozen compiler](https://github.com/miguelbranco80/gamma/tree/c5069d2f/comp
 
 - [FerryDeck](ferry/README.md) seals a manifest and sends it to a harbour office.
 - [SpacerTicket](workshop/README.md) requires fresh approval after a revised order.
+- [FestivalCue](festival/README.md) reconciles a possibly lost playlist cue. The [negative control](festival/entry-timer/README.md) preserves a conditional clock calculation.
 
 ## Setup
 

@@ -1,0 +1,37 @@
+spec FestivalCue {
+  checks {
+    on init to Checking {
+      ensures fresh: !after.picture.passed && !after.captions.passed
+    }
+    invariant approvals in Cueing:
+      saved.picture.passed && saved.captions.passed
+      && saved.picture.cut == start.cut && saved.captions.cut == start.cut
+    invariant right_screening in Ready:
+      saved.show == start.show && saved.cut == start.cut
+  }
+  contract {
+    enforce picture_request on Booth.picture(slot, edit) => slot == show && edit == cut
+    enforce captions_request on Booth.captions(slot, edit) => slot == show && edit == cut
+    enforce cue_request on Booth.cue(slot, edit) => slot == show && edit == cut
+    enforce lookup_request on Booth.lookup(slot) => slot == show
+
+    invariant once: always (sent(Booth.cue) <= 1)
+    invariant two_passes: always (
+      sent(Booth.cue) > 0 ==>
+        (seen(Booth.picture::Checked where passed == true)
+          && seen(Booth.captions::Checked where passed == true))
+    )
+    invariant pull_stops_cue: always (seen(Withdraw) ==> sent(Booth.cue) == 0)
+    invariant reconcile_only: always (
+      (seen(Booth.cue::TimedOut) || seen(Booth.cue::UncertainCrash))
+        ==> (sent(Booth.lookup) == 1 && !pending(Booth.cue))
+    )
+    invariant confirmed: always (
+      in Ready ==> (seen(Booth.cue::Queued) || seen(Booth.lookup::Found))
+    )
+
+    witness direct: in Ready && seen(Booth.cue::Queued)
+    witness recovered: in Ready && seen(Booth.cue::UncertainCrash) && seen(Booth.lookup::Found)
+    liveness resolves: always (in Checking ~> is_terminal)
+  }
+}

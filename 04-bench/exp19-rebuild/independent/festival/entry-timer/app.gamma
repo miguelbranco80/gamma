@@ -1,0 +1,109 @@
+module FestivalCue
+version 1
+spec "app.spec.gamma"
+
+type Report { cut: String, passed: Bool }
+type Docket { picture: Report, captions: Report }
+type Cue { show: String, cut: String }
+
+fn approved(report: Report, expected: String) -> Bool {
+  report.passed && report.cut == expected
+}
+
+fn matches(cue: Cue, screening: String, expected: String) -> Bool {
+  cue.show == screening && cue.cut == expected
+}
+
+event { Withdraw }
+
+external Booth {
+  send readonly picture(show: String, cut: String, timeout: Duration)
+    -> Checked(Report) | TimedOut
+  send readonly captions(show: String, cut: String, timeout: Duration)
+    -> Checked(Report) | TimedOut
+  send cue(show: String, cut: String, timeout: Duration, safe_until: Instant)
+    -> Queued(Cue) | Rejected | TimedOut | UncertainCrash | Expired
+  send readonly lookup(show: String, timeout: Duration)
+    -> Found(Cue) | Missing | TimedOut
+}
+
+states v1 {
+  Checking(Docket)
+  Cueing(Docket)
+  Reconciling
+  terminal Ready(Cue)
+  terminal Withdrawn
+  terminal Blocked
+  terminal TooLate
+  terminal CallProjectionist
+}
+
+machine FestivalCue(show: String, cut: String, lock_at: Instant) uses Booth {
+  init() => {
+    let waiting = Report { cut: "", passed: false }
+    send Booth.picture(show, cut, timeout: 60s)
+    send Booth.captions(show, cut, timeout: 60s)
+    enter Checking(Docket { picture: waiting, captions: waiting })
+  }
+
+  state Checking(docket) after 45s => BudgetElapsed {
+    on Withdraw => { enter Withdrawn }
+    on BudgetElapsed => { enter TooLate }
+    on Booth.picture::TimedOut => { enter Blocked }
+    on Booth.captions::TimedOut => { enter Blocked }
+
+    on Booth.picture::Checked(report) => {
+      let next = docket with { picture: report }
+      if !approved(report, cut) { enter Blocked }
+      else if now >= lock_at { enter TooLate }
+      else if docket.captions.passed {
+        send Booth.cue(show, cut, timeout: 5s, safe_until: lock_at)
+        enter Cueing(next)
+      } else { stay Checking(next) }
+    }
+
+    on Booth.captions::Checked(report) => {
+      let next = docket with { captions: report }
+      if !approved(report, cut) { enter Blocked }
+      else if now >= lock_at { enter TooLate }
+      else if docket.picture.passed {
+        send Booth.cue(show, cut, timeout: 5s, safe_until: lock_at)
+        enter Cueing(next)
+      } else { stay Checking(next) }
+    }
+  }
+
+  state Cueing(docket) {
+    ignore Withdraw
+    on Booth.cue::Queued(receipt) => {
+      if matches(receipt, show, cut) { enter Ready(receipt) }
+      else { enter CallProjectionist }
+    }
+    on Booth.cue::Expired => { enter TooLate }
+    on Booth.cue::Rejected => { enter Blocked }
+    on Booth.cue::{TimedOut | UncertainCrash} => {
+      send Booth.lookup(show, timeout: 5s)
+      enter Reconciling
+    }
+  }
+
+  state Reconciling {
+    ignore Withdraw
+    on Booth.lookup::Found(receipt) => {
+      if matches(receipt, show, cut) { enter Ready(receipt) }
+      else { enter CallProjectionist }
+    }
+    on Booth.lookup::{Missing | TimedOut} => { enter CallProjectionist }
+  }
+}
+
+view v1 -> String {
+  Checking => "Checking media"
+  Cueing => "Sending cue"
+  Reconciling => "Verifying cue"
+  Ready => "On playlist"
+  Withdrawn => "Withdrawn"
+  Blocked => "Blocked"
+  TooLate => "Window closed"
+  CallProjectionist => "Call projectionist"
+}

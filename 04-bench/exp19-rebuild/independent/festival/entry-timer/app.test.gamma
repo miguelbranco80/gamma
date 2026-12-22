@@ -1,0 +1,174 @@
+use "./app.gamma"
+
+test either_inspection_can_finish_first {
+  start {show:"Hall B 19:40", cut:"01-VE", lockAt:30000}
+  expect pending Booth.picture {show:"Hall B 19:40", cut:"01-VE"}
+  expect pending Booth.captions {show:"Hall B 19:40", cut:"01-VE"}
+  expect count Booth.cue == 0
+  any_order {
+    reply Booth.picture::Checked({cut:"01-VE", passed:true})
+    reply Booth.captions::Checked({cut:"01-VE", passed:true})
+  }
+  expect view v1 == "Sending cue"
+  expect count Booth.cue == 1
+  expect pending Booth.cue {show:"Hall B 19:40", cut:"01-VE"}
+  reply Booth.cue::Queued({show:"Hall B 19:40", cut:"01-VE"})
+  expect view v1 == "On playlist"
+  expect count Booth.lookup == 0
+  expect no_pending
+}
+
+test last_millisecond_before_lock {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  advance 29999ms
+  expect count Booth.cue == 0
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  expect pending Booth.cue {show:"A1", cut:"v7"}
+  reply Booth.cue::Queued({show:"A1", cut:"v7"})
+  expect view v1 == "On playlist"
+}
+
+test second_check_at_lock {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  advance 30s
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  expect view v1 == "Window closed"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test approved_in_time_but_dispatch_at_lock {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  expect pending Booth.cue {show:"A1", cut:"v7"}
+  advance 30s
+  expect view v1 == "Window closed"
+  expect count Booth.cue == 1
+  expect count Booth.lookup == 0
+  expect no_pending
+}
+
+test first_check_does_not_reset_budget {
+  start {show:"A1", cut:"v7", lockAt:120000}
+  advance 44s
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  restart
+  expect pending Booth.captions {show:"A1", cut:"v7"}
+  expect view v1 == "Checking media"
+  advance 1s
+  expect view v1 == "Window closed"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test stale_captions_for_previous_cut {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.captions::Checked({cut:"v6", passed:true})
+  expect view v1 == "Blocked"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test negative_picture_report {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:false})
+  expect view v1 == "Blocked"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test inspection_timeout {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.captions::TimedOut
+  expect view v1 == "Blocked"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test withdraw_while_waiting {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  send Withdraw
+  restart
+  expect view v1 == "Withdrawn"
+  expect count Booth.cue == 0
+  expect no_pending
+}
+
+test too_late_to_withdraw {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  send Withdraw
+  expect view v1 == "Sending cue"
+  reply Booth.cue::Rejected
+  expect view v1 == "Blocked"
+  expect count Booth.cue == 1
+  expect no_pending
+}
+
+test wrong_screening_receipt {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  reply Booth.cue::Queued({show:"A2", cut:"v7"})
+  expect view v1 == "Call projectionist"
+  expect no_pending
+}
+
+test worker_loss_after_handoff {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  pump
+  restart
+  expect view v1 == "Verifying cue"
+  expect pending Booth.lookup {show:"A1"}
+  reply Booth.lookup::Found({show:"A1", cut:"v7"})
+  expect view v1 == "On playlist"
+  expect count Booth.cue == 1
+  expect count Booth.lookup == 1
+  expect no_pending
+}
+
+test lost_reply_then_missing {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.cue::TimedOut
+  reply Booth.lookup::Missing
+  expect view v1 == "Call projectionist"
+  expect count Booth.cue == 1
+  expect count Booth.lookup == 1
+  expect no_pending
+}
+
+test wrong_cut_after_restart {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  pump
+  restart
+  send Withdraw
+  expect pending Booth.lookup {show:"A1"}
+  reply Booth.lookup::Found({show:"A1", cut:"v6"})
+  expect view v1 == "Call projectionist"
+  expect count Booth.cue == 1
+  expect no_pending
+}
+
+test two_timeouts {
+  start {show:"A1", cut:"v7", lockAt:30000}
+  reply Booth.captions::Checked({cut:"v7", passed:true})
+  reply Booth.picture::Checked({cut:"v7", passed:true})
+  reply Booth.cue::TimedOut
+  reply Booth.lookup::TimedOut
+  expect view v1 == "Call projectionist"
+  expect count Booth.cue == 1
+  expect count Booth.lookup == 1
+  expect no_pending
+}
