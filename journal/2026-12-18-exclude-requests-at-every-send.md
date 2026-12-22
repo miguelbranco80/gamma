@@ -8,4 +8,4 @@ The [second query](../compiler/bin/model/guard-calculation-source.mjs) asks abou
 
 The constant request now passes even though the raw protocol example still throws. The proof works on a reply rule using the original request too. The next test sent the supplied count when positive and three otherwise. Changing either branch to admit zero stops the strict job. Keeping five fixed while dividing by the difference between a quote and five leaves a real question about the answer.
 
-The distinction matters to readers. [Both pieces of evidence](../04-bench/automatic/README.md#can-evaluating-a-rule-itself-fail) stay available. A typed example by itself says little about whether a customer could encounter that error.
+The distinction matters to readers. [Both pieces of evidence](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-evaluating-a-rule-itself-fail) stay available. A typed example by itself says little about whether a customer could encounter that error.

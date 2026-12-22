@@ -7,7 +7,7 @@ assigned, including the people left over at the end. The upper bound
 on the number of teams gave a true and fairly unhelpful answer. The
 same bound held even when a program left those people behind.
 
-The [rounding check](../compiler/bin/model/round-law.mjs) now tries a
+The [rounding check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/round-law.mjs) now tries a
 Boolean choice after looking for a single rule. It can recognise a
 shift in where the next team starts. Both choices need real examples
 from the generated program on SQLite. One solver query checks every
@@ -17,7 +17,7 @@ every route writing the state.
 
 In the [exhaustive count comparison](../04-bench/litter/README.md#how-many-teams),
 the field edit undercounted 30 of 120 positive inputs. The path edit
-undercounted 60. The [other test](../04-bench/automatic/round-law.test.mjs)
+undercounted 60. The [other test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/round-law.test.mjs)
 uses warehouse orders, two box sizes, signed arithmetic and changes to
 the adapter. A guarded branch that cannot supply a replay blocks the
 combined result.

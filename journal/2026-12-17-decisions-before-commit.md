@@ -10,7 +10,7 @@ for another. Checking the final state cannot tell those histories apart.
 The [new trials](../compiler/bin/model/event-transaction.mjs) record the
 inputs to the generated decision function, even when a second deferral
 leaves no visible trace. Check each committed batch against SQLite,
-including cancelled alarms. In the [gallery experiment](../04-bench/automatic/event-transaction.test.mjs)
+including cancelled alarms. In the [gallery experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/event-transaction.test.mjs)
 one replay creates a print job and timer and the next retires both.
 Removing the retired row still fails. Reversing two ignored scheduler
 inputs also fails with identical final state and work.
@@ -21,7 +21,7 @@ converse guarantee that equal strings identify equal inputs. A payment key
 rebuilt from the approver now shows that origin when we change the payment
 guard to agree with the mistake.
 
-I reran the [source and solver audit](../04-bench/automatic/event-rules-audit.mjs)
+I reran the [source and solver audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/event-rules-audit.mjs)
 on the old set and the expanded one. All 22 original branching handlers
 now have checked rules, up from 19. The four on the [radio desk](../04-bench/aircheck/README.md)
 add nine exits. Of 65 exits overall, five still have ten unresolved

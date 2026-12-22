@@ -15,7 +15,7 @@ changed threshold and a correction to the wrong channel now alter
 different lines. Keep the existing explanation when there is a
 disagreement to show or a part cannot be checked.
 
-With the original compiler reports held fixed, the new [short view](../04-bench/automatic/README.md#how-did-the-station-choose-that-song)
+With the original compiler reports held fixed, the new [short view](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#how-did-the-station-choose-that-song)
 changed 11 of 16 candidate summaries. All 16 were distinct. They
 occupied 177 lines instead of 176, with about 18 percent more
 characters. The same formatter left 191 earlier historical summaries,

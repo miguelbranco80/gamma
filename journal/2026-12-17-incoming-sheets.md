@@ -15,7 +15,7 @@ constructor that selects it, can use the extra fact. If the model
 cannot translate the predicate, it still has to consider more values.
 
 That distinction mattered on another path. The first build also passed
-the new fields to a [standalone launch check](../04-bench/automatic/launch-intervals.test.mjs).
+the new fields to a [standalone launch check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/launch-intervals.test.mjs).
 It tried to reason about the high end of a pair in isolation. A change
 to the low end can invalidate the pair even when both numbers are
 individually legal. I kept the narrower launch inventory there. Full

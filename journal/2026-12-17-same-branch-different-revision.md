@@ -8,7 +8,7 @@ tested the right dock and van. Yet the eventual write could carry a
 different revision.
 
 At first Gamma lost the entire answer about the inspection. The
-[earlier proof](../04-bench/automatic/README.md#can-the-clock-advance-while-the-inbox-drains)
+[earlier proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-clock-advance-while-the-inbox-drains)
 used an unchanged record to show that no replay could expire the offer.
 That was stronger than the clock and the branch choices needed.
 
@@ -20,7 +20,7 @@ and each actual request in SQLite. A timer renewal also needs this
 check. Our first attempt still assumed a renewal preserved the
 entire record.
 
-The [controls](../04-bench/automatic/remote-clock-updates.test.mjs)
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/remote-clock-updates.test.mjs)
 sent a final matching scan after zero, one, two, eight or 32 mismatches.
 With no mismatches it sent revision 12. With any mismatch it sent 17.
 Once revision 17 blocked acceptance, the stable choice proof failed.

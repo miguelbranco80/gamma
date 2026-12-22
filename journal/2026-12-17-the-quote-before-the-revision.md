@@ -9,7 +9,7 @@ offer on the second request. The deadline arrives before Pier
 answers again.
 
 The original starts with empty slots after the revision. In the
-[edited version](../04-bench/automatic/README.md#does-a-saved-reply-still-change-the-next-decision)
+[edited version](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-a-saved-reply-still-change-the-next-decision)
 the previous quote survives. Changing the first price from one to
 two cents now changes the booking from Pier to Hill. Both quotes
 are affordable and unexpired. The selected printer changes on the

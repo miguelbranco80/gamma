@@ -4,7 +4,7 @@
 
 The Writer keeps an order in a batch. One field is an ordinary record. Its sibling is wrapped in an option. We could follow the payment operation through the optional tail yet sometimes lost the same field in the head. The artificial depth cutoff depended on which code path visited the record.
 
-Use the same depth for both. In the bare [payment Writer](../04-bench/exp4-payments/writer.gamma), completing the last item on confirmation now implies that the answer matches the head's operation and posting. Replace the operation with the payee. The inferred relationship changes, while the other conditions survive. The [control](../04-bench/automatic/evaluation-records.test.mjs) runs the two compiled decisions against three operation values and two postings each. Nothing in the type of these strings alone would tell a reviewer which was intended.
+Use the same depth for both. In the bare [payment Writer](../04-bench/exp4-payments/writer.gamma), completing the last item on confirmation now implies that the answer matches the head's operation and posting. Replace the operation with the payee. The inferred relationship changes, while the other conditions survive. The [control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/evaluation-records.test.mjs) runs the two compiled decisions against three operation values and two postings each. Nothing in the type of these strings alone would tell a reviewer which was intended.
 
 We also follow a known named constructor into the value it actually validates. Changing a positive guard to allow zero exposes a failed refinement. Eagerly evaluated arguments matter even when their result is discarded.
 

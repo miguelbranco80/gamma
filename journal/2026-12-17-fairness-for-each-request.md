@@ -10,4 +10,4 @@ A service that keeps replying can answer the newest request over and over. TLC p
 
 Both examples can still time out forever. They can also finish without an ordinary answer to every starting body. Neither property was supplied to the application.
 
-The [experiment](../04-bench/parallel-replies/replies.test.mjs) checks individual launches. No existing control projection, declared policy or release check has been relaxed.
+The [experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/parallel-replies/replies.test.mjs) checks individual launches. No existing control projection, declared policy or release check has been relaxed.

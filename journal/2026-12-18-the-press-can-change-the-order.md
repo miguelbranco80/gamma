@@ -16,10 +16,10 @@ completed with an analysis. Neither file declares what the shop wants.
 
 The third edit allowed four extra copies. Full review failed with an
 arithmetic error at a large order. That is consistent with the [bounds
-on successful sends](../04-bench/automatic/README.md#can-the-press-increase-the-order).
+on successful sends](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-press-increase-the-order).
 We must keep the failure visible.
 
-[Review](../compiler/bin/model/request-direction-review.mjs) now checks
+[Review](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/request-direction-review.mjs) now checks
 the numeric field inventory, the source proof and any paired read
 evidence before showing the comparison. I changed the recorded offer,
 removed a row and replaced each solver file in turn. The corresponding

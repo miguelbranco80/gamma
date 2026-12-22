@@ -15,11 +15,11 @@ preserved all the comparisons. The private build now ties each allocation
 to the statement that made it, even on a shared source line. A changed
 state or event at a close also breaks the check.
 
-[Independent rules](../04-bench/parallel-replies/handle-matrix.mjs)
+[Independent rules](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/parallel-replies/handle-matrix.mjs)
 agreed on 1,536 situations and 4,248 choices across 128 variants with
 equal values. In four variants, one handle always supplied a request
 that got an answer but could close on the other handle's answer. The
-[SQLite runs](../04-bench/parallel-replies/origins.test.mjs) checked 210
+[SQLite runs](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/parallel-replies/origins.test.mjs) checked 210
 labelled paths, plus a path with 257 retries.
 
 No new syntax or theorem was needed. This covers successful decisions

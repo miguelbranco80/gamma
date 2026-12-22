@@ -4,7 +4,7 @@
 
 Here is something the program can tell us without a previous version. A customer opens a locker and gets a slip number. The same customer submits the same request and the adapter records exactly the same release. This time the first reply gets lost. The lookup returns the same proof four seconds later. The screen still says Opened, but shows the lease number.
 
-The [replay](../04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer) goes further. Change only the slip on both paths, leaving each clock unchanged. Only the direct display changes. Seeing that makes the question intelligible without reading an inferred equation. Should a lost reply change which number the customer sees?
+The [replay](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer) goes further. Change only the slip on both paths, leaving each clock unchanged. Only the direct display changes. Seeing that makes the question intelligible without reading an inferred equation. Should a lost reply change which number the customer sees?
 
 We used all [32 field programs](../04-bench/auto-holdout/field/README.md#two-routes-for-a-single-receipt). Fifteen admitted matched examples. Only `p14` showed a difference. Another lookup changed its input. The comparison refused to assume that it was still asking about the same slot. The podcast applications didn't issue this immediate read.
 

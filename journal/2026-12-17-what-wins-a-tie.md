@@ -9,7 +9,7 @@ possible to keep just one field from a previous version. It is also
 possible to compare the revision to that of an entirely different
 sheet. A summary that just says “newest wins” would hide both edits.
 
-[Keep the field equations](../compiler/bin/model/event-record-choice.mjs)
+[Keep the field equations](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/event-record-choice.mjs)
 and check whether they describe one choice of records. Require the
 same members on each side. Show overrides and crossed sources. For
 examples, try different timings on an equal revision, and check a
@@ -17,7 +17,7 @@ higher revision even when every timing value is unchanged.
 
 The seventeen known programs had 51 update handlers. Their 51 solver
 scripts ran a second time. All 168 cases received a SQLite example.
-The [controls](../04-bench/automatic/event-record-choice.test.mjs)
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/event-record-choice.test.mjs)
 also change a single saved member after execution. The examples
 then disagree with the equations and that report is withdrawn.
 

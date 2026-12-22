@@ -8,13 +8,13 @@ both the queue and lookup. The replay tried to hand off a request after
 its cutoff and never got to see a receipt. Both tables stayed open.
 
 We can choose the station, slot, break length and airtime when
-constructing a test. The [search](../compiler/bin/model/reply-table-run.mjs)
+constructing a test. The [search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-table-run.mjs)
 now asks for a matching request that's early enough at issue.
 The proof still covers the original domain. The worker must really
 hand off before a normal reply can count. An expiry still needs the
 worker's own expiry path.
 
-The [controls](../04-bench/automatic/reply-conditions.test.mjs) vary
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-conditions.test.mjs) vary
 all 32 combinations of correct and incorrect receipt fields, both
 directly and after a lookup. A one-millisecond window suffices for
 a handoff in the same tick. The timeout arrived three seconds later.

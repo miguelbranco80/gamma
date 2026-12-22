@@ -8,4 +8,4 @@ An independent reviewer swapped a posting and a permit in the `Recording` migrat
 
 There is a useful property we can ask for without a theorem from the author. Across a refactor, each saved field must receive its corresponding old value, including through a private rename. [Check all arms](../compiler/src/refine/migration.rs) against the real previous schema. Even a whole-frame copy can be wrong when two private names trade places.
 
-This result is deliberately narrow. A new representation or a computed migration might be perfectly good and requires a different argument. We still need protocol compatibility and [restart tests](../04-bench/automatic/README.md#upgrading-a-saved-instance) for the other things that survive a deploy.
+This result is deliberately narrow. A new representation or a computed migration might be perfectly good and requires a different argument. We still need protocol compatibility and [restart tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#upgrading-a-saved-instance) for the other things that survive a deploy.

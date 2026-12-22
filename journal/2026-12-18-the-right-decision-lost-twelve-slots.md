@@ -22,7 +22,7 @@ separate database exposed a more serious limit. An adapter stored OIII
 and reported Ha. Twenty of 21 runs displayed Scheduled. The remaining
 refusal was an accident of the duration bug.
 
-The [receipt test](../04-bench/automatic/night-plan/compare.test.mjs)
+The [receipt test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/night-plan/compare.test.mjs)
 caught two route differences blind. After generalizing from one field to
 conditions involving two, it also caught the missing guiding requirement.
 The edit that dropped the request code on both routes needs a different

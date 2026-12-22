@@ -5,7 +5,7 @@
 The [scheduler](../04-bench/automatic/night-plan/README.md) uses
 automatic **or** manual guiding. That led to a finite question. Take
 every possible rule on two flags and put any two of them on the
-direct and lookup routes. An [integer table](../04-bench/automatic/receipt-study/all-pairs.mjs)
+direct and lookup routes. An [integer table](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/all-pairs.mjs)
 can tell us exactly when changing one field should separate the
 answers.
 

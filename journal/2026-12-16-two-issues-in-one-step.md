@@ -2,7 +2,7 @@
 
 16 December 2026
 
-Before allowing two reads on the same operation I tried to predict what the proof of their maximum would say. With the old code all three answers could agree on one. The compiler assigned edge weight one whenever the operation appeared. The [reader](../04-bench/automatic/bounds/certificates.mjs) also tested list membership. So did the [Lean definition of a walk](../04-bench/automatic/bounds/Bounds.lean.in). For graphs the compiler previously accepted, those definitions were sufficient. Removing the overlap refusal alone would have made their shared assumption false.
+Before allowing two reads on the same operation I tried to predict what the proof of their maximum would say. With the old code all three answers could agree on one. The compiler assigned edge weight one whenever the operation appeared. The [reader](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/bounds/certificates.mjs) also tested list membership. So did the [Lean definition of a walk](../04-bench/automatic/bounds/Bounds.lean.in). For graphs the compiler previously accepted, those definitions were sufficient. Removing the overlap refusal alone would have made their shared assumption false.
 
 An edge now costs the number of issued requests. The same applies to creation. The remaining work from any snapshot is bounded by the largest edge weight times the length of a simple path when the maximum is finite. A reachable cycle of positive weight still gives arbitrarily large finite counts.
 

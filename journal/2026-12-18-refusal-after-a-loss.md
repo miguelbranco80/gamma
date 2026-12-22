@@ -4,7 +4,7 @@
 
 The [payment handler](../04-bench/exp2-payout/payout.gamma) can reject a first attempt. After losing an answer it should tell the caller that another refusal needs reconciliation. We kept checking the number of retries, whether the amounts agreed and which service saw the same key. None of those questions covers what the caller can read after the second answer.
 
-The [new proof](../compiler/bin/model/loss-answer-proof.mjs) marks the point at which the machine handled a particular write's timeout or crash. It includes the resulting step and every further decision. In the marked states, reaching `Paying` again requires at least two attempts. A later successful terminal read cannot be `Rejected`. No one supplied that property to the checker.
+The [new proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/loss-answer-proof.mjs) marks the point at which the machine handled a particular write's timeout or crash. It includes the resulting step and every further decision. In the marked states, reaching `Paying` again requires at least two attempts. A later successful terminal read cannot be `Rejected`. No one supplied that property to the checker.
 
 Three changes lose the proof. Reset the counter, move the threshold, or change only the display for reconciliation. The last edit preserves all the request data and the internal destination. An open proof still needs a real execution to establish that the answer occurs.
 

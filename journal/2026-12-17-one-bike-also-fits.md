@@ -23,7 +23,7 @@ both. SQLite offered twelve from twelve in the first and twenty-four
 for twenty-one free places in the second. The original declined and
 offered eighteen respectively.
 
-The [tests](../04-bench/automatic/quantity.test.mjs) include 357 fresh
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/quantity.test.mjs) include 357 fresh
 bike decisions and 92,664 combinations for the separate integer
 calculation at the depot. They also change a reply at the store.
 The proof covers the offer before deferred scans run. Next verify

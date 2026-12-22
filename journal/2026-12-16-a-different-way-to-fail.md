@@ -4,7 +4,7 @@
 
 A machine can enter Impossible only when a number is below five and above seven. TLC took that branch. The existing execution check failed to reproduce it. That left the reader with a failed model and an unsuccessful search.
 
-The [source check](../04-bench/automatic/README.md#can-the-running-program-violate-the-invariant) now asks which results would make the rule false. For the private invariant that excludes Impossible, fresh runs cannot reach any violating result. Change the rule to say the public answer must always be pending and the same TLC step fails. This time an ordinary Finish event produces the forbidden public answer on another path. SQLite confirms it. A third program has an impossible shortcut but a perfectly reachable ending.
+The [source check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-running-program-violate-the-invariant) now asks which results would make the rule false. For the private invariant that excludes Impossible, fresh runs cannot reach any violating result. Change the rule to say the public answer must always be pending and the same TLC step fails. This time an ordinary Finish event produces the forbidden public answer on another path. SQLite confirms it. A third program has an impossible shortcut but a perfectly reachable ending.
 
 This is why the proof and the execution have separate fields. I kept the original model failure blocking even when the proof rules out every violating result. That discrepancy still matters to someone relying on the generated TLA+ model. A disagreement between the proof and committed storage gets a separate diagnostic.
 

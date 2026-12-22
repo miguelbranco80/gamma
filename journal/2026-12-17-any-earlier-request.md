@@ -3,7 +3,7 @@
 17 December 2026
 
 To check a reply against every earlier write, we can remember one
-arbitrary write. A [separate counter](../compiler/bin/model/receipt-origin-model.mjs)
+arbitrary write. A [separate counter](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-origin-model.mjs)
 advances for each actual queue. Remember the first request and allow
 a chosen position to overwrite that memory, keeping the whole record
 together. Selecting the middle of three now exposes a change there
@@ -16,7 +16,7 @@ later visits. Condition that relation on the count being positive.
 Independently check whether the receipt decision requires a positive
 count. A new request made during that decision cannot help.
 
-The [controls](../04-bench/automatic/receipt-origin.test.mjs) include
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-origin.test.mjs) include
 a retry through the same waiting state, a constant used across writes
 and a changed middle request. The public review still flags overlapping
 writes. We tested that batch directly in the analysis and SQLite.

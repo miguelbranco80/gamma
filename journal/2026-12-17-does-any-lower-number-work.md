@@ -7,7 +7,7 @@ after the largest possible notice. The example of an order at zero
 did little to answer the obvious next question. Is there another
 place where the caller gets stuck?
 
-The [second proof](../compiler/bin/model/caller-complement.mjs)
+The [second proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/caller-complement.mjs)
 has to propose one call and establish that it works everywhere
 outside the closed wait. In the original program, take the stored
 notice plus one. For the single-order edit the only other possible
@@ -18,7 +18,7 @@ An early assumption could have made the result worthless. The
 handler's typed input cannot contain an overflowing number.
 Assuming that domain before checking the addition loses the
 counterexample at the maximum. We now check the proposed arithmetic
-first. A [negative control](../04-bench/automatic/caller-complement.test.mjs)
+first. A [negative control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/caller-complement.test.mjs)
 keeps a second barrier hidden beyond the obvious one. Removing the
 overflow check in a scratch build let that control through.
 

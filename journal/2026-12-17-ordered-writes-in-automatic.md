@@ -23,7 +23,7 @@ Repeated replies to the younger request alone fail that test.
 
 A missing retry produced a deadlock. Shortening the second deadline
 confirmed the stop in SQLite by another order. Keep the original trace
-unconfirmed in that case. [Mutation checks](../04-bench/parallel-replies/ordered-automatic.test.mjs)
+unconfirmed in that case. [Mutation checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/parallel-replies/ordered-automatic.test.mjs)
 cover wrong positions, logs and service. Contracts and more complex
 interleavings still need their own checks. The queue cannot establish
 what a recipient did.

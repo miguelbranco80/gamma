@@ -8,4 +8,4 @@ We have been trying to improve the proof that a displayed number came from the r
 
 The short report now measures the actual line. On the race it shows all four names, including the last one, `score.millis`. If the corresponding reply member has a different name, the line includes both. A long list can still end with an explicit count. The detailed output includes every mapping.
 
-A [control](../04-bench/automatic/brief.test.mjs) renames the corresponding reply member and adds a fifth request path long enough to overflow the line. That tests both sides of the space limit. It still leaves a larger reading problem. Knowing exactly what a receipt checks tells us little about how the program picked a score to send.
+A [control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/brief.test.mjs) renames the corresponding reply member and adds a fifth request path long enough to overflow the line. That tests both sides of the space limit. It still leaves a larger reading problem. Knowing exactly what a receipt checks tells us little about how the program picked a score to send.

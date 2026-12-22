@@ -13,7 +13,7 @@ the input ranges, the last eligible time, the two scores, the tie
 breaker and the effect of the alarm. This case only ran when earlier
 checks had printed nothing. Showing a record difference first knocked
 out the entire explanation. The existing
-[renamed sprint test](../04-bench/automatic/calculation-brief.test.mjs)
+[renamed sprint test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/calculation-brief.test.mjs)
 failed in CI. I reproduced it locally with the same missing line.
 
 Now the [calculation report](../compiler/bin/model/brief.mjs)

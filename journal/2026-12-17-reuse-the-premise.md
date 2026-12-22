@@ -10,7 +10,7 @@ definition expanded again on each use.
 [Shorten the premise](../compiler/bin/model/induction.mjs) when a
 stronger fact already implies a weaker one. Share it through a fresh
 Boolean constrained equal to the complete condition. Keep every question
-about the weaker facts. The [twelve-place window](../04-bench/automatic/induction.test.mjs)
+about the weaker facts. The [twelve-place window](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/induction.test.mjs)
 shows why. The strongest bound can fail in a different place on every
 round. Its weaker neighbour can still be an invariant. A second
 solver run checked the final proofs and a SQLite trace reached the

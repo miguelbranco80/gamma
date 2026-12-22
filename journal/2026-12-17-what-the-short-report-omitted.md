@@ -8,4 +8,4 @@ A visitor selects the ten seconds from 10 to 20. The request sends 20 seconds. T
 
 Run `python3 -B 04-bench/gallery/review.py` and repeat with `full`. Every one-file verdict was `analyzed`. All four readers left the six matching versions undecided. There is no human timing evidence. The readers used the editor's intent to judge facts Gamma derived from the code.
 
-The long reports had ambiguities too. “Matching Consent” referred to two histories receiving the same input. Both readers wondered whether someone had approved the stored draft. The [printer](../compiler/bin/model/exchange-text.mjs) now says which runs received the same input. The sealed reports retain the original wording.
+The long reports had ambiguities too. “Matching Consent” referred to two histories receiving the same input. Both readers wondered whether someone had approved the stored draft. The [printer](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/exchange-text.mjs) now says which runs received the same input. The sealed reports retain the original wording.

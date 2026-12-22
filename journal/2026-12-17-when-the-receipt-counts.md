@@ -5,7 +5,7 @@
 We had a concrete replay in which another van still gave the crew a
 successful hold. Would some other combination of bikes and revision
 make a difference? A single example cannot answer that. The
-[reply check](../compiler/bin/model/receipt-criteria.mjs) can use
+[reply check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-criteria.mjs) can use
 the whole partition of successful decisions. When exactly one case
 leads to the chosen result, its full guard is necessary and sufficient
 for that result in the named handler.

@@ -7,7 +7,7 @@ can display the very same order after the call. One saved a move for
 later, one ignored it, one ran a handler that chose to stay. Even an
 accepted receipt can look convincing in all three cases.
 
-[The decision view](../04-bench/automatic/README.md#what-happens-if-i-call-while-it-waits)
+[The decision view](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-happens-if-i-call-while-it-waits)
 now spells out the first two dispositions beside the handlers. The
 checker compares the compiler's inventory with the executable switch
 and requires a fresh committed history for every displayed cell. It
@@ -28,7 +28,7 @@ This answers a question at the instant of delivery. Which saved yard
 goes into an order after several more inputs still needs a separate
 argument.
 
-A [lost-input test](../04-bench/automatic/early-input-review.test.mjs)
+A [lost-input test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/early-input-review.test.mjs)
 subsequently caught a diagnostic regression. Both checks failed as
 intended but the broad inventory message hid the earlier, more
 specific explanation. The CLI now gives priority to the early delivery

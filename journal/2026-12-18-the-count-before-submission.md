@@ -2,7 +2,7 @@
 
 18 December 2026
 
-Suppose the bird desk faithfully displays exactly what Atlas stores. Could it still have dropped a correction? Yes. I replayed the [three Census versions](../04-bench/automatic/README.md#did-the-correction-reach-the-command) through a restart and an interrupted submission. The desk, receipt and independent Atlas store agreed. The counts were 2, 1 and 3 respectively, on the same history.
+Suppose the bird desk faithfully displays exactly what Atlas stores. Could it still have dropped a correction? Yes. I replayed the [three Census versions](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#did-the-correction-reach-the-command) through a restart and an interrupted submission. The desk, receipt and independent Atlas store agreed. The counts were 2, 1 and 3 respectively, on the same history.
 
 The new comparison keeps track of both the first and previous matching submissions. For each successful queue it checks the current reading, which earlier one matters, and what must differ about their identifiers. No rule is supplied. An implementation that fixes the original reading and one that accepts corrections now give different descriptions. Reversing the arithmetic in a proof allowed a counterexample.
 

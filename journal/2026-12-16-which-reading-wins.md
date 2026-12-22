@@ -8,4 +8,4 @@ What more could we show without telling the compiler anything about winning? Spl
 
 The reverse edit now says that when A is smaller, Second wins with A minus B. The margin is negative. In another edit every winning tag is correct. A margin of one looks fine for 1 and 2 but the same subtraction fails for 1 and 60,001. Both executions give zero. Even the claim about the field needs its own check.
 
-The [new controls](../04-bench/automatic/reply-outcomes.test.mjs) include stock counts and a changed outbox row. A human still decides what winning means. Reading three short rules seems a better starting point than asking them to invent an invariant before they see how this code behaves.
+The [new controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-outcomes.test.mjs) include stock counts and a changed outbox row. A human still decides what winning means. Reading three short rules seems a better starting point than asking them to invent an invariant before they see how this code behaves.

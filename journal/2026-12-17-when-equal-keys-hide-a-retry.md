@@ -7,7 +7,7 @@ looking up the request to looking up the photo on the second attempt
 without anything visible changing. Merely rerunning that example
 will keep confirming that the requests agree.
 
-[Single-file review](../04-bench/automatic/README.md#which-field-changes-on-retry)
+[Single-file review](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-field-changes-on-retry)
 now tries to show both outcomes. It changes one start field and runs
 both histories against SQLite. The same saved data at both calls
 within each run rules out an intervening edit of the saved recipe.

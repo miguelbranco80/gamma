@@ -2,7 +2,7 @@
 
 17 December 2026
 
-A host can keep handling replies while one particular request waits forever. In [a SQLite test](../04-bench/parallel-replies/batch-attempts.test.mjs) I left the first low-level call open and drove later work with overlapping pump calls. Sixty-four newer attempts timed out. After 192 simulated seconds, attempt 1 was still live. The lease was only half a second. A live call reserves its claim.
+A host can keep handling replies while one particular request waits forever. In [a SQLite test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/parallel-replies/batch-attempts.test.mjs) I left the first low-level call open and drove later work with overlapping pump calls. Sixty-four newer attempts timed out. After 192 simulated seconds, attempt 1 was still live. The lease was only half a second. A live call reserves its claim.
 
 I also ran the generated managed client with an adapter that never supplied a timeout. Its own three-second timer retired the oldest attempt, including in a version with 64 faster sibling timeouts first. A late answer had no effect. The machine remained in First.
 

@@ -7,7 +7,7 @@ hands a local Writer a payment and a posting. We want to know whether
 that handoff can fail on a perfectly admissible reply. One successful
 example cannot answer for every posting.
 
-The [outgoing check](../04-bench/automatic/README.md#can-a-reply-pass-and-still-produce-a-rejected-command)
+The [outgoing check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-reply-pass-and-still-produce-a-rejected-command)
 now includes the subject of a local call. The compiler exports its
 payload separately. Treating it as a remote write would invent a
 timeout and an outbox row. A fresh SQLite run goes further and checks
@@ -17,7 +17,7 @@ has the general admission proof at the calling site.
 The publisher asks a related question. Its indexer must compare the
 observed revision with the base of the edit it is currently processing.
 After an earlier edit finishes, that can be the second edit in the
-batch. The [independent tests](../04-bench/automatic/followup-peer.test.mjs)
+batch. The [independent tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/followup-peer.test.mjs)
 use different blobs and revisions, advance the queue and retry. A
 weaker incoming rule or a narrower local subject can let a real
 transaction fail.

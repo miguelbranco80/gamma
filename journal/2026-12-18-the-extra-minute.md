@@ -21,7 +21,7 @@ still includes the other observations. The shorter one keeps the
 proved requirement with its example, checks files saved with the
 report, and leaves out an unrelated mismatch on that same exit.
 
-The [tests](../04-bench/automatic/night-plan/review.test.mjs) start
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/night-plan/review.test.mjs) start
 from an isolated source. They check the first four lines, remove
 a solver script and change the recorded comparison. A proof of the
 entry condition says nothing about which duration the observatory

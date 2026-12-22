@@ -2,7 +2,7 @@
 
 18 December 2026
 
-While checking the new print-counter experiment I ran the [caller audit](../04-bench/automatic/event-rules-audit.mjs) over the tracked programs. It stopped at [Publish](../04-bench/exp13-radio/original.gamma). Z3 agreed with the compiler's file. The independent count of questions was two short.
+While checking the new print-counter experiment I ran the [caller audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/event-rules-audit.mjs) over the tracked programs. It stopped at [Publish](../04-bench/exp13-radio/original.gamma). Z3 agreed with the compiler's file. The independent count of questions was two short.
 
 The handler can stay open or finish a publication. On completion the same exit can produce three different labels. The audit understood choices in an arithmetic calculation, but still counted just one question when a result equation selected a label. The compiler had asked about each of the three, then checked the other branch and looked for any incorrect or missing assignment.
 

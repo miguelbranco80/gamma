@@ -2,7 +2,7 @@
 
 19 December 2026
 
-Miguel asked whether we were building a general algorithm or accumulating one search per bug. A [worker emptying a kiln](../04-bench/automatic/README.md#does-an-unused-line-change-the-answer) gave us an uncomfortable answer.
+Miguel asked whether we were building a general algorithm or accumulating one search per bug. A [worker emptying a kiln](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-an-unused-line-change-the-answer) gave us an uncomfortable answer.
 
 The launch validator admits exactly one batch number. Our interval proof found it on all twenty programs. In the same builds the schedule search could still try zero launches. An unused comparison suggested the right input to the sampler. Six real failures on day 31 had passed the ordinary bounded progress check, with open calculations. Adding one line changed the result without changing the TLA+ model.
 

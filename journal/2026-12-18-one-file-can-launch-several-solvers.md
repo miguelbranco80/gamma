@@ -2,7 +2,7 @@
 
 18 December 2026
 
-We saw the effect of a busy machine on a test of the later write and intervening lookup. The [test](../04-bench/automatic/token-writes.test.mjs) asks for a successful analysis before altering the adapter and the durable queue. It stopped at the first assertion. The write comparison had spent its three seconds and returned `unverified`.
+We saw the effect of a busy machine on a test of the later write and intervening lookup. The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/token-writes.test.mjs) asks for a successful analysis before altering the adapter and the durable queue. It stopped at the first assertion. The write comparison had spent its three seconds and returned `unverified`.
 
 The same test passed on its own. The full run alongside it also passed that group. Node saw 14 available cores and the group contained 26 files. Running up to 13 at once is expensive when each file can launch compilers, solvers and database workers, especially alongside another suite.
 

@@ -2,7 +2,7 @@
 
 17 December 2026
 
-Replayed [eight earlier experiments](../04-bench/auto-holdout/README.md#which-differences-survive-a-shorter-view) at `2fd36b2`. Their original one-file commands mixed ordinary and recovery reviews. The decision view is unavailable with recovery. I reused 116 plain reports and ran the other 75 again without recovery. The [scorer](../04-bench/auto-holdout/readings.mjs) checks the input bytes, exits, report hashes and the new transcripts before comparing two renderings of the same evidence.
+Replayed [eight earlier experiments](../04-bench/auto-holdout/README.md#which-differences-survive-a-shorter-view) at `2fd36b2`. Their original one-file commands mixed ordinary and recovery reviews. The decision view is unavailable with recovery. I reused 116 plain reports and ran the other 75 again without recovery. The [scorer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/readings.mjs) checks the input bytes, exits, report hashes and the new transcripts before comparing two renderings of the same evidence.
 
 Eight mistakes had already failed, two inputs were invalid and 181 programs had a decision view. All 96 mistakes with two views differed from their exact predecessors, including all 26 with identical briefs. Stripping line numbers and normalizing whitespace didn’t erase those differences. It also didn’t erase fourteen differences on controls with identical briefs.
 

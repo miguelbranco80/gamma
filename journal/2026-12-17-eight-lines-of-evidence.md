@@ -15,7 +15,7 @@ exact choice of rounding rules and the source of the same quantity at
 the same issue sites. An inequality with a margin remains separate.
 The numerical checks themselves stay in place.
 
-The [combined control](../04-bench/automatic/reply-table.test.mjs)
+The [combined control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-table.test.mjs)
 changes both the site and a count threshold. A reader still sees the
 initial field mapping, all outcomes of the count and text operations,
 and the upper bound of one text per fresh run. A very long exceptional

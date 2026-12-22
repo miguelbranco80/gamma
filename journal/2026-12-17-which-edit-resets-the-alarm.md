@@ -8,14 +8,14 @@ the destination. The interesting question for an editor is where
 the cursor ends up. Even the right answer at commit can conceal
 a broken jog if the last gesture was an absolute seek.
 
-The [calculation](../compiler/bin/model/remote-fold-proof.mjs) starts
+The [calculation](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/remote-fold-proof.mjs) starts
 at the reply, updates from the previous position and follows one
 arbitrary place in the queue. For this program it proves that the
 cursor remains between zero and the length after each step. A stay
 keeps the alarm. Reentry replaces it. Both can give the same
 deadline because all steps use the reply clock.
 
-An independent [SQLite run](../04-bench/automatic/remote-fold.test.mjs)
+An independent [SQLite run](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/remote-fold.test.mjs)
 gave one active timer and 113 cancelled ones. A palette editor
 exercised a stay that reads the other channel before replacing it.
 Disturbing a calculation or dropping a visit let the solver find a

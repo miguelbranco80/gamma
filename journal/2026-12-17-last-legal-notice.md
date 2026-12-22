@@ -2,7 +2,7 @@
 
 17 December 2026
 
-The [caller search](../04-bench/automatic/README.md#what-happens-after-the-largest-notice)
+The [caller search](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-happens-after-the-largest-notice)
 left one application out of its positive results. The recall shop can
 wait indefinitely for a newer notice. A caller could submit the largest
 legal number today. The next day, no larger number exists.
@@ -19,7 +19,7 @@ compiler, SQLite and closure checks still have to agree. When the host
 changes the initial value saved by SQLite, the disagreement now fails
 inspection. An unsuccessful search alone leaves the question open.
 
-[The tests](../04-bench/automatic/caller-boundaries.test.mjs)
+[The tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/caller-boundaries.test.mjs)
 found a much smaller upper limit and a negative lower limit in another
 application. A reset and an unreachable limit kept both claims open.
 Nineteen recall versions close at the largest number. One closes at

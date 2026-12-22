@@ -8,7 +8,7 @@ has no durable answer yet and the first worker may still send its
 answer late. An ordinary crash just before or just after the caller
 transaction misses part of this situation.
 
-Use the [uninterrupted reply examples](../04-bench/automatic/README.md#can-two-waiting-callers-survive-a-crash)
+Use the [uninterrupted reply examples](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-two-waiting-callers-survive-a-crash)
 to choose two different inputs. Kill the worker before committing the read.
 From copies of the very same cold database, try the original answer
 and a different permitted answer. In both cases present the old

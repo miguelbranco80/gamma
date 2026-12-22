@@ -9,7 +9,7 @@ work at exactly that instant. Its worker immediately expires the
 command. A third program can refuse a new request while an older
 one reaches the adapter.
 
-The [comparison](../compiler/bin/model/clock-contrast.mjs) starts
+The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/clock-contrast.mjs) starts
 from an active alarm and a stored instant. It varies the time of
 the same input and runs each proposal on a fresh SQLite store.
 We check the timer generation and the adapter handoff. Just

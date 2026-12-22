@@ -7,7 +7,7 @@ Both the correct program and the faulty one call the service on
 the first scan alone. Now change just the van. One program still
 reserves the bikes.
 
-The [new check](../04-bench/automatic/README.md#which-identifiers-have-to-match)
+The [new check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-identifiers-have-to-match)
 proves which combinations queue the order. It also requires a real
 execution for each combination starting from one history. On the
 [depot](../04-bench/auto-holdout/supply/app.gamma), the comparison mixes

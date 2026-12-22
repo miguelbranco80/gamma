@@ -8,7 +8,7 @@ twelve frames. On a 12,000 frame recording they see 11,988. Reverse
 the two gestures and they see 12,000. The answer comes from the last
 committed position.
 
-We already had the [calculation for any finite queue](../04-bench/automatic/README.md#which-edit-resets-the-alarm)
+We already had the [calculation for any finite queue](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-edit-resets-the-alarm)
 and a separate check of the view from every saved state. Our field
 inventory still left all 16 opening replies open. The missing step was
 to apply the checked read to the state established by the queue proof.

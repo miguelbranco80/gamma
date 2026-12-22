@@ -2,7 +2,7 @@
 
 17 December 2026
 
-The [deadline comparison](2026-12-17-which-reading-starts-the-clock.md) could follow a queue entry straight into expiry. The [caller and alarm table](../04-bench/automatic/README.md#what-exactly-triggers-the-camera) still discarded this same example. It required a single commitment at the end of a worker pass. One change to the camera therefore had a proved alarm case without an example.
+The [deadline comparison](2026-12-17-which-reading-starts-the-clock.md) could follow a queue entry straight into expiry. The [caller and alarm table](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-exactly-triggers-the-camera) still discarded this same example. It required a single commitment at the end of a worker pass. One change to the camera therefore had a proved alarm case without an example.
 
 The observer now reads the committed state, views, pending command, inbox and timers immediately before SQLite claims the work. The ordinary worker keeps running. We check its actual timer retirement, the newly claimed request, zero adapter calls for that request and the next commit. The alarm example retains both the original observation and `afterPump`. The example can show “queued” first and “missed” when the pump returns. No synthetic delivery or scheduler choice is added.
 

@@ -21,9 +21,9 @@ The remaining rewrite uses the [alias fix](2026-12-17-a-range-and-a-note.md).
 A second run through the generated machines checked the twelve differences
 across 58 shared steps. Every earlier public observation agreed.
 
-The [bin controls](../04-bench/automatic/source-pair.test.mjs) need three
+The [bin controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/source-pair.test.mjs) need three
 specific loads and lose the example when one writer disappears. The
-existing [parcel matrix](../04-bench/automatic/source-matrix.mjs) still
+existing [parcel matrix](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/source-matrix.mjs) still
 finds all 108 changed pairs out of 120. This is a tuned comparison.
 It does not establish the owner's intended timing policy or tell us
 how well readers do without a previous program.

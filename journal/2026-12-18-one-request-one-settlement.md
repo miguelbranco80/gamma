@@ -8,4 +8,4 @@ Count pending and dispatched requests together. A reply spends one, including a 
 
 The interesting case involved four requests. A bound on remaining replies alone was insufficient because confirmations could arrive before the loss. Combining the number saved with the number still available gives the bound of three. Four confirmations become impossible. Three are still attainable. Issuing a replacement can make four possible again.
 
-The [controls](../04-bench/automatic/lantern.test.mjs) exercised forty fresh SQLite histories over ten variants, including re-entry and stale completions. All 23 lamp and answer tests passed. The earlier 191-program audit returned exactly the same results. These examples exercise a gap that the historical collection did not measure.
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/lantern.test.mjs) exercised forty fresh SQLite histories over ten variants, including re-entry and stale completions. All 23 lamp and answer tests passed. The earlier 191-program audit returned exactly the same results. These examples exercise a gap that the historical collection did not measure.

@@ -2,7 +2,7 @@
 
 18 December 2026
 
-Looking into a [missing line in a review](../04-bench/automatic/reply-local-reads.test.mjs) exposed a second issue. Payout checks 43 decision calculations. It also has five executable predicates. We were asking the compiler about remote operations, which left out the two rules on the call to the ledger. Strict verification correctly refused incomplete evidence but could never finish this example.
+Looking into a [missing line in a review](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-local-reads.test.mjs) exposed a second issue. Payout checks 43 decision calculations. It also has five executable predicates. We were asking the compiler about remote operations, which left out the two rules on the call to the ledger. Strict verification correctly refused incomplete evidence but could never finish this example.
 
 The [calculation query](../compiler/src/compat/guards.rs) now lists a task's local checks separately. The expected names, order and exchange must match the generated program. A reply can rely on the request having passed. A local subject has no timeout, outbox or delivery attempt. The release comparison and request inventories keep their original scope.
 

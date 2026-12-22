@@ -6,7 +6,7 @@ The bike crew asks whether the permit is for this order. A test
 with either a perfect permit or an unrelated one cannot distinguish
 a check on the job alone from a check on the entire order.
 
-The [mixed comparison](../04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision)
+The [mixed comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision)
 changes one response field at a time. In the [job-only edit](../04-bench/exp12-transfer/README.md#can-a-different-van-get-a-permit),
 changing the van kept “Held”. A different job led to “Call dispatch”.
 Both the direct service reply and the history lookup had this

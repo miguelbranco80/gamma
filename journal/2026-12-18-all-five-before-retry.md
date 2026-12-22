@@ -2,7 +2,7 @@
 
 18 December 2026
 
-The [two receivers](../04-bench/automatic/event-witnesses.test.mjs) turned up a regression in CI. The test read the number of paths consumed by the second example search. The report had no such field. In the same run, all five exits had separate histories in SQLite.
+The [two receivers](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/event-witnesses.test.mjs) turned up a regression in CI. The test read the number of paths consumed by the second example search. The report had no such field. In the same run, all five exits had separate histories in SQLite.
 
 Trying [one writer for each independent field](../compiler/bin/model/source-writers.mjs) let the ordinary search supply both readings. This run explored twenty paths, took five assignments and committed five histories. We now record both sets of counts. A first-pass example also tries to distinguish the two readings when the decision permits it. Equality must remain possible when only a tie reaches a particular exit.
 

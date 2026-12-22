@@ -18,10 +18,10 @@ to match the original submission, both versions scheduled the slot.
 There was a timing trap. One comparison delivered a timeout immediately.
 On replay we waited for the configured five seconds. The original
 difference still held. The report now labels that adjustment.
-A [guard on the duration](../04-bench/automatic/night-plan/paired-answer.test.mjs)
+A [guard on the duration](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/night-plan/paired-answer.test.mjs)
 can block the second receipt altogether.
 
-In [Reserve](../04-bench/automatic/paired-reversal.test.mjs) both versions
+In [Reserve](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/paired-reversal.test.mjs) both versions
 reached the same terminal. Changing the returned owner to match the
 submitted key exchanged the full answers. We checked that independently
 against free and occupied rooms. A change to just the label with

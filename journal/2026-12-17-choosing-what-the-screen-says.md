@@ -7,7 +7,7 @@ a much smaller problem than deciding what the shop wanted. The
 verifier could select one of two integers. It refused the same
 expression over strings even when both were constants.
 
-For a [public read](../04-bench/automatic/README.md#is-the-ticket-actually-displayed)
+For a [public read](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#is-the-ticket-actually-displayed)
 we already treat equal strings as the same abstract value. Selecting
 an existing value cannot make it longer. Keep the string type and
 permit equality. We still need a separate length argument to

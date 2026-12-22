@@ -2,7 +2,7 @@
 
 17 December 2026
 
-A terminal note in a state called `Returned` changes from blue to red. The customer always sees **done**. The [earlier check](../04-bench/automatic/public-result.test.mjs) stopped reporting an invented task result. Equal answers in a sample still left the useful question open.
+A terminal note in a state called `Returned` changes from blue to red. The customer always sees **done**. The [earlier check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/public-result.test.mjs) stopped reporting an invented task result. Equal answers in a sample still left the useful question open.
 
 [Compare two copies](../compiler/src/refine/normalize/projected/display.rs) under a relation between their live states. At a terminal there are no more handlers. A field can be forgotten in those copies only if every declared view ignores it and its evaluation and validation cannot fail. A helper receiving the record can inspect any field. A hidden calculation can overflow. Even a hidden value can invalidate the whole commit. All three cases require care.
 

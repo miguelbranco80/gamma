@@ -2,7 +2,7 @@
 
 18 December 2026
 
-A notification named two fields out of declaration order. For the experiment I let the TypeScript printer keep each label and take the expression from the other argument. Both expressions were correct, including the type checks. The [Notice case](../04-bench/automatic/README.md#who-gets-the-notification) passed review at `4b73379c`. Both assignments in the model concerned the stored IDs. After reopening the store, the callback received the payer's ID as the recipient.
+A notification named two fields out of declaration order. For the experiment I let the TypeScript printer keep each label and take the expression from the other argument. Both expressions were correct, including the type checks. The [Notice case](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#who-gets-the-notification) passed review at `4b73379c`. Both assignments in the model concerned the stored IDs. After reopening the store, the callback received the payer's ID as the recipient.
 
 An ordinary bank request was less interesting. The same kind of change in a sampled outbox command was already visible. A different injected error put the timeout in the expiry field. Five pending requests expired on restart instead of being dispatched. That fault also failed sampling.
 

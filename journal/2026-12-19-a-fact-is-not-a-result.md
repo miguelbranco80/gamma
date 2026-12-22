@@ -15,6 +15,6 @@ The small test stored `lots − 4008` or 1, could replace the value on `Next(a)`
 
 The 29 configurations include repeated applications. Both runs had 611 proved sites, 19 clock conditions, 9 string conditions, 3 open and 3 excluded. Counting facts would have overstated the benefit.
 
-Two of 142 regression tests failed. The [evaluation](../04-bench/automatic/evaluations.test.mjs) and [induction](../04-bench/automatic/induction.test.mjs) cases deliberately admit no input. The final certificate expected a satisfiable abstract start. A more precise input domain can expose emptiness, which deserves an explicit result of its own.
+Two of 142 regression tests failed. The [evaluation](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/evaluations.test.mjs) and [induction](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/induction.test.mjs) cases deliberately admit no input. The final certificate expected a satisfiable abstract start. A more precise input domain can expose emptiness, which deserves an explicit result of its own.
 
 I would keep the question and the denominators. A useful improvement changes an independently checked conclusion, preserves existing results and explains empty domains. The scratch change did not clear that bar.

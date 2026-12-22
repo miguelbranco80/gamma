@@ -2,7 +2,7 @@
 
 16 December 2026
 
-Both releases agreed on new orders. Their declarations were compatible. The existing comparison visited every state. The [new migration](../04-bench/automatic/README.md#can-we-upgrade-between-two-replies) still changed a rejected order to a payment.
+Both releases agreed on new orders. Their declarations were compatible. The existing comparison visited every state. The [new migration](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-we-upgrade-between-two-replies) still changed a rejected order to a payment.
 
 The missing moment was after the bank replied `Blocked` to the second request and before the first one finished. The migration read “someone replied” as “the check passed”. We stopped with one settled attempt and another still dispatched, then reopened two copies of the same SQLite file. The next `Good` reply left the old service stopped and the new one paying. An independent run confirmed the payment request and final answer.
 

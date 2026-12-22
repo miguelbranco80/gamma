@@ -11,7 +11,7 @@ paper can give Poster or Declined.
 The earlier search compared concurrent replies and racing alarms.
 Repeating a caller kept its data unchanged. This experiment keeps
 the two submissions distinct and reverses them, carrying each ID
-with its payload. [Two fresh SQLite stores](../04-bench/automatic/README.md#what-if-two-people-submit-at-once)
+with its payload. [Two fresh SQLite stores](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-if-two-people-submit-at-once)
 have to reproduce the difference. We inspect the first handoff to
 the test adapter or a public ending. A private tag change behind
 an identical public answer is insufficient.

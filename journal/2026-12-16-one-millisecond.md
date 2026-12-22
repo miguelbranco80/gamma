@@ -2,7 +2,7 @@
 
 16 December 2026
 
-The scheduler accepted an optional duration and computed an absolute cutoff. The [expression proof](../04-bench/automatic/README.md#can-this-expression-fail) left that addition open. Every generated search started at time zero. Adding a valid duration to zero always fit. Asking for a longer search could never help.
+The scheduler accepted an optional duration and computed an absolute cutoff. The [expression proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-this-expression-fail) left that addition open. Every generated search started at time zero. Adding a valid duration to zero always fit. Asking for a longer search could never help.
 
 We let the [solver](../compiler/bin/model/source-prefix.mjs) choose a starting instant, keeping the same bound on elapsed time. It proposed one millisecond and the largest legal duration. The generated decision and a fresh SQLite runner both failed on initialization. A second example requires a particular large timestamp followed by a timer three seconds later.
 

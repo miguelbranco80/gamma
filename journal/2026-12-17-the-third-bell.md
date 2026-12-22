@@ -14,7 +14,7 @@ only name and deadline would have let a different error through.
 Reenter a waiting state twice at the same instant and all three
 generations can have identical names and deadlines.
 
-The [new comparison](../compiler/bin/model/timer-history.mjs)
+The [new comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/timer-history.mjs)
 reconstructs those generations from decisions. It checks every
 stored row at each commit and compares the expected input with what
 the generated function saw. This includes entries where the state
@@ -22,7 +22,7 @@ tag stays unchanged. Ordinary replies share the same check of
 durable timer rows.
 
 Both reviews of the original correction now used row two on both
-receipt paths. A [separate print job](../04-bench/automatic/receipt-contrast.test.mjs)
+receipt paths. A [separate print job](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-contrast.test.mjs)
 reached row three, rejected row two and caught a mutated cancelled
 row. Changing entry to stay preserved row one. The program that
 extends the poll still extends it. There is no runtime change.

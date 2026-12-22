@@ -7,7 +7,7 @@ uses a different yard depending on which event arrived first.
 Knowing that just one order survives leaves the important question
 unanswered. Does the crew go to the right yard?
 
-We tried one more [induction](../compiler/bin/model/remote-prefix-proof.mjs).
+We tried one more [induction](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/remote-prefix-proof.mjs).
 At any point before the first qualifying notice, describe the
 saved record using the reply and the last move so far. A move
 replaces the yard. A skipped notice leaves it unchanged. At a
@@ -23,7 +23,7 @@ For 38 replies we also ran a four-input history with distinct moves
 on both sides of the qualifying notice. Changing the database
 to send the first yard failed review.
 
-A [second application](../04-bench/automatic/remote-prefix.test.mjs)
+A [second application](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/remote-prefix.test.mjs)
 records the first level below a threshold. It retains a later route
 change but ignores a later reading. A 131-input SQLite transaction
 matched that prediction. A different edit made a skipped notice

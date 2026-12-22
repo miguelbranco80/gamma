@@ -8,7 +8,7 @@ saved after a lookup timeout. The test for accepting a permit still
 compares five fields. Both paths use the same function. The program
 can nevertheless send revision 0 and accept 17.
 
-The [receipt proof](../04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match)
+The [receipt proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match)
 starts with a terminal result identified from the decision table.
 It checks all the incoming decisions, counts the writes and remembers
 the argument at the queue site. A separate edit allows the inspection
