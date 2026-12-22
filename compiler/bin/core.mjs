@@ -1,15 +1,22 @@
 #!/usr/bin/env node
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { requireThat } from "./model/load.mjs";
 import { complete } from "./core/analysis.mjs";
 import { recheck } from "./core/archive.mjs";
 import { review } from "./core/review.mjs";
 
-function parse(args) {
+export function parse(args,ci=false) {
   const opts = {required:[],fixed:[]};
   const seen = new Set();
   for (let i=0;i<args.length;i++) {
     const arg = args[i];
+    if (ci && arg === "--test") {
+      const file = args[++i];
+      requireThat(!opts.test && file && !file.startsWith("--"),"Expected one --test FILE");
+      opts.test = file;
+      continue;
+    }
     requireThat(["--core","--json","--lean","--temporal","--joint","--monotone-time","--fifo","--peer","--upgrade-from","--policy","--require","--fixed-window","--out","--recheck"].includes(arg),
       "Unknown --core option "+arg);
     if (!["--require","--fixed-window"].includes(arg)) requireThat(!seen.has(arg),"Repeated "+arg);
@@ -29,9 +36,10 @@ function parse(args) {
     else if (arg === "--upgrade-from") opts.upgradeFrom = value;
     else opts[arg.slice(2)] = value;
   }
-  requireThat(seen.has("--core"),"Expected gamma verify FILE --core");
+  if (ci && (opts.joint || opts.monotone || opts.fifo)) opts.temporal = true;
+  requireThat(ci || seen.has("--core"),"Expected gamma verify FILE --core");
   requireThat(!opts.joint || opts.peer && opts.temporal,"--joint needs --peer and --temporal");
-  requireThat(!opts.lean || opts.peer || opts.temporal,"--lean needs --peer or --temporal");
+  requireThat(ci || !opts.lean || opts.peer || opts.temporal,"--lean needs --peer or --temporal");
   requireThat(!opts.monotone || opts.temporal,"--monotone-time needs --temporal");
   requireThat(!opts.fifo || opts.temporal,"--fifo needs --temporal");
   requireThat(!opts.recheck || !opts.out,"Choose one of --out and --recheck");
@@ -327,15 +335,19 @@ function summary(report,out) {
   return lines.join("\n");
 }
 
-const [compiler,file,...args] = process.argv.slice(2);
-const json = args.includes("--json");
-try {
-  const opts = parse(args);
-  const report = await (opts.recheck ? recheck : review)(compiler,file,opts);
-  console.log(json ? JSON.stringify(report) : summary(report,opts.out));
-  if (report.status === "unverified") process.exitCode = 1;
-} catch (error) {
-  if (json) console.log(JSON.stringify({status:"unverified",error:error.message}));
-  else console.error("gamma verify --core · "+error.message);
-  process.exitCode = 2;
+async function main() {
+  const [compiler,file,...args] = process.argv.slice(2);
+  const json = args.includes("--json");
+  try {
+    const opts = parse(args);
+    const report = await (opts.recheck ? recheck : review)(compiler,file,opts);
+    console.log(json ? JSON.stringify(report) : summary(report,opts.out));
+    if (report.status === "unverified") process.exitCode = 1;
+  } catch (error) {
+    if (json) console.log(JSON.stringify({status:"unverified",error:error.message}));
+    else console.error("gamma verify --core · "+error.message);
+    process.exitCode = 2;
+  }
 }
+
+if (fileURLToPath(import.meta.url) === process.argv[1]) await main();

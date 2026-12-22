@@ -97,6 +97,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Fairness of replies under retry in the core.** The full [Payout](04-bench/exp2-payout/payout.gamma) contract explicitly asks for both cancellation replies to be fair. The detailed handoff model ignores those declarations and finds infinite timeout cycles. Keep the unconditional result and check the explicitly conditional result as well. A weak fairness condition on just the final handoff would be disabled between attempts.
+
 - [x] **Duplicate reply proof in the source audit (`4dc58712`).** The [frozen run](04-bench/exp18-prototype/results.md#verification-run) stopped on a second attempt to save the same proof. The [driver repair](journal/2026-12-21-one-copy-of-a-reply-proof.md) preserves exclusive creation and checked all 1,129 separate mutations. The original score stands.
 - [ ] **Human review remains unmeasured.** The [three agent builds](04-bench/exp18-prototype/independent/README.md) supply zero human readings. The [matched trial](04-bench/exp18-prototype/readers/README.md) requires six people, correct explanations and time spent maintaining the checks for both tools.
 

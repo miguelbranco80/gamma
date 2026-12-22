@@ -71,6 +71,17 @@ A machine or task can include one [specification](../QUICKSTART.md#a-required-sp
 
 `gamma test FILE.test.gamma [--json]` compiles the referenced program and drives the actual runner. See the [scenario language](../QUICKSTART.md#a-test-runs-particular-inputs). Status 0 means all listed orders passed, 1 gives a failing example and its source line order, and 2 means the input could not be run. Every order has a separate temporary SQLite file. The adapter supplies test answers. External effects and emitted notifications are outside these assertions. To stop an owner the runner abandons adapter calls and reopens the database. Separate runtime tests exercise process death.
 
+## Running CI
+
+`gamma ci FILE.gamma [--test FILE.test.gamma] [--require NAME] [--out DIR | --recheck DIR] [--json]` uses the [verification core](#the-verification-core). It requires the following evidence.
+
+- Inline and required companion `checks`, invariants, executable witnesses and finite temporal claims. Liveness turns on TLC. External `--policy` declarations enter the same list. A pure loop module has proof obligations and no scenarios.
+- Outgoing enforcement and, for a local call, the linked worker's implication for guarded replies. An external answer guard remains a runtime boundary. A machine without any required claims fails. Keep critical names pinned independently with repeated `--require` options so deleting a declaration cannot silently drop its obligation.
+- One test file for the same build and optional `--peer`. The default is a sibling with the suffix `.test.gamma`. The scenario file for a pair names the caller first. Both generated digests must match.
+- `--upgrade-from OLD.gamma` requires schema, frames, decisions, admission and restart samples. `--joint` requires linked flush. Use other [core options](#the-verification-core) to pin tighter bounds, additional temporal results or Lean checks.
+
+A green run means the listed requirements held in their stated scopes. Other open or conditional questions remain visible. Use `--require calculations` for all evaluation sites. A machine with `checks` already requires those sites when present. `--out` writes a new evidence directory. Repeat the same command with `--recheck` instead to regenerate the proofs and run the scenarios again. The CLI compares the manifest, test contents and build evidence. The checkout supplies the commands and requirements.
+
 ## Checking the translation
 
 The [decision tree](src/decision.rs) resolves command arguments,

@@ -85,3 +85,49 @@ test("companion, embedded contract and independent public policy have distinct o
   assert.equal(ds.find(d=>d.name==="awake").spec,true);
   assert.equal(ds.find(d=>d.name==="sensor").spec,undefined);
 });
+
+const scenario = 'use "level.gamma"\ntest low { start {} send Sample {percent:10} expect view v1 == true }\n';
+
+test("CI requires all owner claims and ties the archive to tests and sources",t=>{
+  const {write,run}=fixture(t);
+  const ci=(...a)=>run("ci","level.gamma","--json",...a);
+  write("level.test.gamma",scenario);
+  const first=ci("--out","proof");
+  const r=JSON.parse(first.stdout);
+  assert.equal(first.status,0,JSON.stringify(r.failures));
+  assert.equal(r.tests.orders,1);
+  assert.deepEqual(r.verification.required.sort(),["Inv_awake","check/hold","check/refill","check/starts_off","check/stop"]);
+  assert.equal(ci("--recheck","proof").status,0);
+  write("level.test.gamma",scenario.replace("10","11"));
+  const changed=ci("--recheck","proof");
+  assert.notEqual(changed.status,0);
+  assert.match(changed.stdout,/manifest differs/);
+  write("level.test.gamma",scenario);
+  write("level.spec.gamma",external.replace("always (in Monitoring)","always (!in Monitoring)"));
+  const bad=ci();
+  assert.notEqual(bad.status,0);
+  const result=JSON.parse(bad.stdout);
+  assert.equal(result.tests.status,"passed");
+  assert.ok(result.failures.some(f=>f.id==="Inv_awake"));
+});
+
+test("CI refuses an unclaimed program, absent proof, missing or mismatched tests, and stale results",t=>{
+  const {write,run}=fixture(t);
+  function reject(...a) {
+    const runCI=run("ci","level.gamma","--json",...a);
+    assert.notEqual(runCI.status,0);
+    const r=JSON.parse(runCI.stdout);
+    assert.equal(r.status,"unverified");
+    return r.failures;
+  }
+  assert.match(reject()[0].reason,/level.test.gamma/);
+  write("other.gamma",body+include);
+  write("level.test.gamma",scenario.replace("level.gamma","other.gamma"));
+  assert.match(reject()[0].reason,/exactly the selected/);
+  write("level.test.gamma",scenario.replace("== true","== false"));
+  assert.equal(reject()[0].id,"test/low");
+  write("level.test.gamma",scenario);
+  assert.equal(reject("--require","Inv_vanished")[0].id,"Inv_vanished");
+  write("level.gamma",body);
+  assert.match(reject()[0].reason,/No required/);
+});

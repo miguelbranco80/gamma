@@ -4,6 +4,8 @@ use std::process;
 const COMMANDS: &[(&str, &str, &str)] = &[
     ("new", "[--machine] <new-directory>",
      "Create a task that recovers a lost reply or use --machine for caller events and explicit states.\nChoose a fresh directory. Inside it run npm start and npm test.\nRequires Node 24 with npm and gamma on PATH. No package install is needed."),
+    ("ci", "<file.gamma> [--test file.test.gamma] [--peer other.gamma] [--require NAME] [--out DIR | --recheck DIR] [--json]",
+     "Require owner checks and execute the matching scenarios on SQLite. Accepts the verification core options. Programs use a sibling FILE.test.gamma by default. Pure loops have no scenarios."),
     ("test", "<file.test.gamma> [--json]",
      "Run executable scenarios against the generated program and a fresh SQLite database per order. Requires Node 24."),
     ("check", "<file.gamma>",

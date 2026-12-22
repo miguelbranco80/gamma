@@ -61,6 +61,10 @@ Run `gamma test level.test.gamma` with Node 24. Each test needs an expectation. 
 - `expect pending Bank.pay {key:"K"}` matches part of a pending or dispatched payload. `expect count Bank.pay == 2` counts all issued requests including settled and cancelled rows. `expect no_pending` checks the outbox only.
 - A second `use` names the local Writer. Use `start a {...}`, `start b {...}` and `select a` for callers. `flush batch` starts and selects a queued batch. `allow {...} with {...}` declares one exact subject and evidence pair for the mock verifier. See the [two-caller test](04-bench/exp19-rebuild/writer.test.gamma).
 
+### Require both in CI
+
+`gamma ci level.gamma` checks the declared properties and runs `level.test.gamma`. Use `--test other.test.gamma` to select the examples and `--require check/refill` to keep a specific obligation mandatory even if someone removes its declaration. A missing or open requirement fails the command. See the [CI guide](compiler/README.md#running-ci).
+
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now` in safe integer milliseconds), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
 - Built-in type names are reserved (`E0111`). Write `type CustomerId = String`. A library cannot redefine `String` or a container such as `Option`.
