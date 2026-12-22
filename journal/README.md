@@ -1069,3 +1069,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 997. [Freeze one Gamma candidate](2026-12-21-freeze-the-candidate.md) Pin the code and measurements before scoring.
 998. [What the frozen candidate showed](2026-12-21-what-the-frozen-candidate-showed.md) All 38 release requirements passed. A separate audit stopped and human results are missing.
 999. [One copy of a reply proof](2026-12-21-one-copy-of-a-reply-proof.md) After scoring, a driver repair restored all 1,129 independent mutations.
+1000. [Freeze the rebuild goals](2026-12-22-freeze-rebuild.md) Separate discovery from the authority to approve software.

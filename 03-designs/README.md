@@ -1,5 +1,7 @@
 # Designs & Prototypes (`03-designs/`)
 
+[Rebuild goals](rebuild-goals.md) fix the ten criteria for separating verification from property discovery.
+
 The **[Gamma v1 acceptance criteria](prototype-criteria.md)** fix the scope, baseline and stopping rule. [The scored candidate](../04-bench/exp18-prototype/results.md) did not pass.
 
 **[What I would write in Gamma](writing-gamma.md)** shows binary search, the two-desk warehouse and Payout with their proposed verification rules. The [review](computation.md#which-part-earned-its-place) explains which parts survived tests against the first sketch.
