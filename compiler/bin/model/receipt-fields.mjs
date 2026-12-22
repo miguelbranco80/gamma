@@ -1,6 +1,3 @@
-// Some lookups take just two fields of a larger request. Only follow a
-// unique source equation and check it on the actual arguments. Equal
-// field names or equal example values cannot select a nested path.
 import { sameValue } from "../../../runtime/src/index.ts";
 import { same } from "./load.mjs";
 import { examples } from "./sample-values.mjs";
@@ -8,36 +5,6 @@ import { examples } from "./sample-values.mjs";
 function fields(p,type) {
   const shape = typeof type==="string" && Object.hasOwn(p.layout.types,type) ? p.layout.types[type] : type;
   if (shape?.[0]==="record") return shape[1];
-}
-
-function projection(p,args,path) {
-  const [name,...keys] = path.split(".");
-  let a = args.find(x=>x.name===name);
-  if (!a || keys.length>4) return;
-  for (const key of keys) {
-    const types = fields(p,a.type);
-    if (!types || !Object.hasOwn(types,key) || !Object.hasOwn(a.value,key)) return;
-    a = { type:types[key],value:a.value[key] };
-  }
-  return a;
-}
-
-export function receiptFields(p,proof,write,read,args,lookup) {
-  if (proof?.status!=="analyzed" || proof.digest!==p.info.digest || !lookup.length) return;
-  const rows = proof.rows.filter(r=>r.write===write.kind && r.operation===read.kind && r.direct && r.kind==="read");
-  if (rows.length!==1 || rows[0].fields.length!==lookup.length) return;
-  const row = rows[0], result = [];
-  for (const item of lookup) {
-    if (!["boolean","string","number"].includes(typeof item.value)) return;
-    const f = row.fields.find(x=>x.name===item.name);
-    if (f?.equal.length!==1) return;
-    const { from,via } = f.equal[0];
-    if (!["induction","stable-expression"].includes(via) || result.some(m=>m.write===from)) return;
-    const original = projection(p,args,from);
-    if (!original || !same(original.type,item.type) || !sameValue(original.value,item.value)) return;
-    result.push({ write:from,read:item.name,type:item.type,via });
-  }
-  return result;
 }
 
 // Start with the record sent to the service. Then ask what would happen

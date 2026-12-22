@@ -12,7 +12,7 @@
 
 [Three new applications](exp16-transfer/README.md) compare the previous verifier and the new core on reservations, charging and distributed builds.
 
-[What can Gamma check on its own?](automatic/README.md) removes all user assertions from 22 executable programs. It separates implementation facts, service promises and comparisons against a previous release. [Two reads](automatic/lanes/README.md) shows how a saved lane identifies a payload-free reply.
+[Current verification controls](automatic/README.md) compare source, executable decisions, models and replays. The [historical evaluation](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md) includes the earlier report experiments on 22 bare programs.
 
 [Replay 191 programs](auto-holdout/README.md#run-all-eight-historical-suites) from eight historical suites. Compare single versions, updates and restarts while keeping original author judgments separate from the review verdict.
 

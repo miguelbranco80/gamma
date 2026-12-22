@@ -1,0 +1,7 @@
+# Deleting the review engines
+
+A clean result from the old reviewer could mean no rule asked the right question. Moving every rule behind the same command would have left exactly that problem. The [rebuild](../03-designs/rebuild-goals.md) keeps declared obligations, generic analysis of the executable decisions and independent checks of observations. We removed the unused import graph after cutting the calls from review, induction and the FIFO experiments.
+
+The deletion is intentionally one change across package boundaries. It removes 477 modules (64,812 lines) from the verifier and 443 scripts (80,974 lines) from the experiments, including 352 test files. Those tests often depended on private intermediate results. Their assertions and the historical reports remain available in [the previous checkout](https://github.com/miguelbranco80/gamma/tree/374f09b4). No Gamma program was removed. A smaller test suite on its own would tell us very little.
+
+We kept the [frozen transfer inputs](../04-bench/exp16-transfer/README.md) and their independent answers intact. The run after deletion reproduced all 15 seeded differences. Of six safe edits, two were proved equivalent and four remained open. No safe edit was accused. The [greenhouse](../04-bench/greenhouse/README.md) now catches both bad meters with one owned scenario. It lost the inferred running sum. A display overflow still has a concrete regression but no automatic warning. Those losses belong in the [issue list](../ISSUES.md), even if all the release obligations pass.

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { issueCutoffs } from "../../../compiler/bin/model/issue-cutoff.mjs";
-import { eligibleLines } from "../../../compiler/bin/model/issue-text.mjs";
 
 const cli = resolve(import.meta.dirname,"../../../compiler/bin/gamma");
 const source = readFileSync(join(import.meta.dirname,"ticket.gamma"), "utf8");
@@ -45,9 +44,20 @@ export async function build(dir) {
       assert.equal(spacing.windowProof,window.proof.digest);
       assert.equal(spacing.offsetMs,window.offsetMs);
     }
-    const visible = eligibleLines(evidence,undefined,true);
+    // Validate the certificate against the independent spacing formula,
+    // including the strict cutoff. Never trust the displayed total.
+    function matches(result) {
+      const w = result.windows.rows.find(r => r.operation === op);
+      const q = result.eligible.rows.find(r => r.operation === op);
+      return result.program.digest === result.eligible.digest &&
+        result.program.digest === result.windows.digest &&
+        w.status === "proved" && q.status === "proved" &&
+        w.proof.expected.join(" ") === "sat unsat" &&
+        w.proof.digest === q.windowProof && w.offsetMs === q.offsetMs &&
+        q.upperBound === 1 + Math.floor((w.offsetMs - 1) / q.spacingMs);
+    }
+    if (spacing) assert.ok(matches(evidence));
     if (name==="ticket") {
-      assert.equal(visible.length,1);
       for (const damage of [
         e=>e.program.digest="changed",
         e=>e.eligible.rows[0].upperBound++,
@@ -57,11 +67,9 @@ export async function build(dir) {
       ]) {
         const copy=structuredClone(evidence);
         damage(copy);
-        assert.deepEqual(eligibleLines(copy),[]);
+        assert.equal(matches(copy),false);
       }
     }
-    assert.equal(visible.length,Number(!!spacing && name!=="strict"));
-    if (visible.length) assert.match(visible[0],/clocks never go back and timers never fire early/);
     const fact = {
       eligible: spacing?.upperBound ?? null, window: window.status, firstOffset: window.offsetMs ?? null,
       spacing: spacing?.spacingMs ?? null, queueLimit: elapsed?.upperBound ?? null,

@@ -6,16 +6,11 @@ Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counter
 
 The [caller tests](refine-reactions.test.mjs) and [two application suites](../04-bench/auto-holdout/fresh/README.md) check the use of earlier tests in scalar proofs. The [saved payload controls](refine-migration.test.mjs) exercise a private rename and a real payment upgrade with two strings exchanged. The [equivalence controls](refine.test.mjs) compare private task renames, a shared fee calculation, a changed payment ID and actual SQLite commands. They check numeric edge cases against independent generated executions. The archive retains an equivalent fee rewrite under `fee-equivalence/`. Run `z3 obligation-1.smt2` there and expect `sat` followed by `unsat`. `npm run verify` requires Z3, even when local unit tests would skip the solver cases.
 
-For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
+For a single program use [`gamma ci`](../compiler/README.md#running-ci). The repository workflow below verifies the compiler, runtime, backends and experiments as well. Its [core checks](core-checks.mjs) replay the mandatory Payout, Writer and upgrade evidence. The [transfer trial](../04-bench/exp18-prototype/transfer.mjs) compares the actual benchmark sources against their earlier commit and requires Git history.
 
-The `applications` group checks [saved and issued quantities](../04-bench/automatic/README.md#can-the-press-increase-the-order) against seven edits, including an arithmetic check that a short circuit can skip.
+The `applications` group runs [the greenhouse](../04-bench/greenhouse/README.md) with two charging mistakes and a faulty adapter. It checks the same example against four releases, the settled commands and the independent meter.
 
-The `applications` group also runs [the greenhouse](../04-bench/greenhouse/README.md) with two charging mistakes and a faulty adapter. CI compares both solver files for each version, the settled SQLite commands and the independent meter readings. The saved report includes the four source files and the meter traces.
-
-The generated crash tests run up to four files in parallel, fewer on
-small machines. Each test still exercises the original worker deadlines
-and process kills. To isolate the [two overlapping callers](../04-bench/automatic/README.md#which-caller-got-the-second-answer),
-run `node --test 04-bench/automatic/batch-recovery.test.mjs`.
+Crash tests run up to four files in parallel. To isolate two waiting callers and a dropped event, run `node --test 04-bench/automatic/recovery-fifo.test.mjs`.
 
 The [hosted workflow](../.github/workflows/verify.yml) runs five groups in parallel. Each has 45 minutes for setup, verification and archiving. The final `verify` job requires every group. Individual solver and execution limits still apply. An interrupted or incomplete run has no passing verdict.
 
@@ -24,7 +19,7 @@ The [hosted workflow](../.github/workflows/verify.yml) runs five groups in paral
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
 
 - [TLC](prepare-tlc.mjs) accepts two checksummed builds of [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), from 15 and 16 December 2026. A local file in `TLC_ARCHIVE` also works. The [upstream job](https://github.com/tlaplus/tlaplus/blob/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e/.github/workflows/main.yml#L271-L297) moves that tag. **CI uses `npm run tools:tlc -- --source`** with Git, Apache Ant 1.10 and JDK 21 to compile [revision 7c00e6c](https://github.com/tlaplus/tlaplus/commit/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e) directly. Use this once in a fresh checkout if the release bytes change. Both methods create `tools/tla2tools.jar`. The installer refuses to replace a different `tools/tla2tools.jar`. To use an existing jar, set `TLC_JAR` to its absolute path and skip the install step. Java needs permission to open a local listener. The [two-state controls](../04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) must pass with the selected jar. See `temporal-controls.json` in the verification archive. The older v1.7.4 release fails four cases.
-- [Z3 4.16.0](https://github.com/Z3Prover/z3/releases/tag/z3-4.16.0) must provide `z3` on PATH for the full suite. Unpack the release for your platform and add its `bin` directory to PATH. CI checks the published Linux archive hash before extraction. Without Z3 a single machine can still build, run and receive a review. The [induction check](../04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) then remains unverified. CI requires that check on the stripped corpus.
+- [Z3 4.16.0](https://github.com/Z3Prover/z3/releases/tag/z3-4.16.0) must provide `z3` on PATH for the full suite. Unpack the release for your platform and add its `bin` directory to PATH. CI checks the published Linux archive hash before extraction. Without Z3 a single machine can still build, run and receive a review. The [induction check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) then remains unverified. CI requires that check on the stripped corpus.
 - [Lean](prepare-lean.sh) uses Bash, curl, shasum, zstd and tar on Apple silicon or Linux x86-64. It verifies a roughly 380 MB archive and installs under the ignored `tools/` directory. Use `LEAN_ARCHIVE` for an offline archive. To skip installation, provide Lean 4.22.0 on PATH or set `LEAN` to its absolute executable path.
 
 ```sh
@@ -42,10 +37,10 @@ npm run verify
 | Command | Includes |
 | --- | --- |
 | `npm run verify -- --group models` | Program and policy models, proof controls, builds, runtime tests and applications built from the guides |
-| `npm run verify -- --group applications` | Release comparisons, guard checks, independent application traces and receipt studies |
-| `npm run verify -- --group inference` | Answer identity, ownership, source facts, request bounds and public calculations |
-| `npm run verify -- --group reviews` | Automatic reviews of executable Gamma programs |
-| `npm run verify -- --group recovery` | Trace replay, request and repetition proofs, recovery, diagnostics, delivery tests and TLC mutations |
+| `npm run verify -- --group applications` | Release comparisons and independent application traces |
+| `npm run verify -- --group inference` | Core proofs, schedule tests, ownership and calculations |
+| `npm run verify -- --group reviews` | Frozen transfer inputs, owner specifications, examples, public reports and replays |
+| `npm run verify -- --group recovery` | Recovery and delivery checks, diagnostics, Lean proofs and TLC mutations |
 
 The previous commands remain available. `npm run verify -- --group programs` runs `models` and `applications`. `npm run verify -- --group analysis` runs `inference` and `reviews`. Both commands list what remains unchecked.
 
@@ -63,7 +58,7 @@ For ordinary single-machine checks and their owner policies, `Control.dot` is th
 
 ### Can we check a bound without stating it first?
 
-CI runs the [automatic request proofs](../04-bench/automatic/bounds/README.md) on 22 programs stripped of claims. Open `automatic-bounds/report.json` in the job artifact. Each row links a model to a proof directory. The checker independently extracts the charges for each action, then Lean checks the walk argument. A count concerns queued requests in the exported graph. Delivery and effects are separate questions.
+For a supported finite queue, [the core](../compiler/README.md#the-verification-core) can compare a checked upper bound with a concrete history that attains it. CI checks the named bound and its evidence. The [old corpus of inferred request bounds](https://github.com/miguelbranco80/gamma/tree/374f09b4/04-bench/automatic/bounds) is a historical experiment.
 
 ## Does adding a policy change the program?
 

@@ -475,7 +475,6 @@ const checks = {
       "04-bench/automatic/guard-source.test.mjs",
       "04-bench/automatic/assignment-source.test.mjs", "04-bench/automatic/source-assignment-safety.test.mjs", "04-bench/automatic/task-assignments.test.mjs",
       "04-bench/automatic/view-source.test.mjs", "04-bench/automatic/guard-prefix-safety.test.mjs", "04-bench/automatic/guard-calculations.test.mjs",
-      "04-bench/automatic/receipt-study/view-certificates.test.mjs",
       "04-bench/automatic/assignment-admission.test.mjs", "04-bench/automatic/assignment-local-reply.test.mjs",
       "04-bench/automatic/local-reply-source.test.mjs", "04-bench/automatic/assignment-words.test.mjs");
     gate("Compare source choices and invert every projected exit", process.execPath,
@@ -523,18 +522,20 @@ const checks = {
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
-    gate("Earlier checks on new requests and replies", process.execPath, "--test",
-      "04-bench/automatic/prior-requests.test.mjs","04-bench/automatic/prior-queue.test.mjs",
-      "04-bench/automatic/prior-replies.test.mjs");
-    gate("Retained command and reply admission", process.execPath, "--test", "04-bench/automatic/upgrade-guards/admission.test.mjs",
-      "04-bench/automatic/refused-replies.test.mjs", "04-bench/automatic/upgrade-guards/own.test.mjs", "04-bench/automatic/upgrade-guards/provenance.test.mjs", "04-bench/automatic/upgrade-guards/issued-matrix.test.mjs",
-      "04-bench/automatic/upgrade-guards/caller.test.mjs", "04-bench/automatic/upgrade-guards/records.test.mjs", "04-bench/automatic/upgrade-guards/queue.test.mjs", "04-bench/automatic/upgrade-guards/queue-proof.test.mjs", "04-bench/automatic/upgrade-guards/writer.test.mjs", "04-bench/automatic/upgrade-guards/history.test.mjs", "04-bench/automatic/upgrade-guards/joins.test.mjs");
-    gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/public-result.test.mjs", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
-      "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs",
-      "04-bench/automatic/validator-evidence.test.mjs", "04-bench/automatic/validator-history.test.mjs");
-    gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
-      "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs",
-      "04-bench/automatic/joint-replies.test.mjs", "04-bench/automatic/saved-replies.test.mjs", "04-bench/automatic/direct-replies.test.mjs");
+    gate("Retained command and reply admission", process.execPath, "--test",
+      "04-bench/automatic/upgrade-guards/admission.test.mjs",
+      "04-bench/automatic/upgrade-guards/issued-matrix.test.mjs",
+      "04-bench/automatic/upgrade-guards/queue.test.mjs",
+      "04-bench/automatic/upgrade-guards/queue-proof.test.mjs",
+      "04-bench/automatic/upgrade-guards/joins.test.mjs");
+    gate("Saved instance comparisons", process.execPath, "--test",
+      "04-bench/automatic/upgrade.test.mjs",
+      "04-bench/automatic/validator-upgrade.test.mjs",
+      "04-bench/automatic/ignored-upgrade.test.mjs",
+      "04-bench/automatic/upgrade-matrix.test.mjs");
+    gate("Independent application traces", process.execPath, "--test",
+      "04-bench/auto-holdout/replay.test.mjs",
+      "04-bench/auto-holdout/checklist.test.mjs");
     if (gate("Pickup and subtitle histories", process.execPath, "04-bench/auto-holdout/field/run.mjs", "prepare",
       path.join(out, "field"))) {
       gate("Pickup and subtitle equivalence", process.execPath, "04-bench/auto-holdout/field/refine.mjs",
@@ -565,13 +566,11 @@ const checks = {
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     const seven = path.join(out, "seven");
-    if (gate("Seven original examples in SQLite", process.execPath, "04-bench/automatic/original-controls.mjs", seven))
-      gate("Short answers from source alone", process.execPath, "04-bench/automatic/original-review.mjs", "single", seven);
+    gate("Seven original examples in SQLite", process.execPath, "04-bench/automatic/original-controls.mjs", seven);
 
     gate("Wildlife camera against independent field observations", process.execPath, "04-bench/wildlife/run.mjs", "test");
 
     gate("Fresh depot decisions in both directions", process.execPath, "04-bench/depot/compare.mjs");
-    gate("Depot guard labels against the original conditions", process.execPath, "04-bench/depot/labels.mjs");
     gate("Depot cycle counts, voting and register observations", process.execPath, "04-bench/depot/replay.mjs");
     gate("Paired census, confirmations and independent atlas rows", process.execPath, "04-bench/field-trial/replay.mjs");
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
@@ -585,17 +584,10 @@ const checks = {
       "04-bench/exp13-radio/radio.test.mjs");
     gate("Blind readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
       "score", "04-bench/exp13-radio/readers-cc3fc0df.json");
-    gate("Solver answers for calculated labels and caller branches", process.execPath,
-      "04-bench/automatic/event-rules-audit.mjs", "04-bench/exp13-radio/original.gamma",
-      "04-bench/exp14-split/workshop.gamma", "04-bench/exp15-counter/original.gamma");
     gate("Repeat readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
       "score", "04-bench/exp13-radio/readers-afc257f3.json");
     gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,
       "04-bench/exp12-transfer/trial.mjs", "test");
-    gate("City bike scans on either side of the alarm", process.execPath, "--test",
-      "04-bench/exp12-transfer/caller.test.mjs");
-    gate("City bike inspection branches and committed reads", process.execPath, "--test",
-      "04-bench/exp12-transfer/reply.test.mjs");
     gate("City bike rewrites in both directions", process.execPath, "--test",
       "04-bench/exp12-transfer/refine.test.mjs");
     gate("Blind readings of the bike crew rules", process.execPath, "04-bench/exp12-transfer/reading.mjs",
@@ -626,88 +618,82 @@ const checks = {
     gate("Radio sign-off and playout histories", process.execPath, "04-bench/aircheck/replay.mjs");
     gate("Replacing a cue or reading the wrong one", process.execPath, "04-bench/aircheck/host-controls.mjs");
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
-    gate("First and previous matching caller amounts", process.execPath, "--test",
-      "04-bench/automatic/caller-amount-proof.test.mjs", "04-bench/automatic/caller-amounts.test.mjs",
-      "04-bench/automatic/caller-amount-review.test.mjs");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");
     gate("View preservation under a state split or hidden terminal edit", process.execPath, "--test",
-      "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs",
-      "04-bench/automatic/view-split/displays.test.mjs", "04-bench/automatic/view-split/display-review.test.mjs");
-    gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
+      "04-bench/automatic/view-split/replay.test.mjs",
+      "04-bench/automatic/view-split/machines.test.mjs",
+      "04-bench/automatic/view-split/displays.test.mjs");
     gate("Lean proof of ordered attempt retirement", process.execPath, "04-bench/parallel-replies/lean/audit.mjs");
     gate("Ordered automatic writes and service assumptions", process.execPath, "--test",
-      "04-bench/parallel-replies/ordered-automatic.test.mjs", "04-bench/parallel-replies/ordered-fairness.test.mjs");
-    gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/parallel-replies/batch-control.test.mjs", "04-bench/parallel-replies/origins.test.mjs", "04-bench/parallel-replies/batch-origins.test.mjs", "04-bench/parallel-replies/batch-attempts.test.mjs", "04-bench/parallel-replies/batch-idle.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
+      "04-bench/parallel-replies/ordered-fairness.test.mjs");
     gate("Request fields and their own answers", process.execPath, "--test",
-      "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
-    gate("Grouped requests with and without explicit guards", process.execPath, "04-bench/automatic/request-audit.mjs");
-    gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
+      "04-bench/automatic/answer-oracle.test.mjs");
     gate("One reply in both releases", process.execPath, "--test",
-      "04-bench/automatic/night-plan/paired-answer.test.mjs", "04-bench/automatic/paired-reversal.test.mjs",
-      "04-bench/automatic/receipt-study/release-flags.test.mjs", "04-bench/automatic/paired-path.test.mjs");
-    gate("Telescope scheduling and process exits", process.execPath, "--test", "04-bench/automatic/night-plan/compare.test.mjs", "04-bench/automatic/night-plan/oracle.test.mjs",
-      "04-bench/automatic/night-plan/review.test.mjs");
+      "04-bench/automatic/paired-path.test.mjs");
+    gate("Telescope scheduling and process exits", process.execPath, "--test",
+      "04-bench/automatic/night-plan/oracle.test.mjs");
     gate("Cold store recipient histories and interrupted pickups", process.execPath, "--test",
-      "04-bench/automatic/cold-store/key/cold-store.test.mjs", "04-bench/automatic/cold-store/key/relations.test.mjs",
-      "04-bench/automatic/cold-store/key/comparisons.test.mjs");
+      "04-bench/automatic/cold-store/key/cold-store.test.mjs");
     gate("Build farm requests and controller records", process.execPath, "--test",
-      "04-bench/automatic/worker-pool/key/worker-pool.test.mjs",
-      "04-bench/automatic/worker-pool/key/inference.test.mjs",
-      "04-bench/automatic/worker-pool/key/brief.test.mjs");
-    gate("Single-file reports for changed crate orders", process.execPath, "04-bench/automatic/cold-store/key/corrections.mjs");
+      "04-bench/automatic/worker-pool/key/worker-pool.test.mjs");
     gate("Corrections during a live receipt lookup", process.execPath, "--test",
-      "04-bench/automatic/receipt-study/intervening/kiln.test.mjs",
-      "04-bench/automatic/receipt-study/intervening/proof.test.mjs",
-      "04-bench/automatic/receipt-study/intervening/review.test.mjs",
-      "04-bench/automatic/receipt-study/intervening/search.test.mjs");
-    gate("Single receipt edits on direct and recovered paths", process.execPath, "--test",
-      "04-bench/automatic/receipt-study/asymmetry.test.mjs", "04-bench/automatic/receipt-study/implication.test.mjs",
-      "04-bench/automatic/receipt-study/views.test.mjs", "04-bench/automatic/receipt-study/review-views.test.mjs",
-      "04-bench/automatic/receipt-study/view-witness.test.mjs", "04-bench/automatic/receipt-study/text.test.mjs",
-      "04-bench/automatic/receipt-study/optional.test.mjs", "04-bench/automatic/receipt-study/three-flags.test.mjs");
-    gate("Saved quantities and actual handoffs", process.execPath, "--test", "04-bench/automatic/request-direction.test.mjs");
+      "04-bench/automatic/receipt-study/intervening/kiln.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Shuttle corrections and depot records", process.execPath, "--test",
-      "04-bench/automatic/shuttle/shuttle.test.mjs", "04-bench/automatic/shuttle/correction.test.mjs",
-      "04-bench/automatic/shuttle/read-live.test.mjs", "04-bench/automatic/shuttle/review.test.mjs",
-      "04-bench/automatic/shuttle/correction-names.test.mjs");
+      "04-bench/automatic/shuttle/shuttle.test.mjs");
     gate("Credits, debits and reservations", process.execPath, "--test",
-      "04-bench/automatic/reply-balances.test.mjs", "04-bench/automatic/reply-balance-review.test.mjs",
-      "04-bench/automatic/headsets/ledger.test.mjs", "04-bench/automatic/headsets/handoff.test.mjs",
-      "04-bench/automatic/balance-contrast.test.mjs");
+      "04-bench/automatic/headsets/handoff.test.mjs");
     gate("Queued amounts and terminal displays", process.execPath, "--test",
-      "04-bench/automatic/terminal-amounts.test.mjs", "04-bench/automatic/terminal-amount-atlas.test.mjs",
-      "04-bench/automatic/terminal-amount-review.test.mjs");
+      "04-bench/automatic/terminal-amount-atlas.test.mjs");
     const greenhouse=path.join(out,"greenhouse");
     if (gate("Greenhouse readings across SQLite reopens",process.execPath,"04-bench/greenhouse/run.mjs",greenhouse))
-      gate("Greenhouse proof, display and independent meter",process.execPath,"04-bench/greenhouse/check.mjs",greenhouse);
+      gate("Greenhouse scenarios, display and independent meter",process.execPath,"04-bench/greenhouse/check.mjs",greenhouse);
   },
 
   inference() {
     gate("Shared verification core", process.execPath, "--test", "04-bench/automatic/core-*.test.mjs");
-    gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",
-      "04-bench/automatic/exchange-reply-prefixes.test.mjs", "04-bench/automatic/exchange-routes.test.mjs", "04-bench/automatic/token-writes.test.mjs", "04-bench/automatic/token-pairs.test.mjs", "04-bench/automatic/request-comparisons.test.mjs", "04-bench/automatic/request-conditions.test.mjs", "04-bench/automatic/request-values.test.mjs", "04-bench/automatic/approval-amount.test.mjs", "04-bench/automatic/accepted-input.test.mjs", "04-bench/automatic/exchange-terms.test.mjs", "04-bench/automatic/exchange-variations.test.mjs", "04-bench/automatic/earlier-retries.test.mjs", "04-bench/automatic/after-input.test.mjs", "04-bench/automatic/record-agreement.test.mjs", "04-bench/automatic/request-records.test.mjs", "04-bench/automatic/input-ranges.test.mjs", "04-bench/automatic/launch-intervals.test.mjs", "04-bench/automatic/launch-fields.test.mjs", "04-bench/automatic/record-flow.test.mjs", "04-bench/automatic/exchanges.test.mjs",
-      "04-bench/automatic/writer-exchanges.test.mjs", "04-bench/automatic/reply-data.test.mjs", "04-bench/automatic/reply-fields.test.mjs", "04-bench/automatic/lost-replies.test.mjs");
-    gate("Stops and simultaneous inputs on SQLite", process.execPath, "--test", "04-bench/automatic/work-exclusion.test.mjs", "04-bench/automatic/event-stops.test.mjs", "04-bench/automatic/deadlock-replay.test.mjs", "04-bench/automatic/deadlock-path.test.mjs", "04-bench/automatic/bound-replay.test.mjs", "04-bench/automatic/reply-outcomes.test.mjs", "04-bench/automatic/orders.test.mjs", "04-bench/automatic/order-followup.test.mjs");
+    gate("Fields used in an external reply", process.execPath, "--test",
+      "04-bench/automatic/reply-data.test.mjs",
+      "04-bench/automatic/reply-fields.test.mjs");
     gate("Executed job comparisons", process.execPath, "--test",
-      "04-bench/automatic/ownership-choice.test.mjs", "04-bench/automatic/ownership-source.test.mjs", "04-bench/automatic/ownership-initial-pair.test.mjs", "04-bench/automatic/ownership-dispatch.test.mjs", "04-bench/automatic/ownership-field.test.mjs", "04-bench/automatic/ownership.test.mjs", "04-bench/automatic/ownership-review.test.mjs",
-      "04-bench/automatic/release-text.test.mjs", "04-bench/automatic/release-guards.test.mjs", "04-bench/automatic/release-identity.test.mjs", "04-bench/automatic/release-risk.test.mjs", "04-bench/automatic/release-matrix.test.mjs");
-    gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/later-batches.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");
-    gate("Emitted arithmetic and validation coverage", process.execPath, "04-bench/automatic/evaluation-audit.mjs");
-    gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/named-variants.test.mjs", "04-bench/automatic/induction-inputs.test.mjs", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/request-limit-comparison.test.mjs", "04-bench/automatic/request-limits.test.mjs", "04-bench/automatic/reply-totals.test.mjs", "04-bench/automatic/numeric-thresholds.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluation-text.test.mjs", "04-bench/automatic/evaluation-projections.test.mjs", "04-bench/automatic/evaluation-validators.test.mjs", "04-bench/automatic/record-conditions.test.mjs", "04-bench/automatic/evaluation-records.test.mjs", "04-bench/automatic/evaluation-queues.test.mjs", "04-bench/automatic/evaluation-snapshots.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
-      "04-bench/automatic/variants.test.mjs", "04-bench/automatic/pure-matches.test.mjs",
-      "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/absence.test.mjs", "04-bench/automatic/caller-cycles.test.mjs", "04-bench/automatic/caller-relations.test.mjs", "04-bench/automatic/caller-classes.test.mjs", "04-bench/automatic/timer-exits.test.mjs", "04-bench/automatic/caller-strategy-cases.test.mjs", "04-bench/automatic/caller-strategy.test.mjs", "04-bench/automatic/caller-complement.test.mjs", "04-bench/automatic/caller-boundaries.test.mjs", "04-bench/automatic/caller-exits.test.mjs", "04-bench/automatic/live-work.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
-      "04-bench/automatic/cutoff-pair.test.mjs",
-      "04-bench/automatic/timer-rearm.test.mjs", "04-bench/automatic/timer-paths.test.mjs", "04-bench/automatic/timer-renewal.test.mjs", "04-bench/automatic/reply-windows.test.mjs", "04-bench/automatic/reply-window-review.test.mjs", "04-bench/automatic/text-choice.test.mjs", "04-bench/automatic/round-law.test.mjs", "04-bench/automatic/scale-law.test.mjs", "04-bench/automatic/numeric-updates.test.mjs", "04-bench/automatic/choice-law.test.mjs", "04-bench/automatic/choice-review.test.mjs", "04-bench/automatic/empty-slots.test.mjs", "04-bench/automatic/timer-boundaries.test.mjs", "04-bench/automatic/request-dates.test.mjs", "04-bench/automatic/request-date-review.test.mjs", "04-bench/automatic/retry-clock.test.mjs", "04-bench/automatic/elapsed-counts.test.mjs", "04-bench/automatic/dispatch-windows.test.mjs", "04-bench/automatic/issue-origins.test.mjs", "04-bench/automatic/issue-origins-expiry.test.mjs", "04-bench/automatic/issue-cutoffs.test.mjs",
-      "04-bench/automatic/view-admission.test.mjs", "04-bench/automatic/view-guards.test.mjs", "04-bench/automatic/view-safety.test.mjs", "04-bench/automatic/view-replay.test.mjs", "04-bench/automatic/failure-guards.test.mjs", "04-bench/automatic/request-alternatives.test.mjs", "04-bench/automatic/guarded-expressions.test.mjs", "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/forced-timer.test.mjs", "04-bench/automatic/blocked-exits.test.mjs", "04-bench/automatic/evaluation-summary.test.mjs", "04-bench/automatic/verify-evaluations.test.mjs", "04-bench/automatic/verify-reached-exits.test.mjs", "04-bench/automatic/source-views.test.mjs", "04-bench/automatic/alias-domains.test.mjs", "04-bench/automatic/integer-admission.test.mjs", "04-bench/automatic/zero-values.test.mjs", "04-bench/automatic/after-handoff.test.mjs", "04-bench/automatic/source-claims.test.mjs", "04-bench/automatic/source-pair.test.mjs");
+      "04-bench/automatic/ownership-source.test.mjs",
+      "04-bench/automatic/release-text.test.mjs");
+    gate("Request bound controls", process.execPath, "--test",
+      "04-bench/automatic/lanes/lanes.test.mjs",
+      "04-bench/automatic/keyed-close.test.mjs",
+      "04-bench/automatic/keyed-matrix.test.mjs",
+      "04-bench/automatic/keyed-import.test.mjs",
+      "04-bench/automatic/handle-movement.test.mjs",
+      "04-bench/automatic/bindings.test.mjs");
+    gate("Inductive facts from checked decisions", process.execPath, "--test",
+      "04-bench/automatic/prefix-clock.test.mjs",
+      "04-bench/automatic/retry-clock.test.mjs",
+      "04-bench/automatic/issue-origins-expiry.test.mjs",
+      "04-bench/automatic/request-alternatives.test.mjs",
+      "04-bench/automatic/blocked-exits.test.mjs",
+      "04-bench/automatic/verify-evaluations.test.mjs",
+      "04-bench/automatic/verify-reached-exits.test.mjs",
+      "04-bench/automatic/integer-admission.test.mjs",
+      "04-bench/automatic/zero-values.test.mjs");
   },
 
   reviews() {
-    gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/paired-brief.test.mjs", "04-bench/automatic/brief.test.mjs", "04-bench/automatic/review.test.mjs", "04-bench/automatic/witness-results.test.mjs", "04-bench/automatic/witness-replay/required.test.mjs", "04-bench/automatic/witness-replay/scan-claims.test.mjs", "04-bench/automatic/witness-replay/repeated.test.mjs", "04-bench/automatic/witness-replay/probe.test.mjs", "04-bench/automatic/witness-source.test.mjs", "04-bench/automatic/display-carry.test.mjs", "04-bench/automatic/display-options.test.mjs", "04-bench/automatic/display-fields.test.mjs", "04-bench/automatic/display-replies.test.mjs", "04-bench/automatic/reply-conditions.test.mjs", "04-bench/automatic/remote-peer.test.mjs", "04-bench/automatic/remote-review.test.mjs", "04-bench/automatic/remote-commit-mixed.test.mjs", "04-bench/automatic/remote-commit-passive.test.mjs", "04-bench/automatic/remote-commit.test.mjs", "04-bench/automatic/remote-commit-controls.test.mjs", "04-bench/automatic/remote-mixed.test.mjs", "04-bench/automatic/remote-fifo-exclusions.test.mjs", "04-bench/automatic/remote-restart.test.mjs", "04-bench/automatic/remote-admission.test.mjs", "04-bench/automatic/remote-prefix.test.mjs", "04-bench/automatic/remote-fold.test.mjs", "04-bench/automatic/remote-fifo.test.mjs", "04-bench/automatic/remote-fifo-controls.test.mjs", "04-bench/automatic/remote-clock-updates.test.mjs", "04-bench/automatic/remote-clock-branches.test.mjs", "04-bench/automatic/remote-same-clock.test.mjs", "04-bench/automatic/remote-pending.test.mjs", "04-bench/automatic/remote-witnesses.test.mjs", "04-bench/automatic/remote-rules.test.mjs", "04-bench/automatic/reply-assignments.test.mjs", "04-bench/automatic/reply-local-reads.test.mjs", "04-bench/automatic/reply-local-run.test.mjs", "04-bench/automatic/reply-local-control.test.mjs", "04-bench/automatic/reply-tickets.test.mjs", "04-bench/automatic/reply-task-reads.test.mjs", "04-bench/automatic/reply-helpers.test.mjs", "04-bench/automatic/reply-variants.test.mjs", "04-bench/automatic/reply-committed-read.test.mjs", "04-bench/automatic/reply-fold.test.mjs", "04-bench/automatic/reply-coverage.test.mjs", "04-bench/automatic/reply-inventory.test.mjs", "04-bench/automatic/reply-table.test.mjs", "04-bench/automatic/reply-fifo.test.mjs", "04-bench/automatic/reply-table-local.test.mjs", "04-bench/automatic/reply-terminal-values.test.mjs", "04-bench/automatic/reply-text-value.test.mjs", "04-bench/automatic/reply-regions.test.mjs", "04-bench/automatic/decision-coverage.test.mjs", "04-bench/automatic/invariant-replay.test.mjs", "04-bench/automatic/declared.test.mjs", "04-bench/automatic/permits.test.mjs",
-      "04-bench/auto-holdout/readable.test.mjs", "04-bench/automatic/ticket-lookups.test.mjs", "04-bench/automatic/repeated-caller.test.mjs",
-      "04-bench/automatic/read-influence.test.mjs", "04-bench/automatic/restart-reads.test.mjs", "04-bench/automatic/write-batches.test.mjs", "04-bench/automatic/caller-crashes.test.mjs", "04-bench/automatic/reply-crashes.test.mjs", "04-bench/automatic/reply-paths.test.mjs", "04-bench/automatic/receipt-conditional-send.test.mjs", "04-bench/automatic/receipt-key-groups.test.mjs", "04-bench/automatic/retry-handoffs.test.mjs", "04-bench/automatic/retry-counts.test.mjs", "04-bench/automatic/after-read.test.mjs", "04-bench/automatic/receipt-actions.test.mjs", "04-bench/automatic/receipt-variants.test.mjs", "04-bench/automatic/receipt-equation.test.mjs", "04-bench/automatic/receipt-search.test.mjs", "04-bench/automatic/receipt-fields.test.mjs", "04-bench/automatic/receipt-contrast.test.mjs", "04-bench/automatic/receipt-paths.test.mjs", "04-bench/automatic/write-outcomes.test.mjs",
-      "04-bench/automatic/final-reads.test.mjs", "04-bench/automatic/read-safety.test.mjs", "04-bench/automatic/event-opening.test.mjs", "04-bench/automatic/guard-labels.test.mjs", "04-bench/automatic/event-records.test.mjs", "04-bench/automatic/event-string.test.mjs", "04-bench/automatic/event-deferred.test.mjs", "04-bench/automatic/event-witnesses.test.mjs", "04-bench/automatic/event-coverage.test.mjs", "04-bench/automatic/event-message.test.mjs", "04-bench/automatic/event-task-stop.test.mjs", "04-bench/automatic/event-multiple-payload.test.mjs", "04-bench/automatic/blocked-reply.test.mjs", "04-bench/automatic/blocked-reply-controls.test.mjs", "04-bench/automatic/receipt-origin-proof.test.mjs", "04-bench/automatic/receipt-origin.test.mjs", "04-bench/automatic/receipt-criteria.test.mjs", "04-bench/automatic/reply-contrasts.test.mjs", "04-bench/automatic/claim-contrast.test.mjs", "04-bench/automatic/match-contrast.test.mjs", "04-bench/automatic/handle-contrast.test.mjs", "04-bench/automatic/endpoint-contrast.test.mjs", "04-bench/automatic/sibling-contrast.test.mjs", "04-bench/automatic/offered-record.test.mjs", "04-bench/automatic/quantity.test.mjs", "04-bench/automatic/interval-contrast.test.mjs", "04-bench/automatic/interval-contrast-multiples.test.mjs", "04-bench/automatic/stage-contrast.test.mjs", "04-bench/automatic/retry-contrast.test.mjs", "04-bench/automatic/ordering-contrast.test.mjs", "04-bench/automatic/stop-contrast.test.mjs", "04-bench/automatic/clock-contrast.test.mjs", "04-bench/automatic/blocked-alarm.test.mjs", "04-bench/automatic/followup-peer.test.mjs", "04-bench/automatic/followup-admission.test.mjs", "04-bench/automatic/event-multiple-admission.test.mjs", "04-bench/automatic/event-multiple.test.mjs", "04-bench/automatic/event-direct.test.mjs", "04-bench/automatic/event-work.test.mjs", "04-bench/automatic/alarm-choice-brief.test.mjs", "04-bench/automatic/allocation-brief.test.mjs", "04-bench/automatic/calculation-brief.test.mjs", "04-bench/automatic/event-calculations.test.mjs", "04-bench/automatic/caller-brief.test.mjs", "04-bench/automatic/reply-blocks.test.mjs", "04-bench/automatic/event-brief.test.mjs", "04-bench/automatic/decision-formula.test.mjs", "04-bench/automatic/event-clocks.test.mjs", "04-bench/automatic/event-request-lengths.test.mjs", "04-bench/automatic/event-activations.test.mjs", "04-bench/automatic/event-requests.test.mjs", "04-bench/automatic/event-refusal.test.mjs", "04-bench/automatic/input-effect.test.mjs", "04-bench/automatic/split.test.mjs", "04-bench/automatic/shared-calculation.test.mjs", "04-bench/automatic/event-record-choice.test.mjs", "04-bench/automatic/event-transaction.test.mjs", "04-bench/automatic/event-schema.test.mjs", "04-bench/automatic/event-options.test.mjs", "04-bench/automatic/writer-completion.test.mjs", "04-bench/automatic/start-assigned.test.mjs", "04-bench/automatic/start-direct.test.mjs", "04-bench/automatic/start-rules.test.mjs", "04-bench/automatic/event-rules.test.mjs", "04-bench/automatic/caller-reads.test.mjs", "04-bench/automatic/caller-continuation.test.mjs", "04-bench/automatic/decisions.test.mjs", "04-bench/automatic/caller-deferrals.test.mjs", "04-bench/automatic/caller-actions.test.mjs", "04-bench/automatic/early-inputs.test.mjs", "04-bench/automatic/early-input-review.test.mjs", "04-bench/automatic/repeat-entry.test.mjs", "04-bench/automatic/timeout-loops.test.mjs", "04-bench/automatic/recurrence-timed.test.mjs", "04-bench/automatic/iteration.test.mjs", "04-bench/automatic/recurrence.test.mjs");
+    gate("Declared specifications, CI and SQLite examples",process.execPath,"--test","04-bench/exp19-rebuild/*.test.mjs");
+    gate("Frozen decisions and independent histories",process.execPath,"04-bench/exp18-prototype/transfer.mjs");
+    gate("Public evidence and replay", process.execPath, "--test",
+      "04-bench/automatic/paired-brief.test.mjs",
+      "04-bench/automatic/witness-results.test.mjs",
+      "04-bench/automatic/witness-replay/required.test.mjs",
+      "04-bench/automatic/witness-replay/scan-claims.test.mjs",
+      "04-bench/automatic/witness-replay/repeated.test.mjs",
+      "04-bench/automatic/witness-replay/probe.test.mjs",
+      "04-bench/automatic/witness-source.test.mjs",
+      "04-bench/automatic/decision-coverage.test.mjs",
+      "04-bench/automatic/invariant-replay.test.mjs",
+      "04-bench/automatic/declared.test.mjs",
+      "04-bench/auto-holdout/readable.test.mjs",
+      "04-bench/automatic/caller-crashes.test.mjs");
   },
 
   recovery() {
@@ -715,40 +701,29 @@ const checks = {
     // load. A standalone recovery job has never run the programs group.
     gate("Payment and publisher bindings for recovery", "npm", "run", "build:gamma",
       "--workspace=gamma-exp4-payments", "--workspace=gamma-exp5-publish");
-    gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/saved-slots.test.mjs", "04-bench/automatic/saved-counters.test.mjs", "04-bench/automatic/text-assemblies.test.mjs", "04-bench/automatic/admitted-replies.test.mjs", "04-bench/automatic/view-ambiguity.test.mjs", "04-bench/automatic/view-completion-fresh.test.mjs", "04-bench/automatic/view-completion.test.mjs", "04-bench/automatic/ticket-answers.test.mjs", "04-bench/automatic/matching-examples.test.mjs", "04-bench/automatic/public-answers.test.mjs", "04-bench/automatic/event-fifo-paths.test.mjs", "04-bench/automatic/start-paths.test.mjs", "04-bench/automatic/event-paths.test.mjs", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
-      "04-bench/automatic/initial.test.mjs");
-    gate("Lean repetition of the recorded service decisions", process.execPath, "--test",
-      "04-bench/automatic/iteration-lean.test.mjs");
-    gate("Lean queue limits from relative timers and a shared deadline", process.execPath, "--test",
-      "04-bench/automatic/bounds/elapsed.test.mjs");
-    gate("Lean request bounds from bare programs", process.execPath,
-      "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
-    gate("Necessary missing replies on recurrent paths", process.execPath,
-      "04-bench/automatic/absence-corpus.mjs", path.join(out, "automatic-bounds"));
-    gate("Committed work after nonterminal handlers", process.execPath,
-      "04-bench/automatic/live-work-corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test",
       "04-bench/automatic/recovery.test.mjs",
-      "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/request-limit-replay.test.mjs", "04-bench/automatic/recovery-receipts.test.mjs", "04-bench/automatic/recovery-fifo.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
-      "04-bench/automatic/batch-recovery.test.mjs", "04-bench/automatic/recovery-settlements.test.mjs", "04-bench/automatic/recovery-timer-writes.test.mjs", "04-bench/automatic/recovery-timers.test.mjs", "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs",
-      "04-bench/automatic/request-echoes.test.mjs",
-      "04-bench/automatic/reply-influence.test.mjs",
-      "04-bench/automatic/reply-influence-review.test.mjs",
-      "04-bench/automatic/retired-writes.test.mjs", "04-bench/automatic/loss-answer-proof.test.mjs", "04-bench/automatic/loss-details.test.mjs", "04-bench/automatic/lantern.test.mjs", "04-bench/automatic/after-loss.test.mjs", "04-bench/automatic/after-loss-audit.test.mjs");
+      "04-bench/automatic/delayed-write.test.mjs",
+      "04-bench/automatic/recovery-receipts.test.mjs",
+      "04-bench/automatic/recovery-fifo.test.mjs",
+      "04-bench/automatic/recovery-settlements.test.mjs",
+      "04-bench/automatic/recovery-timer-writes.test.mjs",
+      "04-bench/automatic/recovery-timers.test.mjs",
+      "04-bench/automatic/recovery-dispatch.test.mjs",
+      "04-bench/automatic/recovery-bodies.test.mjs",
+      "04-bench/automatic/retired-writes.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");
     gate("Write attempts strictly before the adapter cutoff", process.execPath,
       "04-bench/automatic/handoff/exercise.mjs", path.join(out, "handoff"));
     gate("Terminal state and view preservation in Lean", process.execPath, "--test",
       "04-bench/automatic/final-reads-lean.test.mjs");
-    gate("Opening timer identity through restarts", process.execPath, "--test",
-      "04-bench/automatic/fixed-alarm.test.mjs");
     gate("Lean proof of worker claim and retirement counts", process.execPath,
       "04-bench/automatic/handoff/claims.mjs");
     gate("Lean proof of restart and blind retry outcomes", process.execPath,
       "04-bench/automatic/handoff/restart.mjs");
     gate("Committed requests at the adapter boundary", process.execPath, "--test",
       "04-bench/automatic/handoff/restart.test.mjs",
-      "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs",
+      "04-bench/automatic/handoff/commit.test.mjs",
       "04-bench/automatic/handoff/recovery-owner.test.mjs");
     gate("Ordered deadline checks across a worker restart", process.execPath, "--test",
       "04-bench/automatic/handoff/clock.test.mjs");

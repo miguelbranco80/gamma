@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync,readFileSync,rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
-import { choiceLaws } from "../../compiler/bin/model/choice-law.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 
 export const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
@@ -13,7 +12,7 @@ export function fixture(t,source) {
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file = join(dir,"only.gamma");
   writeFileSync(file,source);
-  return {file,dir,run:()=>choiceLaws(gamma,file,undefined,dir)};
+  return {file,dir};
 }
 
 export function prove(result,dir,expected) {
