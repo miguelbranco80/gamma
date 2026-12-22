@@ -142,7 +142,7 @@ test("a conflicting public read in the shared plan stops CLI review",t=>{
 import {spawnSync} from "node:child_process";
 const args=process.argv.slice(2);
 const r=spawnSync(${JSON.stringify(gamma)},args,{encoding:"utf8",maxBuffer:16<<20});
-process.stdout.write(args[0]==="__induction-plan"?r.stdout.replace(${JSON.stringify(old)},${JSON.stringify(changed)}):r.stdout);
+process.stdout.write(["__core-plan","__induction-plan"].includes(args[0])?r.stdout.replace(${JSON.stringify(old)},${JSON.stringify(changed)}):r.stdout);
 process.stderr.write(r.stderr);
 process.exitCode=r.status;
 `,{mode:0o755});
@@ -154,28 +154,31 @@ process.exitCode=r.status;
   assert.match(report.error,/v1.amount disagrees.*v1 in Paid/);
 });
 
-test("public read agreement does not hide an executable overflow",t=>{
+test("public read correspondence leaves an executable overflow outside the proof",async t=>{
   const {file,dir}=fixture(t,account);
   const out=join(dir,"reports");
   const cli=spawnSync(gamma,["review",file,"--json","--out",out],{encoding:"utf8",maxBuffer:16<<20});
   const report=JSON.parse(cli.stdout);
   // The two calculations agree whenever net succeeds. The executable
   // must still reject a gross and fee whose difference overflows.
-  assert.equal(cli.status,1,cli.stderr);
-  assert.equal(report.status,"failed",report.error);
-  const failure=report.evidence.currentViews.firstFailure;
-  assert.equal(failure.name,"ArithmeticError");
-  assert.equal(failure.view,"v1");
-  assert.equal(failure.replayed,true);
-  const {gross,fee}=failure.state.value;
-  assert.ok(!Number.isSafeInteger(gross-fee));
-  const {assignments,guards,viewProjection}=report.evidence.currentInduction;
+  assert.equal(cli.status,0,cli.stderr);
+  const c=report.evidence.core;
+  assert.ok(c.scope.some(s=>s.includes("totality of public views")));
+  const {bindings:{accountMachine:m,accountViews:v}}=await compile(gamma,file);
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"read",nowMs:()=>0});
+  try {
+    db.createInstance(m,"order",{gross:Number.MAX_SAFE_INTEGER,fee:-1});
+    const state=db.getState("order").state;
+    assert.ok(!Number.isSafeInteger(state.value.gross-state.value.fee));
+    assert.throws(()=>v.v1(state), {name:"ArithmeticError"});
+  } finally { db.close(); }
+  const {assignments,guards,views:viewProjection}=c.subjects[0].correspondence;
   assert.equal(guards.checked,1);
   assert.ok(assignments.checked>0);
   assert.equal(viewProjection.checked,3);
   assert.equal(viewProjection.infeasible,1);
   for (const r of [assignments,guards,viewProjection]) {
-    rerunProof(r,join(out,"current"),r.proof.expected);
+    rerunProof(r,join(out,"core"),r.proof.expected);
   }
 });
 

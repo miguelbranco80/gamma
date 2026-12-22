@@ -92,8 +92,8 @@ for (const [name,[seats,expected]] of Object.entries(cases)) test("paired inputs
   assert.equal(inputs.at(-1).event.payload.passengers,1);
   const detailed=/"initial":|Offered #1|Confirmed #2|Before the reply/;
   for (const corrupt of [
-    e=>e.previousInduction.digest="other",
-    e=>e.currentExecutions.program.digest="other",
+    e=>e.inputs[0].digest="other",
+    e=>e.inputs[1].digest="other",
     e=>e.search.enforcement="omitted",
     e=>e.search.change.replayed=false,
     e=>e.search.before.digest="other",
@@ -156,7 +156,7 @@ test("a guarded pair can accept the second of two live calls to the same operati
   assert.equal(search.before.ignoredEnforcements,0);
   assert.equal(search.after.ignoredEnforcements,0);
   assert.ok(search.explored.bothRejected>0);
-  const evidence={search,previousExecutions:{program:a.info},currentExecutions:{program:b.info}};
+  const evidence={search,inputs:[a.info,b.info]};
   const show=()=>brief({files:entries,status:"changed",evidence});
   assert.match(show(),/Catalog\.exists::Listed #2 at 0ms/);
   assert.match(show(),/Only the previous version had Catalog\.exists #1 pending with \{"ref":"left"\}/);

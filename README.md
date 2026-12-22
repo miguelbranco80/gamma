@@ -119,13 +119,13 @@ on Bank.pay::UncertainCrash => {
 }
 ```
 
-How much of that can Gamma see from the program alone? With [TLC installed](scripts/README.md#tools), try this from the checkout.
+Inspect the decisions and sample crash histories with Z3 and Node 24 from the checkout.
 
 ```sh
 compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover
 ```
 
-The original queues at most one `Bank.pay`. The edit above allows another payment after a lost answer. [Compare two versions](compiler/README.md#reviewing-a-program) and Gamma can point to the changed limit and replay the difference. Whether a second payment request is acceptable depends on what the bank does with it.
+In the original, `UncertainCrash` leads to a lookup. The edit above allows another payment after a lost answer. [Comparing releases](compiler/README.md#reviewing-a-program) can reproduce a changed request. Whether a second payment request is acceptable depends on what the bank does with it.
 
 We keep a [separate policy](04-bench/exp2-payout/intro/payout.policy) fixed while the agent edits the implementation. The `invariant` forbids another payment after an uncertain result. The `witness` asks for a path that recovers the receipt. A program that gives up on every crash would satisfy the first rule beautifully.
 
@@ -163,7 +163,7 @@ Guard   blocked the wrong ID before payment · blocked the retry after 1 debit
 
 TLC, the TLA+ model checker, found a path back to `Paying` with a second payment queued. You can [read the generated TLA+](04-bench/exp2-payout/intro/README.md#from-a-handler-to-tla) and [replay the failure](04-bench/exp2-payout/intro/README.md#inspect-the-counterexample). `BOUNDED` means the checks passed within the [model's limits](compiler/README.md#assumptions-and-bounds).
 
-To read a state machine through the decisions Gamma checked, try `compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma --decisions`. In `Recount`, three different people report 41, 43 and 43. [Whose name goes on the report?](04-bench/automatic/README.md#which-decision-produced-that-answer)
+To see the obligations grouped by handler, run `compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma --decisions`. For the [Payout and Writer examples](04-bench/exp19-rebuild/README.md), `gamma ci` checks the declarations and runs the failure scenarios against SQLite.
 
 ## What we broke
 
@@ -218,7 +218,7 @@ For a reviewable CI run, add `--out payout-core`. To [reproduce it](compiler/REA
 
 **Can a program pass its progress check and still wait forever?** [Writer](04-bench/exp4-payments/writer.gamma) promises to start watching for a receipt. It can do exactly that and spend the rest of its life watching. [Run both questions](compiler/README.md#temporal-checks-in-the-core) to see the fair cycle generated from the same decisions.
 
-Gamma also [derives the maximum without a policy](04-bench/automatic/bounds/README.md). Lean checks the result on the exported graph. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
+**Are we assuming the bank will answer?** [The two checks](journal/2026-12-22-reply-fairness-across-attempts.md) give different answers on the same Payout program. A timeout can repeat forever. The conditional result needs the bank's promised cancellation replies.
 
 **Can I deploy between two receipts?** [The upgrade check](compiler/README.md#checking-an-earlier-release) opens two copies of a real SQLite checkpoint. One runs the previous code and the other runs your edit. [Changing one saved field](journal/2026-12-19-when-both-callers-still-wait.md) leaves new launches unchanged and shows the wrong receipt to an existing client.
 

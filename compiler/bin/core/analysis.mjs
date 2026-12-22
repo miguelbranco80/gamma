@@ -89,7 +89,8 @@ export function validateSource({input,report},out) {
   report.tool = z3("",["--version"]);
   qualify(input,out);
   const {plan} = input.graph;
-  report.correspondence = {guards:plan.guards,assignments:plan.assignments,replies:plan.localReplyValues};
+  report.correspondence = {guards:plan.guards,assignments:plan.assignments,replies:plan.localReplyValues,
+    ...(plan.viewProjection && {views:plan.viewProjection})};
 }
 
 export function certify(unit,out) {

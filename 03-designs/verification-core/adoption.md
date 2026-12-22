@@ -2,6 +2,8 @@
 
 [Design overview](README.md) · [Run the prototype](../../compiler/README.md#the-verification-core) · [Release checks](../../scripts/core-checks.mjs)
 
+The [22 December rebuild](../rebuild-goals.md) replaces the earlier adoption sequence below. The [review command](../../compiler/README.md#reviewing-a-program) now uses the core for program declarations and the comparison driver for release differences.
+
 ## Decision authority, 21 December 2026
 
 Take a payout reply that queues another attempt and reenters the same state. Does that leave two live attempts? The state tag alone cannot tell us. Its entry flag retires the old generation before adding the new send. A stay would keep any other live attempt. That distinction belongs to the [shared transition rules](../../compiler/bin/core/world.mjs). An observer can count requests or remember a payment key without redefining entry.

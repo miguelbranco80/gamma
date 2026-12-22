@@ -180,6 +180,7 @@ const scope = [
   "Issue and reply checks include proposals that a later rule or transaction can veto.",
   "One or two local tickets. Linked replay uses synthetic replies. Publication controls check callback enforcement and rollback, assuming receipt truth.",
   "Only concrete replays establish reachability. Absence of a replay is inconclusive.",
+  "Source agreement on successful reads does not establish totality of public views.",
   "Each endpoint has its own model/. Only model/fair/ adds explicit local answer and remote reply fairness.",
   "A model/ result applies to its finite schedule. No guarantee of deployed progress, migration, external effects or authority."
 ];

@@ -97,6 +97,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Public view totality in the core.** [A saved amount can overflow when displayed](04-bench/automatic/view-source.test.mjs). Source correspondence checks the successful projections. CI leaves totality of public views outside its proof scope, and the old review sampler that could discover this example has been retired.
+
 - [x] **Fairness of replies under retry in the core (`0c0fe7ec`).** [Payout](04-bench/exp2-payout/payout.gamma) keeps the infinite timeout cycles in the unrestricted model. The [conditional check](journal/2026-12-22-reply-fairness-across-attempts.md) adds the declared cancellation replies across retries. Removing either assumption loses progress.
 
 - [x] **Duplicate reply proof in the source audit (`4dc58712`).** The [frozen run](04-bench/exp18-prototype/results.md#verification-run) stopped on a second attempt to save the same proof. The [driver repair](journal/2026-12-21-one-copy-of-a-reply-proof.md) preserves exclusive creation and checked all 1,129 separate mutations. The original score stands.

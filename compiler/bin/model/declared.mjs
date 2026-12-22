@@ -1,37 +1,5 @@
-// Compare embedded requirements separately from executable decisions.
-// The model from --automatic deliberately ignores these declarations.
-// Keep multiplicity, including repeated names on prose assumptions.
-import { requireThat, same } from "./load.mjs";
-
-const prefix = new Map([["invariant", "Inv_"], ["liveness", "Live_"], ["witness", "Reach_"]]);
+// Compare explicit owner claims independently of executable behavior.
 const subject = item => item.kind + " " + item.name;
-
-export function declared(check, name, file, automatic) {
-  if (automatic?.omittedContractItems === 0) return;
-  const previous = name === "previous";
-  const args = previous ? [file, "--inventory"] : [file];
-  const r = check(name + "Contract", "__review-declared", args);
-  if (["invalid", "unverified"].includes(r.status)) return r;
-  requireThat(previous ? r.status === "inventory" : ["bounded", "counterexample", "no-claims"].includes(r.status),
-    "Unexpected declaration check status");
-  requireThat(r.policy === null && r.outcomes === null && r.items.every(row =>
-    (prefix.has(row.kind) || row.kind === "fair" || row.kind === "assumes") &&
-    typeof row.name === "string" && typeof row.body === "string" && Number.isInteger(row.line)),
-    "Unexpected declaration inventory");
-  if (automatic) requireThat(automatic.omittedContractItems === r.items.length + r.runtimeChecks.length &&
-    automatic.omittedRuntimeRules === r.runtimeChecks.length, "Declaration counts changed during review");
-
-  const expected = r.items.filter(i => prefix.has(i.kind)).map(i => prefix.get(i.kind) + i.name);
-  const checked = [...r.claims, ...r.witnesses].map(c => c.name);
-  requireThat(same(expected.sort(), checked.sort()) && r.assumptions.length + checked.length === r.items.length,
-    "Incomplete declaration report");
-  if (!previous) {
-    requireThat((r.status === "no-claims") === !expected.length, "Missing declaration check");
-    if (r.status === "bounded") requireThat(r.claims.every(c => c.status === "bounded") &&
-      r.witnesses.every(w => w.status === "reached"), "Incomplete bounded check");
-  }
-  return r;
-}
 
 export function declarationChanges(previous, current) {
   const changes = [];

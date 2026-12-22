@@ -54,16 +54,13 @@ export function pairedDecision(r,d,short,when) {
   if (!d || d!==s?.change || s.status!=="changed" || s.enforcement!=="included" ||
       d.kind!=="decision" || d.replayed!==true ||
       s.replayDigest!==hash(JSON.stringify([s.before?.digest,s.after?.digest,d]))) return;
-  // Standalone search reports can still describe a caller's handling.
-  // Require an independent build reference per side for the longer path.
+  // A separate compile binds each side to the same normalized program
+  // bytes as the comparison. Never reconstruct an input from other cases.
   let anchored=true;
-  for (const [side,program] of [["previous",s.before],["current",s.after]]) {
-    const run=e[side+"Executions"]?.program, proof=e[side+"Induction"];
-    // The graph sample may omit guards. Use only its build digest.
-    // It is the paired replay itself that must enforce both programs.
-    if (!program?.digest || program.ignoredEnforcements ||
-        run?.digest && run.digest!==program.digest || proof?.digest && proof.digest!==program.digest) return;
-    if (!run?.digest && !proof?.digest) anchored=false;
+  for (const [index,program] of [s.before,s.after].entries()) {
+    const digest=e.inputs?.[index]?.digest;
+    if (!program?.digest || program.ignoredEnforcements || digest && digest!==program.digest) return;
+    if (!digest) anchored=false;
   }
   if (anchored && r.status==="changed" && !s.repeat && d.path!=="deferred")
     return {path:short && path(d.trace,short,when),request:request(d)};

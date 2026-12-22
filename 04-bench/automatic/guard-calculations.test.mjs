@@ -2,9 +2,10 @@
 // normal rule refusal, arithmetic that throws and an accepted decision.
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {SqliteGammaStore} from "../../runtime/src/index.ts";
-import {copyFileSync,readFileSync} from "node:fs";
+import {copyFileSync,readFileSync,writeFileSync} from "node:fs";
 import {certifiedInputs,inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {guardCalculations,checkedRules,includeRuleChecks,ruleQueries} from "../../compiler/bin/model/guard-calculations.mjs";
@@ -206,10 +207,21 @@ test("use an offered quote for this actual order even when the protocol example 
     const v=JSON.parse(p.stdout);
     assert.equal(v.claims[0].status,"bounded");
     assert.equal(v.evaluations.status,repair?"proved":"failed",v.evaluations.summary);
-    const brief=invoke(dir,gamma,["review",file,"--brief"]);
+    const review=spawnSync(gamma,["review",file,"--json"],{cwd:dir,encoding:"utf8",maxBuffer:16<<20});
+    const core=JSON.parse(review.stdout).evidence.core;
+    const ruleId="receive/Carrier.quote/service";
+    // An example that never asks for a quote cannot establish safe arithmetic.
+    writeFileSync(dir+"/only.test.gamma",'use "only.gamma"\ntest opening { start {} expect state Ready }\n');
+    const ci=spawnSync(gamma,["ci",file,"--json"],{cwd:dir,encoding:"utf8",maxBuffer:16<<20});
+    const report=JSON.parse(ci.stdout);
+    assert.equal(report.tests.status,"passed");
+    assert.equal(ci.status,repair?0:1);
+    assert.equal(report.failures.some(f=>f.id===ruleId),!repair);
+    assert.ok(core.required.includes(ruleId));
+    const q=core.subjects[0].questions.find(q=>q.id===ruleId);
     if (repair) {
-      assert.equal(brief.status,0,brief.stdout);
-      assert.doesNotMatch(brief.stdout,/division by zero|No workflow execution/);
+      assert.equal(review.status,0,JSON.stringify(core.failures));
+      assert.equal(q.status,"proved");
       continue;
     }
     assert.equal(v.controlStatus,"bounded");
@@ -218,9 +230,9 @@ test("use an offered quote for this actual order even when the protocol example 
     assert.deepEqual(f.trace.at(-1).event,{kind:"Carrier.quote::Tariff",attemptId:1,claimGen:1,payload:5});
     assert.equal(f.from,"Pricing");
     assert.equal(f.replayed,true);
-    assert.match(brief.stdout,/^FAILED/);
-    assert.match(brief.stdout,/reply #1 Carrier.quote::Tariff 5/);
-    assert.doesNotMatch(brief.stdout,/No workflow execution/);
+    assert.equal(review.status,2);
+    assert.notEqual(q.status,"proved");
+    assert.ok(core.failures.some(f=>f.id===ruleId));
   }
 });
 
@@ -268,10 +280,12 @@ test("every stored value can protect a later request, including arbitrarily many
       assert.equal(open.status,"incomplete");
       assert.equal(open.rows[0].atSource,undefined);
       assert.equal(open.replay.firstFailure,undefined);
-      const brief=invoke(dir,gamma,["review",file,"--json"]);
-      const e=JSON.parse(brief.stdout).evidence;
-      assert.equal(e.currentEvaluations.status,"proved",e.currentEvaluations.summary);
-      assert.equal(e.currentEvaluations.rules.rows[0].atSource.induction,e.currentInduction.proof.digest);
+      // 120 / n can be calculated safely. For a large n it still
+      // returns zero, violating the separate business requirement.
+      const review=spawnSync(gamma,["review",file,"--json"],{cwd:dir,encoding:"utf8",maxBuffer:16<<20});
+      assert.equal(review.status,2);
+      const e=JSON.parse(review.stdout).evidence;
+      assert.ok(e.core.failures.some(f=>f.id==="send/Carrier.quote/price" && f.reason==="refuted"));
       continue;
     }
     assert.equal(atSource,undefined);

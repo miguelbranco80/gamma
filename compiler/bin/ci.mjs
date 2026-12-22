@@ -4,7 +4,8 @@
 import { lstatSync,mkdirSync,realpathSync,writeFileSync } from "node:fs";
 import { basename,join } from "node:path";
 import { parse } from "./core.mjs";
-import { prepare,structural } from "./core/analysis.mjs";
+import { owner,checkOwner } from "./core/owner.mjs";
+import { structural } from "./core/analysis.mjs";
 import { recheck } from "./core/archive.mjs";
 import { review } from "./core/review.mjs";
 import { hash,read,requireThat,same } from "./model/load.mjs";
@@ -13,51 +14,9 @@ import { runScenarios } from "./test.mjs";
 const [compiler,file,...args] = process.argv.slice(2);
 const result = {schema:"gamma-ci/1",status:"unverified",failures:[],assumptions:[],boundaries:[]};
 
-function owner(units,opts) {
-  const names = new Set(opts.required);
-  for (const [i,u] of units.entries()) {
-    prepare(u,units[1-i]);
-    const prefix = i ? "peer/" : "";
-    const {file,role,declarations,questions} = u.report;
-    for (const {kind,name,body,line,origin,spec} of declarations) {
-      if (kind === "invariant") names.add(prefix+"Inv_"+name);
-      else if (kind === "witness") names.add(prefix+"Reach_"+name);
-      else if (kind === "liveness") {
-        opts.temporal = true;
-        const fair = declarations.some(d=>d.kind === "fair");
-        names.add(prefix+"model/"+(fair ? "fair/" : "")+"Live_"+name);
-      } else if (["fair","assumes"].includes(kind)) {
-        result.assumptions.push({file,line,kind,name,body,origin,spec});
-      } else throw Error("Unknown owner declaration "+kind);
-    }
-    for (const q of questions) {
-      if (q.kind !== "enforce") continue;
-      if (!q.reply || q.id.startsWith("caller/")) names.add(prefix+q.id);
-      else {
-        // An incoming guard is validated at runtime. For a local call
-        // require the corresponding implication on the worker proposal.
-        const link = role === "task" && u.input.graph.plan.replySchema.operations
-          .some(op=>op.operation === q.operation && op.mode === "local");
-        if (link) names.add((i ? "" : "peer/")+"caller/"+q.operation+"/"+q.label);
-        else result.boundaries.push({file,id:q.id,scope:"Incoming reply checked at runtime. Provider compliance unknown."});
-      }
-    }
-  }
-  if (opts.upgradeFrom) {
-    const standalone = units[0].report.role === "standalone";
-    for (const key of ["schema","frames","decisions","acceptance","continuation",standalone ? "recovery" : "partial"])
-      names.add("upgrade/"+key);
-  }
-  if (opts.joint) names.add("joint/flush");
-  opts.required = [...names];
-  requireThat(!opts.lean || opts.peer || opts.temporal,"--lean needs a peer or temporal model");
-}
-
 async function check() {
   const {test,out,recheck:prior,...opts} = parse(args,true);
-  const units = [structural(compiler,file,opts)];
-  if (opts.peer) units.push(structural(compiler,opts.peer));
-  owner(units,opts);
+  const units = owner(compiler,file,opts,result);
   const calculation = units[0].report.role === "calculation";
   requireThat(!calculation || !test,"Local calculations use proof obligations only");
   if (out) mkdirSync(out,{mode:0o700});
@@ -67,7 +26,7 @@ async function check() {
   result.failures.push(...core.failures);
   if (core.status !== "met" || !core.completed || !core.required.length)
     result.failures.push({id:"verification",reason:core.status === "analyzed" ? "No required claims" : "Requirements were not met"});
-  requireThat(same(units.map(u=>u.report.input),core.subjects.map(s=>s.input)),"Owner inputs changed during verification");
+  checkOwner(units,core);
 
   if (!calculation) {
     const path = test ?? file.replace(/\.gamma$/,".test.gamma");

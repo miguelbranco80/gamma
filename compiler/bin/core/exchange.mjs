@@ -48,18 +48,29 @@ export function declaration(plan,operation,reply=null) {
 // expression's definedness and its business decision are both required.
 export function guards(entry,scope="send") {
   const { operation,reply,names,predicate:p,reason } = entry;
+  // A service controls its reply. Gamma controls whether its own rule
+  // can evaluate on an admitted request and a well-typed reply.
+  const defined = scope === "receive";
   const descriptions = names.map((name,i)=>({
-    id:scope+"/"+operation+"/"+name, kind:"enforce", quantifier:"every", label:name,
+    id:scope+"/"+operation+"/"+name, kind:defined ? "replyCalculation" : "enforce",
+    quantifier:"every", label:defined ? "can evaluate "+name : name,
     operation, reply, line:p?.rules[i].line, unsupported:reason
   }));
   function check(when,values,strings,fresh,available="true") {
     if (!p) return descriptions.map(d=>({id:d.id,when,good:null}));
     const bind = apply(p,values,strings,fresh);
     const prior = reply ? [present(p),p.request] : [present(p)];
+    if (defined) {
+      // Quantify over every compatible queue snapshot as well. Fields
+      // absent from this send use the fresh operands in apply().
+      requireThat(reply && p.typed,"Missing typed reply domain for "+operation);
+      prior.push(p.typed);
+    }
     return p.rules.map(({safe,accepts},i)=>{
       const condition = and([when,bind(and(prior))]);
       const success = and([safe,accepts]);
       prior.push(success);
+      if (defined) return {id:descriptions[i].id,when:condition,good:bind(safe)};
       // A missing prerequisite can make every individual implication
       // vacuous. A search for publication also needs the prerequisites.
       const permit = i === p.rules.length-1 ? "(=> "+when+" "+and([available,bind(and(prior))])+")" : undefined;
@@ -74,21 +85,27 @@ export function guards(entry,scope="send") {
 export function requests(graph) {
   const { plan } = graph;
   const entries = new Map();
+  const remote = new Set(plan.replySchema.operations.filter(o=>o.mode!=="local").map(o=>o.operation));
   for (const {r} of graph.edges) for (const s of r.sends) {
     if (s.kind === "emit" || entries.has(s.operation)) continue;
     const e = declaration(plan,s.operation);
-    if (!e.predicate?.queue && e.names.length) entries.set(s.operation,guards(e));
+    const checks = !e.predicate?.queue && e.names.length ? [guards(e)] : [];
+    if (remote.has(s.operation)) for (const row of plan.exchanges.entries) {
+      if (row.operation!==s.operation || !row.reply || !row.names.length) continue;
+      checks.push(guards(declaration(plan,s.operation,row.reply),"receive"));
+    }
+    entries.set(s.operation,checks);
   }
-  const descriptions = [...entries.values()].flatMap(g=>g.descriptions);
+  const descriptions = [...entries.values()].flat().flatMap(g=>g.descriptions);
   return {
     registers:{},facts:()=>[],questions:model=>collect(model,descriptions),
     move({r},pre,fresh) {
       const observations = [];
       for (const s of r.sends) {
-        const g = entries.get(s.operation);
-        if (!g) continue;
+        const checks = entries.get(s.operation);
+        if (!checks?.length) continue;
         const args = { ...project(pre,"start","context"),...project(s.fields,"sent","request") };
-        observations.push(...g.check(s.when,args,plan.strings,fresh));
+        for (const g of checks) observations.push(...g.check(s.when,args,plan.strings,fresh));
       }
       return { updates:{},observations };
     }
