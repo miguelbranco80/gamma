@@ -166,7 +166,9 @@ test("fairness is a second question after checking the open wait",async t=>{
   const g = schedule(table);
   const code = render(table);
   // The graph is unchanged if the fairness condition vanishes.
-  assert.throws(()=>checkModel(g,code.replace("WithAnswers == Spec /\\ WF_vars(Answer)","WithAnswers == Spec")),
+  const lostFairness = code.replace("WF_vars(Answer)", "TRUE");
+  assert.notEqual(lostFairness,code);
+  assert.throws(()=>checkModel(g,lostFairness),
     /Temporal verdict disagreement for fair/);
   const lost = edited(t,publish,"  fair Catalog.publish","");
   const [unassisted] = pair(lost,indexer);

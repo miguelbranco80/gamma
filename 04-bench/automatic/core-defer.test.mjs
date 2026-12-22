@@ -75,10 +75,10 @@ test("a point before handling approval can disappear between Payout commits",asy
   writeFileSync(policy,rule);
   const {g,table} = await load(payout,{policy});
   const claimed = properties(table,2).filter(q=>q.id === "policy/before_approval");
-  assert.equal(claimed.length,2);
-  assert.deepEqual(claimed.map(q=>response(g,q).counterexample),[false,true]);
+  assert.deepEqual(claimed.map(q=>!!q.assumeReplies),[false,false,true,true]);
+  assert.deepEqual(claimed.map(q=>response(g,q).counterexample),[false,true,false,true]);
   const plain = schedule(table,{ordered:true});
-  assert.deepEqual(claimed.map(q=>response(plain,q).counterexample),[false,false]);
+  assert.deepEqual(claimed.map(q=>response(plain,q).counterexample),[false,false,false,false]);
   const hidden = g.states.filter(s=>s.provisional && g.cells[s.pc].tag === "WaitingApproval");
   const before = s=>g.cells[s.pc].responses.includes("policy/before_approval");
   assert.ok(hidden.some(s=>s.inbox.length === 2 && before(s)));
