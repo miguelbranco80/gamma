@@ -1,0 +1,36 @@
+use "../exp2-payout/payout.gamma"
+
+test approval_and_two_independent_checks {
+  start {req:"P", amount:120}
+  any_order {
+    send Approve {who:"M", sig:"sig:P:M", epoch:1}
+    reply Checks.run_budget::Pass
+    reply Checks.run_compliance::Pass
+  }
+  expect pending Bank.bank_payout {key:"payout:P", amount:120}
+  reply Bank.bank_payout::TimedOut
+  reply Bank.bank_lookup::NotFound
+  advance 4999ms
+  expect count Bank.bank_payout == 1
+  advance 1ms
+  expect count Bank.bank_payout == 2
+  expect pending Bank.bank_payout {key:"payout:P", amount:120}
+  reply Bank.bank_payout::Paid("receipt")
+  expect state Paid
+  expect no_pending
+}
+
+test lost_handoff {
+  start {req:"Q", amount:1}
+  send Approve {who:"M", sig:"wrong", epoch:1}
+  send Approve {who:"M", sig:"sig:Q:M", epoch:2}
+  reply Checks.run_budget::Pass
+  reply Checks.run_compliance::Pass
+  pump
+  restart
+  expect state Reconciling
+  expect pending Bank.bank_lookup
+  reply Bank.bank_lookup::Found("original")
+  expect count Bank.bank_payout == 1
+  expect state Paid
+}

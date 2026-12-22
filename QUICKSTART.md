@@ -40,6 +40,27 @@ spec Billing {
 
 These blocks are checked together with inline declarations. The example expects an `Open` state with a `used` field. An included file must exist. An unrelated file sitting next to the program does nothing. An `enforce` rule affects execution even when written here. Keep proof-only requirements in `checks`, invariants and witnesses.
 
+### A test runs particular inputs
+
+In `level.test.gamma`, use the program relative to the test. Write records using the generated wire names (`safeUntil` for `safe_until`). Values are strings, safe integers, booleans, arrays and records. Write an option as `{tag:"Some", value:1}` or `{tag:"None"}`.
+
+```gamma
+use "./level.gamma"
+test low_water {
+  start {}
+  send Sample {percent:15}
+  restart
+  expect view v1 == true
+}
+```
+
+Run `gamma test level.test.gamma` with Node 24. Each test needs an expectation. `expect state Open` checks the saved tag. `expect view v1 == ...` compares the whole result. A test demonstrates one history or a finite set of orders. A check in a specification asks whether a rule holds for all inputs in its stated scope.
+
+- `reply Bank.pay::Posted("r")` answers one actual request through the adapter. `reply Bank.pay::TimedOut` needs a declared timeout answer. `pump` starts ready work and suspends handoffs. `restart` drops held replies, reopens SQLite under a new owner and pumps the selected instance.
+- `advance 5s` advances a shared clock from zero and pumps the selected instance once. `any_order { send Cancel reply Bank.pay::TimedOut }` runs every permutation on a fresh database. Use two to five sends, replies or advances per block, up to 120 orders per test.
+- `expect pending Bank.pay {key:"K"}` matches part of a pending or dispatched payload. `expect count Bank.pay == 2` counts all issued requests including settled and cancelled rows. `expect no_pending` checks the outbox only.
+- A second `use` names the local Writer. Use `start a {...}`, `start b {...}` and `select a` for callers. `flush batch` starts and selects a queued batch. `allow {...} with {...}` declares one exact subject and evidence pair for the mock verifier. See the [two-caller test](04-bench/exp19-rebuild/writer.test.gamma).
+
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now` in safe integer milliseconds), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
 - Built-in type names are reserved (`E0111`). Write `type CustomerId = String`. A library cannot redefine `String` or a container such as `Option`.

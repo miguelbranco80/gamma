@@ -67,6 +67,10 @@ Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on
 
 A machine or task can include one [specification](../QUICKSTART.md#a-required-specification-file). The parser accepts the same `checks` and `contract` declarations inline and in the named file. A companion adds to the program. A separate `--policy` file still has its narrower public observation rules. Verification with `--core` binds the companion text into the input identity, so even changing a comment requires new evidence.
 
+## Running scenarios
+
+`gamma test FILE.test.gamma [--json]` compiles the referenced program and drives the actual runner. See the [scenario language](../QUICKSTART.md#a-test-runs-particular-inputs). Status 0 means all listed orders passed, 1 gives a failing example and its source line order, and 2 means the input could not be run. Every order has a separate temporary SQLite file. The adapter supplies test answers. External effects and emitted notifications are outside these assertions. To stop an owner the runner abandons adapter calls and reopens the database. Separate runtime tests exercise process death.
+
 ## Checking the translation
 
 The [decision tree](src/decision.rs) resolves command arguments,

@@ -168,7 +168,7 @@ fn main() {
         process::exit(compat::run(input_path, &args[3..]));
     }
     let core = cmd == "verify" && args[3..].iter().any(|a| a == "--core");
-    if core || matches!(cmd, "run" | "observe" | "compose" | "audit" | "compare" | "recover" | "refine" | "review") {
+    if core || matches!(cmd, "run" | "observe" | "compose" | "audit" | "compare" | "recover" | "refine" | "review" | "test") {
         let script = if core { "core" } else { cmd };
         let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin").join(format!("{script}.mjs"));
         let mut node = process::Command::new("node");

@@ -1,0 +1,46 @@
+use "../exp4-payments/payout-v2.gamma"
+use "../exp4-payments/writer.gamma"
+
+test two_callers_and_a_restart {
+  allow {payment:{operation:"A", payee:"Ann", currency:"CHF", gross:10001, fee:100, net:9901}, posting:"p1"}
+    with {operation:"A", posting:"p1", entry:"e1"}
+  allow {payment:{operation:"B", payee:"Bob", currency:"CHF", gross:120, fee:1, net:119}, posting:"p2"}
+    with {operation:"B", posting:"p2", entry:"e2"}
+
+  start a {operation:"A", payee:"Ann", currency:"CHF", gross:10001}
+  reply Approvals.check::Granted("ticket")
+  reply Bank.post::TimedOut
+  reply Bank.lookup::Found("p1")
+  expect count Bank.post == 1
+
+  start b {operation:"B", payee:"Bob", currency:"CHF", gross:120}
+  reply Approvals.check::Granted("second")
+  reply Bank.post::Posted("p2")
+  flush batch
+  expect pending Storage.write {head:{posting:"p1"}, tail:{tag:"Some", value:{posting:"p2"}}}
+  pump
+  restart
+  expect count Storage.write == 1
+  expect pending Storage.watch {item:{posting:"p1"}}
+
+  // A valid receipt for the wrong entry cannot release either caller.
+  reply Storage.watch::Confirmed({operation:"B", posting:"p2", entry:"e2"})
+  select a
+  expect state Recording
+  select b
+  expect state Recording
+  select batch
+  reply Storage.watch::Confirmed({operation:"A", posting:"p1", entry:"e1"})
+  expect pending Storage.watch {item:{posting:"p2"}}
+  select a
+  expect view v2 == {status:"Paid", receipt:{tag:"Some", value:"p1"}, entry:{tag:"Some", value:"e1"}}
+  select b
+  expect state Recording
+  select batch
+  restart
+  reply Storage.watch::Confirmed({operation:"B", posting:"p2", entry:"e2"})
+  expect state Complete
+  expect no_pending
+  select b
+  expect view v1 == {status:"Paid", receipt:{tag:"Some", value:"p2"}}
+}
