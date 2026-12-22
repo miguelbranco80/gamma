@@ -1,6 +1,6 @@
 # Designs & Prototypes (`03-designs/`)
 
-[Rebuild goals](rebuild-goals.md) fix the ten criteria for separating verification from property discovery.
+[Rebuild goals](rebuild-goals.md) fix the ten criteria for separating verification from property discovery. [The results](../04-bench/exp19-rebuild/results.md) cover each criterion and the limits of the surviving checks.
 
 The **[Gamma v1 acceptance criteria](prototype-criteria.md)** fix the scope, baseline and stopping rule. [The scored candidate](../04-bench/exp18-prototype/results.md) did not pass.
 

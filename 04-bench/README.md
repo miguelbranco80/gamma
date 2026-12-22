@@ -2,7 +2,7 @@
 
 [Three independent builds](exp19-rebuild/independent/README.md) test the public documentation, new owner files and eight one-line faults on a ferry, a festival and a workshop.
 
-[Verification rebuild](exp19-rebuild/README.md) runs the same requirements inline and in an owner file.
+[Rebuild results](exp19-rebuild/results.md) compare all ten goals with the evidence, including the checks we lost. [Run the examples](exp19-rebuild/README.md) with the same requirements inline and in an owner file.
 
 [Prototype acceptance](exp18-prototype/README.md) checks the frozen criteria against executable Gamma programs. [The scored run](exp18-prototype/results.md) records the one failed job and missing human measurements. [Three independent applications](exp18-prototype/independent/README.md) record what agents built using the public guides.
 

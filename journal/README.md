@@ -1076,3 +1076,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 1004. [Deleting the review engines](2026-12-22-retire-property-discovery.md) What disappeared with the 477 modules and which comparisons still have independent answers.
 1005. [What happens to a model suggestion?](2026-12-22-drafts-have-no-authority.md) Two explicit approvals, a replayed refusal and a second submission.
 1006. [A legal command can be the wrong command](2026-12-22-wrong-but-feasible.md) Two agents found the same missing relationship in unrelated programs.
+1007. [Why stop at 210 modules?](2026-12-22-rebuild-verdict.md) The original release checks survived. The missing link between a saved decision and an outgoing command is now reproducible.
