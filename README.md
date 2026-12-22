@@ -6,7 +6,7 @@ The agents seem perfectly happy with TypeScript. It's those of us reviewing thei
 
 Gamma is an experimental programming language built around **executable state machines, linear types and temporal logic**. It compiles to **TypeScript**. CI uses **Z3** to check individual decisions and loops, **TLA+** to explore schedules of supported machines and **Lean** for [selected proofs](#what-can-we-prove).
 
-[Run the demo](#quickstart) · [Break two programs](#what-can-we-prove) · [Your first 15 minutes](FIRST_15_MINUTES.md) · [Language guide](QUICKSTART.md) · [What we broke](#what-we-broke) · [Docs and examples](#where-to-start)
+[Run the demo](#quickstart) · [Code, spec and tests](#what-did-the-printer-receive) · [Break two programs](#what-can-we-prove) · [Your first 15 minutes](FIRST_15_MINUTES.md) · [Language guide](QUICKSTART.md) · [What we broke](#what-we-broke) · [Docs and examples](#where-to-start)
 
 ## “I preserved the recovery logic.”
 
@@ -258,6 +258,26 @@ compiler/bin/gamma verify 04-bench/exp18-prototype/warehouse.gamma --core --requ
 ```
 
 [Run the bad edit](04-bench/exp18-prototype/README.md#warehouse) or try a [binary search](04-bench/exp18-prototype/search.gamma). Change `lo = mid + 1` to `lo = mid` and the verifier can no longer establish that the loop finishes.
+
+## What did the printer receive?
+
+A workshop approves ten spacers. A one-line edit tells the printer to make one and adjusts the leftover material. The arithmetic balances. The inspector signed off on ten.
+
+All 17 required verification checks passed on the edit. This line in the [executable test](04-bench/exp19-rebuild/independent/workshop/app.test.gamma) caught it.
+
+```gamma
+expect pending Printer.ticket {serial:"B-17", pieces:10, offcutMm:50}
+```
+
+Read the [program](04-bench/exp19-rebuild/independent/workshop/app.gamma) beside the [owner's rules](04-bench/exp19-rebuild/independent/workshop/app.spec.gamma). The send rule can check that the printed quantity fits. It cannot refer to the saved draft the inspector approved. That is a [language limitation](ISSUES.md#verification--backends).
+
+With [Z3, Java and TLC](scripts/README.md#tools) installed, run the original from the checkout root.
+
+```sh
+compiler/bin/gamma ci 04-bench/exp19-rebuild/independent/workshop/app.gamma --require peak/Printer.ticket/1
+```
+
+One command checks the obligations and runs the examples against SQLite. [Replay the faulty edits](04-bench/exp19-rebuild/independent/README.md#replay-all-three) to see which component catches each one.
 
 ## Try it in a new directory
 

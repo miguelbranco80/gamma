@@ -42,7 +42,7 @@ These blocks are checked together with inline declarations. The example expects 
 
 ### A test runs particular inputs
 
-In `level.test.gamma`, use the program relative to the test. Write records using the generated wire names (`safeUntil` for `safe_until`). Values are strings, safe integers, booleans, arrays and records. Write an option as `{tag:"Some", value:1}` or `{tag:"None"}`.
+In `level.test.gamma`, use the program relative to the test. Write records using the generated wire names (`barMm` for `bar_mm`). Values are strings, safe integers, booleans, arrays and records. Write an option as `{tag:"Some", value:1}` or `{tag:"None"}`.
 
 ```gamma
 use "./level.gamma"
@@ -57,14 +57,16 @@ test low_water {
 Run `gamma test level.test.gamma` with Node 24. Each test needs an expectation. `expect state Open` checks the saved tag. `expect view v1 == ...` compares the whole result. A test demonstrates one history or a finite set of orders. A check in a specification asks whether a rule holds for all inputs in its stated scope.
 
 - Use `send Cancel` for a unit event, `send Sample {percent:15}` for named fields, and `send Take(3)` for a single value such as `Take(Nat)`.
-- `reply Bank.pay::Posted("r")` answers one actual request through the adapter. `reply Bank.pay::TimedOut` needs a declared timeout answer. `pump` starts ready work and suspends handoffs. `restart` drops held replies, reopens SQLite under a new owner and pumps the selected instance.
+- `reply Bank.pay::Posted("r")` answers one actual request through the adapter. `reply Bank.pay::TimedOut` needs a declared timeout answer. A record answer looks like `reply Booth.picture::Checked({cut:"v7", passed:true})`. `pump` starts ready work and suspends handoffs. `restart` drops held replies, reopens SQLite under a new owner and pumps the selected instance.
 - `advance 5s` advances a shared clock from zero and pumps the selected instance once. `any_order { send Cancel reply Bank.pay::TimedOut }` runs every permutation on a fresh database. Use two to five sends, replies or advances per block, up to 120 orders per test.
-- `expect pending Bank.pay {key:"K"}` matches part of a pending or dispatched payload. `expect count Bank.pay == 2` counts all issued requests including settled and cancelled rows. `expect no_pending` checks the outbox only.
+- `expect pending Bank.pay {key:"K"}` matches part of a pending or dispatched payload. It sees the arguments. Use `advance` and observe the result for scheduling fields such as `safe_until`. `expect count Bank.pay == 2` counts all issued requests including settled and cancelled rows. `expect no_pending` checks the outbox only.
 - A second `use` names the local Writer. Use `start a {...}`, `start b {...}` and `select a` for callers. `flush batch` starts and selects a queued batch. `allow {...} with {...}` declares one exact subject and evidence pair for the mock verifier. See the [two-caller test](04-bench/exp19-rebuild/writer.test.gamma).
 
 ### Require both in CI
 
 `gamma ci level.gamma` checks the declared properties and runs `level.test.gamma`. Use `--test other.test.gamma` to select the examples and `--require check/refill` to keep a specific obligation mandatory even if someone removes its declaration. A missing or open requirement fails the command. Declared `fair` assumptions qualify progress results. CI also shows what happens without them. See the [CI guide](compiler/README.md#running-ci).
+
+A required `model/Live_settle` can pass while the more general `program/settle` remains open. The first result covers a finite model. Use `--json` for the scope of each answer. [The ticket example](04-bench/exp19-rebuild/independent/workshop/README.md) shows both in one run.
 
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now` in safe integer milliseconds), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
@@ -404,7 +406,7 @@ contract {
 }
 ```
 
-If the same step replies to the first caller and sends another request, `from` describes the remaining queue after that reply. Only a worker's remote sends can use it.
+If the same step replies to the first caller and sends another request, `from` describes the remaining queue after that reply. Only a worker's remote sends can use it. In a standalone machine, `enforce` cannot compare a sent argument with a field of the saved state. A [pending-command assertion](04-bench/exp19-rebuild/independent/ferry/app.test.gamma) can test specific values.
 
 `gamma lean file.gamma --enforce Store.save` exports the supported request predicates on `Store.save` as one Lean proposition. [Scope and limits](compiler/README.md#checking-request-rules).
 
