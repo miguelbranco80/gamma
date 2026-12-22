@@ -683,6 +683,7 @@ const checks = {
     gate("Renamed programs and their falsifiers",process.execPath,"04-bench/exp18-prototype/names.mjs");
     gate("Declared specifications, CI and SQLite examples",process.execPath,"--test","04-bench/exp19-rebuild/*.test.mjs");
     gate("Full owner requirements and replay through CI",process.execPath,"04-bench/exp19-rebuild/owners.mjs");
+    gate("Independent applications, clock controls and eight mutations",process.execPath,"04-bench/exp19-rebuild/independent/run.mjs");
     gate("Frozen decisions and independent histories",process.execPath,"04-bench/exp18-prototype/transfer.mjs");
     gate("Public evidence and replay", process.execPath, "--test",
       "04-bench/automatic/paired-brief.test.mjs",

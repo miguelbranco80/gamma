@@ -19,3 +19,22 @@ npm ci
 npm run build:compiler
 npm run tools:tlc
 ```
+
+## Replay all three
+
+```sh
+node 04-bench/exp19-rebuild/independent/run.mjs
+```
+
+The [driver](run.mjs) checks each complete application and reproduces its archive. It requires one additional peak for the workshop and three additional properties for the festival, including the strict dispatch deadline. Every edit must type-check and fail the intended example. A nonzero exit alone cannot satisfy a control. The two timing controls have passing examples and unsatisfied requirements.
+
+| Application | Requirements | Tests | Orders | Assertions | TLC states |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FerryDeck | 18 | 8 | 14 | 65 | 18 |
+| SpacerTicket | 17 | 9 | 10 | 37 | 19 |
+| FestivalCue with nondecreasing time | 25 | 23 | 24 | 106 | 201 |
+| Total | 60 | 40 | 48 | 208 | |
+
+Across eight deliberate edits, four produced a refutation of at least one required property. Another two left a required proof open. All eight failed their independent examples. The remaining two passed the entire list of verification requirements. Both sent valid data different from the saved decision. The [ferry](ferry/app.test.gamma) and [workshop](workshop/app.test.gamma) have explicit payload assertions for that reason.
+
+These faults were chosen by the app authors. This is a demonstration of how the tools interact. The [separate frozen transfer trial](../../exp16-transfer/results.md) uses previously recorded independent expectations.
