@@ -1,7 +1,7 @@
 // A finite script for the public runner. There is deliberately no expression
 // evaluator, callback or way to fabricate a timer, route or local completion.
 import { dirname, resolve } from "node:path";
-import { read, requireThat } from "./model/load.mjs";
+import { hash, read, requireThat } from "./model/load.mjs";
 
 const units = { ms:1, s:1000, m:60000, h:3600000, d:86400000 };
 const word = /^[a-zA-Z_]\w*$/;
@@ -66,7 +66,11 @@ export function scenarios(file) {
     switch (op) {
       case "start": s.id = peek() === "{" ? "main" : name(); s.args = record(); break;
       case "select": case "flush": s.id = name(); break;
-      case "send": s.kind = name(); if (peek() === "{") s.payload = record(); break;
+      case "send":
+        s.kind = name();
+        if (eat("(")) { s.payload = value(); need(")"); }
+        else if (peek() === "{") s.payload = record();
+        break;
       case "reply":
         s.kind = route(); need("::"); s.tag = name();
         if (eat("(")) { s.value = value(); need(")"); }
@@ -131,7 +135,7 @@ export function scenarios(file) {
     cases.push({id,schedules});
   }
   if (!cases.length) problem("Expected at least one test");
-  return {uses,cases};
+  return {uses,cases,digest:hash(input)};
 }
 
 function permutations(items) {

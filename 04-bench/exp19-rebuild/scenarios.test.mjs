@@ -62,3 +62,32 @@ test("empty cases, malformed fields, excess orders and unsupported steps fail cl
     assert.equal(result.status,"invalid");
   }
 });
+
+test("a caller can send a scalar, including zero, through ordinary validation", t=>{
+  const dir = mkdtempSync(join(tmpdir(),"gamma-scalar-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file = join(dir,"meter.test.gamma");
+  writeFileSync(join(dir,"meter.gamma"),`module Meter
+version 1
+event { Set(Nat) }
+states v1 { Active(Nat) }
+machine Meter {
+  init() => enter Active(10)
+  state Active(n) { on Set(value) => stay Active(value) }
+}
+view v1 -> Nat { Active(n) => n }
+`);
+  const example = `use "./meter.gamma"
+test replace {
+  start {}
+  send Set(3)
+  expect view v1 == 3
+  send Set(0)
+  restart
+  expect view v1 == 0
+}`;
+  writeFileSync(file,example);
+  assert.equal(run(file).assertions,2);
+  writeFileSync(file,example.replace("Set(3)","Set(-1)"));
+  assert.match(run(file,1).example.error,/Nat|nonnegative|invalid/i);
+});

@@ -56,6 +56,7 @@ test low_water {
 
 Run `gamma test level.test.gamma` with Node 24. Each test needs an expectation. `expect state Open` checks the saved tag. `expect view v1 == ...` compares the whole result. A test demonstrates one history or a finite set of orders. A check in a specification asks whether a rule holds for all inputs in its stated scope.
 
+- Use `send Cancel` for a unit event, `send Sample {percent:15}` for named fields, and `send Take(3)` for a single value such as `Take(Nat)`.
 - `reply Bank.pay::Posted("r")` answers one actual request through the adapter. `reply Bank.pay::TimedOut` needs a declared timeout answer. `pump` starts ready work and suspends handoffs. `restart` drops held replies, reopens SQLite under a new owner and pumps the selected instance.
 - `advance 5s` advances a shared clock from zero and pumps the selected instance once. `any_order { send Cancel reply Bank.pay::TimedOut }` runs every permutation on a fresh database. Use two to five sends, replies or advances per block, up to 120 orders per test.
 - `expect pending Bank.pay {key:"K"}` matches part of a pending or dispatched payload. `expect count Bank.pay == 2` counts all issued requests including settled and cancelled rows. `expect no_pending` checks the outbox only.

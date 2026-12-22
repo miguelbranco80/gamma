@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
 import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
-import { compile, hash, read, requireThat, same } from "./model/load.mjs";
+import { compile, requireThat, same } from "./model/load.mjs";
 import { scenarios } from "./scenarios.mjs";
 
 async function program(compiler,file) {
@@ -144,7 +144,7 @@ export async function runScenarios(compiler,file) {
   requireThat(programs[0].machine.local?.role !== "writer" &&
     (programs[0].machine.local?.role === "task") === (programs.length === 2),
     "Use the caller first, then its local Writer if required");
-  const report = {status:"passed",file,digest:hash(read(file)),programs:programs.map(({file,digest})=>({file,digest})),
+  const report = {status:"passed",file,digest:parsed.digest,programs:programs.map(({file,digest})=>({file,digest})),
     cases:parsed.cases.length,orders:0,assertions:0,tests:[]};
   for (const {id,schedules} of parsed.cases) {
     for (const steps of schedules) {
