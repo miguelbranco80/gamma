@@ -1,5 +1,7 @@
 # How many headsets are left?
 
+> To reproduce the commands including `reply-balances.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/headsets/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 A desk opens with ten. Someone asks for six but the locker hands out
 two. The next customer returns two, of which the locker takes one.
 The desk should have nine now. Subtracting the request leaves five.
@@ -20,7 +22,7 @@ z3 "$d/review/current/reply-balances.smt2"
 node --test 04-bench/automatic/reply-balances.test.mjs 04-bench/automatic/reply-balance-review.test.mjs
 ```
 
-The [proof](../../../compiler/bin/model/reply-balances.mjs) finds the
+The [proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-balances.mjs) finds the
 opening balance minus all dispensed amounts plus all received counts.
 Only replies that commit the indicated transition back to `Ready`
 count. Pending loans split the balance across `free + reserved`.
@@ -34,7 +36,7 @@ its ceiling or the supporting inequalities on the checked decisions.
 In particular, the proof has to establish `before + offered ≤ stock`
 on every entry to the return wait. The search allows 128 candidate ways of representing a balance, 4,096 combinations of candidates and routes and up to 96 extra inequalities. A missing proof leaves the calculation open.
 
-In ordinary review, a [second calculation](../../../compiler/bin/model/reply-balance-audit.mjs)
+In ordinary review, a [second calculation](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-balance-audit.mjs)
 counts debits and credits with integers on the generated execution
 prefixes, including deferred inputs. `--brief` names the changes if
 each was seen and they return to a common state. The full review
@@ -55,10 +57,10 @@ node --test 04-bench/automatic/reply-balance-review.test.mjs \
   04-bench/automatic/headsets/ledger.test.mjs
 ```
 
-The [review test](../reply-balance-review.test.mjs) changes the debit,
+The [review test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-balance-review.test.mjs) changes the debit,
 credit, sign and two waiting amounts. Generated executions contradict
 all five claims and reproduce the disagreements. The
-[separate ledger](ledger.test.mjs) uses its own inputs, reads the
+[separate ledger](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/headsets/ledger.test.mjs) uses its own inputs, reads the
 generated public view after reopening SQLite, and inspects settled
 commands and final envelopes directly. It collects histories before
 reading the inferred law.
@@ -124,7 +126,7 @@ compiler/bin/gamma review "$d/desk.gamma" --brief --out "$d/review"
 node --test 04-bench/automatic/balance-contrast.test.mjs
 ```
 
-[The search](../../../compiler/bin/model/balance-contrast.mjs) starts
+[The search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/balance-contrast.mjs) starts
 from one file and generates two fresh runs. Both open with two, request
 two, then return one. Change only the first reply from one dispensed
 to two. The screen now says one in the first run and zero in the
@@ -143,7 +145,7 @@ reply’s attempt against the recorded histories. The tests drop the
 same table on both sides and recalculate the checksum. The comparison
 then disappears.
 
-The [controls](../balance-contrast.test.mjs) find this pattern on four
+The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/balance-contrast.test.mjs) find this pattern on four
 of ten versions. A calibrated meter that deliberately replaces each
 reading has the same pattern. Changing the second request or hiding
 the earlier number defeats the example. A miss leaves the question
@@ -157,10 +159,10 @@ that reservation. Then the only accepted debit is zero. The same
 change can be made for a return. The signed balance equation holds,
 but it no longer demonstrates that stock can go up or down.
 
-[The regression](../reply-balances.test.mjs) runs both directions
+[The regression](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-balances.test.mjs) runs both directions
 with every reply count from 0 through 32. The two zero replies keep
 the balance unchanged. The others stop at Audit. A candidate for a
-nonzero debit or credit must now respect the [state facts](../../../compiler/bin/model/reply-balances.mjs)
+nonzero debit or credit must now respect the [state facts](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-balances.mjs)
 already proved by induction. The universal checks of the arithmetic
 keep the original, wider domain. A satisfying assignment in this
 projection still cannot establish real-world reachability.
@@ -175,7 +177,7 @@ someone replacing the entire archive.
 ## Which changes did the generated runs exercise?
 
 Run `node --test 04-bench/automatic/reply-balance-review.test.mjs`.
-In the [execution audit](../../../compiler/bin/model/reply-balance-audit.mjs),
+In the [execution audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-balance-audit.mjs),
 `updates` counts matching transitions, `positive` counts positive
 amounts per transition and `both` counts prefixes with a positive
 increase and decrease in the same history. Two independent runs do

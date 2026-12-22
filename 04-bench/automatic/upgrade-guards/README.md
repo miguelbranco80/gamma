@@ -1,5 +1,7 @@
 # Will the next release accept the old exchange?
 
+> To reproduce the commands including `own.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 A room request can still type check and still have a handler, yet a revised `enforce` rule can refuse one value. The [room example](../../exp6-first-use/rooms/main.gamma) requires the location on each lookup to match the room on the ticket. In a test we add a single exception for `X-73125`. Ordinary stored examples keep working. Gamma can generate the exceptional exchange directly.
 
 ## Reproduce
@@ -27,14 +29,14 @@ A payment requests `cents`. A mistaken rule requires the amount on that request 
 
 For ordinary starts the checker tries up to 24 valid input candidates at time zero. It compares each completed decision with a second build loaded into a fresh SQLite store. A rejected launch must reproduce the same rule refusal and leave no instance, owner, pending work or deferred data. Review blocks a launch as impossible only when an unconditional send is required on every initial route, no typed request for that operation can pass and SQLite reproduces the refusal. Refusing every sampled start alone is insufficient. A changed release or incompatible declaration still gets its own verdict.
 
-Run the [independent checks](own.test.mjs) or [survey the shipped programs](own.mjs) from the repository root after the setup above.
+Run the [independent checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/own.test.mjs) or [survey the shipped programs](own.mjs) from the repository root after the setup above.
 
 ```sh
 node --test 04-bench/automatic/upgrade-guards/own.test.mjs
 node 04-bench/automatic/upgrade-guards/own.mjs "$(mktemp -d)/results"
 ```
 
-Across 22 programs, nine have relevant rules. All 24 guarded requests passed the universal check. Four guarded replies stayed open. Rerunning all 96 solver answers and trying 52 starts gave no contradiction. The [Boolean test](own.test.mjs) uses a separate truth table and 64 SQLite starts. It covers all 16 predicates on a pair of Booleans and two ways of constructing the message. Eight programs must pass, eight must refuse and sixteen depend on the input. No claim about recipient behavior, imported rows or coverage of all possible programs follows.
+Across 22 programs, nine have relevant rules. All 24 guarded requests passed the universal check. Four guarded replies stayed open. Rerunning all 96 solver answers and trying 52 starts gave no contradiction. The [Boolean test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/own.test.mjs) uses a separate truth table and 64 SQLite starts. It covers all 16 predicates on a pair of Booleans and two ways of constructing the message. Eight programs must pass, eight must refuse and sixteen depend on the input. No claim about recipient behavior, imported rows or coverage of all possible programs follows.
 
 ## Would today's code pass yesterday's checks?
 
@@ -57,7 +59,7 @@ The review should return `CHANGED` and exit 1. See
 requests on a fresh instance. [Testing stored work](#can-the-old-machine-really-send-that-value)
 goes in the opposite direction.
 
-The [comparison](../../../compiler/bin/model/prior-requests.mjs) asks
+The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-requests.mjs) asks
 three questions at each send. Can the branch issue this request in the
 model? Can the earlier validator admit it? Can that validator reject it?
 `sat sat unsat` is required at every occurrence for a positive result.
@@ -66,14 +68,14 @@ listed, and equations shared by every construction, including retries.
 It gets no credit from the candidate's guard on that outgoing request.
 A missing site, an empty domain or a solver limit leaves the question open.
 
-One [SQLite example](../../../compiler/bin/model/prior-request-run.mjs)
+One [SQLite example](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-request-run.mjs)
 must also commit a request accepted by the old validator for that operation.
 This does not show that every occurrence runs. A refusal needs an actual
 candidate request. To report a changed field Gamma additionally requires
 the earlier program to commit a different request under the same inputs.
 Without this second trace an earlier refusal still warrants review.
 
-In the [tests](../prior-requests.test.mjs), an extra cent on just
+In the [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/prior-requests.test.mjs), an extra cent on just
 `815223253457` passed all four candidate checks. The four earlier checks
 caught it. Renaming the helper and dividing by ten twice still worked.
 Seven programs provided 21 direct operations across 61 occurrences.
@@ -105,7 +107,7 @@ one still requires the receipt lookup to use the first waiting entry.
 
 > Caller 2 was next. Storage.watch.item still held caller 1’s record. Old rule queued_item rejected it.
 
-The [comparison](../../../compiler/bin/model/prior-queue.mjs) assumes the
+The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-queue.mjs) assumes the
 runtime assigns one or two queued records atomically and advances when a
 local reply commits. It relates the saved fields to the assigned records
 at initialization, on every retry and when resuming the next caller.
@@ -114,7 +116,7 @@ start, no step breaks that relation, a typed request is possible, the
 old rule can admit one and no projected construction can violate it.
 The edit above changes the final answer to `sat`.
 
-The [tests](../prior-queue.test.mjs) remove all contracts from the two
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/prior-queue.test.mjs) remove all contracts from the two
 Writers and their callers. Six earlier predicates on five operations
 still follow across 17 send occurrences. Each operation also has a real
 SQLite assignment under simulated replies. A missing caller or broken
@@ -137,10 +139,10 @@ Expect `CHANGED` (exit 1). All three requests still meet the earlier
 rules. Both replies can now archive the wrong digest. The first solver
 file returns `sat sat sat`. Both versions can agree on a reply. A typed
 reply can violate the old rule. The new version can accept such a reply.
-The [SQLite replay](../../../compiler/bin/model/prior-reply-run.mjs)
+The [SQLite replay](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-reply-run.mjs)
 actually archives it on a copy of the candidate's pending work.
 
-[Check each old predicate separately](../../../compiler/bin/model/prior-replies.mjs),
+[Check each old predicate separately](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-replies.mjs),
 even two on the same answer. In `evidence.priorReplies`, read the results
 under their shared assumptions. A request must meet the earlier type
 and pass the candidate's request checks. See `priorRequests` separately.
@@ -152,13 +154,13 @@ and pass the candidate's request checks. See `priorRequests` separately.
 | `refused` | A candidate run committed a simulated answer that failed the old predicate on the same request. |
 | `open` | For example a gate accepts no replies, the projection is incomplete, the partner is missing or the proposed refusal could not be reproduced. |
 
-The [local comparison](../../../compiler/bin/model/prior-reply-local.mjs)
+The [local comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-reply-local.mjs)
 tries the Writer's decisions, then adds its incoming checks and finally
 its own outgoing reply check if needed. SQLite matches the original
 subject before resuming the caller. For Payout the decisions already
 bind the operation and posting to the correct item.
 
-A [separate control](../prior-replies.test.mjs) leaves every check
+A [separate control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/prior-replies.test.mjs) leaves every check
 intact. A simulated receipt names a missing ledger entry. A host
 accepting an echo lets the caller return `Paid`. A host looking up the
 entry rejects that same reply and both machines roll back. An admitted
@@ -166,7 +168,7 @@ answer can still be false.
 
 ## What if the next release keeps only five checks?
 
-The [nine-program experiment](../prior-replies.test.mjs) starts from
+The [nine-program experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/prior-replies.test.mjs) starts from
 earlier code that declares 27 request predicates and eight reply
 predicates. Strip all candidate contracts. Restore just these five
 reply checks and compare with the original release.
@@ -191,7 +193,7 @@ the comparison. This is a result about these nine programs and these
 edits. It establishes neither minimality across all rewrites nor that a
 first release could have invented these requirements.
 
-One [additional calculation](../../../compiler/bin/model/prior-reply-assignment.mjs)
+One [additional calculation](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/prior-reply-assignment.mjs)
 made the difference in publishing. `located_edit` requires an answer
 about the edit that was requested. Was that the waiting caller's edit?
 Gamma proposes matching fields from the initial assignment and checks
@@ -211,7 +213,7 @@ node --test 04-bench/automatic/refused-replies.test.mjs
 node 04-bench/automatic/refused-replies-matrix.mjs
 ```
 
-The [tests](../refused-replies.test.mjs) include a changed payout rule `n + n != 146250` on `Posted`. Solver input generation supplied 73,125 cents. A timeout reached `Checking` separately. The [finite grid](../refused-replies-matrix.mjs) checks 128 programs and 1,024 starts. Of 768 ordinary replies, 384 committed and 384 were refused. All 256 timeouts committed. Thirty programs had an affected request, twelve with both global rule checks open. The test rechecks 60 proof files. The 22 shipped programs produced no such examples in the same search.
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/refused-replies.test.mjs) include a changed payout rule `n + n != 146250` on `Posted`. Solver input generation supplied 73,125 cents. A timeout reached `Checking` separately. The [finite grid](../refused-replies-matrix.mjs) checks 128 programs and 1,024 starts. Of 768 ordinary replies, 384 committed and 384 were refused. All 256 timeouts committed. Thirty programs had an affected request, twelve with both global rule checks open. The test rechecks 60 proof files. The 22 shipped programs produced no such examples in the same search.
 
 ## Check both directions
 
@@ -242,11 +244,11 @@ compiler/bin/gamma review "$old" "$work/next.gamma" --out "$work/review"
 
 The expected outcome is `CHANGED` with exit 1. See `evidence.guardAdmission.checks` for the Z3 answers and replay each script in `guards/` under the output directory. Compare in the order common, lost, added. A typed loss without a saved example calls for review. A change can have another reason, such as a directly observed difference on fresh inputs.
 
-For each lost tuple the [restart check](../../../compiler/bin/model/guard-history.mjs) tries to produce the exact old command by running the previous build. It closes SQLite, copies the file and reopens one copy with each build. A witness in `evidence.guardHistories` must match the original context, body, clock settings and attempt. A rejected reply must leave the same claim open. Both runs repeat from scratch. Limits include six targets, 16 prefixes per target and a depth of three for a single machine. The search supplies simulated ordinary replies.
+For each lost tuple the [restart check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/guard-history.mjs) tries to produce the exact old command by running the previous build. It closes SQLite, copies the file and reopens one copy with each build. A witness in `evidence.guardHistories` must match the original context, body, clock settings and attempt. A rejected reply must leave the same claim open. Both runs repeat from scratch. Limits include six targets, 16 prefixes per target and a depth of three for a single machine. The search supplies simulated ordinary replies.
 
-For a [task with a local port](caller.test.mjs), the original Writer stays bound to both copies. On a wrong digest from `Objects.inspect`, only the previous Publish task queued `Catalog.publish`. The check stopped before the Writer ran. A missing partner leaves this history unverified.
+For a [task with a local port](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/caller.test.mjs), the original Writer stays bound to both copies. On a wrong digest from `Objects.inspect`, only the previous Publish task queued `Catalog.publish`. The check stopped before the Writer ran. A missing partner leaves this history unverified.
 
-The [separate API test](history.test.mjs) uses the room service’s supplied local Calendar. Two copies of one saved ticket both reserve the slot for Ada. One reports `Booked`. A new rule refuses the other confirmation and the ticket remains `Reserving`. Adding a guard to an old service that already sends matching rooms illustrates the opposite case. Its old validator allowed a different room. The old code never produces that particular mismatch in the experiment.
+The [separate API test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/history.test.mjs) uses the room service’s supplied local Calendar. Two copies of one saved ticket both reserve the slot for Ada. One reports `Booked`. A new rule refuses the other confirmation and the ticket remains `Reserving`. Adding a guard to an old service that already sends matching rooms illustrates the opposite case. Its old validator allowed a different room. The old code never produces that particular mismatch in the experiment.
 
 ## What if a guard constructs a key?
 
@@ -271,9 +273,9 @@ The [source check](../../../compiler/bin/model/guard-provenance.mjs) retains a f
 
 [Independent executions](issued-matrix.test.mjs) varied changes to saved data, replacement requests and the rule being added. All 48 changes rejected some previously legal input. The new proof covered 24 of them. Among 1,152 SQLite upgrades, no rejection contradicted a proof. Each of the remaining 24 changes actually rejected a saved command, 182 rejections in all. In two cases only the initial command exposed the change.
 
-The [payment controls](records.test.mjs) check whole records. The previous Payout code always supplies the same six fields that the restored rules require. Change the fee on a single amount of 73,125 and a saved order with fee 731 and net 72,394 fails on startup.
+The [payment controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/records.test.mjs) check whole records. The previous Payout code always supplies the same six fields that the restored rules require. Change the fee on a single amount of 73,125 and a saved order with fee 731 and net 72,394 fails on startup.
 
-[Restoring the owner checks](survey.mjs) on 22 stripped programs gave 28 restrictions. The previous code preserves admission for all 24 request routes under the stated assumptions. Each of the other four restrictions rejected a simulated reply on both a pending request and a claimed one. These were `Vault.publish::Stored`, `Vault.lookup::Found`, `Objects.inspect::Present` and `Repository.find::Known`. In `summary.json`, `open` counts the four cases where the equations still permit a difference. `reproduced` counts the four differences observed in SQLite. This leaves no unresolved case in this survey.
+[Restoring the owner checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/survey.mjs) on 22 stripped programs gave 28 restrictions. The previous code preserves admission for all 24 request routes under the stated assumptions. Each of the other four restrictions rejected a simulated reply on both a pending request and a claimed one. These were `Vault.publish::Stored`, `Vault.lookup::Found`, `Objects.inspect::Present` and `Repository.find::Known`. In `summary.json`, `open` counts the four cases where the equations still permit a difference. `reproduced` counts the four differences observed in SQLite. This leaves no unresolved case in this survey.
 
 ## What if the old command came from a Writer?
 
@@ -281,12 +283,12 @@ The [typed comparison](queue.test.mjs) shares the same batch and one or two subj
 
 The [queue proof](../../../compiler/bin/model/guard-queue.mjs) infers which saved fields copy the assignment. It checks those equalities on initialization and every earlier decision, including retries. When an answer advances the queue, the proof compares new requests with the remaining subject. This assumes intact SQLite rows and cancellation of prior requests on entry. A conditional answer or one that could retain earlier requests leaves the proof open. The [controls](queue-proof.test.mjs) repeat each script with Z3. Preservation requires `sat unsat sat unsat` for an initial assignment, a violation of the saved equalities, an admitted old exchange and a possible rejection.
 
-The [restart search](../../../compiler/bin/model/guard-writer.mjs) runs the previous task to its wait and lets SQLite assign the Writer. It checks each proposed difference again on the actual command and queue. On both copies the previous caller stays fixed. If a proposed reply would fail the original rules, the search can sample replies to the actual request. Both builds still check every reply. A simulated local verifier accepts only an exact echo of a remote reply to a request containing the queued subject. The [tests](writer.test.mjs) exercise a bad receipt that only the previous Writer passes to its caller. If the previous caller also rejects the receipt, there is no successful baseline delivery. Other controls expose a missing second subject and reuse of the old head after the first reply.
+The [restart search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/guard-writer.mjs) runs the previous task to its wait and lets SQLite assign the Writer. It checks each proposed difference again on the actual command and queue. On both copies the previous caller stays fixed. If a proposed reply would fail the original rules, the search can sample replies to the actual request. Both builds still check every reply. A simulated local verifier accepts only an exact echo of a remote reply to a request containing the queued subject. The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/writer.test.mjs) exercise a bad receipt that only the previous Writer passes to its caller. If the previous caller also rejects the receipt, there is no successful baseline delivery. Other controls expose a missing second subject and reuse of the old head after the first reply.
 
 This search tries up to two callers at one instant, 48 paths per search of at most eight decisions each and twelve checkpoints. It makes no claim about an actual verifier, transport, service or combined upgrade of both partners.
 
 ## What if the first rejected command is impossible?
 
-[One test](provenance.test.mjs) requires the supplied ID to match the original and forbids one particular ID. The solver can legitimately report two different IDs, even though the old implementation always used the original. A [second search](../../../compiler/bin/model/guard-history.mjs) uses the earlier field equations to select another tuple. When the first one cannot be produced, the checker tries that alternative under both generated validators and on an actual old execution. See `fromOldEquations` on a successful restart example.
+[One test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/upgrade-guards/provenance.test.mjs) requires the supplied ID to match the original and forbids one particular ID. The solver can legitimately report two different IDs, even though the old implementation always used the original. A [second search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/guard-history.mjs) uses the earlier field equations to select another tuple. When the first one cannot be produced, the checker tries that alternative under both generated validators and on an actual old execution. See `fromOldEquations` on a successful restart example.
 
 The test also changes a sum that fails only at the highest supported integer, a joined key and one specific reply. Altering the proposed reply to an accepted value removes the example. The search tries one alternative within the original time budget. A miss leaves the question open.

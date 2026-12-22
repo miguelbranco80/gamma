@@ -1,5 +1,7 @@
 # Can the observatory trust this allocation?
 
+> To reproduce the commands including `review.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/night-plan/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 A telescope needs thirteen minutes on M101 through the Ha filter.
 A scheduler can grant more time and still meet the request. Either
 automatic or manual guiding works. A worker that loses the answer
@@ -88,7 +90,7 @@ restriction also gave unrelated differences starting at a refusal.
 We kept edits that violate an existing proved condition for the
 common outcome.
 
-The [new run](compare.test.mjs) reproduces the filter, the exact
+The [new run](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/night-plan/compare.test.mjs) reproduces the filter, the exact
 minimum and each guide flag over 32 SQLite histories. This second
 result is retrospective. It covers the three edits that treat a
 receipt differently after loss. Changes **b** and **d** need other
@@ -145,7 +147,7 @@ to the desk. The second scheduled the slot.
 >
 > Changing only request to "code-1" gave v1 "Scheduled" in both versions.
 
-The [comparison](../../../compiler/bin/model/paired-answer.mjs) takes
+The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/paired-answer.mjs) takes
 the public difference already found and tries to make the versions
 agree on another receipt. Every call must stay the same, including
 the request, attempted delivery and clock. A modeled early timeout
@@ -164,10 +166,10 @@ in **d** prevents a comparison holding the write constant. The shared
 helper in **c** preserved behavior. Check `evidence.pairedAnswer` in
 the saved report for the commits, calls and clocks.
 
-The two versions of the [room calendar](../paired-reversal.test.mjs)
+The two versions of the [room calendar](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/paired-reversal.test.mjs)
 both finish in the same state. Changing whether the returned owner
 matches the submitted key exchanges their complete public answers.
-[That test](../../../compiler/bin/model/paired-reversal.mjs) checks
+[That test](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/paired-reversal.mjs) checks
 the full swap. Reversing only the label while some other field
 differs is insufficient.
 

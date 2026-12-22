@@ -1,5 +1,7 @@
 # Can a dispatcher tell what the yard will do?
 
+> To reproduce the commands including `rounding.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/grain/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 [North Yard](owner.md) stores grain by lot. A lab result determines whether
 the lot needs drying. The booking desk needs a bin and enough whole spaces.
 The driver sees a status and a ticket.
@@ -124,14 +126,14 @@ Once you have generated the `fresh` directory above, run
 node rounding.mjs fresh
 ```
 
-[This pass](rounding.mjs) checks the source hashes and calls the generated
+[This pass](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/grain/rounding.mjs) checks the source hashes and calls the generated
 machine for every allowed weight with seed grain and one matching lab
 result at 100 tenths. The original and R05 both reserved the expected
 number of spaces for all 44,000 weights. R15 refused 1 through 99 kg
 and reserved too few spaces for 43,461 of the remaining 43,901 weights.
 Only the 440 exact multiples were correct.
 
-The [automatic check](../automatic/README.md#how-many-whole-spaces-will-the-yard-reserve)
+The [automatic check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#how-many-whole-spaces-will-the-yard-reserve)
 received none of these expectations. It inferred ceiling on the original
 and floor on R15. The failed refinement and the successful undercount
 are separate observations.
@@ -139,7 +141,7 @@ are separate observations.
 ## Lab results
 
 Run `node measurements.mjs fresh` after generating the cases.
-[The sweep](measurements.mjs) tries all 1,001 readings for each combination
+[The sweep](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/grain/measurements.mjs) tries all 1,001 readings for each combination
 of seed or ordinary grain and a matching or different lot. It also replays
 the 88 applicable frozen lab scenarios. Each case compares the inferred
 table with the actual SQLite decision, then checks it against an independent
@@ -153,12 +155,12 @@ SQL rule. The two comparisons answer different questions.
 
 R01 changes only seed at exactly 120 with a matching lot. R10 accepts
 a different lot's result for ordinary grain at every reading. Some readings
-lead to drying, others to booking. The [source check](../automatic/README.md#which-lab-replies-can-lead-to-a-booking)
+lead to drying, others to booking. The [source check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-lab-replies-can-lead-to-a-booking)
 receives no SQL expectations.
 
 ## Two lab requests
 
-The [initial wait and retry check](../automatic/README.md#what-can-happen-on-the-second-wait)
+The [initial wait and retry check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-can-happen-on-the-second-wait)
 finds two departures in the sixteen edits. R03 also retries a missing
 result. R04 accepts withdrawal during the second test and keeps the request
 outstanding. On actual SQLite runs its status stayed Pending before handoff
@@ -172,7 +174,7 @@ and 97 for R04.
 ## Saved attempts
 
 After generating `fresh`, run `node saved-attempts.mjs fresh models` to build
-all 17 TLC graphs and [compare them with generated decisions](saved-attempts.mjs).
+all 17 TLC graphs and [compare them with generated decisions](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/grain/saved-attempts.mjs).
 The enum and Boolean versions give the same 22 labelled control transitions
 after mapping First to false and Last to true. The comparison keeps the
 source and destination tags, event and sends. It does not compare request data.
@@ -188,18 +190,18 @@ source and destination tags, event and sends. It does not compare request data.
 All 17 models now bound the lab at two requests. R07 still permits a
 reservation loop after an uncertain result. Across 12,468 sampled decisions
 we checked 424 saved constructors. R15 still has 12 failed samples from
-its rounding change. [Tracking the enum](../automatic/README.md#does-a-saved-enum-stop-a-retry)
+its rounding change. [Tracking the enum](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-a-saved-enum-stop-a-retry)
 neither masks that failure nor proves that every run completes.
 
 ## Booking tickets
 
 Read [the two versions](edits.py) of the assignment to Ready. Both screens
-copy the saved code. The [public field check](../automatic/README.md#which-value-did-the-ticket-screen-show)
+copy the saved code. The [public field check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-value-did-the-ticket-screen-show)
 also checks every assignment reaching Ready through the booking reply.
 With R12, changing only the yard's reply left the screen showing the lot
 number. The original showed each new ticket. A reply that happens to equal
 the lot number makes the two agree on that run.
 
-The [CLI and independent SQLite test](../automatic/display-fields.test.mjs)
+The [CLI and independent SQLite test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/display-fields.test.mjs)
 supplies two distinct bookings, an equal ticket and lot, and an empty
 ticket. The business requirement comes from the dispatcher.

@@ -1,5 +1,7 @@
 # Scoring the cold store programs
 
+> To reproduce the commands including `corrections.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/cold-store/key/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 Start with the [blind pass](../README.md). Only the test harness reads [the owner's examples](casebook.mjs). Run from the repository root after building the compiler. Keep `out` from that pass for the second command.
 
 ```sh
@@ -40,7 +42,7 @@ The [sample audit](samples.mjs) checks the saved remote decision and exchange ex
 
 ## Which quantity does review prove?
 
-Run the separate [correction audit](corrections.mjs) from the repository root with the automatic review prerequisites. It runs nine serial single-file reviews and cleans up its temporary files.
+Run the separate [correction audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/cold-store/key/corrections.mjs) from the repository root with the automatic review prerequisites. It runs nine serial single-file reviews and cleans up its temporary files.
 
 ```sh
 node 04-bench/automatic/cold-store/key/corrections.mjs
@@ -76,8 +78,8 @@ were chosen after looking at the results.
 ## Compare the amounts separately
 
 Run `node --test 04-bench/automatic/cold-store/key/relations.test.mjs`.
-The [test](relations.test.mjs) supplies only one source at a time to
-the [induction](../../../../compiler/bin/model/correction-proof.mjs).
+The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/cold-store/key/relations.test.mjs) supplies only one source at a time to
+the [induction](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-proof.mjs).
 It checks each queued amount against the last handled correction and
 the number in the read reply. It also asks if the amount equals one
 of them. A rule can hold without an exact formula for the amount.
@@ -94,16 +96,16 @@ question open until a real run shows what went wrong.
 ## Look for a counterexample
 
 Run `node --test 04-bench/automatic/cold-store/key/comparisons.test.mjs`.
-The [test](comparisons.test.mjs) reads the actual requests and the
+The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/cold-store/key/comparisons.test.mjs) reads the actual requests and the
 history of each order. Across 31 retained histories with simulated
 replies it exposes all ten distinct violations on this known set. In a
 new control the only failing order is 71 with space for exactly 71.
 The solver finds the pair. Adding an executable guard which rejects
 that reply removes the example.
 
-[Replay](../../../../compiler/bin/model/correction-runs.mjs) first
+[Replay](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-runs.mjs) first
 holds the prefix fixed and tries replies near the latest correction.
-[Path search](../../../../compiler/bin/model/correction-search.mjs)
+[Path search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-search.mjs)
 can then look for a different history, including a reduction, and a
 command violating a comparison left open by the proof. Only a real
 pending command in a fresh SQLite store supplies evidence. These

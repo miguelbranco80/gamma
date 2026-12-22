@@ -56,4 +56,4 @@ node 04-bench/auto-holdout/measure/run.mjs score "$out"
 
 The [next run](after.json) reproduced differences for all seven faults and the restocking change. Both controls still have equivalence proofs. This is a regression result on known examples. The original two runs remain the blind results.
 
-Gamma now keeps the count inside `Some` while checking both releases. The [independent test](../../automatic/variants.test.mjs) computes the required number of reams for the verifier's chosen arguments and runs both clients at exactly that stock and with one to spare. The versions disagree only at exact stock in those two runs. The print program itself did not acquire a theorem or a contract.
+Gamma now keeps the count inside `Some` while checking both releases. The [independent test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/variants.test.mjs) computes the required number of reams for the verifier's chosen arguments and runs both clients at exactly that stock and with one to spare. The versions disagree only at exact stock in those two runs. The print program itself did not acquire a theorem or a contract.

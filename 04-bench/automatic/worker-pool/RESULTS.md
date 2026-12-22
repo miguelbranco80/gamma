@@ -1,5 +1,7 @@
 # Which worker target reaches the controller?
 
+> To reproduce the commands including `inference.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/worker-pool/RESULTS.md) at `374f09b4`. The rebuild retired those review scripts.
+
 Read [the seven programs](README.md) before opening [the owner's tests](key/README.md) for a blind pass. The order, replacements, occupancy and expected results were fixed before running review. Gamma received one standalone program per invocation. Each version covers a single pool.
 
 ## What the reader can tell
@@ -32,7 +34,7 @@ At `c549160b` the remaining true property was b4's lower bound against the lates
 
 ## After reading the key
 
-A new [check](key/inference.test.mjs) keeps an inequality between
+A new [check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/worker-pool/key/inference.test.mjs) keeps an inequality between
 the saved target and the latest correction. It proves b4's bound.
 Ignoring one or 511 instead of zero defeats the proof. Receipt
 examples also try one above and one below the issued number even
@@ -52,7 +54,7 @@ for the targeted checks.
 ## What if the reply queues nothing?
 
 Run `node --test 04-bench/automatic/worker-pool/key/brief.test.mjs`.
-The [report test](key/brief.test.mjs) checks the complete short
+The [report test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/worker-pool/key/brief.test.mjs) checks the complete short
 comparison for the original and b3. It replays the proof files and
 checks that all five distinct failures are represented directly in
 the correction evidence. The [independent scoring key](key/expected.mjs)

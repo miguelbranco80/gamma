@@ -24,4 +24,4 @@ Search is incomplete. Ordinary prefixes use three initial samples, at most seven
 * **Cutting** required the design, batch and minimum width on both successes. Only the design check on scan was missing. The sole question was about design on cut.
 * **Dub** needed only the already guarded segment equality. Language and words can change. The sole question equated the new clip to the source reference.
 
-The [tests](propose.test.mjs) preserve exact ordering and both false suggestions. A passing test means the experiment was reproduced. The original ranker file SHA-256 hashes before consolidation were `c5ce22b4cd709a6813dd3089b39af5e043a6609e63622d002d6f7341153493be` and `201a799be7f0b7777eb6f9f8026672613067ba5937a5ef390c2209a83c578eaa`.
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/propose.test.mjs) preserve exact ordering and both false suggestions. A passing test means the experiment was reproduced. The original ranker file SHA-256 hashes before consolidation were `c5ce22b4cd709a6813dd3089b39af5e043a6609e63622d002d6f7341153493be` and `201a799be7f0b7777eb6f9f8026672613067ba5937a5ef390c2209a83c578eaa`.

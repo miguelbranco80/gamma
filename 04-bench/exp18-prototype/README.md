@@ -17,7 +17,7 @@ Each run prints a fresh directory in `gamma-reports/prototype`. The [test helper
 
 ## Architecture audit
 
-With Git history available, run the [path audit](inventory.mjs) from the root. [The ledger](inventory.md) assigns a primary role to each old and new module. The detailed output names the commands that reach each file, including worker URLs and calls from the Rust verifier.
+For the original 686 modules, run the [path audit](inventory.mjs) from the root of [the frozen checkout](https://github.com/miguelbranco80/gamma/tree/374f09b4) with Git history. The [rebuild](../exp19-rebuild/README.md) has a different module set. [The ledger](inventory.md) assigns a primary role to each old and new module. The detailed output names the commands that reach each file, including worker URLs and calls from the Rust verifier.
 
 ```sh
 node 04-bench/exp18-prototype/inventory.mjs

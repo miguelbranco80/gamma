@@ -128,15 +128,15 @@ The replacement bell can be the only active alarm and still have
 ID 2. The original replay expected ID 1. Even with the right fired row,
 the call into the generated step then looked wrong.
 
-The [timer check](../automatic/README.md#can-a-recovered-receipt-change-the-answer)
+The [timer check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer)
 now reconstructs the history independently. Running `m10` again with
 and without `--recover` gave `ANALYZED`. Both receipt routes observed
-ID 2 and the report still showed the later bell. The [test](../automatic/receipt-contrast.test.mjs)
+ID 2 and the report still showed the later bell. The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-contrast.test.mjs)
 has two replacements with identical deadlines. Only ID 3 should fire.
 
 ### Can we prove the three rewrites?
 
-After expanding the [branch comparison](../automatic/README.md#can-the-winner-and-total-be-calculated-another-way),
+After expanding the [branch comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-winner-and-total-be-calculated-another-way),
 `gamma refine` proved all three in both directions. This covers the
 shared revision helper, reversing the winner calculation without
 changing ties, and totaling by channel. All 26 directions of the

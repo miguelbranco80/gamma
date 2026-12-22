@@ -64,7 +64,7 @@ The pair check found the exact cutoff difference by delivering a second result a
 
 ## Second reading at 1877d99
 
-The [same programs with fresh readers](1877d99.json) now expose the winning calculation, both deadlines, the board request, the reply comparisons and the displayed result. See [how the statements are checked](../automatic/README.md#from-the-first-input-to-the-posted-number). Each AI reader saw the original brief and 20 anonymous short reports with no original implementation, key or paired results.
+The [same programs with fresh readers](1877d99.json) now expose the winning calculation, both deadlines, the board request, the reply comparisons and the displayed result. See [how the statements are checked](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#from-the-first-input-to-the-posted-number). Each AI reader saw the original brief and 20 anonymous short reports with no original implementation, key or paired results.
 
 | Short reports | Each reader found | False alarms | Matching edits left undecided | Reports shared by both classes |
 | --- | ---: | ---: | ---: | ---: |

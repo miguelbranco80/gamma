@@ -197,11 +197,11 @@ count. Even zero teams for nine volunteers satisfies that inequality.
 `gamma review cleanup.gamma --brief` now gives the formula for each
 choice. It also proves the saved number comes from the last handled
 `Desk.count::SignedUp` in a fresh run. [Removing that explanation is a
-test](../automatic/round-law.test.mjs) when another path changes the
+test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/round-law.test.mjs) when another path changes the
 number. The formulas still concern successfully queued messages.
 
 With Node 24, a built compiler, the workspace packages and Z3 on the
-path, run `node round-replay.mjs` here. The [comparison](round-replay.mjs)
+path, run `node round-replay.mjs` here. The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/litter/round-replay.mjs)
 looks at all 19 programs and an extra shifted division. It rechecks
 the 20 solver files, 122 SQLite examples and 4,798 generated requests.
 Of the 120 possible positive counts, h04 loses a team on 30 field
@@ -214,13 +214,13 @@ still obey the old bound. The organiser decides how a partial team works.
 With the same prerequisites as the team count check, run
 `gamma review cleanup.gamma --brief` here. In the original, the desk
 request gets the site from `start.site` and the date from `start.date`.
-In h11 the [short report](../../compiler/bin/model/launch-fields.mjs)
+In h11 the [short report](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/launch-fields.mjs)
 shows `site ← start.date, date ← start.site`. The phone still gets the
 original site and date. In h10 the desk gets the correct pair and the
 phone gets `to ← start.site, site ← start.captain`. All three values
 are strings. The organiser supplies the meaning of each field.
 
-[Rail tickets](../automatic/launch-fields.test.mjs) test the same check
+[Rail tickets](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/launch-fields.test.mjs) test the same check
 on a search and a booking with different names for corresponding fields.
 
 ## After the text
@@ -229,7 +229,7 @@ In h13 the board shows zero when the phone times out or the reply
 is lost in a restart. The other two answers keep the number that
 was sent. With the same prerequisites as the team count check,
 run `node --test ../automatic/display-carry.test.mjs`. It checks
-the [public reads](../automatic/README.md#does-the-screen-keep-the-queued-amount)
+the [public reads](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-screen-keep-the-queued-amount)
 for both outcomes, reopening the database for an uncertain write.
 
 In the original, choices and cancellations while waiting for the phone
@@ -242,7 +242,7 @@ in h01, h02 and h05 respectively.
 
 With the same prerequisites as the team count check, run
 `node --test ../automatic/early-input-review.test.mjs` here. The
-[paired execution](../automatic/README.md#what-if-the-choice-arrives-too-soon)
+[paired execution](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-if-the-choice-arrives-too-soon)
 picks the route before or after a desk answer of one volunteer.
 The original ignores an early choice. In h05, `defer Choose` saves
 the input. When the desk replies, the same commit uses that choice
@@ -251,7 +251,7 @@ the organiser can tell whether the app should remember the choice.
 
 ## Is cancellation still possible?
 
-The [caller table](../automatic/README.md#can-the-organiser-still-cancel)
+The [caller table](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-organiser-still-cancel)
 proves both early cancellations stop before any write. Once the
 choice commits while choosing, the only write is already queued.
 The board ignores a cancellation during texting. Run
@@ -270,7 +270,7 @@ sends another text request and returns to **Texting**. With the same
 prerequisites as the team count check, run
 `node --test ../automatic/reply-table.test.mjs` here.
 
-The [table](../automatic/README.md#what-does-the-screen-say-after-each-reply)
+The [table](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-does-the-screen-say-after-each-reply)
 covers successful reads after committed replies. It stays open for
 h05. An early choice can replay in the same transaction and leave
 the caller looking at a different screen. The separate experiment

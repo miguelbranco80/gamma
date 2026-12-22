@@ -71,7 +71,7 @@ node --test 04-bench/exp10-cue-meter/refine.test.mjs
 
 ## What survives a queue of gestures?
 
-A [subsequent check](../automatic/README.md#which-edit-resets-the-alarm)
+A [subsequent check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-edit-resets-the-alarm)
 proves the step-by-step cursor calculation through any finite list of
 buffered gestures on the original program. At commit the cursor stays
 between zero and the returned length. Only the last entry's timer
@@ -96,7 +96,7 @@ Rechecking the saved reports and their rendering matched SHA-256
 `d0624caf39c07db95d3fa9985600ee2d461b556f9133868006bfa784bdfe8467`
 for the capture. This is a regression on known cases.
 
-A later [coverage check](../automatic/README.md#which-frame-does-the-player-show)
+A later [coverage check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-frame-does-the-player-show)
 asks a different question. The reply decides where editing starts.
 The queued moves decide where the cursor ends up. The view determines
 what the caller sees. All three must agree before we count the

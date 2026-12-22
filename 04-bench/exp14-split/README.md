@@ -48,7 +48,7 @@ includes reproducing the four errors deliberately introduced here.
 After building the CLI with Z3 available, run
 `compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma --decisions`.
 Follow `seated` into the half assigned to the aisle and the overflow
-assigned to the window. The [checks](../automatic/shared-calculation.test.mjs)
+assigned to the window. The [checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/shared-calculation.test.mjs)
 rerun the calculation proofs for the eight versions. Each has two
 actual outcomes in SQLite. For the original, keeping seven intermediate
 numbers cuts the decision row from 828 to 506 characters before wrapping.
@@ -56,7 +56,7 @@ numbers cuts the decision row from 828 to 506 characters before wrapping.
 ## Could the class seat more people?
 
 Run `compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma`.
-The [automatic comparison](../automatic/README.md#could-any-other-pair-do-better)
+The [automatic comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#could-any-other-pair-do-better)
 checks every other pair of table sizes. No candidate can seat more people,
 produce a more even split at the same attendance, or give the window table
 more people at the same attendance and difference.

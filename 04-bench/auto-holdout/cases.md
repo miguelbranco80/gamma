@@ -65,8 +65,8 @@ on new applications.
 The ten comparisons produced no such examples on the 58 good
 programs (15 unchanged), 26 intentional changes or one environmental
 case. Two static rejections were outside this run. Deliberately valid
-programs with [a fallback address](../automatic/retry-contrast.test.mjs)
-or [first-arrival priority](../automatic/ordering-contrast.test.mjs)
+programs with [a fallback address](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/retry-contrast.test.mjs)
+or [first-arrival priority](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/ordering-contrast.test.mjs)
 can produce the same differences. Turning these observations into
 automatic bug verdicts would reject valid policies.
 
@@ -116,7 +116,7 @@ Numbers are one-based manifest positions. Combine the class and row
 as in A26. Long version IDs are shortened to twelve characters.
 `--ids` prints the full ID, current and preceding source SHA-256.
 The Markdown source also keeps each complete digest beside its ID.
-[The ten comparisons](contrasts.mjs) are clock, stop, ordering,
+[The ten comparisons](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/contrasts.mjs) are clock, stop, ordering,
 retry, receipt, stage, handle, interval, sibling and endpoint. Other entries identify
 earlier evidence or the part of the program to inspect.
 

@@ -1,5 +1,7 @@
 # A community radio break
 
+> To reproduce the command for `receipt-fields.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/radio/README.md) at `374f09b4`. The rebuild retired that script.
+
 A producer offers tracks to fill a live radio break. The desk shows the best eligible track, freezes the selection on Take, and tries to put one cue into the station's playout console. The listener hears the station ID in the last five seconds. “Queued” refers only to the cue on the console. Whether the broadcast actually aired remains outside this workflow.
 
 ## Owner expectations
@@ -75,7 +77,7 @@ node "$lab/refine.mjs" "$work/proofs"
 | Five refactors | 2 preserved, 3 unverified | 5 preserved |
 | Three intentional changes | 1 changed, 2 unverified | 3 changed |
 
-The [comparison](../../automatic/README.md#what-will-the-caller-actually-see) now follows the public desk display even when both programs remain in Selecting. Four seconds of silence changes “Offer a track” to “Ready to cue”. With the new scoring, a different track leads after the second offer. An owner still decides which rule is wanted.
+The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-will-the-caller-actually-see) now follows the public desk display even when both programs remain in Selecting. Four seconds of silence changes “Offer a track” to “Ready to cue”. With the new scoring, a different track leads after the second offer. An owner still decides which rule is wanted.
 
 [Both proof directions](../check-refactors.mjs) succeeded for all five refactors. Six queries replayed in Z3, each with a nonempty domain and no model for a difference. The other two refactors per direction needed only normalization. None of the other 22 directional checks certified a change as equivalent. The earlier labels were known during this work.
 
@@ -91,6 +93,6 @@ The wrong-key edit is a control. A lookup of the track instead of the slot can r
 
 ## How long can the cue be?
 
-Run `compiler/bin/gamma review 04-bench/auto-holdout/radio/app.gamma --brief` with the [verification tools](../../../scripts/README.md#tools). A cue sent to playout is at least five and at most eight seconds shorter than the break. [This follows from the decisions](../../automatic/README.md#how-much-can-we-send). The station's policy determines whether those margins are acceptable.
+Run `compiler/bin/gamma review 04-bench/auto-holdout/radio/app.gamma --brief` with the [verification tools](../../../scripts/README.md#tools). A cue sent to playout is at least five and at most eight seconds shorter than the break. [This follows from the decisions](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#how-much-can-we-send). The station's policy determines whether those margins are acceptable.
 
 For a separate finite check, run `node 04-bench/automatic/request-limit-radio.mjs`. For one clean licensed offer, a fixed clock, every declared window and cut length and both fade settings, 4,290 of 514,800 combinations queued a cue. Of these, 572 reached the shortest permitted duration and 2,574 the longest. Every window reached all four durations. This uses the generated validator and decisions. Multiple offers, network timing and real playback remain outside this sweep.

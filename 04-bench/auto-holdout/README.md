@@ -63,7 +63,7 @@ new comparisons against the saved inputs.
 node 04-bench/auto-holdout/contrasts.mjs "$out"
 ```
 
-The [audit](contrasts.mjs) checks the frozen manifest, source and
+The [audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/contrasts.mjs) checks the frozen manifest, source and
 report hashes. It gives each check the candidate and its own
 single-file evidence. The check runs the candidate again in
 SQLite. The audit groups results by label afterward. A root here
@@ -71,7 +71,7 @@ is a distinct hash of the previous program. Related edits of one
 root are correlated.
 
 Using the 191 source runs at `2fd36b2`, 181 had status `analyzed`.
-The [clock comparison](../automatic/README.md#what-happens-at-exactly-the-deadline)
+The [clock comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-happens-at-exactly-the-deadline)
 tried 63 of the 96 known faults in that group. It produced examples
 for 16 edits on seven roots, including both lanes of one edit.
 Of the 58 controls and 26 policy changes, 31 and 16 respectively
@@ -83,7 +83,7 @@ the older reports already described the relevant guard or timer.
 The new examples connect them to a committed outcome. Deliberately
 allowing check-in at the last millisecond gives the same contrast.
 
-The [stop comparison](../automatic/README.md#can-the-same-answer-mean-two-different-things)
+The [stop comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-same-answer-mean-two-different-things)
 found six eligible faulty edits on six roots. All six gave the
 same public answer before and after a write. One policy was
 eligible and had no such example. No control was eligible.
@@ -98,7 +98,7 @@ only to close a local view deliberately produces this pattern
 in the tests. These counts measure example coverage. They cannot
 estimate a false alarm rate.
 
-[Reversing two distinct caller submissions](../automatic/README.md#what-if-two-people-submit-at-once)
+[Reversing two distinct caller submissions](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-if-two-people-submit-at-once)
 gave four more examples from two programs. The check tried pairs
 on 15 faulty edits, seven controls and two policy changes. All
 four examples came from the first group. The other 157 analyzed
@@ -106,7 +106,7 @@ inputs supplied no eligible pair. Recomputing handler inputs for
 all 24 programs gave the same outcomes. A deliberate first-wins
 rule in the tests also produces a difference.
 
-[Trying a different start on retry](../automatic/README.md#which-field-changes-on-retry)
+[Trying a different start on retry](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-field-changes-on-retry)
 gave four examples on three roots. Both loan returns changed the
 code on the second write. The supply and photo programs used a
 different key on the second lookup. In those two, an earlier
@@ -114,26 +114,26 @@ request also varied. The replay held replies fixed. Another 73
 programs had an eligible timeout without such a pair. The
 remaining 104 supplied no eligible history.
 
-[Delivering a receipt directly and after a timeout](../automatic/README.md#can-a-recovered-receipt-change-the-answer)
+[Delivering a receipt directly and after a timeout](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer)
 on 87 eligible programs gave four differences. Earlier reviews
 already showed all four. A second pair of runs now isolates one
 field for all four, up from three. The new one is `move.origin`.
 With it changed, only the direct reply sent the move to manual
-review. This [audit](receipt-selection.mjs) reuses archived
+review. This [audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/receipt-selection.mjs) reuses archived
 prefixes and checks each new record and typed response. The five
 comparisons together gave examples on 34 of the 96 faulty edits.
 
-[The same input on either side of a change](../automatic/README.md#who-can-finish-after-a-change)
-adds one. [Following two handles](../automatic/README.md#which-handle-supplied-both-requests)
+[The same input on either side of a change](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#who-can-finish-after-a-change)
+adds one. [Following two handles](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-handle-supplied-both-requests)
 adds two examples, one on a program with an earlier example.
-[Checking the endpoints](../automatic/README.md#can-any-quantity-fit)
+[Checking the endpoints](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-any-quantity-fit)
 adds two more. The eight comparisons together reached 38 distinct
 edits across 11 previous programs. Count a separate observation
 about divisibility under `emptyMultiple`. All 25 depot versions
 allow a range without a multiple, including the six controls.
 Neither count measures how many bugs can be diagnosed automatically.
 
-[Varying one value](../automatic/README.md#which-value-changes-the-call)
+[Varying one value](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-value-changes-the-call)
 adds three examples involving two fields and two examples of writing
 six when the maximum is five. One program already had an example.
 The ten comparisons gave examples on 42 of 96 faulty edits on the
@@ -148,7 +148,7 @@ the ten comparisons, including the original alongside each edit.
 
 ### What happens if only one identifier matches?
 
-[All combinations](../automatic/README.md#which-identifiers-have-to-match)
+[All combinations](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-identifiers-have-to-match)
 produced 93 examples across 71 programs using the archived `2fd36b2`
 inputs. There were 43 programs with faults, 20 good versions and
 eight intentional policies. Together with the older ten checks, 62 of
@@ -166,7 +166,7 @@ to check both the old and new counts.
 
 ### When can a later caller extend the cutoff?
 
-[Changing the queue time](../automatic/README.md#can-the-caller-move-the-deadline)
+[Changing the queue time](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-caller-move-the-deadline)
 at `bf14d55` gave 43 examples on the same set of inputs. They cover 27
 faults, eleven good versions and five deliberate changes. Only two
 faults and three deliberate changes had different example lines from
@@ -179,21 +179,21 @@ only reaches the worker's final check at expiry.
 ### Will it offer every load that fits?
 
 Run `node 04-bench/auto-holdout/offers.mjs "$out"` after `plan` and
-`single`. [This audit](offers.mjs) uses archived verdicts only to
+`single`. [This audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/offers.mjs) uses archived verdicts only to
 choose 181 analyzed programs. It runs the read checks again, generates
-[candidate rules](../automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
+[candidate rules](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
 and regenerates each successful proof from the checked decisions.
 
 All 28 depot versions yield an exact rule at the offer. One checks
 for more than eight crates but can offer the entire stock. Another
 allows three above the tightest limit and can offer 24 for 21 free
-spaces. The [SQLite controls](../automatic/quantity.test.mjs)
+spaces. The [SQLite controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/quantity.test.mjs)
 exercise both. A Pocket Copy edit suggests limits on width and height
 but the rule does not follow. The other programs offered no candidates.
 The exercise uses known edits. A proved rule can describe a mistake.
 
-The [same audit](offers.mjs) now changes one field of a reply.
-It found 19 [groups of examples](../automatic/README.md#which-part-of-the-reply-changed-the-decision)
+The [same audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/offers.mjs) now changes one field of a reply.
+It found 19 [groups of examples](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision)
 in 62 fresh SQLite runs. Seven programs had a record field that could
 change without redirecting the decision and another field that did
 redirect it. Five reservation programs each had two examples of a
@@ -201,7 +201,7 @@ scalar comparison. Only one of those five reversed the intended test.
 All counts come from running the read check again on the 181 analyzed
 programs. They measure which comparisons ran.
 
-Running [the receipt check](../automatic/README.md#what-makes-a-receipt-count)
+Running [the receipt check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-makes-a-receipt-count)
 over the same 181 archived programs gave 89 exact tests in 87 programs.
 Of these, 63 tests combine an immediate receipt and a later lookup.
 Four tests name omitted fields. B84 omits the lease, A120 keeps only
@@ -211,7 +211,7 @@ lookup can have different rules. The omitted field is absent from
 the test for the stated result. A separate field of the result may
 still use it.
 
-The [record check](../automatic/README.md#does-the-worker-send-the-original-offer)
+The [record check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-worker-send-the-original-offer)
 also found a named offer in all 28 depot programs. Each of their six
 fields was preserved at the queue. An [independent runner](audit-records.mjs)
 sent the inputs through 112 fresh SQLite instances, with 224 reads and
@@ -224,8 +224,8 @@ supply those.
 
 After collecting the single-file history, run
 `node 04-bench/auto-holdout/loss-answers.mjs "$out"` with the same
-directory. The [script](loss-answers.mjs) verifies the archived reports
-and sources, rebuilds each eligible [loss proof](../automatic/README.md#can-a-later-refusal-erase-an-earlier-loss)
+directory. The [script](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/loss-answers.mjs) verifies the archived reports
+and sources, rebuilds each eligible [loss proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss)
 and runs Z3 again on the saved certificate.
 
 The capture at `9d13d2de` includes 185 reports with an executable sample
@@ -240,7 +240,7 @@ events occur or whether a business requirement was met.
 
 ### Can a caller actually see the other 563 values?
 
-With the same `plan` and `single` results, run the [SQLite audit](loss-histories.mjs).
+With the same `plan` and `single` results, run the [SQLite audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/loss-histories.mjs).
 
 ```sh
 node 04-bench/auto-holdout/loss-histories.mjs "$out" > "$out/loss-histories.jsonl"
@@ -250,7 +250,7 @@ tail -1 "$out/loss-histories.jsonl"
 We found all **563** in 128 programs. We ran 777 histories. Of those,
 749 finished after the selected loss. One terminal read can supply several
 examples. The audit repeats the 1,100 solver answers and 506 answers
-for [conditional checks](../automatic/README.md#can-the-action-and-its-explanation-disagree),
+for [conditional checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-action-and-its-explanation-disagree),
 including 420 repeated steps. It rejects any history giving an excluded
 answer. Each terminal example has to survive a fresh read of the worker
 database. The [observer](loss-history-store.mjs) compares the request at
@@ -285,7 +285,7 @@ eventual completion open.
 
 ### What can change after the same reply exit?
 
-Start with `plan` and `single` as above. [Rebuild the conditional proofs](request-echoes.mjs)
+Start with `plan` and `single` as above. [Rebuild the conditional proofs](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/request-echoes.mjs)
 and run Z3 again on both sets of saved checks. Omit `--continuations` for
 proofs alone or use `--histories` for just the first SQLite comparison.
 
@@ -297,7 +297,7 @@ node 04-bench/auto-holdout/inspect-continuations.mjs "$out/continued.jsonl" "$ou
 ```
 
 Using the single-file history captured at `9d13d2de`, 185 of 191 programs
-had an executable sample. The [fresh read check](../automatic/README.md#which-file-did-the-program-ask-for)
+had an executable sample. The [fresh read check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-file-did-the-program-ask-for)
 selected 100. Count one common field per source exit. The [older analysis](../../compiler/bin/model/answer-fields.mjs)
 compares all exits from the same handler to one destination together.
 Repeat that result for each exit being compared here.
@@ -308,7 +308,7 @@ Repeat that result for each exit being compared here.
 | Different | 0 | 30 | 0 | 0 | 0 |
 | Open | 118 | 29 | 2 | 481 | 2 |
 
-[SQLite histories](echo-histories.mjs) exercised every one of the 928
+[SQLite histories](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/echo-histories.mjs) exercised every one of the 928
 remaining cases. In all 481 open cases we saw both a match and a mismatch
 take that very exit. Changing one field could also switch exits in 636 cases.
 These questions overlap. We ran 1,314 accepted histories and 912 paired
@@ -338,7 +338,7 @@ the rate of defects, prove a provider applied an operation or settle intent.
 
 ### Which stored differences reach an adapter?
 
-After `--continuations`, run the [paired check](reply-influence.mjs).
+After `--continuations`, run the [paired check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/reply-influence.mjs).
 
 ```sh
 node 04-bench/auto-holdout/reply-influence.mjs "$out" "$out/continued.jsonl" > "$out/influence.jsonl"
@@ -346,7 +346,7 @@ tail -1 "$out/influence.jsonl"
 ```
 
 The earlier 140 differences choose the questions. The [solver and
-runner](../automatic/README.md#can-a-quote-change-the-booking-without-changing-the-screen)
+runner](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-quote-change-the-booking-without-changing-the-screen)
 choose new starting data and replies. Each comparison keeps the user's
 order fixed and varies one field in the service's answer. The two
 executions always take the same first exit and initially look the same.
@@ -379,11 +379,11 @@ nothing about successful delivery or the meaning of the new value.
 
 After `plan` and `single`, run
 `node 04-bench/auto-holdout/request-direction.mjs "$out"`.
-This [check](request-direction.mjs) compares one booking with the
+This [check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/request-direction.mjs) compares one booking with the
 quantity saved at selection. It repeated 1,277 Z3 answers on 23
 PrintDesk programs. The previous record comparison already showed
 matching artwork in all 23 and matching quantities in 22. The
-[direction check](../automatic/README.md#can-the-press-increase-the-order)
+[direction check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-press-increase-the-order)
 proved the same 22 equalities. Both additional retry handlers in
 `80008537` also preserve their own saved quantities.
 
@@ -404,7 +404,7 @@ After `plan` and `single` run the following at the repository root.
 node 04-bench/auto-holdout/receipt-origins.mjs "$out"
 ```
 
-[Regenerate the proofs](receipt-origins.mjs) from the sources,
+[Regenerate the proofs](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/receipt-origins.mjs) from the sources,
 including all entries to the selected result. [Replay the examples](audit-origins.mjs)
 from their inputs using a separate SQLite driver. Compare all durable
 requests with the ones in the report. The driver closes and reopens
@@ -412,7 +412,7 @@ the store for an abandoned claim. It uses the stored context in
 later decisions. An argument needed only during initialization
 need not be there.
 
-At `a15a7240` the [receipt check](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+At `a15a7240` the [receipt check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match)
 recognized a result in 87 of the 181 analyzed programs. The audit
 reran all 87 scripts and checked 1,267 solver answers. For all 87
 it excluded other routes to that result. This is a fact about the
@@ -443,7 +443,7 @@ pairs and 15 differences. The count of equal pairs in those examples
 differs from the number of general equalities because a comparison
 can run more than once.
 
-With the [arbitrary earlier write](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+With the [arbitrary earlier write](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match)
 the same 87 scripts give 1,419 solver answers. All 152 routes require
 a prior request. The count requiring a unique one stays at 149. All
 eleven comparisons on the other three routes hold for every earlier
@@ -459,10 +459,10 @@ gave 743 equal field observations and 15 differences.
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after
-`plan` and `single`. This [source audit](later-writes.mjs) rebuilds
+`plan` and `single`. This [source audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/later-writes.mjs) rebuilds
 the exchange questions for all 189 compiling sources. A second driver
 uses the public store, a manual clock and its own SQL checks to
-replay both sides of each [inserted input](../automatic/README.md#can-a-booking-follow-a-refusal)
+replay both sides of each [inserted input](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-booking-follow-a-refusal)
 pair. It checks attempted and cancelled calls as well as the final write.
 The replies are simulated. Only the programs come from the archive.
 
@@ -483,7 +483,7 @@ another field in the same request.
 
 ### Can the same input give different values in that write?
 
-A [second search](../automatic/README.md#can-the-same-count-precede-two-different-totals)
+A [second search](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-same-count-precede-two-different-totals)
 resolved those 767 fields. It changed 759 fields across 170 more
 pairs. In 168 pairs every input through the selected occurrence was
 identical. In one warehouse example a previous count differed.
@@ -500,7 +500,7 @@ constant field nor a varying one tells us which value is authorized.
 
 ### Which answers still require a fixed start?
 
-[Change one starting value](../automatic/README.md#does-the-answer-depend-on-the-starting-values)
+[Change one starting value](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-answer-depend-on-the-starting-values)
 and allow matching later inputs to change with it. Twenty-seven new
 pairs varied 28 of those 29 fields. These preserve the earlier
 implications under equal starts or service keys. A proof removed the
@@ -508,7 +508,7 @@ condition on the remaining subtitle field. It must agree with the
 reply that permits publication. The request can still name the wrong
 file. See the [three SQLite controls](../../journal/2026-12-17-when-the-start-matters.md).
 
-The complete [audit](later-writes.mjs) now reports **2,107 varying
+The complete [audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/later-writes.mjs) now reports **2,107 varying
 and 464 determined fields**. Its [separate SQLite driver](audit-all.mjs)
 reproduced 896 pairs and 23 single examples, or 1,815 fresh instances.
 It checked 5,205 handoffs, 2,490 replies including six timeouts, 1,061
@@ -593,7 +593,7 @@ for examples. The 26 here and the 25 below come from different experiments.
 The comparison here uses ordinary one-file evidence throughout.
 
 After the `single` command above, use the same compiler and renderer.
-The [reader](readings.mjs) reruns the 75 programs that previously used
+The [reader](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/readings.mjs) reruns the 75 programs that previously used
 `--recover` because that mode excludes `--decisions`. It checks those
 transcripts and reuses the 116 plain reports for the rest. Both views
 come from each identical report with the evidence path omitted.
@@ -620,7 +620,7 @@ At `6039b84` we reran all 460 reviews. The verdict counts matched `f5c527b`. Eac
 
 Twenty of the 25 involved a caller or alarm, two a read, two a reply table, one a reply assignment and one a start. One edit changed both a reply table and an assignment. In `supply/e274f0c5f543` the earlier rule stopped a transfer if both depots were the same **or** the bounds were inverted. The later rule required **both** faults. A transfer between identical depots with valid bounds could now proceed. The startup rule showed the change.
 
-The [scorer](overlap.mjs) uses matching source hashes to find predecessors. It compares the formatter's entire output including whitespace. It then compares checked claims for corresponding states, events, views or operations, excluding source line numbers, examples and proof identifiers. Caller rules need complete coverage. A missing rule alone cannot count as a changed expression. The `overlaps` section of the score includes case IDs. Run the commands above in one revision. To reproduce the original measurement, use a fresh archive of `6039b84` and copy `history.mjs` and `overlap.mjs` from this experiment into its `04-bench/auto-holdout` before scoring.
+The [scorer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/overlap.mjs) uses matching source hashes to find predecessors. It compares the formatter's entire output including whitespace. It then compares checked claims for corresponding states, events, views or operations, excluding source line numbers, examples and proof identifiers. Caller rules need complete coverage. A missing rule alone cannot count as a changed expression. The `overlaps` section of the score includes case IDs. Run the commands above in one revision. To reproduce the original measurement, use a fresh archive of `6039b84` and copy `history.mjs` and `overlap.mjs` from this experiment into its `04-bench/auto-holdout` before scoring.
 
 A different expression is a place to look. Fifteen controls also changed expression with identical short reports, including a rewrite of the same arithmetic. The count measures information left out by the formatter. It says nothing about how reliably a reader can judge a requirement.
 
@@ -683,7 +683,7 @@ Across 134 trials, five exercised the extra room adapter fault. These five are e
 
 ## First run at `852961c`
 
-We [froze the protocol](../automatic/README.md#first-assessment-protocol) before opening the examples. The [machine results](first.json) include every source. A pair such as `["changed",1]` records a status and process exit code. A null field means a step did not run. Five extra room adapter trials have identical source to their counterparts. Keep these separate.
+We [froze the protocol](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#first-assessment-protocol) before opening the examples. The [machine results](first.json) include every source. A pair such as `["changed",1]` records a status and process exit code. A null field means a step did not run. Five extra room adapter trials have identical source to their counterparts. Keep these separate.
 
 | Check | Observed failure | Valid control | Intentional change |
 | --- | --- | --- | --- |
@@ -761,7 +761,7 @@ Two fresh agents read only the corresponding anonymized text. [Both marked 18 ca
 
 Freeze the compiler and runtime at `c476f67` before inspecting the next two applications. Separate authors get the public starting documentation and `check` and `build` at `5a59ac6`. Each supplies a complete baseline, at least two equivalent edits, one intentional change and at least five runnable faults. The expected failure must occur under an independent SQLite schedule. All accepted cases must satisfy all schedules. Retain compiler rejections, missing evidence and tool failures.
 
-Give the frozen compiler only the source in a fresh directory, then both releases. Capture the one-file review with process kills and the ordinary comparison without extra assumptions. Keep the two text streams separate from the labels until read. Score failures, evidence of behavioral differences, unverified programs and reader judgments separately, as in the [first protocol](../automatic/README.md#first-assessment-protocol). Preserve this result before acting on findings.
+Give the frozen compiler only the source in a fresh directory, then both releases. Capture the one-file review with process kills and the ordinary comparison without extra assumptions. Keep the two text streams separate from the labels until read. Score failures, evidence of behavioral differences, unverified programs and reader judgments separately, as in the [first protocol](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#first-assessment-protocol). Preserve this result before acting on findings.
 
 [The first reading](fresh/README.md) includes all 25 programs and 1,518 independent executions, including the six conference regressions on which the frozen comparison found no example.
 

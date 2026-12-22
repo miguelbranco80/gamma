@@ -1,5 +1,7 @@
 # Pocket Copy
 
+> To reproduce the commands including `receipt-equations.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/auto-holdout/pocket/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 An album owner asks for a small offline copy of a photo. If the library loses the answer, the app can ask which file it made. What if the file is still on the way? A lookup that says “missing” has to leave the owner a way to check again.
 
 An independent agent built [the program](pocket-copy.gamma), [requirements](requirements.md), [15 separate edits](edits.mjs) and [an oracle](oracle.mjs) before seeing any compiler findings. Only the two program texts went into each release comparison. Each single-file review received the candidate alone. Two other agents got the requirements and one anonymous report per program, one reader with short reports and one with full reports. Each could compare entries. Nobody gave the compiler a policy, requirements, earlier examples or the edits' labels.
@@ -63,7 +65,7 @@ Each caller of the extracted helper constructs either `Some(file)` or `None` at 
 
 ## What is the size rule?
 
-[Review the original alone](../../automatic/README.md#how-much-does-each-number-shrink) and compare the short report with the versions starting `6e0ead` and `746af9`. One rounds to the nearest pixel with ties up. The other raises the standard limit to 2,048. Neither was flagged by the first full reader. After opening the key, the scaling check proved a rule on 15 of the 16 programs and replayed 240 SQLite histories. Removing the one-pixel minimum prevented the proof. The original calculation failure still surfaces. These are regression results on disclosed edits.
+[Review the original alone](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#how-much-does-each-number-shrink) and compare the short report with the versions starting `6e0ead` and `746af9`. One rounds to the nearest pixel with ties up. The other raises the standard limit to 2,048. Neither was flagged by the first full reader. After opening the key, the scaling check proved a rule on 15 of the 16 programs and replayed 240 SQLite histories. Removing the one-pixel minimum prevented the proof. The original calculation failure still surfaces. These are regression results on disclosed edits.
 
 ## Which pixel counts are valid?
 
@@ -88,7 +90,7 @@ node 04-bench/automatic/receipt-equations.mjs --alternatives "$out/reviews"
 
 In the original, `Missing` and `TimedOut` both lead to `Unconfirmed`. The owner can still tap `CheckAgain`. If the album then reports `Found`, the owner sees `Ready`. In `8495ff`, `Missing` goes straight to `Failed`, a final answer. Both original readers missed this. A separate edit sends `Album.save` again when the worker restarts. A repeated request might be safe under an album guarantee. The goal here is to let the owner see the request.
 
-[Replaying the alternatives](../../automatic/after-read.test.mjs) after disclosure reached all 16 versions in 102 histories. Fifty replaced the worker and 60 tried a later answer to the same lookup. The runtime opens SQLite again and recovers the existing claim. This particular test uses a simulated service and a new worker in one process. The independent oracle also tests process death.
+[Replaying the alternatives](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/after-read.test.mjs) after disclosure reached all 16 versions in 102 histories. Fifty replaced the worker and 60 tried a later answer to the same lookup. The runtime opens SQLite again and recovers the existing claim. This particular test uses a simulated service and a new worker in one process. The independent oracle also tests process death.
 
 ## When does the app request PNG?
 
@@ -107,7 +109,7 @@ The original chooses PNG when the photo is transparent. The icon edit adds a sec
 | 256 | 257 | No | JPEG |
 | 257 | 256 | Yes | PNG |
 
-The [field check](../../automatic/README.md#what-decides-the-label-on-a-request) gave `sat`, `sat`, `unsat`. Either output is possible. There is no exception to the displayed rule in the translated expression. Across all 16 versions it recovered 15 flag choices and one compound choice with 34 SQLite runs. One of those programs separately fails on a size calculation. A result about format on commit leaves that failure intact.
+The [field check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-decides-the-label-on-a-request) gave `sat`, `sat`, `unsat`. Either output is possible. There is no exception to the displayed rule in the translated expression. Across all 16 versions it recovered 15 flag choices and one compound choice with 34 SQLite runs. One of those programs separately fails on a size calculation. A result about format on commit leaves that failure intact.
 
 ## Second reading at 51923e3
 
@@ -130,7 +132,7 @@ node "$app/../dispatch/score.mjs" "$out/release" "$app/second.json" "$app/reread
 
 ## One unresolved guess
 
-The readers left `020c420` unclear in the second study. A question about whether the saved width was at least the saved height ran past the solver limit. Discarding that candidate and rechecking the full set of remaining facts recovered the scaling and format rules. The new [state check](../../automatic/induction.test.mjs) injects a false answer during discovery. The separate certificate rejects it.
+The readers left `020c420` unclear in the second study. A question about whether the saved width was at least the saved height ran past the solver limit. Discarding that candidate and rechecking the full set of remaining facts recovered the scaling and format rules. The new [state check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/induction.test.mjs) injects a false answer during discovery. The separate certificate rejects it.
 
 ```sh
 compiler/bin/gamma review "$out/reviews/single"/020c420*/app.gamma --out "$out/ratio" --brief

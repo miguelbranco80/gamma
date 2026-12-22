@@ -46,10 +46,10 @@ An important example is [squaring the difference](../../../compiler/README.md#wh
 
 In `s10` the two answers arrived one millisecond apart and the feed deadline shifted by that millisecond. In `s12` the worker started the reads at 4,001 ms. An English cue at 12,000 ms was a legal answer. Only the newer release kept waiting.
 
-One-file review still says `ANALYZED` on all 32. The [new cutoff check](../../automatic/README.md#is-the-request-already-expired) does distinguish four specific changes inside that answer. Pickup and Captions both used to copy the saved date. `p03` and `s10` can extend it. `p12` and `s12` can queue at expiry. Giving the customer 90 seconds in `p11` preserves both relations. The desired duration remains an owner decision.
+One-file review still says `ANALYZED` on all 32. The [new cutoff check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#is-the-request-already-expired) does distinguish four specific changes inside that answer. Pickup and Captions both used to copy the saved date. `p03` and `s10` can extend it. `p12` and `s12` can queue at expiry. Giving the customer 90 seconds in `p11` preserves both relations. The desired duration remains an owner decision.
 
 ## Two routes for a single receipt
 
 After the `single` run above, use `node "$bench/receipts.mjs" "$out"`. [This reader](receipts.mjs) checks both histories and the public answers against the owner's examples. Fifteen pickup programs admitted a pair of runs. In `p14` the label stayed Opened and the detail changed from `slip-1` to `lease-1`. A second pair altered only the slip. Only the immediate answer changed. The other fourteen programs agreed in the samples. Together these gave 16 pairs and 32 SQLite runs.
 
-In `p05` the lookup changed the slot, so no pair of matching requests was established. The 16 podcast programs did not issue a matching read immediately after a timeout. See the [search and its limits](../../automatic/README.md#can-a-recovered-receipt-change-the-answer). The reader checks these unpaired programs too.
+In `p05` the lookup changed the slot, so no pair of matching requests was established. The 16 podcast programs did not issue a matching read immediately after a timeout. See the [search and its limits](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer). The reader checks these unpaired programs too.

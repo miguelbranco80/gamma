@@ -1,8 +1,10 @@
 # Would these three checks be worth asking for?
 
+> To reproduce the commands including `all-pairs.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 **Keep the ranking out of ordinary reviews.** The two new programs in the second round received one suggestion each. Both suggestions were wrong. The missing guard survived.
 
-One coding agent wrote a pair of programs and kept the expected behavior private. A separate agent froze the ranking procedure before reading the programs. We repeated this with two new examples after revising the procedure. These are small, deliberately chosen tests. They give no estimate of human review time or a population error rate. The [ranker](propose.mjs) sees no policy, older release or adapter. It asks at most three questions per program, each about a single equality. We count exact missing requirements. Asking about a smaller piece of a record earns no extra credit.
+One coding agent wrote a pair of programs and kept the expected behavior private. A separate agent froze the ranking procedure before reading the programs. We repeated this with two new examples after revising the procedure. These are small, deliberately chosen tests. They give no estimate of human review time or a population error rate. The [ranker](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/propose.mjs) sees no policy, older release or adapter. It asks at most three questions per program, each about a single equality. We count exact missing requirements. Asking about a smaller piece of a record earns no extra credit.
 
 | Round and program | Questions shown | Exact hits / missing | What happened |
 | --- | ---: | ---: | --- |
@@ -13,7 +15,7 @@ One coding agent wrote a pair of programs and kept the expected behavior private
 
 After seeing round one, we collapsed nested questions and tried reusing a condition already needed by one path on another path to the same terminal. This raised the earlier results to 3/4 and 1/3. Those are retrospective. Cutting showed how easily a different condition can keep both sampled inputs on the wrong branch.
 
-The [tests](propose.test.mjs) also run the 22 executables from the [stripped corpus](../bare.mjs). Round one produced six questions across three programs. Round two produced five across two. In both, four questions recovered known equalities in Publish and Archive. The suggested publication decision compared the receipt bit with a prior request bit. An independent SQLite adapter produced all eight truth combinations of that suggestion and the two original receipt conditions. The substitution fails even when the receipt identifies the right ticket.
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/propose.test.mjs) also run the 22 executables from the [stripped corpus](../bare.mjs). Round one produced six questions across three programs. Round two produced five across two. In both, four questions recovered known equalities in Publish and Archive. The suggested publication decision compared the receipt bit with a prior request bit. An independent SQLite adapter produced all eight truth combinations of that suggestion and the two original receipt conditions. The substitution fails even when the receipt identifies the right ticket.
 
 ## Does one route accept what the other refuses?
 
@@ -24,10 +26,10 @@ both copies. The field must violate a proved condition for entering
 that terminal on one route. That route must produce another terminal
 and a different public answer. The other must keep both.
 
-The [search](../../../compiler/bin/model/receipt-edit.mjs) asks about
+The [search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-edit.mjs) asks about
 four decisions at once. It holds the start, the saved data and each
 route's clock fixed across the edit. The two routes may see different
-clocks. The [check](../../../compiler/bin/model/receipt-asymmetry.mjs)
+clocks. The [check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-asymmetry.mjs)
 requires the same service, a unique shared reply type and at least
 one launch field proved and observed on both commands. It replays
 all four histories through the generated program, including runtime
@@ -48,7 +50,7 @@ A digital release may legitimately need a different check. The
 examples establish what happens under simulated answers. They do
 not prove that both services mean the same thing by the shared field.
 
-[Ordinary review](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary) now shows the proved condition alongside the four runs. The [controls](asymmetry.test.mjs) include a refusal at an executable
+[Ordinary review](../night-plan/README.md#can-a-reviewer-see-the-exact-boundary) now shows the proved condition alongside the four runs. The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/asymmetry.test.mjs) include a refusal at an executable
 guard, a hidden tag difference, two alternative approvals and an
 unrelated lookup. The search stops at 8 candidate paths, 6 prefix
 assignments, 24 scalar fields, 192 questions or 16 examples. The last
@@ -59,7 +61,7 @@ be found this way.
 
 ## Two flags and every pair of rules
 
-The [generator](all-pairs.mjs) makes all 16 possible binary decisions
+The [generator](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/all-pairs.mjs) makes all 16 possible binary decisions
 on two flags. Choose one decision for the direct reply and independently
 choose another for the lookup. That gives 256 programs with one write,
 one lookup and two terminal strings. The expected answer for each of
@@ -80,7 +82,7 @@ answers everywhere and opposite answers everywhere.
 For example, one exit accepts three of the four combinations. It
 excludes just `left = true, right = false`. The [source proof](../../../compiler/bin/model/prerequisites.mjs)
 now tries both directions of implication using the remaining question
-budget. The [CI check](implication.test.mjs) compares both exit conditions
+budget. The [CI check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/implication.test.mjs) compares both exit conditions
 for all 16 tables with the integer oracle. It swaps the implication in
 each of two solver scripts and requires a counterexample. The full
 run adds 2,048 adapter runs and 3,840 SQLite histories for the matched
@@ -105,7 +107,7 @@ that exit for the named handler, including any bypass. This establishes
 necessary conditions. Other guards or earlier events may still prevent
 a particular combination from reaching the exit.
 
-The [three-sensor experiment](three-flags.mjs) generates all 256 rules.
+The [three-sensor experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/three-flags.mjs) generates all 256 rules.
 An independent integer calculation specifies the answer to each of
 the eight readings. Each rule appears in the direct and lookup handlers
 of separate programs. The 4,096 SQLite runs check the generated machines.
@@ -126,7 +128,7 @@ and restart. One pair needs 12 distinctions per kind of loss. The
 short report names the other two flags held fixed. The full report
 groups long lists and keeps all histories in the JSON.
 
-[CI](three-flags.test.mjs) inverts each of the three tests in each of
+[CI](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/three-flags.test.mjs) inverts each of the three tests in each of
 eight parity conditions. All 24 false proofs admit a counterexample.
 Changing the simulated lookup adapter instead flips the answer on all
 eight readings even with identical rules. The service still has to
@@ -138,7 +140,7 @@ callers or guards can leave further cases open.
 
 ## When does one flag reverse a release?
 
-[Compare two releases](release-flags.test.mjs). Each refuses one
+[Compare two releases](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/release-flags.test.mjs). Each refuses one
 reading, but they disagree about the top sensor. In an observed case
 only the top sensor was on. The previous release opened and the next
 closed. Turning on either other sensor made both open. Turning off
@@ -161,12 +163,12 @@ does the opposite. We cannot start a four-run comparison with a receipt
 both accept. We can still ask whether **any** receipt produces the same
 display on both routes. Z3 rules that out for these two decisions.
 
-The [public comparison](../../../compiler/bin/model/receipt-view-proof.mjs)
+The [public comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-view-proof.mjs)
 uses the projected views. Both decisions start in the same saved state
 with the same arguments. They handle the same payload, once directly
 and once after the named loss and immediate read. We allow independent
 clocks and require both paths to commit and return their views. The question concerns the
-fields the caller sees. In a [control](views.test.mjs), opposite states
+fields the caller sees. In a [control](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/views.test.mjs), opposite states
 both say “Hold”. In another the sign always differs and the lane always
 agrees.
 
@@ -186,7 +188,7 @@ operations refer to the same physical lock, or whether a reply arrives.
 In a single-file `gamma review`, inspect `evidence.receiptViews` and
 `current/receipt-views-0.smt2` under `--out`. Guarded SQLite executions
 select the questions. Each answer is checked against those histories.
-The [review tests](review-views.test.mjs) cover damaged evidence, a
+The [review tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/review-views.test.mjs) cover damaged evidence, a
 contradictory replay and two ways of displaying opposite decisions.
 The same lock can open on lookup after timeout and stay closed on
 lookup after owner loss. `--brief` prints the path and its guarantee
@@ -213,12 +215,12 @@ both kinds of loss with `node 04-bench/automatic/receipt-study/intervening/matri
 In [Census](../../field-trial/packet/baseline.gamma), `v1.birds` is an
 optional count. The comparison checks whether both paths give a count
 and, when present, whether its values agree. `Some(0)` differs from
-`None`. The [controls](optional.test.mjs) also cover conditional presence.
+`None`. The [controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/optional.test.mjs) also cover conditional presence.
 Changing the hidden payload of an absent count preserves equality.
 Making that same change when present loses the proof. A missing
 payload term is accepted only for an explicitly absent value.
 
-The [one-file test](../terminal-amount-review.test.mjs) subtracts one
+The [one-file test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/terminal-amount-review.test.mjs) subtracts one
 from positive counts on both paths. The two displays still agree.
 A separate check compares the count with the original submission.
 Move the subtraction to lookup only and equality stays proved for
@@ -229,7 +231,7 @@ option or a record inside an option needs a further check.
 ## How do we test the display proof?
 
 Run `node 04-bench/automatic/receipt-study/display-audit.mjs` from the
-repository root after building. The [audit](display-audit.mjs) checks
+repository root after building. The [audit](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/display-audit.mjs) checks
 four public fields, comparing the compiled client with the solver.
 No input comes from the solver. There are 24 programs initialized from
 a machine parameter and 24 with a separate starting snapshot. Each
@@ -242,7 +244,7 @@ against the observed values. These were 816 symmetric pairs. We
 exercise one-way implications separately. No observed pair contradicted
 a conclusion. A missed proof included regrouping a concatenation.
 
-The [text comparison](../../../compiler/bin/model/text-equations.mjs)
+The [text comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/text-equations.mjs)
 now keeps the order of the pieces and can ignore grouping and empty
 literals. A second run proved equality for 22 of 48 programs. Six
 always differed and 20 remained open. It repeated 2,350 solver
@@ -251,14 +253,14 @@ regrouping or dropping an empty literal. Swapping the words still
 has both agreeing and disagreeing examples.
 
 [Lean](../TextAssembly.lean) checks the underlying equalities for
-arbitrary lists of code units. The [regression](text.test.mjs) removes
+arbitrary lists of code units. The [regression](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/text.test.mjs) removes
 the regrouping equations and loses the proof. It also tests a common
 prefix followed by two different suffixes. Removing the prefix lets us
 prove the titles differ. An arbitrary split of the same title would
 still be ambiguous. Expansion stops at 64 pieces per expression and
 64 KiB of extra equations before copying the model.
 
-[Three incorrect translations](view-witness.test.mjs) force the same
+[Three incorrect translations](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/view-witness.test.mjs) force the same
 clock, forget a saved flag or transpose the pieces of a label. Each
 produces a false equality and each conflicts with an actual display.
 Reversing the words also produces a false implication. CI runs these
@@ -267,7 +269,7 @@ compiled client share a compiler, and the service is simulated.
 
 ## Which proof used this string?
 
-The [certificate test](view-certificates.test.mjs) gives a lock a staff
+The [certificate test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/view-certificates.test.mjs) gives a lock a staff
 override and a fixed lane. Previously, compiling public expressions
 separately could assign a different number to “staff”. All the strings
 now belong to one decision plan. Display-only terms follow the

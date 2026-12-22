@@ -1,5 +1,7 @@
 # When can a reservation reach the adapter?
 
+> To reproduce the commands including `write-starts.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/handoff/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 ## Can the worker see a rolled-back command?
 
 The [seat browser](browse.gamma) can preview availability or reserve the seat. A preview consumes an attempt ID without reserving anything. A [generated client](commit.test.mjs) runs against two SQLite files. The provider records each hold before replying, so rolling back the worker cannot erase the observation.
@@ -36,9 +38,9 @@ node --test 04-bench/automatic/handoff/write-starts.test.mjs
 node 04-bench/automatic/handoff/write-limits.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
 ```
 
-The [last command](write-limits.mjs) audits one fresh instance per tracked example. In 46 programs the report found 40 program and write-method pairs. It bounded 27 by one call each and `Bank.bank_payout` by five. The other 12 have no total from this check. A method may have a tighter limit if it also has a deadline.
+The [last command](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/handoff/write-limits.mjs) audits one fresh instance per tracked example. In 46 programs the report found 40 program and write-method pairs. It bounded 27 by one call each and `Bank.bank_payout` by five. The other 12 have no total from this check. A method may have a tighter limit if it also has a deadline.
 
-The [tests](write-starts.test.mjs) exit a child process without closing either database. Each run starts with the same nine people. The [adapter](cleanup-worker.mjs) records entry and message separately. These are totals after reopening.
+The [tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/handoff/write-starts.test.mjs) exit a child process without closing either database. Each run starts with the same nine people. The [adapter](cleanup-worker.mjs) records entry and message separately. These are totals after reopening.
 
 | Exit just after | Adapter calls | Messages saved | Board |
 |---|---:|---:|---|
@@ -57,7 +59,7 @@ A [SQLite claim](../../../runtime/src/sqlite-store.ts) moves a row out of `Pendi
 
 [Lean](../../../compiler/bin/core/Claims.lean) counts committed changes to one operation. Each successful claim creates one possible call. Dropping the call or starting it consumes that opportunity. A cancellation or reply can retire a row while a worker is still running. The proof even allows that worker to start late. It gives an upper bound without a clock or progress premise. The [audit](claims.mjs) checks six declarations for axioms and rejects four changes to the rules.
 
-[Review](../../../compiler/bin/model/worker-calls.mjs) combines these rules with source induction. Named lanes share an adapter, so their bounds add. An open lane leaves the total open. This relies on the generated program and supplied worker following the model. Lean checks the abstract rules in CI. SQLite tests exercise the implementation. Use one recovery owner and no migration, manual queue edits, store replacement or fork. Nothing here checks a provider's deduplication.
+[Review](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/worker-calls.mjs) combines these rules with source induction. Named lanes share an adapter, so their bounds add. An open lane leaves the total open. This relies on the generated program and supplied worker following the model. Lean checks the abstract rules in CI. SQLite tests exercise the implementation. Use one recovery owner and no migration, manual queue edits, store replacement or fork. Nothing here checks a provider's deduplication.
 
 ### What if four workers recover the same file?
 
@@ -69,7 +71,7 @@ The counts vary by schedule. `late` counts calls whose committed reply came from
 
 Run `node 04-bench/automatic/handoff/owners.mjs --retry` to try [h01](../../litter/edits.mjs), which issues a fresh text on `UncertainCrash`. The adapter saves a message in SQLite on every call before returning `Accepted`. In one run the single owner saved exactly 96 messages. Four owners with distinct boot IDs saved 152. The organiser saw **Text sent** for all 96 instances, including 43 with multiple messages and one or more with four. Every call still used a distinct attempt within its instance.
 
-Repeating the four-owner experiment gave 224 saved messages. Of the 96 boards, 79 had more than one. The [repeatable test](write-starts.test.mjs) holds the first answer until the second worker has pumped. With the same boot ID before expiry it leaves the call alone. Changing the boot ID or reaching the lease limit lets it retire the live command. A second message then arrives before the first answer can return. Only the controlled schedules run in CI.
+Repeating the four-owner experiment gave 224 saved messages. Of the 96 boards, 79 had more than one. The [repeatable test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/handoff/write-starts.test.mjs) holds the first answer until the second worker has pumped. With the same boot ID before expiry it leaves the call alone. Changing the boot ID or reaching the lease limit lets it retire the live command. A second message then arrives before the first answer can return. Only the controlled schedules run in CI.
 
 ### What does exclusive recovery prevent?
 
@@ -113,7 +115,7 @@ The [Lean model](Restart.lean) uses signed times and considers one committed wri
 
 The last two lemmas explain why a blind retry cannot guarantee both delivery and uniqueness here. Assume future sends add one record and may return the same replies under either prior count. Every finite local continuation from zero records has a corresponding continuation from one with one extra record. If one continuation delivers the missing score, its counterpart leaves a duplicate. Durable recipient deduplication or an authoritative observation can invalidate a premise. No progress or delivery assumption creates those features.
 
-The [Lean runner](restart.mjs) checks five declarations without axioms and rejects five edits to the model. `review` uses the [generated protocol](../../../compiler/bin/model/write-dispatch.mjs) to distinguish dated and undated routes. It does not invoke Lean on each program.
+The [Lean runner](restart.mjs) checks five declarations without axioms and rejects five edits to the model. `review` uses the [generated protocol](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/write-dispatch.mjs) to distinguish dated and undated routes. It does not invoke Lean on each program.
 
 ## How many attempts can leave the worker?
 

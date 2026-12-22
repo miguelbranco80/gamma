@@ -1,5 +1,7 @@
 # Portable compressor recalls
 
+> To reproduce the command for `reply-coverage-audit.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/exp9-field-recalls/README.md) at `374f09b4`. The rebuild retired that script.
+
 A crew files an order at the river yard. Before the ticket comes back,
 the compressor moves to the hill and another recall arrives. Then the shop
 loses power. Which yard gets each order?
@@ -88,13 +90,13 @@ All 23 recovery checks sampled executions. The comparisons replayed
 13 changes and four incompatible upgrades, covering all 15 mistakes and
 both intentional changes of policy. Three refactors proved equivalent
 on fresh starts. A constructor helper and a renamed state parameter
-remained unverified. [Two later structural proofs](../automatic/README.md#can-i-extract-the-order-constructor) cover those rewrites. Both crew-only errors share the original Gamma file
+remained unverified. [Two later structural proofs](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-i-extract-the-order-constructor) cover those rewrites. Both crew-only errors share the original Gamma file
 and are outside this comparison.
 
 **A replay can answer the wrong question.** The shop only uses positive
 numbers. The first difference for `a43e`, changing `>` to `>=`,
 came from notice zero. The `rounds` history catches it with a repeated
-positive notice. A [later comparison](../automatic/README.md#what-happened-to-the-second-notice) keeps the zero and adds a repeat of one. In `48bf` and `65c1`, notice 100 was already in flight
+positive notice. A [later comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-happened-to-the-second-notice) keeps the zero and adds a repeat of one. In `48bf` and `65c1`, notice 100 was already in flight
 when the comparison observed a change in deferral of another 100.
 Losing a *newer* recall is what hurts the shop. See the
 [stored traces and votes](readers-b61e3e2.json).
@@ -145,7 +147,7 @@ score because the programs were unchanged. See the
 The two readers in every group agreed on every judgment. No reader
 gave a wrong answer. Both decision readers identified all 15 mistakes,
 one of the two deliberate policy changes and all five refactors. They
-could now see [whose yard goes to the crew](../automatic/README.md#which-yard-gets-the-next-order)
+could now see [whose yard goes to the crew](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-yard-gets-the-next-order)
 after the first order finishes. Both left `de46` open. Gamma showed
 the crew ticket being saved and omitted the formula for the Ready
 screen. Neither full report reader could resolve it either.
@@ -164,7 +166,7 @@ human review time.
 
 ### What was hidden on the screen?
 
-A [later read check](../automatic/README.md#is-the-ticket-actually-displayed)
+A [later read check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#is-the-ticket-actually-displayed)
 now prints both choices for `de46`. With notice 7 both versions
 save the same crew ticket. The edited view displays “Order on file”.
 The scores above are frozen observations from before that change.
@@ -184,7 +186,7 @@ measures time saved for a human.
 In `8db1` a deferred move takes effect as soon as the lookup
 starts. The screen can show a new yard while the lookup is
 still pending. A later retry can send the crew to that new
-yard. [Keeping the pending request separate](../automatic/README.md#which-work-survived-a-restart)
+yard. [Keeping the pending request separate](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-work-survived-a-restart)
 lets Gamma explain the display after both timeout and worker loss.
 Together with the earlier checks, all 138 public results across
 the 23 versions have a conditional explanation. This includes

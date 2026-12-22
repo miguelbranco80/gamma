@@ -1,5 +1,7 @@
 # Can the van take two bikes?
 
+> To reproduce the commands including `reply.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/exp12-transfer/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 A crew wants four bikes. Nine are available above the dock's minimum
 stock and the van has two empty racks. The [crew](owner.txt) wants an
 offer for two. One [edit](edits.mjs) offers four. Another says that
@@ -90,7 +92,7 @@ No capacity ends the job directly. Otherwise the inspection opens a
 can start the hold but cannot expire the offer. Excluding expiry
 there must leave the direct no-capacity result possible.
 
-The [reply check](reply.test.mjs) now accounts for all eleven handlers
+The [reply check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/exp12-transfer/reply.test.mjs) now accounts for all eleven handlers
 and the three panel fields after every reply in each of the seventeen
 programs. It compares the committed panel with independent expectations,
 including a restart with scans waiting. A mismatched scan that re-enters
@@ -112,7 +114,7 @@ it right as the offer opens. It can start a hold. The earlier checker
 required both trials to take the same exit. It threw away a correct
 decision table when those times differed.
 
-The [caller checks](caller.test.mjs) keep both decisions at their actual
+The [caller checks](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/exp12-transfer/caller.test.mjs) keep both decisions at their actual
 clocks. All 17 programs have a checked scan rule and an example for each
 of the three branches. The tests independently exercise 272 schedules.
 They inspect the alarm and write as well as the state. The two edits
@@ -130,7 +132,7 @@ do
 done
 ```
 
-In the [worker check](../automatic/README.md#can-the-caller-move-the-deadline)
+In the [worker check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-caller-move-the-deadline)
 the same scan arrived at 0 and at 89,999 ms. The original set both
 cutoffs to 90,000 ms. For `m07` they were 90,000 and 179,999 ms.
 At 90,000 ms the second `m07` job still called the adapter. It even
@@ -141,7 +143,7 @@ proved. The worker runs use specific schedules.
 ## How much must the reader recompute?
 
 The older decision table repeated the complete permit test inside the
-quantity on both branches. The [assignment check](../../compiler/bin/model/remote-assignments.mjs)
+quantity on both branches. The [assignment check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/remote-assignments.mjs)
 tries the expression selected by an already established condition.
 The ordinary decision proof must still check the entire new table.
 If either step fails, keep the earlier version. For a valid permit
@@ -149,7 +151,7 @@ the original reads `saved.bikes`. The equivalent `m05` reads
 `input.order.bikes`. These are equal on that branch. The failure
 branch reads zero in both. Verify with `node --test 04-bench/exp12-transfer/reply.test.mjs`.
 
-The [receipt condition](../automatic/README.md#what-makes-a-receipt-count)
+The [receipt condition](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-makes-a-receipt-count)
 asks just when a committed `Issued` or a subsequent lookup's `Found`
 produces `Held`. The original needs a nonempty code and equality on
 bikes, dock, job, revision and van. In `m04` the job alone and a
@@ -160,7 +162,7 @@ requested from the fleet are different parts of the decision.
 ## What if the inspector gives a different answer on retry?
 
 Run `compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --recover`.
-[Two scans are waiting](../automatic/README.md#can-two-waiting-callers-survive-a-crash)
+[Two scans are waiting](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-two-waiting-callers-survive-a-crash)
 when the worker is killed. An open inspection can queue a hold on
 replay. A closed inspection leaves both scans stored in a terminal
 job. Both answers match uninterrupted executions with those answers.
@@ -168,11 +170,11 @@ An old worker's reply after the retry starts changes neither result.
 
 ## Can a different van get a permit?
 
-[Change one field](../automatic/README.md#which-part-of-the-reply-changed-the-decision)
+[Change one field](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision)
 on either answer in `m04`, the job-only edit. On the direct reply
 and on the lookup, each of dock, van, quantity and revision can change
 without changing “Held”. Changing the job gives “Call dispatch”.
-The [test](../automatic/reply-contrasts.test.mjs) checks all ten
+The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/reply-contrasts.test.mjs) checks all ten
 changes and both starting examples. The original has no such mixed
 comparison. That absence alone cannot prove it checks every value.
 
@@ -181,7 +183,7 @@ comparison. That absence alone cannot prove it checks every value.
 Later work uses the known edits to improve the review. Keep those
 results separate from the first reading. Run
 `node --test 04-bench/automatic/quantity.test.mjs`. The
-[derived rule](../automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
+[derived rule](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits)
 now distinguishes these four programs. Here the target is four.
 
 | Program | Rule | Nine bikes to spare, two racks | Two bikes to spare, four racks |
@@ -199,7 +201,7 @@ reservation.
 ## What happens between offer and handoff?
 
 All 17 versions preserve all five fields when the hold queues. The
-offer itself differs. The [check](../automatic/README.md#does-the-worker-send-the-original-offer)
+offer itself differs. The [check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-worker-send-the-original-offer)
 can also find departures after the offer. Run
 `node --test 04-bench/automatic/offered-record.test.mjs` for additional
 edits kept separate from the original reading.
@@ -215,14 +217,14 @@ three fit and a second write site that sends zero bikes on timeout.
 
 For every successful entry to `Finished` with `status = "Held"`
 in the original, the program queued one `Fleet.hold` and the receipt
-matches its job, dock, van, quantity and revision. The [extra controls](../automatic/receipt-origin.test.mjs)
+matches its job, dock, van, quantity and revision. The [extra controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-origin.test.mjs)
 change either the queued order, the saved copy, the copy kept on
 loss or the copy kept on a lookup timeout. Every program still tests
 the whole saved order. In the last one a lookup can confirm revision
 17 after the worker queued 0. It takes two timeouts to see it.
 
 Run `node --test 04-bench/automatic/receipt-origin.test.mjs`.
-The [proof](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+The [proof](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-request-does-an-accepted-receipt-match)
 holds for `m11` as well. That program can poll with the van in place of the job.
 A receipt check can protect the final decision while the lookup itself is wrong.
 

@@ -99,7 +99,7 @@ Let `Possible(log)` be the set of full histories consistent with the observation
 | Both a clean and a violating past fit | Unresolved. Name the missing discriminator |
 | All compatible prefixes are clean | Clean through the observed scope. Future obligations may still be pending |
 
-An implementation can keep a conservative set of possible monitor states, as the [current model cross-check](../../compiler/bin/model/crosscheck.mjs) keeps possible graph positions. A spurious member can prevent a conclusion. It cannot supply a concrete witness on its own. Require a realizable history before treating a nonempty approximation as evidence of consistency.
+An implementation can keep a conservative set of possible monitor states, as the [current model cross-check](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/crosscheck.mjs) keeps possible graph positions. A spurious member can prevent a conclusion. It cannot supply a concrete witness on its own. Require a realizable history before treating a nonempty approximation as evidence of consistency.
 
 For Writer, an abandoned dispatched row with no receipt fits both “no write” and “one write, reply lost”. For Payout, two independent ledger rows attributed to one admitted order can settle a double-debit question even if a local callback disappeared. In each case a stronger answer requires an observation that distinguishes histories.
 

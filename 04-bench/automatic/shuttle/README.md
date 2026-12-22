@@ -1,5 +1,7 @@
 # How many seats did we actually reserve?
 
+> To reproduce the commands including `correction.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/shuttle/README.md) at `374f09b4`. The rebuild retired those review scripts.
+
 A school asks for a shuttle for 14. Four more people join. Now the
 teacher needs 18. The depot offers a 20-seat bus and confirms that the
 original request was for 14. Book 18.
@@ -107,13 +109,13 @@ measure what a reader can reconstruct. Reading time remains unmeasured.
 ## Which count is required?
 
 Run `node --test 04-bench/automatic/shuttle/correction.test.mjs`.
-This [induction](../../../compiler/bin/model/correction-history.mjs)
+This [induction](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-history.mjs)
 keeps two extra numbers in the proof. One begins at the launch value
 and changes after every handled correction. The other remembers the
 argument of an actual queue. A separate counter records how often that
 operation has been queued. Nothing is stored in the running machine.
 
-The [queries](../../../compiler/bin/model/correction-proof.mjs) ask
+The [queries](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-proof.mjs) ask
 whether a committed decision could queue any other value. They then
 look for a decision that takes the selected exit without its conditions
 and a decision that meets all the conditions yet takes a different
@@ -138,7 +140,7 @@ two equations true. In Original the order equals both the initial count
 and the depot's echo. An equation alone says nothing about which
 operand was copied.
 
-[Controls](correction.test.mjs) include corrections for another trip, a
+[Controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/shuttle/correction.test.mjs) include corrections for another trip, a
 special case at 47 and an additional condition on the bus name. A
 necessary condition can still be insufficient. The checks consider
 valid committed decisions after a fresh start. They cannot establish
@@ -148,10 +150,10 @@ request, or that the school wants that particular rule.
 ### A live read with two revisions
 
 Run `node --test 04-bench/automatic/shuttle/read-live.test.mjs`. The
-[search](../../../compiler/bin/model/correction-search.mjs) prefers
-distinct numbers. The [runner](../../../compiler/bin/model/correction-runs.mjs)
+[search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-search.mjs) prefers
+distinct numbers. The [runner](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-runs.mjs)
 requires the quote to be dispatched before the first correction and
-to survive both changes. The [observations](../../../compiler/bin/model/correction-observations.mjs)
+to survive both changes. The [observations](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/correction-observations.mjs)
 check requests, attempts, commands and input order after every commit,
 then evaluate each claimed comparison directly on those values.
 
@@ -178,14 +180,14 @@ z3 "$d/review/current/correction-1.smt2"
 node --test "$b/review.test.mjs"
 ```
 
-The [one-file review](../../../compiler/bin/model/corrections.mjs)
+The [one-file review](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/corrections.mjs)
 needs the program alone. Its first four lines state what latest means,
 when the depot gets a booking queued, what goes in it and what the
 desk requires for Ready. The last two examples share the same history.
 The listed confirmations are alternatives in separate databases. The
 open question for a school is which rule it wants.
 
-[The CLI test](review.test.mjs) starts seven isolated programs,
+[The CLI test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/shuttle/review.test.mjs) starts seven isolated programs,
 reads and rechecks the solver results, then compares the first four
 lines. They identify six distinct sets of rules. The two equivalent
 programs have the same six findings. It also tries a bus-name exception,
@@ -212,7 +214,7 @@ no authentication against rewriting the entire archive.
 ### When a reply is called latest
 
 Run `node --test 04-bench/automatic/shuttle/correction-names.test.mjs`.
-The [banner printer](correction-names.test.mjs) queues four after
+The [banner printer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/shuttle/correction-names.test.mjs) queues four after
 the customer asks for three. `Die.estimate::latest` is the name of
 a reply. `latest` on its own refers to the last handled correction.
 Here `caller.Start.initial` can change the order again while the write

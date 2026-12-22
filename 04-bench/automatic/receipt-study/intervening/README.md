@@ -1,5 +1,7 @@
 # A recount while the studio looks for the slip
 
+> To reproduce the command for `proof.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/intervening/README.md) at `374f09b4`. The rebuild retired that script.
+
 The studio stored three pieces from batch Clay-7. After the desk loses
 the reply it asks the studio for its record. Someone counts again and
 reports four while that read is already in progress.
@@ -50,7 +52,7 @@ someone last counted.
 
 ## Can a single input change the decision?
 
-[Compare four decisions](../../../../compiler/bin/model/receipt-intervention-proof.mjs)
+[Compare four decisions](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-intervention-proof.mjs)
 with one shared receipt. The direct answer and the loss see identical
 initial data. The loss supplies a state for the caller. The caller
 supplies the state that finally sees the receipt. No second link can
@@ -65,7 +67,7 @@ answers. The conclusion concerns two committed paths and successful
 reads. It assumes the same receipt on both paths.
 
 Run `node --test 04-bench/automatic/receipt-study/intervening/proof.test.mjs`.
-[Controls](proof.test.mjs) add a missing condition, allow two rejection
+[Controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/intervening/proof.test.mjs) add a missing condition, allow two rejection
 labels, reenter the same state and change the decision clock. This
 check requires every route of the caller to stay in the waiting state
 without a new command, state entry or cancellation.
@@ -80,10 +82,10 @@ z3 "$d/report/current/receipt-intervention-0.smt2"
 node --test "$b/review.test.mjs"
 ```
 
-The [replay](../../../../compiler/bin/model/receipt-intervention-run.mjs)
+The [replay](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-intervention-run.mjs)
 holds the live read at its adapter. It checks the saved state,
 arguments, request, receipt, times and claim through the inserted
-decision. The [comparison](../../../../compiler/bin/model/receipt-interventions.mjs)
+decision. The [comparison](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-interventions.mjs)
 requires a prior proof that the direct and immediate displays agree.
 In the short example the machine packed one piece and the caller
 reports two. The lookup still returns one. Filed changes to Check.
@@ -91,7 +93,7 @@ reports two. The lookup still returns one. Filed changes to Check.
 Both the timeout and interrupted-owner versions are in
 `evidence.receiptInterventions`. The brief picks a single changed
 example and keeps the scope of the proof beside it. Additional
-programs in [the tests](review.test.mjs) can require more than one
+programs in [the tests](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/intervening/review.test.mjs) can require more than one
 condition, allow several public answers or cancel a lookup by
 reentering a state. A disagreement between a proof and the simulated
 execution fails review.
@@ -100,7 +102,7 @@ execution fails review.
 
 The desk may care about a recount only when the original load
 exceeded one. Starting at one then trying more recounts will never
-expose the change. [The search](../../../../compiler/bin/model/receipt-intervention-search.mjs)
+expose the change. [The search](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-intervention-search.mjs)
 can propose a new launch, receipt and caller. Each candidate has to
 make the write, look up the same key and reproduce the difference
 in SQLite. The receipt remains the same across the new direct,
@@ -108,7 +110,7 @@ recovered and edited histories. The search uses a write from startup,
 up to 48 scalar fields and the original short time window. It can
 miss feasible examples.
 
-[New conditions](../../../../compiler/bin/model/receipt-intervention-conditions.mjs)
+[New conditions](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/receipt-intervention-conditions.mjs)
 are guesses until a separate solver check rules out disagreement
 without them. Up to eight comparisons can enter the final proof.
 Changing one field in every saved example does not make that field
@@ -120,7 +122,7 @@ node --test "$b/search.test.mjs"
 node "$b/matrix.mjs"
 ```
 
-The [four switches](matrix.mjs) vary the batch check, a minimum
+The [four switches](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/receipt-study/intervening/matrix.mjs) vary the batch check, a minimum
 opening count, a recount of exactly 37 and a rack named night. Each
 of 16 programs has a timeout path and an owner-loss path. Ordinary
 inputs exposed a change on four of those 32 comparisons. Guided

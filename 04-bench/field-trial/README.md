@@ -78,6 +78,6 @@ Each comparison takes the original and one anonymous edit, then swaps their orde
 | Six matching edits | 12 proved | 12 preserved |
 | Fourteen departures | 28 unverified | 27 changed, one incompatible |
 
-At `ed79748` the last matching pair was unresolved both ways. In `9a167f0de5c4` the lookup uses the survey and species saved in the entry. At `2fd36b2` [the field check](../automatic/README.md#when-does-a-saved-field-still-mean-the-original-input) proves both names still come from launch.
+At `ed79748` the last matching pair was unresolved both ways. In `9a167f0de5c4` the lookup uses the survey and species saved in the entry. At `2fd36b2` [the field check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#when-does-a-saved-field-still-mean-the-original-input) proves both names still come from launch.
 
 All 28 directions with changed behavior have a replayed difference. Reversing `31ef3af50e9a` also removes the handler for `Stop` and fails the upgrade check with `E0415`. A replay alone tells us the two programs differ. The [brief](packet/BRIEF.md) tells us which behavior the atlas owner intended. The preservation proofs cover fresh decisions and executable checks. Neither version can establish what the host actually stored.

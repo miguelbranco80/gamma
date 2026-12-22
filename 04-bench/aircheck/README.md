@@ -1,5 +1,7 @@
 # Gull FM excerpt desk
 
+> To reproduce the command for `caller-brief.test.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/aircheck/README.md) at `374f09b4`. The rebuild retired that script.
+
 [The station brief](BRIEF.md) describes this fictional radio service. The
 [Gamma machine](desk.gamma) handles sign-off, withdrawal, cue conflicts and
 recovery. No network services or proof tools are involved.
@@ -70,7 +72,7 @@ A comparison can reasonably ask for review.
 
 ## Second reading at 2aff719
 
-After tuning the [short decision sequence](../automatic/README.md#who-can-sign-or-withdraw) on this desk, we repeated the experiment with two new AI readers. Both saw the same station brief and anonymous short reports. Neither saw the programs or key. This time each identified all eleven departures, flagged none of the matching edits and left all seven undecided. The reports still leave questions open about which labels staff see, the effect of a late withdrawal and what happens after restart.
+After tuning the [short decision sequence](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#who-can-sign-or-withdraw) on this desk, we repeated the experiment with two new AI readers. Both saw the same station brief and anonymous short reports. Neither saw the programs or key. This time each identified all eleven departures, flagged none of the matching edits and left all seven undecided. The reports still leave questions open about which labels staff see, the effect of a late withdrawal and what happens after restart.
 
 | Observation | 11 edits that changed a history | 7 edits that matched every history |
 | --- | --- | --- |
@@ -119,7 +121,7 @@ tool, another reading on this desk tests those improvements on a known case.
 
 ## Reconstructing the order
 
-After [checking every writer](../automatic/README.md#can-a-retry-safely-rebuild-the-order),
+After [checking every writer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-a-retry-safely-rebuild-the-order),
 repeating the 18 comparisons at `2aff719` preserved six of the seven matching edits. It
 exposed all eleven changed cases. The two new proofs cover rebuilding the
 whole cut (`44c48d2bbf36`) and reading the launch cue directly on a repeated
@@ -138,4 +140,4 @@ node --test 04-bench/automatic/caller-brief.test.mjs
 
 The [selection](../../compiler/bin/model/brief.mjs) can now keep a complete sequence that fits in the ordinary eight findings and add up to two restart findings. The actual crashes and recipient observations still matter. Longer groups and other programs can still lose detail.
 
-We reproduced the frozen recovery reports at `2aff719` byte for byte and then reapplied the new selection to those same 18 evidence files. All 144 ordinary findings remained, along with all 36 restart findings. Only two matching edits shared a report. The [test](../automatic/caller-brief.test.mjs) also runs the changed DJ example through the CLI with actual worker interruptions. The archived reports and votes above refer to the older selection.
+We reproduced the frozen recovery reports at `2aff719` byte for byte and then reapplied the new selection to those same 18 evidence files. All 144 ordinary findings remained, along with all 36 restart findings. Only two matching edits shared a report. The [test](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/caller-brief.test.mjs) also runs the changed DJ example through the CLI with actual worker interruptions. The archived reports and votes above refer to the older selection.

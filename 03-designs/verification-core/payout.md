@@ -108,7 +108,7 @@ The proof also gives useful independent consequences. A first `Fatal` can produc
 
 Replace `p.attempts + 1` with `1`. The first successful retry gives `(n,q) = (1,2)`. The local statement `n ≤ 5` stays true. Four more successful retry cycles can reach `(1,6)` before the cutoff. For each cycle choose `TimedOut`, then `NotFound`, then a due `RetryNow`. The first failed induction obligation points to a useful explanation **before** the sixth request.
 
-The [existing regression](../../04-bench/automatic/README.md#what-does-the-retry-counter-count) actually produced six adapter calls in 75 simulated seconds with the reset and the contract removed. The redesigned verifier should recover a witness through generic path search, including the cutoff and timer constraints. It should keep reporting the independent upper-bound argument on the original.
+The [existing regression](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#what-does-the-retry-counter-count) actually produced six adapter calls in 75 simulated seconds with the reset and the contract removed. The redesigned verifier should recover a witness through generic path search, including the cutoff and timer constraints. It should keep reporting the independent upper-bound argument on the original.
 
 ## 5. What TLA+ adds
 

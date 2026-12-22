@@ -17,7 +17,7 @@ One candidate for a general algorithm is to infer integer bounds from validated 
 
 ## One program, three answers
 
-The [kiln](../04-bench/automatic/README.md#does-an-unused-line-change-the-answer) accepts one batch number. A worker can finish on a reply or finish by emptying the kiln after 31 days. The interesting lines are
+The [kiln](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-an-unused-line-change-the-answer) accepts one batch number. A worker can finish on a reply or finish by emptying the kiln after 31 days. The interesting lines are
 
 ```gamma
 type Lot = Int where self == 211 * 19
@@ -61,7 +61,7 @@ An SMT script that can be rerun is useful evidence. It still trusts the translat
 
 At `5a59ac6`, `compiler/bin/model` held 15 tracked JavaScript modules with 1,521 lines. At `cc56aa9f` it held 605 with 82,235 lines. These counts include reporting and search. Counting modules cannot measure soundness. A better test is whether two analyses of the same program can use each other's results.
 
-At `cc56aa9f` the [launch analysis](../compiler/bin/model/launch-intervals.mjs) proved that the only possible batch is 4009. The [timer search](../compiler/bin/model/forced-timer.mjs) could start zero runs. Inserting an unused `let seen = batch > 4008` gave the [sampler](../compiler/bin/model/sample-values.mjs) the missing value. This changed the CI outcome with the same runtime behavior and a byte-identical control model. The original calculation had remained explicitly open. Strict `--require Evaluations` would already have stopped on incomplete coverage.
+At `cc56aa9f` the [launch analysis](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/launch-intervals.mjs) proved that the only possible batch is 4009. The [timer search](../compiler/bin/model/forced-timer.mjs) could start zero runs. Inserting an unused `let seen = batch > 4008` gave the [sampler](../compiler/bin/model/sample-values.mjs) the missing value. This changed the CI outcome with the same runtime behavior and a byte-identical control model. The original calculation had remained explicitly open. Strict `--require Evaluations` would already have stopped on incomplete coverage.
 
 ## Direction
 

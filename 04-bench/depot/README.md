@@ -1,5 +1,7 @@
 # Whose count goes in the register?
 
+> To reproduce the command for `labels.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/depot/README.md) at `374f09b4`. The rebuild retired that script.
+
 The depot has 40 parts on the books. X counts 19, Y counts 38 and Z counts 38. The clerk should file a shortage of two with Y and Z as the witnesses. One edit names X instead. The total, the handheld message and the issued ticket can all look right.
 
 Read the [brief](packet/BRIEF.md) and [implementation](packet/baseline.gamma). Try the counting decision before reading the [edits](recipe.mjs).
@@ -66,19 +68,19 @@ The [scorer](review.py) reconstructs every source. It checks hashes for the [sho
 
 ## Where did the wrong name come from?
 
-The [new equations](../automatic/README.md#which-earlier-vote-did-the-request-use) distinguish the two versions the first readers could not separate. In the original, the witness is the first badge when the confirming quantity matches the first count. Otherwise it is the saved second badge. In `c185598fd797`, filing always credits the first badge.
+The [new equations](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#which-earlier-vote-did-the-request-use) distinguish the two versions the first readers could not separate. In the original, the witness is the first badge when the confirming quantity matches the first count. Otherwise it is the saved second badge. In `c185598fd797`, filing always credits the first badge.
 
 The second quantity and badge now have checked assignments. Trying equally short histories that fill a missing field first gave SQLite examples for all eight original cases of `Recount + Counted`, including both witness choices. The changed helper has seven cases. The audit of all twenty edits found 81 explicit handlers, 281 exits and 300 examples. The application has no new annotation. These results describe behavior. They do not establish that a person can understand it from the summary.
 
 ## Read the third-count rule in order
 
-Two early tests reject the wrong revision and a repeated badge. In the remaining rows the [printer](../automatic/README.md#can-the-printed-condition-change-the-decision) can say `else if saved.second is absent and input.units ≠ saved.first.units`. The old text repeated the revision check and nested two `false if` expressions.
+Two early tests reject the wrong revision and a repeated badge. In the remaining rows the [printer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-the-printed-condition-change-the-decision) can say `else if saved.second is absent and input.units ≠ saved.first.units`. The old text repeated the revision check and nested two `false if` expressions.
 
 Across 21 versions, the 147 printed guards shrank from 39,490 to 9,822 characters. That count concerns the seven conditions on `Recount + Counted` in each version. Run `node 04-bench/depot/labels.mjs --edits` to check the current printed cases. The check reads the resulting text and confirms each decision in Z3. Five deliberately altered labels must disagree. This checks meaning, leaving readability to a separate trial.
 
 ## What changed against the previous implementation?
 
-All six matching edits now prove equivalent in both directions for fresh decisions. Two had been open on `7fc4793`. One uses `let stock = d.stock` and then selects two fields. The other tests inequality and exchanges the arms inside a helper that can return a tally. The [proof and controls](../automatic/README.md#can-i-name-the-stock-record-before-sending-it) distinguish introducing a name from changing a field, moving a failing calculation or shadowing a name.
+All six matching edits now prove equivalent in both directions for fresh decisions. Two had been open on `7fc4793`. One uses `let stock = d.stock` and then selects two fields. The other tests inequality and exchanges the arms inside a helper that can return a tally. The [proof and controls](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#can-i-name-the-stock-record-before-sending-it) distinguish introducing a name from changing a field, moving a failing calculation or shadowing a name.
 
 The public paired review reported all fourteen departures as `changed` in the forward direction. Going backwards, it found thirteen `changed` and one `incompatible`. Undoing `175b372a830b` replaces a handler for `Moved` with an ignore during filing. The old checker already rejected that upgrade with `E0415`. Keeping the observed change in the pending request is still useful.
 
@@ -86,7 +88,7 @@ A proof of the two fresh decisions says nothing about the truth of an external t
 
 ## Did these values travel together?
 
-Run the [whole-record check](../automatic/README.md#did-anyone-cast-that-vote) on the baseline. Whenever that filing decision commits, one saved tally has both the witness and the quantity. The checker also reaches a real filing for each of the two possible sources. Nineteen edits keep this property, including thirteen that break a different part of the brief.
+Run the [whole-record check](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#did-anyone-cast-that-vote) on the baseline. Whenever that filing decision commits, one saved tally has both the witness and the quantity. The checker also reaches a real filing for each of the two possible sources. Nineteen edits keep this property, including thirteen that break a different part of the brief.
 
 In `c185598fd797` the saved votes in one replay are `("input-2", 0)` and `("input-0", 2)`. The pending request carries `("input-2", 2)`. This is enough to ask about the witness without a prior version, field mapping or handwritten rule. Only the brief tells us why that combination is wrong. A separate test still needs to inspect what the register wrote.
 

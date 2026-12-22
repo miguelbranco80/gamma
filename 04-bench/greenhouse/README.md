@@ -39,15 +39,17 @@ The old review inferred a formula for each program. Those results below refer to
 
 At `925df0a8` all four short reports were identical. Original and reset also shared the ordinary report and `explain` output. Their review JSON matched after replacing whole SHA-256 values. The per-request bound held on both. Each review sampled 3,966 decisions.
 
-With [reply totals](../automatic/README.md#does-the-balance-subtract-every-reading) at `d85dc041`, the first two lines distinguish a running sum of readings, the latest reading and a running sum of requested amounts. With 2 at opening, 1 before the reply and 1 reported, the generated examples leave 0 and 1 respectively for the original and reset. The third example reports 0 but subtracts 1. The two equivalent programs retain identical short reports. `explain` still shows the same control flow for both faults. The independent host saw the same decisions across builds. There were 817 counted replies in the original generated samples, including 172 after an earlier positive reading. The old review already reached the second cycle.
+With [reply totals](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-balance-subtract-every-reading) at `d85dc041`, the first two lines distinguish a running sum of readings, the latest reading and a running sum of requested amounts. With 2 at opening, 1 before the reply and 1 reported, the generated examples leave 0 and 1 respectively for the original and reset. The third example reports 0 but subtracts 1. The two equivalent programs retain identical short reports. `explain` still shows the same control flow for both faults. The independent host saw the same decisions across builds. There were 817 counted replies in the original generated samples, including 172 after an earlier positive reading. The old review already reached the second cycle.
 
 All four reviews exit successfully. They describe the calculation. The owner decides which reading belongs in it. Only committed `Pump.pour::Metered` transitions from `Pouring` to `Open` count. `Inspect` has no known balance. The tests use synthetic replies and clean store reopens. They establish neither physical delivery nor fault tolerance under arbitrary crashes.
 
 ## Does the archived proof describe the printed total?
 
+Run this part only in [the previous checkout](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/greenhouse/README.md).
+
 A regenerated JSON checksum alone could previously make the report
 describe the latest reading while leaving the solver script for the
-sum in place. The [certificate](../../compiler/bin/model/reply-certificate.mjs)
+sum in place. The [certificate](https://github.com/miguelbranco80/gamma/blob/374f09b4/compiler/bin/model/reply-certificate.mjs)
 now records which program, state proof, input checks and ordered
 calculations the script covers. The arithmetic queries are unchanged.
 Old evidence directories must be regenerated with the commands above.

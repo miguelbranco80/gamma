@@ -1,10 +1,12 @@
 # What happened in the seven programs?
 
+> To reproduce the command for `original-review.mjs`, use [the archived experiment](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/answers.md) at `374f09b4`. The rebuild retired that script.
+
 A timer that keeps moving, a rejected publication that looks successful and a bank that records a second debit require different evidence. We went back to the [seven examples from 15 December](../verification-results.md#what-changed-automatically) and ran the code with the owner rules removed. These are local tests of Gamma's generated programs.
 
 ## What can I learn from one file?
 
-**All twelve programs were analyzed. None of the seven edits was rejected from bare source alone.** Each edited program contains a coherent choice. The [short report](original-review.mjs) must describe its consequences. Compare with a second version and all seven changes are visible. To require one answer in CI the owner must choose which behavior is acceptable.
+**All twelve programs were analyzed. None of the seven edits was rejected from bare source alone.** Each edited program contains a coherent choice. The [short report](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/original-review.mjs) must describe its consequences. Compare with a second version and all seven changes are visible. To require one answer in CI the owner must choose which behavior is acceptable.
 
 | Question | Evidence from the implementation alone | With the original requirement |
 | --- | --- | --- |
@@ -12,8 +14,8 @@ A timer that keeps moving, a rejected publication that looks successful and a ba
 | Which answer counts? | Each committed `Restart` replaces the live read. Three older replies arrived on time and had no effect. | TLC finds a loop despite replies being possible. |
 | Can the program leave `Idle`? | Every committed `Begin` enters `Busy`. If `Elapsed` commits next it enters `Done`. | `always (in Idle)` fails on the first call. |
 | What does refusal mean? | On the changed decision, `accepted=false` leads to `Published` and `true` to `Conflict`. | The publication policy fails. A rule requiring only eventual completion still passes its bounded check. |
-| Is the retry counter effective? | SQLite saw 1 at five checks, then a sixth send. The [clock and timer](README.md#does-the-deadline-limit-retries-if-the-counter-breaks) give a conditional ceiling of 103,680 queued payments. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
-| What amount was checked? | Compliance checks 1 and the bank receives 100 in one run. [Every pair](README.md#did-the-two-services-see-the-same-amount) of these amounts in a fresh run differs exactly when `start.amount != 1`. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
+| Is the retry counter effective? | SQLite saw 1 at five checks, then a sixth send. The [clock and timer](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#does-the-deadline-limit-retries-if-the-counter-breaks) give a conditional ceiling of 103,680 queued payments. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
+| What amount was checked? | Compliance checks 1 and the bank receives 100 in one run. [Every pair](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/README.md#did-the-two-services-see-the-same-amount) of these amounts in a fresh run differs exactly when `start.amount != 1`. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
 | Which deadline does Gamma give the adapter? | Every queued payout carries the same cutoff, eight days after the first queueing decision in the edit. | Requiring six days reports `E0822`. The bank's retention is a separate input. |
 
 The first five owner checks returned counterexamples. The last two stopped with specific diagnostics. The general payout policy alone passed its bounded check on both of those versions. The reader still needs the intended compliance rule and the retention agreement. No theorem or hand-written TLA+ was needed to obtain the middle column.
@@ -57,7 +59,7 @@ cat "$work/seven/amounts.json"
 
 The destination must be new. It contains the generated fixtures, SQLite files and observations. Only the two guarded launches restore user declarations. No live bank, remote repository or customer data is involved.
 
-In the same shell, use [the review script](original-review.mjs) after installing TLC and Z3. Each command writes to a different new subdirectory.
+In the same shell, use [the review script](https://github.com/miguelbranco80/gamma/blob/374f09b4/04-bench/automatic/original-review.mjs) after installing TLC and Z3. Each command writes to a different new subdirectory.
 
 ```sh
 npm run tools:tlc
