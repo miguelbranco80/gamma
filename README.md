@@ -289,6 +289,6 @@ To write a `task`, follow [Your first 15 minutes](FIRST_15_MINUTES.md) from the 
 
 ## Layout
 
-[Compiler](compiler/README.md) · [Runtime](runtime/README.md) · [Foundations](01-foundations/README.md) · [Prior work](02-studies/README.md) · [Designs](03-designs/README.md) · [Experiments](04-bench/README.md) · [Contributing](AGENTS.md)
+[Compiler](compiler/README.md) · [Runtime](runtime/README.md) · [Optional Advisor](advisor/README.md) · [Foundations](01-foundations/README.md) · [Prior work](02-studies/README.md) · [Designs](03-designs/README.md) · [Experiments](04-bench/README.md) · [Contributing](AGENTS.md)
 
 Gamma is a language experiment by [Miguel Branco](https://github.com/miguelbranco80). The name comes from the Euler–Mascheroni constant, γ.
