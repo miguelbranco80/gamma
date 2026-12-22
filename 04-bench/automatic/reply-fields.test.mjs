@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { invoke, stripped } from "./bare.mjs";
@@ -247,7 +248,16 @@ test("the publishing task checks two reply fields only in separate owner rules",
   for (const file of [path, program(t, stripped(source), stripped("04-bench/exp5-publish/protocol.gamma"))]) {
     const facts = analyze(file);
     assert.match(facts.scope, /owner rules/);
-    const review = JSON.parse(invoke(process.cwd(),gamma,["review",file,"--json"]).stdout);
+    const p = spawnSync(gamma,["review",file,"--json"],{encoding:"utf8",timeout:90000,maxBuffer:8<<20});
+    assert.ifError(p.error);
+    assert.equal(p.status,file===path ? 2 : 0,p.stderr);
+    const review = JSON.parse(p.stdout);
+    // A task without its worker cannot discharge its temporal promises.
+    if (file===path) {
+      assert.equal(review.status,"unverified");
+      assert.deepEqual(review.evidence.currentChecks.failures,
+        [{id:"temporal",reason:"Missing --peer with the local worker"}]);
+    } else assert.equal(review.status,"analyzed");
     const rows = review.evidence.core.subjects[0].questions.filter(q=>
       q.kind==="enforce" && q.operation==="Catalog.publish" && q.reply==="Decided");
     assert.deepEqual(rows.map(q=>q.label),file===path ? ["own_revision","decision_matches"] : []);
