@@ -49,3 +49,14 @@ node 04-bench/exp18-prototype/names.mjs
 The [ledger](inventory.mjs) counts tracked text lines, including comments and blanks, separately for Rust, both verification directories, command drivers, templates, the runtime, bench programs and scripts. The second form lists each module, its disposition and its callers. A test importing a module cannot make it count as reachable. This static check follows literal imports and worker URLs from named entry points. It cannot detect every unused function inside a live file.
 
 The [renaming control](../exp18-prototype/names.mjs) changes identifiers in binary search, the warehouse, Payout and Writer and checks one faulty version of each. A fifth edit breaks the runtime's fixed assignment schema. The [transfer trial](../exp18-prototype/transfer.mjs) checks the original histories with separate expectations. Literal scans for selected identifiers and retired routes only guard against specific regressions.
+
+## Adopting a proposal
+
+Run `node --test 04-bench/exp19-rebuild/adoption.test.mjs`. The [two examples](adoption.test.mjs) use fixed author choices, written after inspecting the [Advisor](../../advisor/README.md) prompt. No hosted provider was called or scored. The tests first require the claim while leaving the companion unattached. Both programs must refuse that check. The test author then links the approved statement and runs the verifier and the example independently.
+
+| Decision | Source fault | Core answer on the edit | Independent SQLite observation |
+| --- | --- | --- | --- |
+| A first definitive refusal closes the order as rejected | Treat the first attempt as a retry | Refuted | The view was not `Rejected` |
+| A receipt timeout triggers another read | Resubmit the batch | Possible, proof blocked | A second `Storage.write` reached the outbox |
+
+An issued command and a physical write are separate observations. These examples do not establish how many writes reached storage.

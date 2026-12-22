@@ -1074,3 +1074,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 1002. [Which reply does the service owe?](2026-12-22-reply-fairness-across-attempts.md) The entire Payout contract exposed a missing model assumption.
 1003. [Which arithmetic belongs to us?](2026-12-22-review-the-same-claims.md) An external reply can be outside our control while the division in its guard remains our responsibility.
 1004. [Deleting the review engines](2026-12-22-retire-property-discovery.md) What disappeared with the 477 modules and which comparisons still have independent answers.
+1005. [What happens to a model suggestion?](2026-12-22-drafts-have-no-authority.md) Two explicit approvals, a replayed refusal and a second submission.
