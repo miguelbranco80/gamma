@@ -1,5 +1,7 @@
 # How Gamma should verify a program
 
+**23 December.** [The next language plan](../contracts-and-identity.md) keeps this core. First let owner checks compare the state before a decision with the commands it issues.
+
 **22 December.** The [rebuild](../rebuild-goals.md) separates owner requirements, proposals and concrete histories. See [the current responsibilities](adoption.md#decision-authority-22-december-2026) and [run the checks](../../04-bench/exp19-rebuild/README.md).
 
 **21 December.** [The earlier criteria](../prototype-criteria.md) governed the [previous evaluation](../../04-bench/exp18-prototype/results.md). Both verification profiles and review now use the same [induction rule](../../compiler/bin/core/preservation.mjs). The [source projection](../../compiler/bin/core/source.mjs) allows more transitions than a particular runtime. Source proofs retain that broader scope. See [what was removed and how verdicts are reached](adoption.md#decision-authority-21-december-2026).

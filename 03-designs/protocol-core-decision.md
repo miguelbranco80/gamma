@@ -1,5 +1,7 @@
 # Should Gamma be rebuilt around dependent types?
 
+**23 December 2026.** The [current plan](contracts-and-identity.md#3-carry-identity-through-interfaces) selects a restricted form of value-dependent typing for interfaces. Its first implementation step is an independent check of outgoing commands. The comparison below records the earlier alternatives.
+
 > **Follow-up.** The [safety review](safe-changes.md) revisits this recommendation after [tests of the compiler, storage and Writer proof](../04-bench/safety-attribution.md). Flat states remain the working example. The case for requiring explicit states or a new type system remains open.
 
 **Design recommendation, 13 December 2026.** Keep the flat statechart as an editing surface and the existing runtime as an experimental baseline. **Change the unit of checking from a handler that returns a state to a transition that preserves a caller's outstanding obligations.** Give protocol authors a small language of value indices and linear resources. Let them state stronger theorems in an existing proof assistant. Defer deciding whether Gamma itself needs unrestricted user-defined type families.

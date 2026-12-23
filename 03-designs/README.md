@@ -1,5 +1,7 @@
 # Designs & Prototypes (`03-designs/`)
 
+**[Resume here — contracts and identity](contracts-and-identity.md)** records the next five stages. Start with the workshop and ferry edits that passed every required proof. The plan separates checking an outgoing command from tracking which approval belongs to it.
+
 [Rebuild goals](rebuild-goals.md) fix the ten criteria for separating verification from property discovery. [The results](../04-bench/exp19-rebuild/results.md) cover each criterion and the limits of the surviving checks.
 
 The **[Gamma v1 acceptance criteria](prototype-criteria.md)** fix the scope, baseline and stopping rule. [The scored candidate](../04-bench/exp18-prototype/results.md) did not pass.
@@ -8,7 +10,7 @@ The **[Gamma v1 acceptance criteria](prototype-criteria.md)** fix the scope, bas
 
 **[How much of Gamma needs rebuilding?](computation.md)** connects local functions, machine decisions, conservation and the questions that still need temporal reasoning.
 
-**[How Gamma should verify a program](verification-core/README.md)** links the original design to the [implemented verification rules](verification-core/adoption.md#decision-authority-21-december-2026). It follows Payout and Writer from code to claims and separates the runtime's obligations from the application's.
+**[How Gamma should verify a program](verification-core/README.md)** links the original design to the [implemented verification rules](verification-core/adoption.md#decision-authority-22-december-2026). It follows Payout and Writer from code to claims and separates the runtime's obligations from the application's.
 
 **[What does a passing Gamma check mean?](verification-evidence.md)** separates the mathematical argument, the executable example and the promise a person still has to supply.
 

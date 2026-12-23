@@ -279,6 +279,8 @@ compiler/bin/gamma ci 04-bench/exp19-rebuild/independent/workshop/app.gamma --re
 
 One command checks the obligations and runs the examples against SQLite. [Replay the faulty edits](04-bench/exp19-rebuild/independent/README.md#replay-all-three) to see which component catches each one.
 
+**[Next language work](03-designs/contracts-and-identity.md)** starts with the missing comparison between the approved draft and the outgoing ticket. The plan covers effect checks, inline contracts, restricted dependent types and separate proofs.
+
 ## Try it in a new directory
 
 From the checkout root, choose an unused destination. Start with a [machine](compiler/starter/machine/README.md) for incoming events or a [task](compiler/starter/README.md) for a sequence of calls. Both compile to state machines.

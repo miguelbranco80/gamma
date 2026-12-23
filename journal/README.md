@@ -1077,3 +1077,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 1005. [What happens to a model suggestion?](2026-12-22-drafts-have-no-authority.md) Two explicit approvals, a replayed refusal and a second submission.
 1006. [A legal command can be the wrong command](2026-12-22-wrong-but-feasible.md) Two agents found the same missing relationship in unrelated programs.
 1007. [Why stop at 210 modules?](2026-12-22-rebuild-verdict.md) The original release checks survived. The missing link between a saved decision and an outgoing command is now reproducible.
+1008. [Which ticket did the inspector approve?](2026-12-23-contracts-and-identity.md) A valid ticket and approval can still be the wrong pair for this handler. The next plan separates the two guarantees.
